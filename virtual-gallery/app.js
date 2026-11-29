@@ -543,7 +543,7 @@ let directoryDate, dateTimer;
 let collectionReady=false;
 const doors=[];
 let incomingDoor;
-function loadRoomRenderer() {return import("./gallery.js?v=focus75");}
+function loadRoomRenderer() {return import("./gallery.js?v=focus76");}
 const lobby=lobbyPage(door=>{
   incomingDoor=door;
   openRoom(door.show,door.room);
@@ -632,6 +632,7 @@ async function applyRoute() {
     showEntrance();return;
   }
   if(!Array.isArray(show.works)){
+    if(!catalogueAnchor && params.get("view")!=="works")loadRoomRenderer().catch(()=>{});
     const fromLobby=Boolean(incomingDoor);
     const label=fromLobby ? $("portalWait").querySelector("[role=status]") : $("stage");
     const loading="正在開啟"+(params.get("room") || show.title);

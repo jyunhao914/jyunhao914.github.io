@@ -3,8 +3,8 @@ import {mountFields} from "./mount-fields.js?v=desk33";
 import {mobileControls} from "./mobile-controls.js?v=stickspace20";
 import {roomSize} from "./room-size.js?v=desk33";
 import * as T from "./vendor/three.module.js";
-import {mountRenderer, disposeMount} from "./mount-render.js?v=floor59";
-import { architecture } from "./architecture.js?v=sky72";
+import {mountRenderer, disposeMount} from "./mount-render.js?v=focus76";
+import { architecture } from "./architecture.js?v=focus76";
 import { createFloorReflection } from "./lobby-floor-reflection.js?v=glass60";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
@@ -870,14 +870,16 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     for (let i = 1; i < path.length; i++)
       if (path[i].distanceTo(path[i - 1]) > 0.001)
         curve.add(new T.LineCurve3(path[i - 1], path[i]));
+    // At the viewing position a second click may only need to turn the camera.
+    const distance=curve.curves.length ? curve.getLength() : 0;
     travel = {
       curve,
       end,
       look,
       started: performance.now(),
       duration: look
-        ? Math.min(2800, Math.max(750, curve.getLength()*250))
-        : Math.max(450, curve.getLength()*1550),
+        ? Math.min(2800, Math.max(750, distance*250))
+        : Math.max(450, distance*1550),
       rotation: cam.quaternion.clone(),
     };
   }

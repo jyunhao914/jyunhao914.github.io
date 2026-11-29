@@ -1,6 +1,8 @@
 import * as T from "./vendor/three.module.js";
 import {mountSpec,scrollBands,handscrollBands,albumPanels,mirrorBands,frameProfiles} from "./mount-spec.js?v=desk33";
 
+// Average colours sampled from the mounting textiles and wood, visible during the first draw.
+const mountColours={"ash":"#dadada", "brocade":"#e0e0e0", "brush":"#f1f1f1", "cotton":"#efefef", "floral-twill":"#e6e6e6", "linen":"#dedede", "mottled-paper":"#ede8d9", "oak":"#d8d8d8", "plain-silk":"#ededed", "teak":"#dbdbdb", "walnut":"#dadada"};
 const woodMaps={"白橡木":"oak","胡桃木":"walnut","梣木":"ash","柚木":"teak"};
 const weaveMaps={"織錦":"brocade","素絹":"plain-silk","花綾":"floral-twill","細麻":"linen"};
 // Each tile spans a measured length and width. A mitred corner changes the grain direction.
@@ -62,12 +64,25 @@ function panel(w,h,z,tile) {
 }
 
 export function mountRenderer(renderer,onTextureLoad) {
-  const textures=new Map(), loader=new T.TextureLoader(), anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),8);
+  const textures=new Map(), loader=new T.ImageLoader(), anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),8);
   function map(kind,channel) {
     const key=kind+"-"+channel;
     if(!textures.has(key)) {
       const file=kind==="brocade" && channel!=="color" ? key+".webp" : "mount/"+key+".webp";
-      const texture=loader.load(new URL("./materials/"+file,import.meta.url).href,onTextureLoad);
+      const swatch=document.createElement("canvas");
+      swatch.width=swatch.height=1;
+      const ink=swatch.getContext("2d");
+      ink.fillStyle=channel==="normal" ? "#8080ff" : channel==="color" ? (mountColours[kind]||"#ffffff") : "#dddddd";
+      ink.fillRect(0,0,1,1);
+      const texture=new T.Texture(swatch);
+      texture.needsUpdate=true;
+      loader.load(new URL("./materials/"+file,import.meta.url).href,image=>{
+        if(textures.get(key)!==texture)return;
+        texture.dispose();
+        texture.image=image;
+        texture.needsUpdate=true;
+        onTextureLoad?.();
+      });
       if(channel==="color")texture.colorSpace=T.SRGBColorSpace;
       texture.wrapS=texture.wrapT=T.RepeatWrapping;
       texture.anisotropy=anisotropy; textures.set(key,texture);

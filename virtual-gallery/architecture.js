@@ -3,10 +3,16 @@ import * as T from "./vendor/three.module.js";
 
 // Small versions of the actual registered scans arrive together on a cold visit.
 const scanNames=["plaster-color.webp", "plaster-normal.webp", "wood-color.webp", "wood-normal.webp", "wood-rough.webp", "boards-color.webp", "boards-normal.webp", "boards-rough.webp", "stone-color.webp", "stone-normal.webp", "stone-rough.webp", "daylight.webp", "woodland.webp"];
+// These 64px swatches come from the same scans, with the garden and its light mask in the last row.
+// Deliver them with the room geometry so a slow texture GET cannot hold the visitor in the foyer.
+const arrivalSheet=new Image();
+arrivalSheet.src="data:image/webp;base64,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";
+const arrivalScans=arrivalSheet.decode().then(()=>arrivalSheet,()=>null);
 let previewSheet;
 function loadScanPreview(){
   if(!previewSheet){
     const image=new Image();
+    image.fetchPriority="high";
     image.src=new URL("./materials/room-scan-preview.webp",import.meta.url).href;
     previewSheet=image.decode().then(()=>image).catch(()=>{previewSheet=null;return null;});
   }
@@ -53,12 +59,15 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
 
   const textures = [],
     loads = [];
-  const previews=[];
+  const arrivals=[];
   const sheet=loadScanPreview();
   const loader = new T.ImageLoader();
   function texture(file, color = false, x = 1, y = 1, previewFile) {
     const tex=new T.Texture();
-    function upload(image){
+    let currentLevel=0;
+    function upload(image,level){
+      if(level<=currentLevel)return;
+      currentLevel=level;
       // WebGL storage already allocated for a preview cannot grow in place.
       if(tex.image && (tex.image.width!==image.width || tex.image.height!==image.height))tex.dispose();
       tex.image=image;
@@ -68,7 +77,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       const preview=new Image();
       preview.crossOrigin="anonymous";
       preview.fetchPriority="high";
-      preview.onload=()=>{if(!tex.image)upload(preview);};
+      preview.onload=()=>upload(preview,2);
       preview.src=new URL("./materials/"+previewFile,import.meta.url).href;
     }
     loads.push(
@@ -76,7 +85,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
         loader.load(
           new URL("./materials/" + file, import.meta.url).href,
           image=>{
-            upload(image);
+            upload(image,3);
             resolve();
           },
           undefined,
@@ -85,14 +94,17 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       }),
     );
     const index=scanNames.indexOf(file);
-    previews.push(sheet.then(image=>{
-      if(!image || tex.image || index<0)return;
+    const arrivalSlot=file==="study-garden-detail.webp" ? 13 : file==="canopy-light.webp" ? 14 : index;
+    function applySwatch(image,slot,level){
+      if(!image || slot<0 || level<=currentLevel)return;
       const tile=document.createElement("canvas");
-      tile.width=tile.height=256;
-      tile.getContext("2d").drawImage(image,index%4*256,Math.floor(index/4)*256,256,256,0,0,256,256);
-      tex.image=tile;
-      tex.needsUpdate=true;
-    }));
+      const edge=image.naturalWidth/4;
+      tile.width=tile.height=edge;
+      tile.getContext("2d").drawImage(image,slot%4*edge,Math.floor(slot/4)*edge,edge,edge,0,0,edge,edge);
+      upload(tile,level);
+    }
+    arrivals.push(arrivalScans.then(image=>applySwatch(image,arrivalSlot,1)));
+    sheet.then(image=>applySwatch(image,index,2));
     if (color) tex.colorSpace = T.SRGBColorSpace;
     tex.wrapS = tex.wrapT = T.RepeatWrapping;
     tex.repeat.set(x, y);
@@ -297,7 +309,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       key.intensity=study ? .21+.20*light.ambientPower : theater ? .75+.16*light.ambientPower : .57+.39*light.ambientPower;
       // Through the end of the day a closed screening room retains its neutral wall wash.
     }
-    return {floor, height, wood, textures, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(previews).then(()=>sheet).then(image=>image || Promise.all(loads)), ready: Promise.all(loads)};
+    return {floor, height, wood, textures, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(arrivals), ready: Promise.all(loads)};
   }
   const illumination = texture("daylight.webp");
   illumination.channel = 1;
@@ -599,7 +611,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     key.color.setHex(light.sun);
     key.intensity=.035+.44*light.sunPower*(1-light.night);
   }
-  return { floor, height:5.26, textures, wood, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(previews).then(()=>sheet).then(image=>image || Promise.all(loads)), ready: Promise.all(loads) };
+  return { floor, height:5.26, textures, wood, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(arrivals), ready: Promise.all(loads) };
 }
 
 // The west wall of the calligraphy study overlooks one continuous planted court.
