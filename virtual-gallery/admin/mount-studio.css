@@ -1,0 +1,44 @@
+#mount-controls .mount-current {
+  display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:40px;
+}
+#mount-controls .mount-current strong {font-size:.95rem;color:#183d4d}
+#mount-controls .mount-current button {
+  background:transparent; padding:4px; border:0; text-decoration:underline; text-underline-offset:3px;
+  color:#355767; min-height:44px; font-size:.8rem;
+}
+#mount-controls .mount-current [hidden],#mount-controls .mount-recipe-cards [hidden] {display:none}
+#mount-controls .mount-size-readout {
+  margin:0 0 8px; background:transparent; padding:0; color:#4d6570; font-weight:400;
+}
+#mount-controls .mount-recipe-picker {display:block;margin:0 0 12px}
+#mount-controls .mount-recipe-filter {
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding-top:7px;border-top:1px solid #dbe3e5;font-size:.88rem;font-weight:650;
+}
+#mount-controls .mount-recipe-filter select {width:auto;max-width:60%;min-height:44px}
+#mount-controls .mount-recipe-cards {margin:7px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,118px),1fr));gap:7px}
+#mount-controls .mount-recipe-cards button {
+  display:grid;grid-template-rows:58px auto;justify-self:stretch;align-content:start;min-width:0;
+  padding:0;border:1px solid #c9d3d3;border-radius:6px;overflow:hidden;background:#fff;
+  color:#233d47;font-weight:550;text-align:start;line-height:1.4;
+}
+#mount-controls .mount-recipe-cards button > span:last-child {display:block;padding:6px 8px;font-size:.82rem}
+#mount-controls .mount-recipe-cards button[aria-pressed=true] {border-color:#28536a;box-shadow:inset 0 0 0 1px #28536a}
+#mount-controls .mount-recipe-cards button[aria-pressed=true] > span:last-child {background:#e8f0f2;color:#163f53}
+@media(hover:hover) {
+  #mount-controls .mount-recipe-cards button:hover {border-color:#517782}
+}
+.mount-swatch-stage {display:block;position:relative;overflow:hidden;background:#edeae4}
+.mount-swatch-piece {position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);filter:drop-shadow(1px 2px 1px #28251945)}
+.mount-swatch-paper {
+  position:absolute;inset:0;display:block;
+  background:linear-gradient(130deg,transparent 52%,#88705c 53% 68%,transparent 69%),
+    linear-gradient(32deg,#53665e 0 27%,#c7c5ad 28% 44%,transparent 45%),#e5dfca;
+}
+.mount-swatch-paper.acrylic::after {content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 28%,#fff8 30%,transparent 48%)}
+#mount-controls .mount-quick-dimensions {margin:8px 0 12px}
+#mount-controls .mount-custom {border-block:1px solid #d2dddf;padding:0}
+#mount-controls .mount-custom > summary {cursor:pointer;font-weight:650;color:#234452;min-height:44px;align-content:center}
+#mount-controls .mount-custom[open] {padding-bottom:9px}
+#mount-controls > .mount-section, #mount-controls > .mount-reference {margin-top:0}
+#mount-controls .mount-reference a {overflow-wrap:anywhere}

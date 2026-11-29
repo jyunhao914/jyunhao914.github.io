@@ -1,203 +1,136 @@
-export const publicationLabels = {
-  checking: "正在核對正式站",
-  draft: "未發布",
-  archived: "已典藏",
-  live: "正式站已更新",
-  changed: "有未發布變更",
-  submitting: "正在送出發布",
-  deploying: "等待正式站更新",
-  withdrawing: "等待正式站撤展",
-  error: "發布失敗",
-  unknown: "無法核對正式站",
+const labels = {
+  checking: "讀取上架狀態中", draft: "私人草稿", archived: "已撤展",
+  live: "已上架", changed: "有變更待上架", submitting: "上架中", deploying: "上架中",
+  withdrawing: "撤展中", error: "尚未完成上架", unknown: "暫時無法確認上架狀態",
 };
-
 export function publicationTitle(model) {
-  if (model.operation === "end" && model.state === "submitting") return "正在送出撤展";
-  if (model.operation === "end" && model.state === "error") return "撤展失敗";
-  if (model.state === "live" && model.scheduled === "future") return "已上線，尚未開展";
-  if (model.state === "live" && model.scheduled === "ended") return "展期已結束";
-  return publicationLabels[model.state] || publicationLabels.unknown;
+  if (model.operation === "end" && model.state === "submitting") return "撤展中";
+  if (model.operation === "end" && model.state === "error") return "撤展未完成";
+  if (model.state === "live" && model.scheduled) return model.scheduled === "future" ? "等待開展" : "展期已結束";
+  return labels[model.state] || labels.unknown;
 }
 
-const taipeiDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei" });
+const taipeiDate = new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Taipei"});
 const checkedTime = new Intl.DateTimeFormat("zh-TW", {
-  timeZone: "Asia/Taipei", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit",
-});
-const checkedClock = new Intl.DateTimeFormat("zh-TW", {
-  timeZone: "Asia/Taipei", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  timeZone:"Asia/Taipei", month:"numeric", day:"numeric", hour:"2-digit", minute:"2-digit", hourCycle:"h23",
 });
 
-function dateRange(start, end) {
-  if (start && end) return start + " 至 " + end;
-  if (start) return start + " 起";
-  if (end) return "至 " + end;
-  return "常設";
-}
-
-function draftBlocker(show) {
-  if (!show.ids.length) return "先加入至少一件展出作品，即可發布。";
-  if (show.start && show.end && show.start > show.end) return "請將結束日調整為開展日當天或之後。";
+function blocker(show) {
+  if (!show.ids.length) return {key:"works", text:"展覽還沒有作品。"};
+  if (show.start && show.end && show.start > show.end) return {key:"schedule", text:"結束日早於開展日。"};
   const today = taipeiDate.format(new Date());
-  if (show.start && today < show.start) return "可從 " + show.start + " 開展當天發布。";
-  if (show.end && today > show.end) return "草稿展期已過，請先調整展覽檔期。";
-  return "";
+  if (show.start && today < show.start) return {key:"schedule", text:"可在 " + show.start + " 開展當天上架。"};
+  if (show.end && today > show.end) return {key:"schedule", text:"展期已結束，請先調整檔期。"};
+  return null;
 }
 
 function setText(node, text) {
   if (node.textContent !== text) node.textContent = text;
 }
 
-function summaryRows(show, model) {
-  const count = show.ids.length + " 件";
-  const fields = [
-    ["展覽名稱", model.liveTitle, show.title],
-    ["展出作品", Number.isInteger(model.liveCount) ? model.liveCount + " 件" : "—", count],
-    ["展期", dateRange(model.liveStart, model.liveEnd), dateRange(show.start, show.end)],
-  ];
-  return fields.map(([label, live, next]) => {
-    const row = document.createElement("tr");
-    const th = document.createElement("th");
-    th.scope = "row";
-    th.textContent = label;
-    row.append(th);
-    if (model.hasLive) {
-      const old = row.insertCell();
-      old.textContent = live ?? "—";
-      if (live !== next) row.classList.add("pub-difference");
-    }
-    row.insertCell().textContent = next;
-    return row;
-  });
-}
-
-export function createPublicationControls({host, show, onConfirm, onRefresh}) {
+export function createPublicationControls({host, show, onConfirm, onRefresh, onResolve}) {
   const bar = document.createElement("section");
   bar.className = "publication-bar";
   bar.dataset.publicationBar = "";
-  bar.setAttribute("aria-label", "展覽發布");
+  bar.setAttribute("aria-label","展覽上架");
   bar.innerHTML = `
     <div class="pub-main">
-      <strong data-publication-label role="status"></strong>
+      <div class="pub-state" role="status" aria-live="polite">
+        <strong data-publication-label></strong><span data-publication-count></span>
+      </div>
       <div class="pub-actions">
-        <button type="button" data-act="refresh-publication" aria-label="重新核對正式站" title="重新核對正式站"><span aria-hidden="true">↻</span></button>
-        <a data-act="view-live" target="_blank" rel="noopener noreferrer" hidden>查看公開展覽</a>
-        <button type="button" data-act="publish" disabled>發布展覽</button>
+        <button type="button" class="pub-primary" data-act="publish" hidden></button>
+        <button type="button" class="pub-primary" data-act="resolve-publication" hidden></button>
+        <a class="pub-primary" data-act="view-live" target="_blank" rel="noopener noreferrer" hidden>參觀展覽</a>
       </div>
     </div>
-    <div class="pub-facts"><span data-publication-draft></span><time data-publication-checked hidden></time></div>
-    <p class="pub-detail" data-publication-detail hidden></p>`;
-  const dialog = document.createElement("dialog");
-  dialog.className = "publication-review";
-  dialog.dataset.publicationReview = "";
-  dialog.setAttribute("aria-label", "發布前核對");
-  dialog.innerHTML = `
-    <h2>發布前核對</h2>
-    <p data-review-unknown hidden>目前無法核對正式站。確認後會送出下列展覽內容。</p>
-    <table aria-label="展覽發布內容">
-      <thead><tr><th scope="col">項目</th><th scope="col" data-public-column>正式站目前</th><th scope="col">本次發布</th></tr></thead>
-      <tbody></tbody>
-    </table>
-    <section class="pub-changes" hidden>
-      <h3>本次變更</h3>
-      <ul data-publication-changes></ul>
-    </section>
-    <p>發布後，訪客可看到本展的作品、佈展與影音設定。</p>
-    <div class="pub-review-actions">
-      <button type="button" data-act="cancel-publish" autofocus>取消</button>
-      <button type="button" data-act="confirm-publish">確認發布</button>
-    </div>`;
-  host.replaceChildren(bar, dialog);
-  const status = bar.querySelector("[data-publication-label]");
-  const draft = bar.querySelector("[data-publication-draft]");
-  const checked = bar.querySelector("[data-publication-checked]");
-  const detail = bar.querySelector("[data-publication-detail]");
-  const refresh = bar.querySelector("[data-act=refresh-publication]");
-  const publish = bar.querySelector("[data-act=publish]");
-  const visit = bar.querySelector("[data-act=view-live]");
-  const confirm = dialog.querySelector("[data-act=confirm-publish]");
-  let model, approvedSource, submitting = false, disposed = false;
-
-  function renderReview(opening = false) {
-    dialog.querySelector("[data-review-unknown]").hidden = model.state !== "unknown";
-    dialog.querySelector("[data-public-column]").hidden = !model.hasLive;
-    dialog.querySelector("tbody").replaceChildren(...summaryRows(show, model));
-    setText(confirm, model.hasSource || model.hasLive ? "確認更新" : "確認發布");
-    confirm.disabled = publish.disabled;
-    if (opening) {
-      const list = dialog.querySelector("[data-publication-changes]");
-      const changes = model.getChanges?.() || [];
-      list.replaceChildren(...changes.map(change => {
+    <p data-publication-detail hidden></p>
+    <details data-publication-details>
+      <summary>上架詳情</summary>
+      <div class="pub-record">
+        <p data-publication-scope></p>
+        <ul data-publication-changes></ul>
+        <div class="pub-record-footer"><time data-publication-checked hidden></time>
+          <a data-act="view-previous" target="_blank" rel="noopener noreferrer" hidden>查看公開版本</a>
+          <button type="button" data-act="refresh-publication">重新確認</button>
+        </div>
+      </div>
+    </details>`;
+  host.replaceChildren(bar);
+  const get = attr => bar.querySelector(attr);
+  const status = get("[data-publication-label]"), count = get("[data-publication-count]");
+  const details = get("details"), note = get("[data-publication-detail]");
+  const publish = get("[data-act=publish]"), resolve = get("[data-act=resolve-publication]");
+  const visit = get("[data-act=view-live]"), previous = get("[data-act=view-previous]");
+  const refresh = get("[data-act=refresh-publication]"), checked = get("time");
+  const scope = get("[data-publication-scope]"), changes = get("[data-publication-changes]");
+  let model, remedy, sending = false, disposed = false;
+  function paintDetails() {
+    if (!details.open || !model) return;
+    const range = [show.start,show.end].filter(Boolean);
+    const period = range.length === 2 ? range.join(" 至 ") : show.start ? show.start + " 起" : show.end ? "至 " + show.end : "常設展";
+    setText(scope, show.title + " · " + period);
+    const items = model.getChanges && !["checking","unknown","live"].includes(model.state) ? model.getChanges() : [];
+    const rows = [...changes.children];
+    if (items.length !== rows.length || items.some((value,index) => value !== rows[index]?.textContent)) {
+      changes.replaceChildren(...items.map(value => {
         const item = document.createElement("li");
-        item.textContent = change;
+        item.textContent = value;
         return item;
       }));
-      list.parentNode.hidden = changes.length === 0;
+    }
+    checked.hidden = !Number.isFinite(model.checkedAt);
+    if (!checked.hidden) {
+      const stamp = new Date(model.checkedAt);
+      checked.dateTime = stamp.toISOString();
+      setText(checked, "正式站核對於 " + checkedTime.format(stamp));
     }
   }
   function update(next) {
     if (disposed) return;
     model = next;
     const state = model.state;
-    const blocked = draftBlocker(show);
-    const ready = ["changed", "draft", "archived", "error"].includes(state);
+    const ready = ["draft","changed","archived","error"].includes(state);
+    const block = ready && blocker(show);
+    const verificationNeeded = state === "unknown" || (state === "error" && (model.operation === "end" || !model.canPublish && !block));
     bar.dataset.state = state;
     setText(status, publicationTitle(model));
-    setText(draft, model.draft || "");
-    draft.hidden = !model.draft;
-    let note = model.detail || "";
-    if (!note && ready && blocked) note = blocked;
-    if (!note && ["changed", "deploying", "withdrawing"].includes(state) && model.hasLive) {
-      if (model.scheduled === "ended") note = "正式站目前的展期已結束。";
-      else if (model.scheduled === "future") note = "正式站目前的展覽尚未開展。";
-      else if (!model.liveUrl) note = "正式站目前顯示上一版展覽。";
+    setText(count, show.ids.length + " 件作品");
+    remedy = verificationNeeded ? "refresh" : block?.key;
+    resolve.hidden = !remedy;
+    resolve.disabled = remedy === "refresh" && !model.canRefresh;
+    setText(resolve, remedy === "works" ? "加入作品" : remedy === "schedule" ? "調整展期" : "重新確認");
+    publish.hidden = !ready || Boolean(remedy) || state === "error" && model.operation === "end";
+    publish.disabled = publish.hidden || !model.canPublish || sending;
+    setText(publish, state === "error" ? "重新上架" : model.hasLive || model.hasSource ? "更新上架" : "上架展覽");
+    publish.setAttribute("aria-label", publish.textContent + "「" + show.title + "」");
+    publish.title = "公開本展的 " + show.ids.length + " 件作品";
+    const message = model.detail || block?.text ||
+      (state === "deploying" ? (model.draftChanged ? "正在更新公開版本。之後編輯的內容仍在草稿中。" : "正在更新公開展廳，可以繼續佈展。") :
+       state === "withdrawing" ? "正在從公開展廳撤下。" : "");
+    setText(note, message);
+    note.hidden = !message;
+    visit.hidden = state !== "live" || !model.liveUrl;
+    previous.hidden = !model.liveUrl || !visit.hidden;
+    for (const link of [visit,previous]) {
+      if (model.liveUrl) link.href = model.liveUrl;
+      else link.removeAttribute("href");
     }
-    setText(detail, note);
-    detail.hidden = !note;
-    setText(publish, model.hasSource || model.hasLive ? "發布變更" : "發布展覽");
-    publish.hidden = state === "live" || (model.operation === "end" && state === "error");
-    publish.disabled = blocked !== "" || !(model.canPublish ?? ready) || submitting;
-    refresh.disabled = !(model.canRefresh ?? !["checking", "submitting"].includes(state)) || submitting;
-    checked.hidden = !Number.isFinite(model.checkedAt);
-    if (!checked.hidden) {
-      const stamp = new Date(model.checkedAt);
-      checked.dateTime = stamp.toISOString();
-      checked.title = "上次核對正式站 " + checkedTime.format(stamp);
-      const sameDay = taipeiDate.format(stamp) === taipeiDate.format(new Date());
-      setText(checked, "核對於 " + (sameDay ? checkedClock.format(stamp) : checkedTime.format(stamp)));
-    }
-    refresh.title = checked.hidden ? "重新核對正式站" : checked.title + "，點擊重新核對";
-    visit.hidden = !model.liveUrl;
-    if (model.liveUrl) visit.href = model.liveUrl;
-    else visit.removeAttribute("href");
-    const previous = ["changed", "deploying", "withdrawing"].includes(state);
-    setText(visit, previous ? "查看上一版" : "查看公開展覽");
-    visit.title = Number.isInteger(model.liveCount) ? "查看正式站的 " + model.liveCount + " 件作品" : "查看公開展覽";
-    if (dialog.open) renderReview();
+    refresh.hidden = remedy === "refresh";
+    refresh.disabled = !model.canRefresh || sending;
+    paintDetails();
   }
-  publish.onclick = () => {
-    if (publish.disabled || dialog.open) return;
-    approvedSource = model.sourceAtCheck;
-    renderReview(true);
-    dialog.showModal();
-  };
-  dialog.querySelector("[data-act=cancel-publish]").onclick = () => dialog.close();
-  confirm.onclick = async () => {
-    if (confirm.disabled || submitting || !dialog.open) return;
-    submitting = true;
-    dialog.close();
-    update(model);
-    try { await onConfirm(approvedSource); }
-    finally { submitting = false; update(model); }
-  };
+  details.ontoggle = paintDetails;
+  resolve.onclick = () => remedy === "refresh" ? onRefresh() : onResolve(remedy);
   refresh.onclick = onRefresh;
-  update({state: "checking"});
-  return {
-    update,
-    dispose() {
-      disposed = true;
-      if (dialog.open) dialog.close();
-      bar.remove();
-      dialog.remove();
-    },
+  publish.onclick = async () => {
+    if (publish.disabled || sending) return;
+    sending = true;
+    const approved = model.sourceAtCheck;
+    update(model);
+    try { await onConfirm(approved); }
+    finally { sending = false; update(model); }
   };
+  update({state:"checking"});
+  return {update, dispose() { disposed = true; bar.remove(); }};
 }

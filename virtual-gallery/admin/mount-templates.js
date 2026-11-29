@@ -1,9 +1,11 @@
+import { paintWallMount } from "./mount-editor.js?v=simple70";
+import { mountSpec } from "../mount-spec.js?v=desk33";
 import { mountFields } from "../mount-fields.js?v=desk33";
 
 // Explicit defaults replace any decoration inherited from the destination's library record.
 function snapshot(art) {
   const base = {
-    mount: art.mount === "掛軸" ? "掛軸" : "畫框",
+    mount: "畫框",
     frame: "木框", finish: "霧面", mat: .07, frameWidth: .06, depth: .05,
   };
   return Object.fromEntries(mountFields.map(key => [key, art[key] ?? base[key] ?? null]));
@@ -26,53 +28,95 @@ const recipes = [
   ["設計", "海報窄邊鋁框", {mount:"畫框", frame:"金屬框", profile:"平框", metalFinish:"鋁合金", frameWidth:.012, mat:0, depth:.022, surfaceSheen:.38}],
   ["設計", "設計原木浮框", {mount:"畫框", frame:"木框", profile:"浮框", woodSpecies:"白橡木", frameWidth:.026, mat:0, depth:.04, surfaceSheen:.20}],
   ["設計", "設計輸出硬板裱", {mount:"無框板裱", frame:"無框", frameWidth:0, mat:0, boardMaterial:"發泡板", boardThickness:.01, wallStandoff:0, surfaceSheen:.14}],
+  ["無框", "無框只加厚度", {mount:"無框板裱", frame:"無框", frameWidth:0, mat:0, boardMaterial:"木質板", boardThickness:.01, wallStandoff:0}],
 ];
 
-function recipePicker(apply) {
+const featured = ["胡桃木浮框","月白宣和裱","攝影白卡典藏框","無框只加厚度"];
+const categories = [
+  ["書法", /書法|書藝|篆刻|書道/], ["水墨", /水墨|國畫|山水|工筆/],
+  ["攝影", /攝影|相片|照片/], ["設計", /設計|海報|印刷/],
+  ["油畫", /油畫|油彩/], ["西畫", /西畫|水彩|版畫|素描|粉彩/],
+];
+function initialFamily(art) {
+  const family = categories.find(([,pattern]) => pattern.test(art.category || ""));
+  if (family) return family[0];
+  if (["手卷","冊頁","鏡片"].includes(art.mount)) return "水墨";
+  if (art.mount === "掛軸") return "書法";
+  return "精選";
+}
+
+function preview(settings) {
+  const example = { ...settings, width:.58, height:.46 };
+  if (example.mount === "掛軸") {example.width=.37;example.height=.67;}
+  if (example.mount === "手卷") {example.width=1.48;example.height=.36;}
+  const spec = mountSpec(example);
+  const scale = Math.min(79/spec.width,46/spec.height);
+  const stage = document.createElement("span");
+  stage.className = "mount-swatch-stage";
+  stage.setAttribute("aria-hidden","true");
+  const piece = document.createElement("span");
+  piece.className = "mount-swatch-piece";
+  Object.assign(piece.style, {
+    width:example.width*scale+"px",height:example.height*scale+"px",
+    marginLeft:-(spec.left+spec.right)*scale/2+"px",marginTop:(spec.bottom+spec.top)*scale/2+"px",
+  });
+  paintWallMount(piece,example);
+  const paper = document.createElement("i");
+  paper.className="mount-swatch-paper";
+  if (spec.isBoard) {
+    paper.style.boxShadow="1px 1px 0 "+spec.boardEdgeColor+", 2px 2px 0 "+spec.boardEdgeColor;
+    if (spec.isAcrylic) paper.classList.add("acrylic");
+  }
+  piece.append(paper);
+  stage.append(piece);
+  return stage;
+}
+
+const lastFilter = new Map();
+
+function recipePicker(artwork, apply) {
+  const art = () => typeof artwork === "function" ? artwork() : artwork;
   const section = document.createElement("div");
   section.className = "mount-recipe-picker";
   const label = document.createElement("label");
-  label.textContent = "依作品類型選裝裱";
-  const list = document.createElement("select");
-  const empty = new Option("選擇搭配", "");
-  list.setAttribute("aria-label", "依作品類型選裝裱");
-  list.add(empty);
-  const families = document.createElement("div");
-  families.className = "mount-family-picker";
-  families.setAttribute("role","group");
-  families.setAttribute("aria-label","裝裱搭配分類");
-  function selectFamily(family) {
-    let group;
-    list.replaceChildren(empty);
-    recipes.forEach(([medium, title], index) => {
-      if (family !== "全部" && family !== medium) return;
-      if (group?.label !== medium) {
-        group = document.createElement("optgroup");
-        group.label = medium;
-        list.append(group);
-      }
-      group.append(new Option(title, String(index)));
-    });
-    for (const button of families.children)
-      button.setAttribute("aria-pressed",String(button.dataset.mountFamily===family));
-    if(family!=="全部")list.selectedIndex=1;
-    load.disabled=!list.value;
+  label.className = "mount-recipe-filter";
+  label.append("裝裱樣式");
+  const filter = document.createElement("select");
+  filter.setAttribute("aria-label","篩選裝裱樣式");
+  for (const family of ["精選", ...categories.map(([name])=>name), "無框", "全部"]) {
+    filter.add(new Option(family,family));
   }
-  for(const family of ["全部","攝影","設計"]) {
-    const button=document.createElement("button");
-    button.type="button";button.dataset.mountFamily=family;button.textContent=family;
-    button.onclick=()=>selectFamily(family);
-    families.append(button);
+  filter.value = lastFilter.get(art().id) || initialFamily(art());
+  label.append(filter);
+  const grid = document.createElement("div");
+  grid.className = "mount-recipe-cards";
+  grid.setAttribute("role","group");
+  grid.setAttribute("aria-label","套用裝裱樣式");
+  const buttons = recipes.map(([family,title,options]) => {
+    const settings = snapshot(options);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.mountRecipe = title;
+    const name = document.createElement("span");
+    name.textContent = title;
+    button.append(preview(settings),name);
+    button.onclick = () => { apply(settings); };
+    grid.append(button);
+    return {button,settings,family,title};
+  });
+  function update() {
+    const settings = snapshot(art());
+    for(const recipe of buttons) {
+      recipe.button.hidden = !(filter.value === "全部" || filter.value === recipe.family ||
+        filter.value === "精選" && featured.includes(recipe.title));
+      const exact = mountFields.every(key => settings[key] === recipe.settings[key]);
+      recipe.button.setAttribute("aria-pressed",String(exact));
+    }
   }
-  label.append(list);
-  const load = document.createElement("button");
-  load.type = "button";
-  load.textContent = "套用搭配";
-  load.disabled = true;
-  list.onchange = () => { load.disabled = !list.value; };
-  load.onclick = () => {
-    if (list.value) apply(snapshot(recipes[Number(list.value)][2]));
-  };
+  const initial = snapshot(art());
+  const current = buttons.find(recipe => mountFields.every(key=>initial[key] === recipe.settings[key]));
+  if (!lastFilter.has(art().id) && current) filter.value = current.family;
+  filter.onchange = () => {lastFilter.set(art().id, filter.value);update();};
   const reference = document.createElement("a");
   reference.href = "https://ws.tfri.gov.tw/001/Upload/OldFile/files/116%E5%B0%88%E8%A8%8A_%E6%9E%97%E6%A5%AD%E8%AB%96%E5%A3%8708.pdf";
   reference.target = "_blank";
@@ -85,9 +129,9 @@ function recipePicker(apply) {
   classification.rel = "noopener noreferrer";
   classification.textContent = "農業部裝裱分類";
   source.append(classification, " · ", reference);
-  selectFamily("全部");
-  section.append(families, label, load, source);
-  return section;
+  update();
+  section.append(label, grid, source);
+  return {section, update};
 }
 
 export function mountTemplates(host, artwork, apply, db, changed) {
@@ -117,7 +161,8 @@ export function mountTemplates(host, artwork, apply, db, changed) {
   const form = document.createElement("div");
   form.append(label, save, choose, actions, status);
   details.append(summary, form);
-  host.replaceChildren(recipePicker(apply), details);
+  const picker = recipePicker(artwork, apply);
+  host.replaceChildren(picker.section, details);
 
   function button(text) {
     const el = document.createElement("button");
@@ -166,4 +211,5 @@ export function mountTemplates(host, artwork, apply, db, changed) {
     status.textContent = "已刪除常用樣式。";
   };
   refresh();
+  return picker.update;
 }

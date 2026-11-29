@@ -1,4 +1,4 @@
-import {lobbyPage} from "./lobby-page.js?v=office67";
+import {lobbyPage} from "./lobby-page.js?v=arrival70";
 
 const $ = (id) => document.getElementById(id),
   node = (tag, txt) => {
@@ -208,7 +208,6 @@ function offerCatalogue(message) {
 async function enter(workId,throughDoor=false) {
   const target=current.works.find(work=>work.id===workId);
   if(target)$("room").value=target.room;
-  if(!privatePreview)returningFromHall=true;
   let n = ++seq;
   disposeViewer();
   $("visit").hidden = false;
@@ -525,14 +524,20 @@ function showCatalogue(visible) {
   }
   for(const el of [hero,$("exhibits"),$("works"),$("cards"),$("worksLink")])el.hidden=!visible;
 }
-let lastRoute, returningFromHall=false;
+let lastRoute;
+let collectionReady=false;
 const doors=[];
 let incomingDoor;
 function loadRoomRenderer() {return import("./gallery.js?v=return66");}
 const lobby=lobbyPage(door=>{
   incomingDoor=door;
   openRoom(door.show,door.room);
-},()=>{loadRoomRenderer().catch(()=>{});});
+},()=>{loadRoomRenderer().catch(()=>{});},zone=>{
+  // Record an actual crossing without rebuilding the scene under the moving visitor.
+  const url=entranceUrl(zone==="lobby");
+  if(url.href!==location.href)history.pushState(null,"",url);
+  lastRoute=location.href;
+});
 function showEntrance() {
   const expanded=visit.classList.contains("expanded");
   const exit=leave();
@@ -547,7 +552,8 @@ function showEntrance() {
   $("hallEntrance").hidden=false;
   document.title="展場大廳｜虛擬策展工作室";
   $("entranceLink").setAttribute("aria-current","page");
-  lobby.open(doors,returningFromHall,exit,expanded);
+  const zone=new URL(location.href).searchParams.get("entry")==="lobby" ? "lobby" : "grounds";
+  lobby.open(doors,zone,exit,expanded);
 }
 function restorePageFocus(target,exit) {
   const focus=()=>{if(target.getClientRects().length)target.focus({preventScroll:true});};
@@ -587,12 +593,13 @@ function displayShow(show,room,work,catalogue) {
   }
 }
 function applyRoute() {
-  if(!shows.length || lastRoute===location.href || privatePreview)return;
+  if(lastRoute===location.href || privatePreview)return;
+  if(!collectionReady && location.hash && location.hash!=="#entrance")return;
   lastRoute=location.href;
   const params=new URLSearchParams(location.search);
   const show=shows.find(s=>"#"+encodeURIComponent(s.id)===location.hash);
   if(show)displayShow(show,params.get("room"),params.get("work"),params.get("view")==="works");
-  else if(["#exhibits","#works"].includes(location.hash)) {
+  else if(shows.length && ["#exhibits","#works"].includes(location.hash)) {
     displayShow(current || shows[0],null,null,true);
     if(location.hash==="#works")$("works").scrollIntoView();
   } else showEntrance();
@@ -639,7 +646,8 @@ function drawEntrance() {
       card.append(caption,arrow);list.append(card);
     }
   }
-  $("hallStatus").textContent="開放參觀 · "+list.childElementCount+" 個展廳";
+  $("hallStatus").textContent=list.childElementCount ? "開放參觀 · "+list.childElementCount+" 個展廳" : "目前休展，仍可參觀園區與大廳。";
+  lobby.setRooms(doors);
 }
 function entranceUrl(inside){
   const url=visitUrl();
@@ -648,7 +656,9 @@ function entranceUrl(inside){
   return url;
 }
 $("entranceLink").href=entranceUrl(false);
-$("entranceLink").onclick=e=>linkAction(e,()=>{returningFromHall=false;go(entranceUrl(false));});
+$("entranceLink").onclick=e=>linkAction(e,()=>go(entranceUrl(false)));
+$("backToGrounds").href=entranceUrl(false);
+$("backToGrounds").onclick=e=>linkAction(e,()=>go(entranceUrl(false)));
 $("backToEntrance").onclick=()=>go(entranceUrl(true));
 $("portalBack").onclick=()=>history.back();
 $("worksLink").onclick=e=>linkAction(e,()=>$("works").scrollIntoView());
@@ -676,14 +686,17 @@ function collectionStatus(message, retry) {
 }
 
 async function openCollection() {
+  $("reloadDirectory").hidden=true;
+  $("hallStatus").textContent="正在讀取展廳名錄…";
   try {
     shows=(await loadExhibitions()).filter(s=>s.works?.length);
-    if(!shows.length) {
+    collectionReady=true;
+    if(!shows.length && privatePreview) {
       collectionStatus("目前休展",false);
       return;
     }
     $("collection-status")?.remove();
-    $("backToEntrance").hidden=$("entranceLink").hidden=privatePreview;
+    $("backToEntrance").parentElement.hidden=$("entranceLink").hidden=privatePreview;
     for(const control of [$("shows"),$("visitShows")]) {
       control.replaceChildren(...shows.map((s,i)=>new Option(s.title,i)));
       control.onchange=()=>{
@@ -695,7 +708,12 @@ async function openCollection() {
     if(privatePreview)displayShow(shows[0],null,previewWork || new URLSearchParams(location.search).get("work"),false);
     else {drawEntrance();applyRoute();}
   } catch {
-    collectionStatus("展覽資料暫時無法讀取",!embeddedPreview);
+    if(!privatePreview && (!location.hash || location.hash==="#entrance")){
+      $("hallStatus").textContent="展廳名錄暫時無法讀取，仍可參觀園區與大廳。";
+      $("reloadDirectory").hidden=false;
+    }else collectionStatus("展覽資料暫時無法讀取",!embeddedPreview);
   }
 }
+$("reloadDirectory").onclick=openCollection;
+applyRoute();
 openCollection();

@@ -1,10 +1,10 @@
 // The public room directory remains usable while WebGL loads or when it is unavailable.
-export function lobbyPage(enterRoom,prepareRoom) {
+export function lobbyPage(enterRoom,prepareRoom,recordZone) {
   const el=id=>document.getElementById(id), entrance=el("hallEntrance"), stage=el("lobbyStage");
   const panel=el("lobbyDirectoryPanel"), directory=el("lobbyDirectory"), message=el("lobbyMessage");
   const enter=el("lobbyEnterDoor"), expand=el("lobbyExpand"), home=el("lobbyHome"), retry=el("lobbyRetry");
   let scene, sceneEvents, generation=0, active=false, unavailable=false, fallbackFull=false, quietTimer, zone="grounds";
-  let rooms=[], returningFromHall=false, pointer, crossing=false, waitTimer, blend;
+  let rooms=[], pointer, crossing=false, waitTimer, blend, pendingEntry=false;
   const fullscreen=()=>document.fullscreenElement===document.documentElement || fallbackFull;
   function reveal() {
     clearTimeout(quietTimer);
@@ -32,7 +32,7 @@ export function lobbyPage(enterRoom,prepareRoom) {
   };
   document.addEventListener("fullscreenchange",()=>{if(active)syncFullscreen();});
   function showDirectory() {
-    if(!active || crossing || !rooms.length)return;
+    if(!active || crossing)return;
     prepareRoom();
     scene?.setPaused(true);
     reveal();
@@ -43,7 +43,7 @@ export function lobbyPage(enterRoom,prepareRoom) {
   }
   directory.onclick=showDirectory;
   el("lobbyDirectoryClose").onclick=()=>panel.close();
-  panel.addEventListener("cancel",e=>{if(unavailable)e.preventDefault();});
+  panel.addEventListener("cancel",e=>{if(unavailable && zone==="lobby")e.preventDefault();});
   panel.addEventListener("close",()=>{
     if(!active || panel.open || unavailable || crossing)return;
     scene?.setPaused(false);
@@ -51,10 +51,15 @@ export function lobbyPage(enterRoom,prepareRoom) {
     reveal();
   });
   home.onclick=()=>{panel.close();scene?.setPaused(false);scene?.home();};
-  enter.onclick=()=>{if(zone==="grounds")scene?.enterMuseum();};
+  enter.onclick=()=>{
+    if(zone!=="grounds")return;
+    if(unavailable){showDirectory();return;}
+    if(scene)scene.enterMuseum();
+    else {pendingEntry=true;enter.disabled=true;}
+  };
   enter.addEventListener("focus",reveal);
-  el("lobbyReturnGrounds").onclick=()=>{
-    panel.close();
+  el("lobbyGrounds").onclick=()=>{
+    if(panel.open)panel.close();
     scene?.setPaused(false);
     scene?.exitMuseum();
     stage.querySelector("canvas")?.focus({preventScroll:true});
@@ -90,7 +95,7 @@ export function lobbyPage(enterRoom,prepareRoom) {
     stage.setAttribute("aria-label",outside ? "可步行的美術館園區" : "可步行的 3D 展場大廳");
     stage.querySelector("canvas")?.setAttribute("aria-label",outside ? "美術館園區" : "展場大廳");
     el("lobbyHint").textContent=outside ? "拖曳環顧 · 沿石徑入館" : "點石牌上的廳名入場，拖曳空白處環顧";
-    el("lobbyReturnGrounds").hidden=outside || unavailable;
+    el("lobbyGrounds").hidden=outside || unavailable;
     home.textContent=outside ? "回到園區起點" : "回到大廳起點";
     el("lobbyDirectoryClose").textContent=outside ? "返回園區" : "返回大廳";
     document.title=el("entranceTitle").textContent+"｜虛擬策展工作室";
@@ -106,37 +111,52 @@ export function lobbyPage(enterRoom,prepareRoom) {
   function failed() {
     destroyScene();
     unavailable=true;
-    enter.hidden=el("lobbyReturnGrounds").hidden=true;
-    message.textContent="此裝置暫時無法顯示 3D 大廳。";
+    const outside=zone==="grounds";
+    enter.hidden=!outside;
+    enter.disabled=false;
+    enter.querySelector("span").textContent="瀏覽展廳";
+    enter.setAttribute("aria-label","瀏覽展廳名錄");
+    el("lobbyGrounds").hidden=true;
+    message.textContent="此裝置可使用展廳名錄參觀。";
     message.hidden=false;
-    el("hallStatus").textContent="3D 大廳暫時無法顯示，可從名錄選展廳。";
-    el("lobbyDirectoryClose").hidden=home.hidden=el("lobbyHint").hidden=el("lobbyGuide").hidden=true;
+    if(rooms.length)el("hallStatus").textContent="請從名錄選擇展廳。";
+    el("lobbyDirectoryClose").hidden=!outside;
+    home.hidden=el("lobbyHint").hidden=el("lobbyGuide").hidden=true;
     retry.hidden=false;
-    showDirectory();
-    el("hallList").querySelector("a")?.focus({preventScroll:true});
-    panel.scrollTop=0;
+    if(!outside){
+      showDirectory();
+      el("hallList").querySelector("a")?.focus({preventScroll:true});
+      panel.scrollTop=0;
+    }
+
   }
-  async function start(exit) {
+  async function start(startZone,exit) {
     destroyScene();
     const version=generation;
     unavailable=false;
     retry.hidden=true;
     home.disabled=true;
     home.hidden=el("lobbyDirectoryClose").hidden=el("lobbyGuide").hidden=false;
-    el("hallStatus").textContent="開放參觀 · "+rooms.length+" 個展廳";
-    const startZone=returningFromHall || new URLSearchParams(location.search).get("entry")==="lobby" ? "lobby" : "grounds";
+    pendingEntry=startZone==="grounds" && enter.hasAttribute("data-requested");
+    enter.removeAttribute("data-requested");
     setZone(startZone);
-    enter.disabled=true;
-    message.textContent=startZone==="lobby" ? "正在開啟展場大廳…" : "正在載入空間…";message.hidden=false;
+    enter.disabled=pendingEntry;
+    enter.querySelector("span").textContent="進入大廳";
+    enter.setAttribute("aria-label","進入展場大廳");
+    el("lobbyGrounds").disabled=true;
+    message.textContent=startZone==="lobby" ? "正在開啟展場大廳…" : "正在開啟戶外園區…";message.hidden=false;
     el("lobbyHint").hidden=true;
     try {
-      const {createLobby}=await import("./lobby.js?v=return66");
+      const {createLobby}=await import("./lobby.js?v=arrival70");
       if(!active || version!==generation)return;
       const signs=rooms.map(({title,room})=>({title,room}));
       scene=createLobby(stage,signs,index=>{
         if(active && !panel.open && rooms[index])enterRoom(rooms[index]);
       },{
-        startZone,onZone:setZone,onDirectory:showDirectory,
+        startZone,onZone:value=>{
+          if(zone!==value)recordZone(value);
+          setZone(value);
+        },onDirectory:showDirectory,
         onTravel:walking=>entrance.classList.toggle("portal-walking",walking)
       });
       const canvas=stage.querySelector("canvas");
@@ -147,14 +167,16 @@ export function lobbyPage(enterRoom,prepareRoom) {
       },{once:true,signal:sceneEvents.signal});
       home.disabled=false;
       enter.disabled=false;
+      el("lobbyGrounds").disabled=false;
       message.hidden=true;
       el("lobbyHint").hidden=false;
       if(panel.open)scene.setPaused(true);
+      else if(pendingEntry)scene.enterMuseum();
       await exit;
       if(active && !panel.open && version===generation)canvas.focus({preventScroll:true});
     } catch {if(active && version===generation)failed();}
   }
-  retry.onclick=()=>{unavailable=false;panel.close();start();};
+  retry.onclick=()=>{unavailable=false;panel.close();start(zone);};
   function resetCrossing() {
     clearTimeout(waitTimer);
     blend?.cancel();
@@ -165,13 +187,17 @@ export function lobbyPage(enterRoom,prepareRoom) {
     entrance.classList.remove("portal-approach","portal-outgoing","portal-blending","portal-walking");
   }
   return {
-    open(doors,fromHall,exit,expanded) {
+    setRooms(doors) {
+      rooms=doors;
+      if(active)scene?.setDoors(rooms.map(({title,room})=>({title,room})));
+    },
+    open(doors,zone,exit,expanded) {
       resetCrossing();
-      active=true;rooms=doors;returningFromHall=fromHall;fallbackFull=expanded;
+      active=true;rooms=doors;fallbackFull=expanded;
       document.body.classList.add("in-lobby");
       directory.disabled=false;
       syncFullscreen();
-      start(exit);
+      start(zone,exit);
     },
     choose(index) {
       if(!active || !scene || unavailable || crossing)return false;

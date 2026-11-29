@@ -3,7 +3,7 @@ import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=lobby35";
 import { buildMuseumGrounds } from "./museum-grounds.js?v=depth61";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=glass60";
-import { buildLobby } from "./lobby-interior.js?v=plaques65";
+import { buildLobby } from "./lobby-interior.js?v=arrival70";
 
 const eyeHeight = 1.60;
 const arrivalPitch = .085;
@@ -474,14 +474,8 @@ export function createLobby(host, doors, onEnter, options = {}) {
       release(discard || !clean);
     }
   }
-  try {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
-    renderer.outputColorSpace = T.SRGBColorSpace;
-    renderer.toneMapping = T.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.04;
-    interior = buildLobby(T, scene, doors, {...plan, invalidate});
-    floorReflection=createFloorReflection(T,renderer,scene,interior.reflectionFloor,invalidate);
-    grounds = buildMuseumGrounds(T,scene,{halfWidth:plan.halfWidth,halfDepth:plan.halfDepth,panorama:interior.panorama,invalidate});
+  function updateOcclusion(){
+    opaqueMeshes.length=0;
     scene.updateMatrixWorld(true);
     scene.traverseVisible(mesh=>{
       if(!mesh.isMesh || !mesh.geometry || !camera.layers.test(mesh.layers))return;
@@ -492,6 +486,23 @@ export function createLobby(host, doors, onEnter, options = {}) {
       const bounds=mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld);
       opaqueMeshes.push({mesh,bounds});
     });
+  }
+  function setDoors(next){
+    doors=next;
+    if(!doors.length || interior.signHits.length)return;
+    interior.mountDirectory(doors);
+    updateOcclusion();
+    invalidate();
+  }
+  try {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
+    renderer.outputColorSpace = T.SRGBColorSpace;
+    renderer.toneMapping = T.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.04;
+    interior = buildLobby(T, scene, doors, {...plan, invalidate});
+    floorReflection=createFloorReflection(T,renderer,scene,interior.reflectionFloor,invalidate);
+    grounds = buildMuseumGrounds(T,scene,{halfWidth:plan.halfWidth,halfDepth:plan.halfDepth,panorama:interior.panorama,invalidate});
+    updateOcclusion();
     host.append(canvas);
     stick = mobileControls(host, turn, () => paused || disposed || Boolean(approach), {
       toggle: document.getElementById("lobbyGyro"),
@@ -538,5 +549,5 @@ export function createLobby(host, doors, onEnter, options = {}) {
     dispose(true);
     throw error;
   }
-  return { dispose,setPaused,enterDoor:enter,enterMuseum,exitMuseum,home };
+  return { dispose,setDoors,setPaused,enterDoor:enter,enterMuseum,exitMuseum,home };
 }

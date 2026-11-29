@@ -34,8 +34,18 @@ function elem(tag, text, className) {
 }
 
 const openSections = new Set();
+const exhibitUndo = new WeakMap();
 
-export function mountEditor(host, art, save, addTemplates) {
+export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrides=()=>art}={}) {
+  let histories = exhibitUndo.get(exhibit);
+  if (!histories) exhibitUndo.set(exhibit, histories = new Map());
+  const heading = elem("div",undefined,"mount-current");
+  const current = elem("strong"), undo = elem("button","復原上次調整");
+  current.setAttribute("aria-live","polite");
+  undo.type="button";
+  undo.dataset.mountUndo="";
+  heading.append(current,undo);
+  let refreshRecipes;
   const title = host.querySelector("legend");
   host.onkeydown = e => {
     if (e.code === "Space" && e.target.closest("button,summary")) e.stopPropagation();
@@ -59,9 +69,16 @@ export function mountEditor(host, art, save, addTemplates) {
     const isScroll=spec.isScroll, isHand=spec.isHandscroll, textile=isScroll || isHand;
     const album=spec.isAlbum, mirror=spec.isMirror, board=spec.isBoard, frameMount=!textile && !album && !board;
     const isFramed = frameMount && art.frame !== "無框";
+    const formName = isScroll ? spec.scrollStyle+"掛軸" : isHand ? spec.handscrollStyle :
+      album ? spec.albumStyle+"冊頁" : board || mirror ? art.mount :
+      isFramed ? spec.frame+"・"+spec.profile : "無框";
+    if(current.textContent!==formName)current.textContent=formName;
+    const last=histories.get(art.id);
+    undo.hidden=!last || !Object.keys(last.after).every(key=>Object.is(art[key],last.after[key]));
+    refreshRecipes?.();
     const visibility = {
       scroll:isScroll, hand:isHand, textile, album, mirror, silk:textile || mirror, board,
-      acrylic:spec.isAcrylic, trim:!board, finishable:isFramed || board,
+      acrylic:spec.isAcrylic, trim:!board, extraSizes:isFramed || textile || mirror, finishable:isFramed || board,
       picture:frameMount, framed:isFramed, card:frameMount && !mirror, materials:!album,
       paperColor:isHand || frameMount && !mirror,
       wood: isFramed && art.frame !== "金屬框", metal: isFramed && art.frame === "金屬框",
@@ -98,6 +115,7 @@ export function mountEditor(host, art, save, addTemplates) {
         " · 背板 "+mm(backing)+" mm"+(cover ? " · 壓克力 "+mm(cover)+" mm" : "")+
         "　總厚 "+mm(backing+cover)+" mm";
     }
+    for (const summary of host.querySelectorAll("[data-sample-value]")) summary.textContent = spec[summary.dataset.sampleValue];
     for (const button of host.querySelectorAll("[data-mount-sample]")) {
       button.setAttribute("aria-pressed", String(spec[button.dataset.sampleKey] === button.dataset.mountSample));
     }
@@ -152,7 +170,7 @@ export function mountEditor(host, art, save, addTemplates) {
       "aria-pressed", Object.entries(colors).every(([key, value]) => spec[key].toLowerCase() === value)
     ));
   }
-  function apply(patch) {
+  function apply(patch, gesture) {
     const delta = {...patch};
     if (delta.profile === "立體盒框" && art.profile !== delta.profile && !("depth" in delta) && art.floatLift == null) {
       delta.depth = Math.max(.06, mountSpec(art).depth);
@@ -163,10 +181,36 @@ export function mountEditor(host, art, save, addTemplates) {
       const lift = Math.min(next.floatLift, availableLiftCm(next) / 100);
       if (lift !== (delta.floatLift ?? art.floatLift)) delta.floatLift = lift;
     }
-    Object.assign(art, delta);
+    // Keep the original inherited-versus-overridden value so undo follows later library edits.
+    const previous = histories.get(art.id);
+    const step = gesture && previous?.gesture === gesture ? previous : {before:{}, after:{}, inherited:[], gesture};
+    const local = overrides();
+    for (const key of Object.keys(delta)) {
+      if (Object.is(delta[key],art[key]) || (delta[key] == null && art[key] == null)) {
+        delete delta[key];
+        continue;
+      }
+      if (!Object.hasOwn(step.before,key)) {
+        step.before[key]=art[key];
+        if (!Object.hasOwn(local,key)) step.inherited.push(key);
+      }
+      step.after[key]=delta[key];
+    }
+    if (!Object.keys(delta).length) return;
+    histories.set(art.id,step);
+    Object.assign(art,delta);
     save(delta);
     refresh();
   }
+  undo.onclick = () => {
+    const step=histories.get(art.id);
+    if (!step || undo.hidden) return;
+    histories.delete(art.id);
+    Object.assign(art,step.before);
+    save(step.before,step.inherited);
+    refresh();
+    host.querySelector("[data-mount-recipe]:not([hidden])")?.focus({preventScroll:true});
+  };
   function section(title, when) {
     const group = elem(title ? "details" : "div", undefined, "mount-section");
     if (when) group.dataset.mountWhen = when;
@@ -185,7 +229,10 @@ export function mountEditor(host, art, save, addTemplates) {
     return grid;
   }
   function shapeSamples(key, caption, when) {
-    const grid = section("比較" + caption, when);
+    const grid = section(caption, when);
+    const current = elem("small",undefined,"mount-recap");
+    current.dataset.sampleValue=key;
+    grid.parentElement.querySelector("summary").append(current);
     grid.className = "mount-samples";
     grid.setAttribute("role", "group");
     grid.setAttribute("aria-label", caption);
@@ -261,6 +308,9 @@ export function mountEditor(host, art, save, addTemplates) {
     if (input.type === "color") wrap.className = "mount-color";
     wrap.append(input);
     parent.append(wrap);
+    let gesture;
+    input.addEventListener("focus",()=>{gesture={};});
+    input.addEventListener("pointerdown",()=>{gesture={};});
     const update = () => {
       if (!input.value || !input.validity.valid) return;
       let value = input.value;
@@ -274,7 +324,7 @@ export function mountEditor(host, art, save, addTemplates) {
         delta.frame = "木框";
         if (!(art.frameWidth > 0)) delta.frameWidth = .04;
       }
-      apply(delta);
+      apply(delta, opts.choices ? null : gesture);
     };
     input.addEventListener("input", update);
     input.addEventListener("change", update);
@@ -288,22 +338,25 @@ export function mountEditor(host, art, save, addTemplates) {
   const cm = (parent, key, label, min, max, when) =>
     control(parent, key, label + "（公分）", {type:"number", min, max}, when);
   const color = (parent, key, label, when) => control(parent, key, label, {type:"color"}, when);
-  host.replaceChildren(title,sizeReadout);
+  host.replaceChildren(title,heading,sizeReadout);
+  const quick=section();
+  quick.classList.add("mount-quick-dimensions");
+  cm(quick, "frameWidth", "框寬", 0, 50, "framed");
+  cm(quick, "mat", "裱邊寬", 0, 50,"trim");
+  control(quick,"boardThickness","背板厚度（mm）",{type:"number",min:1,max:50,factor:1000},"board");
+  const custom=elem("details",undefined,"mount-custom");
+  custom.append(elem("summary","自訂裝裱細節"));
+  custom.open=openSections.has("自訂裝裱細節");
+  custom.ontoggle=()=>{
+    if (!custom.isConnected) return;
+    if (custom.open) openSections.add("自訂裝裱細節");
+    else openSections.delete("自訂裝裱細節");
+  };
   const form = section();
   select(form, "mount", "裝裱方式", ["畫框", "掛軸", "手卷", "冊頁", "鏡片", "無框板裱", "壓克力面裱"]);
-  const plain=elem("button","無框・只加厚度");
-  plain.type="button";plain.dataset.mountQuick="thickness";
-  plain.onclick=()=>apply({mount:"無框板裱",frame:"無框",frameWidth:0,mat:0,profile:null,
-    boardMaterial:mountSpec(art).boardMaterial,boardThickness:art.boardThickness || .01,wallStandoff:0});
-  form.append(plain);
   select(form, "frame", "框材", ["木框", "金屬框", "無框"], "picture");
-  select(form, "profile", "框型", mountChoices.profile, "framed");
-  select(form, "scrollStyle", "掛軸形式", mountChoices.scrollStyle, "scroll");
-  select(form, "handscrollStyle", "手卷形式", mountChoices.handscrollStyle, "hand");
-  select(form, "albumStyle", "冊頁裝式", mountChoices.albumStyle, "album");
   const boards=section(undefined,"board");
   const mm=(key,label,min,max,when)=>control(boards,key,label+"（mm）",{type:"number",min,max,factor:1000},when);
-  mm("boardThickness","背板厚度",1,50);
   color(boards,"boardEdgeColor","側邊顏色");
   select(boards,"boardMaterial","背板材質",mountChoices.boardMaterial);
   mm("wallStandoff","離牆距離",0,120);
@@ -320,7 +373,7 @@ export function mountEditor(host, art, save, addTemplates) {
   }
   crossSection.append(elem("strong","側面剖面　牆 → 作品正面"),sectionBar,caption);
   boards.after(crossSection);
-  shapeSamples("profile", "框條剖面", "framed");
+  shapeSamples("profile", "框型", "framed");
   shapeSamples("scrollStyle", "裱式小樣", "scroll");
   shapeSamples("handscrollStyle", "手卷小樣", "hand");
   shapeSamples("albumStyle", "冊頁單開小樣", "album");
@@ -371,13 +424,10 @@ export function mountEditor(host, art, save, addTemplates) {
   };
   colors.after(restore);
 
-  const specs = section("實際規格","trim");
+  const specs = section("其他尺寸","extraSizes");
   const sizeValue = recap(specs);
-  cm(specs, "frameWidth", "框寬", 0, 50, "framed");
   cm(specs, "depth", "框深", 1, 50, "framed");
   cm(specs, "floatLift", "畫心墊高", 0, 20, "box");
-  // A single mat field stores the side margin of either mount.
-  cm(specs, "mat", "卡紙／裱邊寬", 0, 50);
   cm(specs, "mirrorEnd", "上下天地寬", 0, 50, "mirror");
   cm(specs, "topBorder", "天頭高度", 0, 200, "scroll");
   cm(specs, "bottomBorder", "地頭高度", 0, 200, "scroll");
@@ -389,12 +439,16 @@ export function mountEditor(host, art, save, addTemplates) {
   proportion.dataset.mountWhen="scroll";
   proportion.onclick=()=>apply({bottomBorder:+(mountSpec(art).topBorder * 2 / 3).toFixed(4)});
   specs.after(proportion);
+  // Only controls relevant to the selected mount are exposed inside the disclosure.
+  const extraSections = [...host.children];
+  custom.append(...extraSections.slice(extraSections.indexOf(form.parentElement)));
+  host.append(custom);
   const templates = elem("div", undefined, "mount-section");
   host.append(templates);
-  addTemplates(templates, apply);
+  refreshRecipes = addTemplates(templates, apply);
   const recipes=templates.querySelector(".mount-recipe-picker");
   if (recipes) {
-    form.parentElement.before(recipes);
+    sizeReadout.before(recipes);
     const source = recipes.querySelector("small");
     if (source) {
       const references = elem("details", undefined, "mount-section mount-reference");

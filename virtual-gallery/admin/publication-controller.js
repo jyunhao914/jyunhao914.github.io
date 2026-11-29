@@ -1,10 +1,10 @@
 import {cachedPublication, readPublication, publicationState, publicationChanges} from "./storage.js?v=publish69";
-import {createPublicationControls, publicationTitle} from "./publication-ui.js?v=publish69";
+import {createPublicationControls, publicationTitle} from "./publication-ui.js?v=simple70";
 
 const pending = state => state === "deploying" || state === "withdrawing";
 const taipeiDate = new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Taipei"});
 
-export function publicationController({database, revision, draftStatus, commit, updateList}) {
+export function publicationController({database, revision, commit, updateList, onResolve}) {
   const results = new WeakMap();
   let active, controls, editTimer, pollTimer;
 
@@ -27,19 +27,21 @@ export function publicationController({database, revision, draftStatus, commit, 
     const open = live && (!live.start || live.start <= today) && (!live.end || live.end >= today);
     const eligible = show.ids.length > 0 && (!show.start || show.start <= today) && (!show.end || show.end >= today);
     return {
-      ...info, state, operation:context?.operation, draft:draftStatus(), detail:context?.message || "",
+      ...info, state, operation:context?.operation, detail:context?.message || "",
       sourceAtCheck:snapshot ? snapshot.source : context?.approvedSource,
       getChanges:() => snapshot ? publicationChanges(database(), show, snapshot) : [],
       liveCount:live?.works?.length ?? null, liveTitle:live?.title, liveStart:live?.start, liveEnd:live?.end,
       liveUrl:open ? "../#" + encodeURIComponent(show.id) : null,
-      canPublish:Boolean(eligible && !context?.uncertain && !["checking","live","submitting","deploying","withdrawing"].includes(state)),
+      canPublish:Boolean(snapshot && eligible && !context?.uncertain && ["draft","changed","archived","error"].includes(state)),
+      canArchive:Boolean(snapshot && !context?.uncertain && ["draft","changed","live","error"].includes(state)),
       canRefresh:!context?.reading && state !== "submitting"
     };
   }
   function paint() {
     if (!active || !controls) return;
-    controls.update(model(active.show));
-    updateList(show => publicationTitle(model(show)));
+    const current = model(active.show);
+    controls.update(current);
+    updateList(show => publicationTitle(model(show)), current);
   }
   function schedule(context, wait = context.delay) {
     clearTimeout(pollTimer);
@@ -78,7 +80,11 @@ export function publicationController({database, revision, draftStatus, commit, 
     if (!context || context.phase === "submitting") return;
     if (op === "publish" && !model(context.show).canPublish) return;
     // A read begun before submission must not finish verification for this write.
-    if (op === "end") approvedSource = cachedPublication(context.show.id)?.source;
+    if (op === "end") {
+      const checked = cachedPublication(context.show.id);
+      if (!model(context.show).canArchive) return;
+      approvedSource = checked.source;
+    }
     active = {...context, operation:op, approvedSource, reading:false, phase:"submitting", message:"", warning:"", tracking:true, delay:5000};
     const next = active;
     clearTimeout(pollTimer);
@@ -124,7 +130,7 @@ export function publicationController({database, revision, draftStatus, commit, 
       clearTimeout(pollTimer);
       active = {show, reading:false, tracking:false, phase:null, message:"", warning:"", delay:5000};
     }
-    controls = createPublicationControls({host, show, onConfirm:source => submit("publish", source), onRefresh:() => check(active)});
+    controls = createPublicationControls({host, show, onConfirm:source => submit("publish", source), onRefresh:() => check(active), onResolve});
     paint();
     if (switched) check(active);
   }

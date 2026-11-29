@@ -1,6 +1,6 @@
 import { exhibitionCheck } from "./exhibition-check.js?v=desk33";
-import { mountEditor, paintWallMount } from "./mount-editor.js?v=desk33";
-import { mountTemplates } from "./mount-templates.js?v=desk33";
+import { mountEditor, paintWallMount } from "./mount-editor.js?v=simple70";
+import { mountTemplates } from "./mount-templates.js?v=simple70";
 import { readDimensions } from "./dimensions.js";
 import * as wallTools from "./wall-tools.js?v=hall34";
 import {roomSize} from "../room-size.js?v=desk33";
@@ -8,7 +8,7 @@ import { artworkList, artworkDetail } from "./art-preview.js?v=wall24";
 import { bindInventory, inventoryMarkup } from "./desk-inventory.js?v=inventory68";
 import { addToExhibition } from "./inventory-placement.js?v=inventory68";
 import { state, post, versions, exhibition } from "./storage.js?v=publish69";
-import { publicationController } from "./publication-controller.js?v=publish69";
+import { publicationController } from "./publication-controller.js?v=simple70";
 const $ = (s) => document.querySelector(s),
   app = $("#app"),
   status = $("#status");
@@ -50,8 +50,13 @@ const show = () => db.shows.find((x) => x.id === sid),
     );
 let saveMessage="草稿已儲存", saveFailed=false, publicationBusy=false;
 const publications = publicationController({
-  database:() => db, revision:() => generation, draftStatus:() => saveMessage, commit:commitPublication,
-  updateList:label => {
+  database:() => db, revision:() => generation, commit:commitPublication, onResolve:resolvePublication,
+  updateList:(label,current) => {
+    const end=app.querySelector('[data-act="end"]');
+    if(end) {
+      end.disabled=!current.canArchive;
+      end.textContent=current.hasLive || current.hasSource ? "撤展並典藏" : "典藏草稿";
+    }
     for(const row of document.querySelectorAll("#show-list [data-publication-show]")) {
       const item=db.shows.find(s=>s.id===row.dataset.publicationShow);
       if(item) {
@@ -96,7 +101,7 @@ function flush() {
       }
       if(gen===generation)dirty=false;
     }
-    if(saveMessage==="草稿儲存中…")showSaveStatus("草稿已儲存 · 版本 "+db.rev);
+    if(saveMessage==="草稿儲存中…")showSaveStatus("草稿已儲存");
   });
   return chain;
 }
@@ -176,7 +181,7 @@ async function commitPublication(op, selected, approvedSource) {
       db.rev=await post(op,{id:selected.id,rev:db.rev},approvedSource);
       selected.status=op==="end" ? "歷史典藏" : "已發布";
       generation++;
-      if(!dirty)showSaveStatus("草稿已儲存 · 版本 "+db.rev);
+      if(!dirty)showSaveStatus("草稿已儲存");
     });
     await chain;
   } finally {
@@ -351,7 +356,7 @@ function library() {
     return;
   }
   $("#form").innerHTML='<div class="library-return">'+btn("back-library","返回作品清單")+'</div>'+
-    '<div class="art-overview"><div id="art-preview"></div><div class="art-heading-wrap"><h2 id="art-heading" tabindex="-1"></h2><p class="catalog-meta" id="art-summary"></p></div></div>'+
+    '<div class="art-overview"><div id="art-preview"></div><div class="art-heading-wrap"><h2 id="art-heading" tabindex="-1"></h2><p class="catalog-meta" id="art-summary"></p></div><div id="library-mount-destination"></div></div>'+
     '<fieldset class="catalog-basic"><legend>基本資料</legend><div class="fields">'+
     field(a,"title","作品名稱",null,"text","required")+field(a,"artist","創作者")+field(a,"category","分類")+
     field(a,"type","作品類型",["圖片","影片","動態","文字","語音"])+
@@ -369,6 +374,26 @@ function library() {
     $("#art-summary").textContent=[a.artist,a.category,a.type].filter(Boolean).join(" · ");
   }
   updateHeading();refreshPreview();
+  const mountDestination=$("#library-mount-destination");
+  if(db.shows.length) {
+    mountDestination.innerHTML='<label>佈展展覽<select id="mount-show"></select></label>'+btn("library-mount","編輯裝裱");
+    const picker=$("#mount-show"), openMount=mountDestination.querySelector("button");
+    picker.replaceChildren(...db.shows.map(item=>new Option(item.title,item.id)));
+    picker.value=show()?.id || db.shows[0].id;
+    const destination=()=>db.shows.find(item=>item.id===picker.value);
+    const updateMountAction=()=>{openMount.textContent=destination().ids.includes(a.id) ? "編輯裝裱" : "加入並裝裱";};
+    picker.onchange=updateMountAction;
+    updateMountAction();
+    openMount.onclick=()=>{
+      const target=destination();
+      const members=target.ids.map(key=>({...db.arts.find(item=>item.id===key),...target.layout?.[key]}));
+      if(addToExhibition(target,a,members,null))changed();
+      sid=target.id; aid=a.id; unmatchedEntry=null;
+      deskTool="mount"; tab="佈展設定";
+      render();
+      $("#jump-mount")?.focus({preventScroll:true});
+    };
+  }
   action("back-library",()=>{
     libraryDetailOpen=false;
     desk.dataset.detail="false";
@@ -432,6 +457,30 @@ function paintCheckReturn() {
   };
   app.prepend(back);
 }
+function resolvePublication(kind) {
+  if (!show()) return;
+  if (kind === "works") {
+    if (!db.arts.length) {
+      tab="作品資料庫";
+      libraryDetailOpen=false;
+      render();
+      $("#batch")?.focus();
+      return;
+    }
+    Object.assign(inventoryBrowser,{exhibition:sid,available:true,preferred:null,query:""});
+    deskTool="inventory";
+    tab="佈展設定";
+    render();
+    $("#available-query")?.focus({preventScroll:true});
+    $("#desk-panel-inventory")?.scrollIntoView({block:"nearest"});
+  } else if (kind === "schedule") {
+    if (tab !== "展覽管理") { tab="展覽管理"; render(); }
+    const panel=$("#show-info");
+    panel.open=true;
+    const key=show().start && show().start > new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Taipei"}).format() ? "start" : "end";
+    panel.querySelector('[data-key="'+key+'"] input').focus();
+  }
+}
 function manage() {
   const s = show();
   app.innerHTML = '<section class="catalog-desk"><div class="catalog-heading"><h1>展覽管理</h1>' +
@@ -486,9 +535,9 @@ function manage() {
   $("#form").innerHTML = '<section class="show-overview"><h2 id="show-title" tabindex="-1"></h2>' +
     '<p class="catalog-meta"><span id="show-dates"></span> · <span id="show-count"></span></p>' +
     '<div class="catalog-actions">'+btn("layout","進入佈展")+btn("preview","參觀預覽") +
-    '</div><p id="show-first-work" class="catalog-empty" hidden></p>' +
+    '</div>' +
     '<div id="publication-host"></div></section>' +
-    '<details class="catalog-section" id="show-check"><summary>展前檢查 <small id="check-count"></small></summary>'+
+    '<details class="catalog-section" id="show-check"><summary>佈展檢查（選用） <small id="check-count"></small></summary>'+
     '<p id="check-progress"></p><ul id="check-list"></ul></details>'+
     '<details class="catalog-section" id="show-info"><summary>展覽資料與檔期</summary><div class="fields">' +
     field(s,"title","展覽名稱",null,"text","required")+field(s,"description","策展說明",null,"textarea")+
@@ -538,7 +587,7 @@ function manage() {
   }
   function updateCheck() {
     const {works,reviewed,issues}=exhibitionCheck(db,s);
-    $("#check-count").textContent=issues.length ? "待檢查 "+issues.length+" 項" : "檢查完成";
+    $("#check-count").textContent=issues.length ? issues.length+" 項提醒" : "檢查完成";
     $("#check-progress").textContent="已確認掛位 "+reviewed+" / "+works+" 件";
     const defaultAction={schedule:"調整檔期",members:"選擇作品",art:"編輯作品",position:"調整掛點",review:"確認掛位"};
     const rows=issues.map(issue=>{
@@ -556,17 +605,14 @@ function manage() {
     updateCheck();
     $("#show-title").textContent = s.title;
     $("#show-dates").textContent = s.start && s.end ? s.start+" 至 "+s.end :
-      s.start ? s.start+" 起" : s.end ? "至 "+s.end : "未設定展期";
+      s.start ? s.start+" 起" : s.end ? "至 "+s.end : "常設展";
     $("#show-count").textContent = s.ids.length+" 件作品";
     $("#member-count").textContent = "已選 "+s.ids.length+" 件";
     const empty = !s.ids.length;
     $('[data-act="preview"]').disabled = empty;
-    const hint = $("#show-first-work");
-    hint.hidden = !empty;
-    if(empty)hint.textContent = db.arts.length ? "進入佈展即可從作品庫選件。" : "先將作品加入作品資料庫，再回來選件。";
   }
   updateOverview();
-  $("#show-members").open = !s.ids.length;
+  $("#show-members").open = false;
   bind($("#form"),s,k=>{
     if (["title","start","end"].includes(k)) updateOverview();
     if (k === "title") listShows();
@@ -648,7 +694,9 @@ function manage() {
     finally {input.value="";input.disabled=false;}
   };
   action("end", () => {
-    if(confirm("從正式站撤下《"+s.title+"》並保留私人典藏？")) return publications.submit("end");
+    const privateOnly=app.querySelector('[data-act="end"]').textContent==="典藏草稿";
+    const question=privateOnly ? "將草稿《"+s.title+"》收進私人典藏？" : "從正式站撤下《"+s.title+"》並保留私人典藏？";
+    if(confirm(question)) return publications.submit("end");
   });
 }
 async function previewShow(s,work) {
@@ -1049,8 +1097,9 @@ function layout(keepScene=false) {
   action("mountFront",()=>viewer?.focus(nearby.indexOf(a)));
   updateMountViews();
   let mountFrame=0;
-  mountEditor(mountHost,a,delta=>{
+  mountEditor(mountHost,a,(delta,inherited=[])=>{
     patch(a.id,delta);
+    for(const key of inherited)delete s.layout[a.id][key];
     updateMountViews();
     // Input can fire repeatedly while moving the system colour picker or sheen slider.
     // Save every accepted value above and update the existing scene once per frame.
@@ -1085,7 +1134,7 @@ function layout(keepScene=false) {
         panelGap.value=Math.max(0,Math.round(1000*(env.right-env.left-width)/(group.length-1))/10);
       }
     });
-  },(host,apply)=>mountTemplates(host,()=>a,apply,db,changed));
+  },(host,apply)=>mountTemplates(host,()=>a,apply,db,changed),{exhibit:s,overrides:()=>s.layout[a.id] || {}});
   action("review",()=>{patch(a.id,{reviewed:!a.reviewed});layout(true);});
   action("swap",()=>{
     const target=works.find(w=>w.id===$("#swap-target").value);

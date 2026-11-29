@@ -5,7 +5,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1,viewport-fit=cover"
   /><title>美術館園區｜虛擬策展工作室</title
-  ><link rel="stylesheet" href="style.css?v=office67" />
+  ><link rel="stylesheet" href="style.css?v=arrival70" />
   <link rel="stylesheet" href="typography.css?v=hall34">
   <header>
     <strong>虛擬策展工作室</strong>
@@ -13,35 +13,41 @@
   </header>
   <main>
     <section id="hallEntrance" data-zone="grounds" aria-labelledby="entranceTitle">
-      <div id="lobbyStage" aria-describedby="lobbyHint" aria-label="可步行的 3D 展場大廳"></div>
+      <div id="lobbyStage" aria-describedby="lobbyHint" aria-label="可步行的美術館園區"></div>
       <div class="lobby-head">
         <h1 id="entranceTitle">美術館園區</h1>
         <div class="lobby-tools">
+          <button type="button" id="lobbyGrounds" hidden>
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M20 12H4m6-6-6 6 6 6"/></svg><span>戶外園區</span>
+          </button>
           <button type="button" id="lobbyExpand" aria-label="全螢幕" aria-pressed="false">
             <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path class="expand-icon" d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/><path class="collapse-icon" d="M9 3v6H3m18 0h-6V3m0 18v-6h6m-18 0h6v6"/></svg>
             <span class="lobby-tool-label">全螢幕</span>
           </button>
           <button type="button" id="lobbyDirectory" aria-label="展廳名錄" aria-haspopup="dialog" aria-controls="lobbyDirectoryPanel" disabled>
             <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1"/></svg>
-            <span class="lobby-tool-label">展廳名錄</span>
+            <span class="lobby-directory-label">展廳名錄</span>
           </button>
         </div>
       </div>
-      <p id="lobbyMessage" role="status">正在載入空間…</p>
+      <p id="lobbyMessage" role="status">正在開啟戶外園區…</p>
       <div id="portalWait" hidden><span role="status">正在準備展廳</span><button type="button" id="portalBack">返回大廳</button></div>
-      <button type="button" id="lobbyEnterDoor" aria-label="進入展場大廳" hidden></button>
+      <button type="button" id="lobbyEnterDoor" aria-label="進入展場大廳">
+        <span>進入大廳</span><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+      </button>
       <p id="lobbyHint" class="visually-hidden" hidden>拖曳環顧 · 沿石徑入館</p>
       <dialog id="lobbyDirectoryPanel" aria-labelledby="directoryTitle">
         <div class="entrance-heading"><h2 id="directoryTitle">展廳名錄</h2><button type="button" id="lobbyDirectoryClose" autofocus>返回大廳</button></div>
-        <p id="hallStatus" role="status"></p>
+        <p id="hallStatus" role="status">正在讀取展廳名錄…</p>
+        <button type="button" id="reloadDirectory" hidden>重試名錄</button>
         <nav id="hallList" aria-label="開放展廳"></nav>
         <details id="lobbyGuide" class="gesture-guide">
           <summary>大廳操作指引</summary>
-          <p>從園區沿步道入館，或點右下角箭頭。進入大廳後，點石牌上的廳名即可入場。「第一廳入口」箭頭和走廊盡頭的玻璃門都通往第一廳。拖曳空白處轉身，輕推搖桿慢走，推遠加快，放手即停。</p>
+          <p>從園區沿步道入館，或點「進入大廳」。進入大廳後，點石牌上的廳名即可入場。「第一廳入口」箭頭和走廊盡頭的玻璃門都通往第一廳。拖曳空白處轉身，輕推搖桿慢走，推遠加快，放手即停。</p>
           <p>方向鍵或 WASD 移動。按住空白鍵搭配方向鍵轉頭。在大廳將廳牌移到視野中央，按 Enter 入場。也可按 Tab 選取「展廳名錄」，再按 Enter 開啟。Esc 可關閉名錄或停下自動行走，R 可回到起點。</p>
           <div class="touch-motion"><button type="button" id="lobbyGyro" aria-pressed="false">陀螺儀轉向</button> <span id="lobbyGyroStatus" role="status"></span></div>
         </details>
-        <div class="lobby-directory-actions"><button type="button" id="lobbyHome">回到大廳起點</button><button type="button" id="lobbyReturnGrounds" hidden>回到美術館園區</button><button type="button" id="lobbyRetry" hidden>重新開啟 3D 大廳</button></div>
+        <div class="lobby-directory-actions"><button type="button" id="lobbyHome">回到大廳起點</button><button type="button" id="lobbyRetry" hidden>重新開啟 3D 大廳</button></div>
         <details class="museum-office" id="lobbyOffice">
           <summary>館務資訊</summary>
           <a id="lobbyAdminLink" href="admin/" data-office-home>進入策展後臺</a>
@@ -89,7 +95,9 @@
       </div>
       </div>
       <div id="visitMenu" hidden>
-        <button type="button" id="backToEntrance">返回展場大廳</button>
+        <nav class="museum-route" aria-label="返回參觀路線">
+          <button type="button" id="backToEntrance">返回展場大廳</button><a id="backToGrounds" href="./?entry=grounds">戶外園區</a>
+        </nav>
         <div class="touch-motion"><button type="button" id="gyroTurn" aria-pressed="false">陀螺儀轉向</button> <span id="gyroStatus" role="status"></span></div>
         <small>即時畫面更新率　<output id="frameMeter">量測中</output></small>
         <details class="gesture-guide">
@@ -150,6 +158,16 @@
       const stage=document.getElementById("stage"), visit=document.getElementById("visit");
       const preview=location.search==="?studio-preview" || location.pathname.startsWith("/preview/");
       const direct=location.hash && !["#entrance","#exhibits","#works"].includes(location.hash);
+      const entrance=document.getElementById("hallEntrance");
+      const enterDoor=document.getElementById("lobbyEnterDoor");
+      enterDoor.addEventListener("click",()=>{
+        if(!enterDoor.onclick){enterDoor.dataset.requested="";enterDoor.disabled=true;}
+      },{once:true});
+      if(!direct && !preview && new URLSearchParams(location.search).get("entry")==="lobby"){
+        entrance.dataset.zone="lobby";
+        document.getElementById("lobbyEnterDoor").hidden=true;
+        document.getElementById("lobbyMessage").textContent="正在開啟展場大廳…";
+      }
       if(preview || direct && new URLSearchParams(location.search).get("view")!=="works") {
         document.getElementById("hallEntrance").hidden=true;
         visit.hidden=false;
@@ -157,7 +175,7 @@
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=return66";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=arrival70";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -199,5 +217,5 @@
       captureEarlyNavigation(document.getElementById("lobbyStage"),document.getElementById("hallEntrance"));
     })();
   </script>
-  <script type="module" src="app.js?v=office67"></script>
+  <script type="module" src="app.js?v=arrival70"></script>
 </html>

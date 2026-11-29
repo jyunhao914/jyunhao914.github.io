@@ -73,3 +73,44 @@ body > main {padding-block:0 28px}
 @media(orientation:landscape) and (max-height:500px) {
   :root {--workspace-nav-height:44px}
 }
+
+/* Keep the artwork and the working surface prominent in every studio view. */
+body {background:#f5f5f1;color:#203d48}
+body > header.studio-header {background:transparent;border-bottom:1px solid #c8d1ce;min-height:66px}
+.studio-brand {color:#193d47}
+.studio-emblem {width:24px;height:25px;border:0;border-radius:0;background:linear-gradient(90deg,#244650 0 21%,transparent 21% 35%,#315861 35% 59%,transparent 59% 74%,#728984 74%)}
+.studio-emblem::before {inset:0 0 16px;background:#f5f5f1;border:0;clip-path:polygon(0 0,100% 0,100% 100%)}
+#tabs:not(:empty) {background:#f5f5f1}
+#app .catalog-heading,#app .desk-heading {margin:clamp(14px,2.4vw,30px) 0 clamp(10px,1.4vw,19px)}
+#app .catalog-heading h1,#app .desk-heading h1 {margin:0;line-height:1.2}
+#app .catalog-sidebar,#app .art-overview,#app .show-overview,#app .backup-card,#app .catalog-section,#app .catalog-basic,#app .desk-sidebar,#wall-preview {border-color:#cbd3ce;border-radius:5px}
+#app .catalog-section:not([open]) {background:transparent;border:0;border-bottom:1px solid #cbd3ce;border-radius:0;margin:0}
+#app .catalog-section:not([open])>summary {padding-inline:.25rem}
+#app .catalog-actions [data-act=layout] {background:transparent;color:#214755;border-color:#9dafb3}
+#app .catalog-editor > .show-overview {padding-bottom:5px}
+#app .show-overview .publication-bar {margin-bottom:0;border-bottom:0}
+#login:not([hidden]) {
+  display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);
+  width:min(100%,54rem);max-width:none;padding:0;overflow:hidden;
+  margin:clamp(28px,9vh,94px) auto;border:1px solid #c8d1ca;border-radius:5px;
+  box-shadow:0 12px 32px #2940380a;background:#fff;
+}
+#login .login-art {
+  position:relative;min-height:420px;margin:0;
+  background:#675942 url("../media/ink/wind-bamboo.webp") center 61%/cover no-repeat;
+}
+#login .login-art figcaption {position:absolute;inset:auto 0 0;padding:28px 20px 16px;color:white;background:linear-gradient(transparent,#292317dc)}
+#login .login-form {align-self:center;padding:clamp(24px,4vw,54px);min-width:0}
+#login #account {background:#1c414b;color:white;border:0;margin-top:9px}
+#login #account:hover {background:#2d565f}
+#login summary {color:#49616a}
+@media(max-width:700px) {
+  body > header.studio-header {min-height:54px}
+  #login:not([hidden]) {display:block;width:min(100%,29rem);margin:20px auto}
+  #login .login-art {min-height:0;height:clamp(125px,23vh,205px);background-position:center 41%}
+  #login .login-form {padding:clamp(18px,5.5vw,34px)}
+}
+#library-mount-destination:not(:empty) {display:flex;align-items:end;gap:12px;border-top:1px solid #d4dbd8;margin-top:16px;padding-top:12px;flex-wrap:wrap}
+#library-mount-destination label {flex:1 1 10rem;min-width:0}
+#library-mount-destination select {width:100%;min-height:44px;text-overflow:ellipsis}
+#library-mount-destination button {min-height:44px;color:white;border:1px solid #214550;background:#214550}

@@ -106,7 +106,7 @@ function partitionPlan(w,d,obstacles){
 }
 
 // Coordinates are metres. Exhibit destinations are placed by the navigation controller.
-export function buildLobby(T, scene, doors, {halfWidth,halfDepth,invalidate}={}) {
+export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalidate}={}) {
   const w=halfWidth ?? 5.7, d=halfDepth ?? 5.9, H=4.10;
   const root=new T.Group(), textures=[], materials=[], batches=new Map();
   root.name="lobby-interior";
@@ -193,7 +193,7 @@ export function buildLobby(T, scene, doors, {halfWidth,halfDepth,invalidate}={})
   // Metres. The recessed stones and the masonry opening share one datum.
   const directorySlab=piece("lobby-directory-facing",.10,entryZ-.037,1.72,.028,1.86);
   const jambs=[galleryLeft+.026,galleryRight-.026].map(x=>piece("jamb",x,entryZ-.365,.052,.31,head));
-  const partition=partitionPlan(w,d,[...piers,...(doors.length?[directorySlab]:[]),...cheeks,...galleryLeaves,rearBarrier,...jambs,...furnitureObstacles]),gardenBays=[];
+  const partition=partitionPlan(w,d,[...piers,directorySlab,...cheeks,...galleryLeaves,rearBarrier,...jambs,...furnitureObstacles]),gardenBays=[];
   const openingLeft=-w+.81,openingRight=w-.82,northSill=3.19,northHead=5.97;
   const slotDepth=.39,outerSill=3.30,outerHead=5.90;
   const slabHeight=t=>2.90-.36*t*t*(3-2*t);
@@ -579,7 +579,7 @@ export function buildLobby(T, scene, doors, {halfWidth,halfDepth,invalidate}={})
   // reveal continues into a genuinely walkable secondary bay at the north end.
   const signY=1.54,pocketDepth=.085,perimeterJoint=.026;
   for(const b of piers){
-    if(b===piers[0] && doors.length){
+    if(b===piers[0]){
       const openingW=directorySlab.width+2*perimeterJoint;
       const openingH=directorySlab.height+2*perimeterJoint;
       const shoulder=(b.width-openingW)/2,lipZ=entryZ-pocketDepth/2;
@@ -597,45 +597,9 @@ export function buildLobby(T, scene, doors, {halfWidth,halfDepth,invalidate}={})
   }
   const beamWidth=w+.90,beamMid=(w-.90)/2;
   box(world,portalStone,beamWidth,H-head+.015,entryDepth,beamMid,(H+head)/2,entryZ-entryDepth/2,"lobby-gallery-stone-lintel");
-  const plaqueRows=doors.slice(0,5).map((door,i)=>({
-    title:door.title||door.room||"展廳",action:"sign:"+i
-  }));
-  if(doors.length>plaqueRows.length)plaqueRows.push({title:"完整名錄",action:"directory"});
-  // The top line points to the walkable first gallery. The index underneath
-  // lists direct destinations in their publication order, including future halls.
   const headerHeight=.32,joint=.016;
-  const rowPitch=(directorySlab.height-headerHeight)/Math.max(plaqueRows.length,1);
-  const plaqueHeight=rowPitch-joint;
   const headerY=signY+(directorySlab.height-headerHeight)/2;
-  const rowY=i=>headerY-headerHeight/2-(i+.5)*rowPitch;
-  if(plaqueRows.length){
-    const slab=directorySlab,bevel=.0014,h=plaqueHeight/2,w=slab.width/2;
-    const honed=standard({map:stoneMap,normalMap:stoneNormal,color:0xe1ded5,
-      normalScale:new T.Vector2(.07,.07),roughness:.70});
-    daylight(honed);
-    const outline=new T.Shape();
-    outline.moveTo(-w+bevel,-h+bevel);outline.lineTo(w-bevel,-h+bevel);
-    outline.lineTo(w-bevel,h-bevel);outline.lineTo(-w+bevel,h-bevel);outline.closePath();
-    plaqueRows.forEach((_,i)=>{
-      const y=rowY(i);
-      const geo=new T.ExtrudeGeometry(outline,{depth:slab.depth-2*bevel,bevelEnabled:true,
-        bevelThickness:bevel,bevelSize:bevel,bevelSegments:2,steps:1});
-      const {position,uv}=geo.attributes;
-      // Each tablet samples another part of the same quarry scan. Wrap its
-      // face coordinates over the small arris so the grain meets at the cut.
-      for(let j=0;j<position.count;j++){
-        const x=position.getX(j),v=position.getY(j),z=position.getZ(j);
-        const returnDepth=slab.depth-bevel-z;
-        const u=x+(Math.abs(x)>w-.006?Math.sign(x)*returnDepth:0);
-        const t=v+(Math.abs(v)>h-.006?Math.sign(v)*returnDepth:0);
-        uv.setXY(j,.50+.62*u,.27+.64*(y+t-signY));
-      }
-      const tablet=new T.Mesh(geo,honed);
-      tablet.position.set(slab.x,y,slab.z-slab.depth/2+bevel);
-      tablet.name="lobby-stone-plaque-"+i;root.add(tablet);
-    });
-  }
-  if(plaqueRows.length){
+  {
     const s=directorySlab;
     box(world,darkVeneer,s.width,headerHeight-joint,s.depth,s.x,headerY,s.z,"lobby-direction-head");
   }
@@ -974,7 +938,44 @@ export function buildLobby(T, scene, doors, {halfWidth,halfDepth,invalidate}={})
   // The plaques sit on the public face of the left stone pier. Their dimensions
   // and air gap are in metres, so they retain their scale as the visitor approaches.
   const signHits=[],signRows=[];
-  if(doors.length){
+  function mountDirectory(doors){
+    if(!doors.length || signHits.length)return;
+    const plaqueRows=doors.slice(0,5).map((door,i)=>({
+      title:door.title||door.room||"展廳",action:"sign:"+i
+    }));
+    if(doors.length>plaqueRows.length)plaqueRows.push({title:"完整名錄",action:"directory"});
+    // The top line points to the walkable first gallery. The index underneath
+    // lists direct destinations in their publication order, including future halls.
+    const rowPitch=(directorySlab.height-headerHeight)/Math.max(plaqueRows.length,1);
+    const plaqueHeight=rowPitch-joint;
+    const rowY=i=>headerY-headerHeight/2-(i+.5)*rowPitch;
+    {
+      const slab=directorySlab,bevel=.0014,h=plaqueHeight/2,w=slab.width/2;
+      const honed=standard({map:stoneMap,normalMap:stoneNormal,color:0xe1ded5,
+        normalScale:new T.Vector2(.07,.07),roughness:.70});
+      daylight(honed);
+      const outline=new T.Shape();
+      outline.moveTo(-w+bevel,-h+bevel);outline.lineTo(w-bevel,-h+bevel);
+      outline.lineTo(w-bevel,h-bevel);outline.lineTo(-w+bevel,h-bevel);outline.closePath();
+      plaqueRows.forEach((_,i)=>{
+        const y=rowY(i);
+        const geo=new T.ExtrudeGeometry(outline,{depth:slab.depth-2*bevel,bevelEnabled:true,
+          bevelThickness:bevel,bevelSize:bevel,bevelSegments:2,steps:1});
+        const {position,uv}=geo.attributes;
+        // Each tablet samples another part of the same quarry scan. Wrap its
+        // face coordinates over the small arris so the grain meets at the cut.
+        for(let j=0;j<position.count;j++){
+          const x=position.getX(j),v=position.getY(j),z=position.getZ(j);
+          const returnDepth=slab.depth-bevel-z;
+          const u=x+(Math.abs(x)>w-.006?Math.sign(x)*returnDepth:0);
+          const t=v+(Math.abs(v)>h-.006?Math.sign(v)*returnDepth:0);
+          uv.setXY(j,.50+.62*u,.27+.64*(y+t-signY));
+        }
+        const tablet=new T.Mesh(geo,honed);
+        tablet.position.set(slab.x,y,slab.z-slab.depth/2+bevel);
+        tablet.name="lobby-stone-plaque-"+i;root.add(tablet);
+      });
+    }
     const pier=directorySlab,front=pier.z+pier.depth/2;
     const font=getComputedStyle(document.documentElement).getPropertyValue("--gallery-font-family").trim()||"sans-serif";
     const width=pier.width-.10,height=plaqueHeight*.95;
@@ -1005,12 +1006,13 @@ export function buildLobby(T, scene, doors, {halfWidth,halfDepth,invalidate}={})
     // The selection plane is in front of the pull bars and glazing stops.
     endHit.position.set(doorX,doorHead/2,doorZ+.11);root.add(endHit);signHits.push(endHit);
   }
+  mountDirectory(initialDoors);
   function highlightSign(action){
     for(const row of signRows)row.face.emissive.setHex(row.action===action?0x22180c:0);
   }
   buildReception(T,root,{texture,materials,stoneMap,stoneNormal});
   root.updateMatrixWorld(true);
-  return {signHits,highlightSign,reflectionFloor,floorMaterial:stone,panorama,constrainLobbyStep:partition.constrainLobbyStep,lobbyRoute:partition.lobbyRoute,dispose(){
+  return {signHits,mountDirectory,highlightSign,reflectionFloor,floorMaterial:stone,panorama,constrainLobbyStep:partition.constrainLobbyStep,lobbyRoute:partition.lobbyRoute,dispose(){
     disposed=true;root.removeFromParent();
     root.traverse(node=>node.geometry?.dispose());
     materials.forEach(mat=>mat.dispose());textures.forEach(tex=>tex.dispose());
