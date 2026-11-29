@@ -13,11 +13,11 @@ function cutLetters(T,mask,width,height,depth) {
   for(let y=0;y<h-1;y++){
     let run=-1;
     for(let x=0;x<w-1;x++){
-      const a=[alpha(x,y),alpha(x+1,y),alpha(x+1,y+1),alpha(x,y+1)];
-      const inside=a.map(v=>v>=128);
-      if(inside.every(Boolean)){if(run<0)run=x;continue;}
+      const tl=alpha(x,y),tr=alpha(x+1,y),br=alpha(x+1,y+1),bl=alpha(x,y+1);
+      if(tl>=128 && tr>=128 && br>=128 && bl>=128){if(run<0)run=x;continue;}
       if(run>=0){cap([[run,y],[x,y],[x,y+1],[run,y+1]]);run=-1;}
-      if(!inside.some(Boolean))continue;
+      if(tl<128 && tr<128 && br<128 && bl<128)continue;
+      const a=[tl,tr,br,bl],inside=a.map(v=>v>=128);
       const corners=[[x,y],[x+1,y],[x+1,y+1],[x,y+1]],cross=[];
       for(let k=0;k<4;k++){
         const j=(k+1)%4;
@@ -49,7 +49,7 @@ function cutLetters(T,mask,width,height,depth) {
   return geo;
 }
 
-export function mountPierLetters(T,root,{title,ordinal,isHeader,width,height,x,y,z,family,face,edge,materials,textures}){
+export function mountPierLetters(T,root,{title,ordinal,isHeader,arrow=isHeader,width,height,x,y,z,family,face,edge,materials,textures}){
   const mask=document.createElement("canvas");mask.width=620;mask.height=Math.round(mask.width*height/width);
   const ctx=mask.getContext("2d",{willReadFrequently:true});
   const h=mask.height,baseline=h*.49,nameX=isHeader?14:mask.width*.205;
@@ -66,14 +66,14 @@ export function mountPierLetters(T,root,{title,ordinal,isHeader,width,height,x,y
   while(size>h*.42&&ctx.measureText(label).width>available){size--;setFont();}
   while(glyphs.length&&ctx.measureText(label).width>available){glyphs.pop();label=glyphs.join("")+"…";}
   ctx.fillText(label,nameX,baseline);
-  if(isHeader){
+  if(arrow){
     const x=mask.width-h*.16,arm=h*.19;
     ctx.lineWidth=h*.054;ctx.strokeStyle="white";ctx.lineJoin="round";
     ctx.beginPath();ctx.moveTo(x-arm*2.8,baseline);ctx.lineTo(x,baseline);
     ctx.moveTo(x-arm,baseline-arm);ctx.lineTo(x,baseline);ctx.lineTo(x-arm,baseline+arm);ctx.stroke();
   }
   const letters=new T.Mesh(cutLetters(T,mask,width,height,.006),[face,edge]);
-  letters.name=isHeader?"pier-direction-letters":"pier-metal-letters";letters.position.set(x,y,z-.003);root.add(letters);
+  letters.userData.label=title;letters.name=isHeader?"pier-direction-letters":"pier-metal-letters";letters.position.set(x,y,z-.003);root.add(letters);
 
   // The wall receives the silhouette cast by the upper-left grazing light.
   const cast=document.createElement("canvas");cast.width=mask.width;cast.height=mask.height;

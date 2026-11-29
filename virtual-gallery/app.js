@@ -1,4 +1,5 @@
-import {lobbyPage} from "./lobby-page.js?v=sky72a";
+import {lobbyPage} from "./lobby-page.js?v=entry73";
+import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=entry73";
 
 const $ = (id) => document.getElementById(id),
   node = (tag, txt) => {
@@ -493,7 +494,7 @@ async function loadExhibitions() {
 function visitUrl(show, room, view, work) {
   const url=new URL(location.href);
   for (const key of ["room","view","work"]) url.searchParams.delete(key);
-  if(room && show?.works.some(a=>a.room!==room))url.searchParams.set("room",room);
+  if(room && show && roomsOf(show).some(([other])=>other!==room))url.searchParams.set("room",room);
   if(view)url.searchParams.set("view",view);
   if(work)url.searchParams.set("work",work);
   url.hash=show ? encodeURIComponent(show.id) : "";
@@ -525,6 +526,9 @@ function showCatalogue(visible) {
   for(const el of [hero,$("exhibits"),$("works"),$("cards"),$("worksLink")])el.hidden=!visible;
 }
 let lastRoute;
+let roomRequest;
+let publicDirectory;
+let directoryDate, dateTimer;
 let collectionReady=false;
 const doors=[];
 let incomingDoor;
@@ -539,6 +543,7 @@ const lobby=lobbyPage(door=>{
   lastRoute=location.href;
 });
 function showEntrance() {
+  $("collection-status")?.remove();
   const expanded=visit.classList.contains("expanded");
   const exit=leave();
   incomingDoor=null;
@@ -561,7 +566,7 @@ function restorePageFocus(target,exit) {
   else focus();
 }
 function displayShow(show,room,work,catalogue) {
-  const throughDoor=Boolean(incomingDoor && incomingDoor.show===show &&
+  const throughDoor=Boolean(incomingDoor && incomingDoor.show.id===show.id &&
     (!room || incomingDoor.room===room) && !work && !catalogue);
   incomingDoor=null;
   const expanded=throughDoor ? lobby.hold() : lobby.close();
@@ -592,17 +597,55 @@ function displayShow(show,room,work,catalogue) {
     enter(work,throughDoor);
   }
 }
-function applyRoute() {
+async function applyRoute() {
+  if(publicDirectory && directoryDate!==today()) {
+    installDirectory(publicDirectory);
+    if(location.hash && (!current || !valid(current)))lastRoute=undefined;
+  }
   if(lastRoute===location.href || privatePreview)return;
   if(!collectionReady && location.hash && location.hash!=="#entrance")return;
-  lastRoute=location.href;
+  const target=location.href;
+  lastRoute=target;
+  roomRequest?.abort();
+  roomRequest=null;
   const params=new URLSearchParams(location.search);
-  const show=shows.find(s=>"#"+encodeURIComponent(s.id)===location.hash);
-  if(show)displayShow(show,params.get("room"),params.get("work"),params.get("view")==="works");
-  else if(shows.length && ["#exhibits","#works"].includes(location.hash)) {
-    displayShow(current || shows[0],null,null,true);
-    if(location.hash==="#works")$("works").scrollIntoView();
-  } else showEntrance();
+  const catalogueAnchor=["#exhibits","#works"].includes(location.hash);
+  let show=catalogueAnchor ? shows.find(s=>s.id===current?.id) || shows[0] :
+    shows.find(s=>"#"+encodeURIComponent(s.id)===location.hash);
+  if(!show || !valid(show)){
+    if(location.hash && publicDirectory?.shows.some(s=>"#"+encodeURIComponent(s.id)===location.hash && !valid(s))){
+      history.replaceState(null,"",entranceUrl(true));
+      lastRoute=location.href;
+    }
+    showEntrance();return;
+  }
+  if(!Array.isArray(show.works)){
+    if(incomingDoor)lobby.hold();
+    const request=new AbortController();
+    roomRequest=request;
+    try {
+      const result=await fetchShow(publicDirectory,show,request.signal);
+      if(request.signal.aborted || location.href!==target || lastRoute!==target)return;
+      if(result.directory){
+        installDirectory(result.directory);
+        show=shows.find(s=>s.id===show.id);
+      }else{
+        const index=shows.indexOf(show);
+        if(index<0)return;
+        shows[index]=show=result.show;
+      }
+      if(!show || !valid(show) || (params.get("room") && !roomsOf(show).some(([room])=>room===params.get("room")))){
+        history.replaceState(null,"",entranceUrl(true));
+        lastRoute=undefined;
+        return applyRoute();
+      }
+    }catch{
+      if(!request.signal.aborted && location.href===target && lastRoute===target)collectionStatus("這個展覽暫時無法讀取",true);
+      return;
+    }finally{if(roomRequest===request)roomRequest=null;}
+  }
+  displayShow(show,params.get("room"),params.get("work"),catalogueAnchor || params.get("view")==="works");
+  if(location.hash==="#works")$("works").scrollIntoView();
 }
 function go(url) {
   if(url.href!==location.href)history.pushState(null,"",url);
@@ -626,9 +669,7 @@ function drawEntrance() {
   list.replaceChildren();
   doors.length=0;
   for(const show of shows) {
-    const rooms=new Map();
-    for(const {room} of show.works)rooms.set(room,(rooms.get(room) || 0)+1);
-    for(const [room,count] of rooms) {
+    for(const [room,count] of roomsOf(show)) {
       const name=room || show.title;
       const subtitle=[show.title!==name ? show.title : "",count+" 件作品"].filter(Boolean).join(" · ");
       doors.push({show,room,title:name,subtitle});
@@ -678,39 +719,75 @@ function collectionStatus(message, retry) {
     button.onclick=()=>{
       button.disabled=true;
       button.textContent="正在讀取…";
+      lastRoute=undefined;
       openCollection();
     };
     panel.append(button);
   }
+  if(!privatePreview) {
+    const back=node("a","返回大廳");
+    back.href=entranceUrl(true);
+    back.onclick=e=>linkAction(e,()=>go(entranceUrl(true)));
+    panel.append(back);
+  }
   document.querySelector("main").prepend(panel);
 }
+
+function bindShowControls() {
+  const selected=shows.findIndex(show=>show.id===current?.id);
+  for(const control of [$("shows"),$("visitShows")]) {
+    control.replaceChildren(...shows.map((s,i)=>new Option(s.title,i)));
+    if(selected>=0)control.selectedIndex=selected;
+    control.onchange=()=>{
+      const show=shows[Number(control.value)], catalogue=control===$("shows");
+      if(privatePreview)displayShow(show,null,null,catalogue);
+      else go(visitUrl(show,null,catalogue ? "works" : null));
+    };
+  }
+}
+function installDirectory(catalogue) {
+  publicDirectory=catalogue;
+  directoryDate=today();
+  clearTimeout(dateTimer);
+  const midnight=Date.parse(directoryDate+"T00:00:00+08:00")+86400000;
+  dateTimer=setTimeout(refreshDates,Math.max(1,midnight-Date.now()+50));
+  shows=catalogue.shows.filter(s=>valid(s) && roomsOf(s).length);
+  collectionReady=true;
+  $("collection-status")?.remove();
+  $("backToEntrance").parentElement.hidden=$("entranceLink").hidden=privatePreview;
+  bindShowControls();
+  if(!privatePreview)drawEntrance();
+}
+function refreshDates() {
+  if(publicDirectory && today()!==directoryDate)applyRoute();
+}
+window.addEventListener("pageshow",refreshDates);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshDates();});
 
 async function openCollection() {
   $("reloadDirectory").hidden=true;
   $("hallStatus").textContent="正在讀取展廳名錄…";
+  if(!collectionReady && !privatePreview)lobby.setRooms([], "loading");
   try {
-    shows=(await loadExhibitions()).filter(s=>s.works?.length);
-    collectionReady=true;
-    if(!shows.length && privatePreview) {
-      collectionStatus("目前休展",false);
-      return;
+    if(privatePreview){
+      const local=await loadExhibitions();
+      // Draft previews also include exhibitions outside their public dates.
+      shows=local.filter(show=>show.works?.length);
+      collectionReady=true;
+      if(!shows.length){collectionStatus("目前休展",false);return;}
+      $("collection-status")?.remove();
+      $("backToEntrance").parentElement.hidden=$("entranceLink").hidden=true;
+      bindShowControls();
+      displayShow(shows[0],null,previewWork || new URLSearchParams(location.search).get("work"),false);
+    }else{
+      installDirectory(await fetchDirectory());
+      applyRoute();
     }
-    $("collection-status")?.remove();
-    $("backToEntrance").parentElement.hidden=$("entranceLink").hidden=privatePreview;
-    for(const control of [$("shows"),$("visitShows")]) {
-      control.replaceChildren(...shows.map((s,i)=>new Option(s.title,i)));
-      control.onchange=()=>{
-        const show=shows[Number(control.value)], catalogue=control===$("shows");
-        if(privatePreview)displayShow(show,null,null,catalogue);
-        else go(visitUrl(show,null,catalogue ? "works" : null));
-      };
-    }
-    if(privatePreview)displayShow(shows[0],null,previewWork || new URLSearchParams(location.search).get("work"),false);
-    else {drawEntrance();applyRoute();}
   } catch {
     if(!privatePreview && (!location.hash || location.hash==="#entrance")){
       $("hallStatus").textContent="展廳名錄暫時無法讀取，仍可參觀園區與大廳。";
       $("reloadDirectory").hidden=false;
+      lobby.setRooms([], "error");
     }else collectionStatus("展覽資料暫時無法讀取",!embeddedPreview);
   }
 }

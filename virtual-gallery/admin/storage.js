@@ -1,5 +1,6 @@
+import {packCatalogue} from "../visitor-catalogue.js?v=entry73";
 import { mountFields, validateMount } from "../mount-fields.js?v=desk33";
-import { describePublication, listChanges, readPages, requireCatalogue, samePublication } from "./publication.js?v=publish69";
+import { describePublication, listChanges, readPages, requireCatalogue, samePublication } from "./publication.js?v=entry73";
 
 const owner = "jyunhao914",
   privateRepo = "virtual-gallery-private",
@@ -75,8 +76,8 @@ function decode(value) {
   for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
   return JSON.parse(decoder.decode(bytes));
 }
-function encode(value) {
-  let bytes = encoder.encode(JSON.stringify(value));
+function encode(value, isCatalogue) {
+  let bytes = encoder.encode(isCatalogue ? packCatalogue(value) : JSON.stringify(value));
   if (bytes.length > 85_000_000)
     throw Error("資料超過 85 MB，請縮小影音或移除大型檔案。");
   let chunks = [];
@@ -99,7 +100,7 @@ async function write(repo, path, data, sha, message) {
   return (
     await api(endpoint(repo, "/contents/" + path), {
       method: "PUT",
-      body: { branch: "main", sha, message, content: encode(data) },
+      body: { branch: "main", sha, message, content: encode(data, repo === publicRepo && path === publicPath) },
     })
   ).content.sha;
 }

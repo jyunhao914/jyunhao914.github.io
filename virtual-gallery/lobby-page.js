@@ -4,7 +4,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
   const panel=el("lobbyDirectoryPanel"), directory=el("lobbyDirectory"), message=el("lobbyMessage");
   const enter=el("lobbyEnterDoor"), expand=el("lobbyExpand"), home=el("lobbyHome"), retry=el("lobbyRetry");
   let scene, sceneEvents, generation=0, active=false, unavailable=false, fallbackFull=false, quietTimer, zone="grounds";
-  let rooms=[], pointer, crossing=false, waitTimer, blend, pendingEntry=false;
+  let rooms=[], directoryState="loading", pointer, crossing=false, waitTimer, blend, pendingEntry=false;
   const fullscreen=()=>document.fullscreenElement===document.documentElement || fallbackFull;
   function reveal() {
     clearTimeout(quietTimer);
@@ -147,13 +147,13 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     message.textContent=startZone==="lobby" ? "正在開啟展場大廳…" : "正在開啟戶外園區…";message.hidden=false;
     el("lobbyHint").hidden=true;
     try {
-      const {createLobby}=await import("./lobby.js?v=sky72a");
+      const {createLobby}=await import("./lobby.js?v=entry73");
       if(!active || version!==generation)return;
-      const signs=rooms.map(({title,room})=>({title,room}));
+      const signs=rooms.map(({title,room,show})=>({title,room,showId:show.id}));
       scene=createLobby(stage,signs,index=>{
         if(active && !panel.open && rooms[index])enterRoom(rooms[index]);
       },{
-        startZone,onZone:value=>{
+        startZone,directoryState,onZone:value=>{
           if(zone!==value)recordZone(value);
           setZone(value);
         },onDirectory:showDirectory,
@@ -187,9 +187,9 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     entrance.classList.remove("portal-approach","portal-outgoing","portal-blending","portal-walking");
   }
   return {
-    setRooms(doors) {
-      rooms=doors;
-      if(active)scene?.setDoors(rooms.map(({title,room})=>({title,room})));
+    setRooms(doors,state="ready") {
+      rooms=doors;directoryState=state;
+      if(active)scene?.setDoors(rooms.map(({title,room,show})=>({title,room,showId:show.id})),state);
     },
     open(doors,zone,exit,expanded) {
       resetCrossing();
@@ -207,6 +207,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
       return scene.enterDoor(index);
     },
     hold() {
+      if(crossing)return fallbackFull;
       crossing=true;
       scene?.setPaused(true);
       stage.inert=true;

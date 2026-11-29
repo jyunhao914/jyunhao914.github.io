@@ -1,6 +1,6 @@
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=sky72";
 import {buildSkylight} from "./lobby-skylight.js?v=sky72";
-import {mountPierLetters} from "./pier-lettering.js?v=wayfinding53";
+import {mountPierLetters} from "./pier-lettering.js?v=entry73";
 import {buildReception,furnitureObstacles} from "./lobby-reception.js?v=daylight71";
 
 // One sampled centreline is shared by the masonry, the contact shadow, and walking.
@@ -107,7 +107,7 @@ function partitionPlan(w,d,obstacles){
 }
 
 // Coordinates are metres. Exhibit destinations are placed by the navigation controller.
-export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalidate,daylight:period}={}) {
+export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalidate,daylight:period,directoryState="loading"}={}) {
   const w=halfWidth ?? 5.7, d=halfDepth ?? 5.9, H=4.10;
   const root=new T.Group(), textures=[], materials=[], batches=new Map();
   root.name="lobby-interior";
@@ -124,6 +124,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   const rim={x:2.18,north:-4.90,south:-.72,y:5.20};
   function texture(file,color=true,repeat=true) {
     const tex=loading.load(new URL("./materials/"+file,import.meta.url).href,()=>{
+      tex.dispatchEvent({type:"load"});
       if(!disposed)invalidate?.();
     },undefined,()=>{tex.userData.loadFailed=true;if(!disposed)invalidate?.();});
     if(color)tex.colorSpace=T.SRGBColorSpace;
@@ -952,82 +953,126 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   const bounce=new T.DirectionalLight(0xdbe6eb,.52);bounce.position.set(1,3,d);root.add(bounce);
   // The plaques sit on the public face of the left stone pier. Their dimensions
   // and air gap are in metres, so they retain their scale as the visitor approaches.
-  const signHits=[],signRows=[];
-  function mountDirectory(doors){
-    if(!doors.length || signHits.length)return;
+  const pier=directorySlab,plaqueFront=pier.z+pier.depth/2;
+  const signHits=[],signRows=[],signMaterials=[],signTextures=[];
+  const signGroup=new T.Group();
+  root.add(signGroup);
+  let signKey;
+  const hitMat=material(T.MeshBasicMaterial,{visible:false});
+  const honed=standard({color:0xe1ded5,normalScale:new T.Vector2(.07,.07),roughness:.70});
+  // The grazing lamp models the metal highlights. The lighter stone also receives
+  // broad indirect spill from the reception alcove below the reach of its hotspot.
+  honed.onBeforeCompile=shader=>{
+    shader.uniforms.signNight=period.uniforms.gardenNight;
+    shader.fragmentShader="uniform float signNight;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",
+      `#include <lights_fragment_end>
+       reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.91,.76)*(.17+.36*signNight);`);
+  };
+  const reflectedDaylight=texture("pier-daylight.webp",true,false);
+  reflectedDaylight.mapping=T.EquirectangularReflectionMapping;
+  const brushed=texture("mount/brush-normal.webp",false);
+  brushed.repeat.set(2.5,.8);
+  const letterEdge=standard({envMapIntensity:.46,color:0x88796a,metalness:.38,roughness:.35,side:T.DoubleSide});
+  // Do not sample uninitialised textures: the guide has a readable, lit stone
+  // face even on its first frame, before the large architectural scans arrive.
+  function bindWhenReady(mat,slot,tex){
+    if(tex.image){mat[slot]=tex;return;}
+    const apply=()=>{
+      tex.removeEventListener("load",apply);
+      mat.removeEventListener("dispose",cancel);
+      mat[slot]=tex;mat.needsUpdate=true;
+    };
+    const cancel=()=>tex.removeEventListener("load",apply);
+    tex.addEventListener("load",apply);
+    mat.addEventListener("dispose",cancel);
+  }
+  bindWhenReady(honed,"map",stoneMap);
+  bindWhenReady(honed,"normalMap",stoneNormal);
+  bindWhenReady(letterEdge,"envMap",reflectedDaylight);
+  const lamp=new T.SpotLight(0xffecd7,3.1,4.1,.94,.64);
+  lamp.position.set(pier.x-.76,2.98,plaqueFront+1.39);
+  lamp.target.position.set(pier.x,1.43,plaqueFront);
+  root.add(lamp,lamp.target);
+  function clearDirectory(){
+    signGroup.traverse(node=>node.geometry?.dispose());
+    signGroup.clear();
+    signMaterials.splice(0).forEach(mat=>mat.dispose());
+    signTextures.splice(0).forEach(tex=>tex.dispose());
+    signRows.length=signHits.length=0;
+  }
+  function mountDirectory(doors,state){
     const plaqueRows=doors.slice(0,5).map((door,i)=>({
       title:door.title||door.room||"展廳",action:"sign:"+i
     }));
     if(doors.length>plaqueRows.length)plaqueRows.push({title:"完整名錄",action:"directory"});
-    // The top line points to the walkable first gallery. The index underneath
-    // lists direct destinations in their publication order, including future halls.
-    const rowPitch=(directorySlab.height-headerHeight)/Math.max(plaqueRows.length,1);
+    const hasDoors=Boolean(plaqueRows.length);
+    if(!hasDoors){
+      const title=state==="ready"?"目前休展":state==="error"?"名錄暫時無法讀取":"讀取中…";
+      plaqueRows.push({title,action:state==="error"?"directory":null});
+    }
+    const key=JSON.stringify(plaqueRows);
+    if(key===signKey)return false;
+    signKey=key;
+    clearDirectory();
+    const rowPitch=(pier.height-headerHeight)/plaqueRows.length;
     const plaqueHeight=rowPitch-joint;
     const rowY=i=>headerY-headerHeight/2-(i+.5)*rowPitch;
-    {
-      const slab=directorySlab,bevel=.0014,h=plaqueHeight/2,w=slab.width/2;
-      const honed=standard({map:stoneMap,normalMap:stoneNormal,color:0xe1ded5,
-        normalScale:new T.Vector2(.07,.07),roughness:.70});
-      daylight(honed);
-      const outline=new T.Shape();
-      outline.moveTo(-w+bevel,-h+bevel);outline.lineTo(w-bevel,-h+bevel);
-      outline.lineTo(w-bevel,h-bevel);outline.lineTo(-w+bevel,h-bevel);outline.closePath();
-      plaqueRows.forEach((_,i)=>{
-        const y=rowY(i);
-        const geo=new T.ExtrudeGeometry(outline,{depth:slab.depth-2*bevel,bevelEnabled:true,
-          bevelThickness:bevel,bevelSize:bevel,bevelSegments:2,steps:1});
-        const {position,uv}=geo.attributes;
-        // Each tablet samples another part of the same quarry scan. Wrap its
-        // face coordinates over the small arris so the grain meets at the cut.
-        for(let j=0;j<position.count;j++){
-          const x=position.getX(j),v=position.getY(j),z=position.getZ(j);
-          const returnDepth=slab.depth-bevel-z;
-          const u=x+(Math.abs(x)>w-.006?Math.sign(x)*returnDepth:0);
-          const t=v+(Math.abs(v)>h-.006?Math.sign(v)*returnDepth:0);
-          uv.setXY(j,.50+.62*u,.27+.64*(y+t-signY));
-        }
-        const tablet=new T.Mesh(geo,honed);
-        tablet.position.set(slab.x,y,slab.z-slab.depth/2+bevel);
-        tablet.name="lobby-stone-plaque-"+i;root.add(tablet);
-      });
-    }
-    const pier=directorySlab,front=pier.z+pier.depth/2;
+    const bevel=.0014,h=plaqueHeight/2,w=pier.width/2;
+    const outline=new T.Shape();
+    outline.moveTo(-w+bevel,-h+bevel);outline.lineTo(w-bevel,-h+bevel);
+    outline.lineTo(w-bevel,h-bevel);outline.lineTo(-w+bevel,h-bevel);outline.closePath();
+    plaqueRows.forEach((_,i)=>{
+      const y=rowY(i);
+      const geo=new T.ExtrudeGeometry(outline,{depth:pier.depth-2*bevel,bevelEnabled:true,
+        bevelThickness:bevel,bevelSize:bevel,bevelSegments:2,steps:1});
+      const {position,uv}=geo.attributes;
+      // Every cut samples another part of the same quarry scan, including its edges.
+      for(let j=0;j<position.count;j++){
+        const x=position.getX(j),v=position.getY(j),z=position.getZ(j);
+        const returnDepth=pier.depth-bevel-z;
+        const u=x+(Math.abs(x)>w-.006?Math.sign(x)*returnDepth:0);
+        const t=v+(Math.abs(v)>h-.006?Math.sign(v)*returnDepth:0);
+        uv.setXY(j,.50+.62*u,.27+.64*(y+t-signY));
+      }
+      const tablet=new T.Mesh(geo,honed);
+      tablet.position.set(pier.x,y,pier.z-pier.depth/2+bevel);
+      tablet.name="lobby-stone-plaque-"+i;signGroup.add(tablet);
+    });
     const font=getComputedStyle(document.documentElement).getPropertyValue("--gallery-font-family").trim()||"sans-serif";
-    const width=pier.width-.10,height=plaqueHeight*.95;
-    const hitMat=material(T.MeshBasicMaterial,{visible:false});
-    const reflectedDaylight=texture("pier-daylight.webp",true,false);
-    reflectedDaylight.mapping=T.EquirectangularReflectionMapping;
-    const brushed=texture("mount/brush-normal.webp",false);
-    brushed.repeat.set(2.5,.8);
-    const edge=standard({envMap:reflectedDaylight,envMapIntensity:.62,color:0x95877a,metalness:.38,roughness:.35,side:T.DoubleSide});
-    const lamp=new T.SpotLight(0xffead6,2.4,5.3,1.08,.7);
-    lamp.position.set(pier.x-1.85,3.38,front+1.25);
-    lamp.target.position.set(pier.x,1.64,front);
-    root.add(lamp,lamp.target);
-    const signs=[{title:"第一廳入口",action:"first-hall"},...plaqueRows];
+    const signs=[{title:hasDoors?"第一廳入口":"展廳名錄",action:hasDoors?"first-hall":"directory"},...plaqueRows];
     signs.forEach(({title,action},n)=>{
       const isHeader=n===0,i=n-1,y=isHeader?headerY:rowY(i);
-      const face=standard({color:isHeader?0xf2e8d8:0x443b34,normalMap:brushed,normalScale:new T.Vector2(.09,.09),
-        roughness:.50,metalness:.35,envMap:reflectedDaylight,envMapIntensity:.48});
-      const ordinal=!isHeader&&action!=="directory"?String(n).padStart(2,"0"):"";
-      mountPierLetters(T,root,{title,ordinal,isHeader,width,height:isHeader?headerHeight:height,x:pier.x,y,z:front,family:font,face,edge,materials,textures});
-      const hit=new T.Mesh(new T.PlaneGeometry(pier.width,isHeader?headerHeight-joint:plaqueHeight),hitMat);
+      const face=new T.MeshStandardMaterial({color:isHeader?0xfff4df:0x302a24,normalScale:new T.Vector2(.09,.09),
+        roughness:.52,metalness:.27,envMapIntensity:.31});
+      signMaterials.push(face);
+      bindWhenReady(face,"normalMap",brushed);bindWhenReady(face,"envMap",reflectedDaylight);
+      const ordinal=action?.startsWith("sign:")?String(n).padStart(2,"0"):"";
+      const height=isHeader?headerHeight:Math.min(.34,plaqueHeight*.95);
+      mountPierLetters(T,signGroup,{title,ordinal,isHeader,arrow:isHeader&&hasDoors,width:pier.width-.10,height,x:pier.x,y,z:plaqueFront,
+        family:font,face,edge:letterEdge,materials:signMaterials,textures:signTextures});
+      if(!action)return;
+      // Keep the joint inert when a touch browser rounds a projected point to CSS pixels.
+      const hitHeight=(isHeader?headerHeight:rowPitch)-joint-.025;
+      const hit=new T.Mesh(new T.PlaneGeometry(pier.width,hitHeight),hitMat);
       hit.name=isHeader?"lobby-wayfinding-header-hit":"lobby-pier-sign-"+i;hit.userData.signAction=action;
-      hit.position.set(pier.x,y,front+.005);root.add(hit);signHits.push(hit);
+      hit.position.set(pier.x,y,plaqueFront+.005);signGroup.add(hit);signHits.push(hit);
       signRows.push({action,face});
     });
-    const endHit=new T.Mesh(new T.PlaneGeometry(doorSpan-.045,doorHead-.055),hitMat);
-    endHit.name="lobby-first-hall-screen";endHit.userData.signAction="first-hall";
-    // The selection plane is in front of the pull bars and glazing stops.
-    endHit.position.set(doorX,doorHead/2,doorZ+.11);root.add(endHit);signHits.push(endHit);
+    if(hasDoors){
+      const endHit=new T.Mesh(new T.PlaneGeometry(doorSpan-.045,doorHead-.055),hitMat);
+      endHit.name="lobby-first-hall-screen";endHit.userData.signAction="first-hall";
+      endHit.position.set(doorX,doorHead/2,doorZ+.11);signGroup.add(endHit);signHits.push(endHit);
+    }
+    return true;
   }
-  mountDirectory(initialDoors);
+  mountDirectory(initialDoors,directoryState);
   function highlightSign(action){
-    for(const row of signRows)row.face.emissive.setHex(row.action===action?0x22180c:0);
+    for(const row of signRows)row.face.emissive.setHex(row.action===action?0x312113:0);
   }
   const adjustReception=buildReception(T,root,{texture,materials,stoneMap,stoneNormal});
   function setDaylight(sample){
     adjustReception(sample.night);
+    lamp.intensity=3.1+3.6*sample.night;
     sky.color.setHex(sample.ambient);
     sky.groundColor.setHex(0xbfb098);
     sky.intensity=.18+1.46*sample.ambientPower;
@@ -1039,7 +1084,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   }
   root.updateMatrixWorld(true);
   return {signHits,mountDirectory,highlightSign,setDaylight,reflectionFloor,floorMaterial:stone,panorama,garden,constrainLobbyStep:partition.constrainLobbyStep,lobbyRoute:partition.lobbyRoute,dispose(){
-    disposed=true;root.removeFromParent();
+    disposed=true;clearDirectory();root.removeFromParent();
     root.traverse(node=>node.geometry?.dispose());
     materials.forEach(mat=>mat.dispose());textures.forEach(tex=>tex.dispose());
   }};

@@ -1,4 +1,4 @@
-import {cachedPublication, readPublication, publicationState, publicationChanges} from "./storage.js?v=publish69";
+import {cachedPublication, readPublication, publicationState, publicationChanges} from "./storage.js?v=entry73";
 import {createPublicationControls, publicationTitle} from "./publication-ui.js?v=simple70";
 
 const pending = state => state === "deploying" || state === "withdrawing";

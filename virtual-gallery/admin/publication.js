@@ -1,3 +1,5 @@
+import {withoutDirectory} from "../visitor-catalogue.js?v=entry73";
+
 // JSON field order is immaterial. The order of works and playlist entries is public.
 export function samePublication(left, right) {
   if (left === right) return true;
@@ -23,7 +25,7 @@ export function requireCatalogue(data) {
   if (!Array.isArray(data) || !data.every(show => typeof show?.id === "string" && Array.isArray(show.works))) {
     throw Error("公開展覽清單格式異常，請稍後重新核對。");
   }
-  return data;
+  return withoutDirectory(data);
 }
 
 export async function readPages(previous, signal) {

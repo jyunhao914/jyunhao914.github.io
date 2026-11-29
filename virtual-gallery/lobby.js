@@ -3,15 +3,13 @@ import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=lobby35";
 import { buildMuseumGrounds } from "./museum-grounds.js?v=sky72";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=glass60";
-import { buildLobby } from "./lobby-interior.js?v=sky72";
+import { buildLobby } from "./lobby-interior.js?v=entry73";
 
 import {gardenLighting} from "./garden-lighting.js?v=sky72";
+import {museumPassage,passageGaze,receptionView} from "./entrance-walk.js?v=entry73";
 import {subscribeDaylight} from "./museum-daylight.js?v=daylight71";
 
 const eyeHeight = 1.60;
-const arrivalPitch = .085;
-const receptionX=1.05, receptionPitch=.021;
-const receptionSetback=()=>matchMedia("(orientation:portrait)").matches ? -2.05 : .68;
 const movementKeys = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyW", "KeyA", "KeyS", "KeyD"]);
 const clamp = T.MathUtils.clamp;
 const shortestTurn = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
@@ -23,19 +21,9 @@ function walkingProgress(t) {
   if (t > 1-ramp) return 1 - (1-t)*(1-t) / (2*ramp*(1-ramp));
   return (t-ramp/2)/(1-ramp);
 }
-function doorCoordinates(pos, door) {
-  const x = pos.x - door.x, z = pos.z - door.z;
-  return { depth:x*door.nx+z*door.nz, offset:x*door.nz-z*door.nx };
-}
-function atDoor(door, depth, offset=0) {
-  return new T.Vector3(door.x+depth*door.nx+offset*door.nz,eyeHeight,door.z+depth*door.nz-offset*door.nx);
-}
-
-
 export function createLobby(host, doors, onEnter, options = {}) {
   const plan = {halfWidth:5.7,halfDepth:5.9};
   const mainDoor = {x:0,z:plan.halfDepth,nx:0,nz:1,yaw:0,width:4.8};
-  const mainExit = {...mainDoor,nz:-1,yaw:Math.PI};
   const clearRadius = .16, opening = mainDoor.width/2-clearRadius;
   const scene = new T.Scene();
   scene.background=new T.Color(0xc5ddec);
@@ -55,6 +43,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   const keys = new Map();
   const raycaster = new T.Raycaster(), point = new T.Vector2();
   const opaqueMeshes=[],intersectionPoint=new T.Vector3(),obstructions=[];
+  const visibleSpace=new T.Frustum(),viewProjection=new T.Matrix4();
   let floorReflection, unsubscribeLight, weatherTimer;
   let outdoorFog=0;
   let daylight;
@@ -102,15 +91,11 @@ export function createLobby(host, doors, onEnter, options = {}) {
     // On the walk inside, the wider architectural view eases into eye level.
     const wide=clamp(T.MathUtils.radToDeg(2*Math.atan(Math.tan(.449)/camera.aspect)),48,91);
     const blend=T.MathUtils.smoothstep(camera.position.z-plan.halfDepth,1.2,8);
-    // A portrait frame takes in the left counter and the right-hand enfilade
-    // together. Open the lens only once the visitor is within the foyer.
-    const interiorWidth=clamp(T.MathUtils.radToDeg(2*Math.atan(.79/camera.aspect)),61,70);
-    const inside=T.MathUtils.smoothstep(plan.halfDepth-camera.position.z,0,.92);
+    // Keep the nearby directory legible on a tall screen as the forecourt opens into the foyer.
+    const interiorWidth=clamp(T.MathUtils.radToDeg(2*Math.atan(.79/camera.aspect)),62,65);
+    const inside=1-T.MathUtils.smoothstep(camera.position.z-plan.halfDepth,-1.4,3.4);
     const fov=T.MathUtils.lerp(T.MathUtils.lerp(61,wide,blend),interiorWidth,inside);
     if(Math.abs(fov-camera.fov)>.005) { camera.fov=fov; camera.updateProjectionMatrix(); }
-  }
-  function receptionYaw(position) {
-    return Math.atan2(position.x+.14,position.z+3.05);
   }
   function cancelApproach() {
     if (!approach) return;
@@ -118,53 +103,20 @@ export function createLobby(host, doors, onEnter, options = {}) {
     options.onTravel?.(false);
     invalidate();
   }
-  function routeThroughDoor(route,start,door,finishDepth) {
-    const {depth,offset} = doorCoordinates(start,door);
-    const finish = atDoor(door,-finishDepth);
-    if (depth > .80 || Math.abs(offset) > door.width/2-.13) {
-      // The approach curve and its tangent are inside the room. Its final line
-      // passes through the open doorway along the actual wall normal.
-      const landingDepth = Math.min(1.5, Math.max(.58,depth*.33));
-      const landing = atDoor(door,landingDepth);
-      const control = atDoor(door,landingDepth+Math.min(2.2,Math.max(.40,depth*.30)));
-      route.add(new T.QuadraticBezierCurve3(start,control,landing));
-      start = landing;
-    }
-    route.add(new T.LineCurve3(start,finish));
-    return finish;
-  }
-  function startApproach(kind, door) {
-    if (disposed || paused || entering || !door) return false;
-    if (approach?.kind===kind && approach.door===door) return true;
+  function startApproach(kind) {
+    if(disposed || paused || entering)return false;
+    if(approach?.kind===kind)return true;
     cancelApproach();
     clearInput();
-    const route = new T.CurvePath();
-    let start = camera.position.clone();
-    if(zone==="grounds" && start.x>opening && start.z<mainDoor.z+3.6) {
-      const clear=new T.Vector3(start.x,eyeHeight,mainDoor.z+3.6);
-      route.add(new T.LineCurve3(start,clear));
-      start=clear;
-    }
-    if(kind==="grounds" && interior.lobbyRoute) {
-      for(const bend of interior.lobbyRoute(start,atDoor(mainExit,1.65))) {
-        const next=new T.Vector3(bend.x,eyeHeight,bend.z);
-        route.add(new T.LineCurve3(start,next));start=next;
-      }
-    }
-    let finish=routeThroughDoor(route,start,door,kind==="museum" ? 1.65 : .85);
-    const look=atDoor(door,-2.4);
-    if(kind==="grounds") {
-      const end=new T.Vector3(2.15,eyeHeight,plan.halfDepth+9.5);
-      route.add(new T.QuadraticBezierCurve3(finish,atDoor(mainExit,-4.8),end));
-      finish=end;
-    }
-    const targetYaw=Math.atan2(camera.position.x-look.x,camera.position.z-look.z);
-    const turnAngle=Math.abs(shortestTurn(targetYaw-camera.rotation.y));
-    approach = {
-      kind,door,route,finish,look,lead:Math.max(0,turnAngle-.55)*.47,elapsed:0,arrived:false,
-      seconds:Math.max(.82,route.getLength()/2.6+.36),turnTime:Math.max(.48,turnAngle*.61),
-      yaw:camera.rotation.y,targetYaw:camera.rotation.y,pitch:camera.rotation.x,reduced:reducedMotion.matches
-    };
+    const reception=receptionView(camera.aspect,mainDoor.z),inbound=kind==="museum";
+    const passage=museumPassage(camera.position,inbound,mainDoor.z,reception,grounds,interior);
+    if(!passage)return false;
+    canvas.focus({preventScroll:true});
+    const gaze=passageGaze(camera.position,mainDoor.z,reception,inbound);
+    const beginTurn=Math.abs(shortestTurn(gaze.yaw-camera.rotation.y));
+    approach={...passage,kind,reception,inbound,elapsed:0,arrived:false,
+      yaw:camera.rotation.y,pitch:camera.rotation.x,targetYaw:camera.rotation.y,
+      turnTime:clamp(.35+.28*beginTurn,.35,.92),reduced:reducedMotion.matches};
     options.onTravel?.(true);
     invalidate();
     return true;
@@ -183,50 +135,25 @@ export function createLobby(host, doors, onEnter, options = {}) {
   }
   function enterMuseum() {
     if(zone!=="grounds")return false;
-    return startApproach("museum",mainDoor);
+    return startApproach("museum");
   }
   function exitMuseum() {
     if(zone!=="lobby")return false;
-    return startApproach("grounds",mainExit);
+    return startApproach("grounds");
   }
   function advanceApproach(dt) {
     const step = approach;
     step.elapsed += dt;
-    if (step.reduced) {
-      // Keep the original, fully rendered view in place for the destination's
-      // short scene dissolve. Reduced motion avoids both the pan and a blank frame.
-      step.arrived = step.elapsed >= .09;
-      if(step.arrived) {
-        camera.position.copy(step.finish);
-        if(step.kind==="museum"){camera.position.x=receptionX;camera.position.z+=receptionSetback();}
-        const yaw=step.kind==="museum" ? receptionYaw(camera.position) : Math.atan2(step.finish.x,step.finish.z-plan.halfDepth);
-        camera.rotation.set(step.kind==="museum" ? receptionPitch : 0,yaw,0,"YXZ");
-      }
-    } else {
-      const t = clamp((step.elapsed-step.lead)/step.seconds,0,1);
-      step.route.getPoint(walkingProgress(t),camera.position);
-      const depth=mainDoor.z-camera.position.z;
-      let aim = Math.atan2(camera.position.x-step.look.x,camera.position.z-step.look.z);
-      if(step.kind==="museum" && camera.position.z<mainDoor.z) {
-        // Visitors turn towards reception after they have crossed the garden elevation.
-        const inside=T.MathUtils.smoothstep(mainDoor.z-camera.position.z,.02,1.65);
-        camera.position.x+=receptionX*inside;
-        camera.position.z+=receptionSetback()*inside;
-        aim+=shortestTurn(receptionYaw(camera.position)-aim)*inside;
-      } else if(step.kind==="grounds") {
-        const outside = camera.position.z-mainDoor.z;
-        const facadeYaw = Math.atan2(camera.position.x,Math.max(1,outside));
-        // Walk out looking along the path, then gradually look back at the façade.
-        const turnBack=T.MathUtils.smoothstep(outside,1.4,9.1);
-        if(outside>0) aim=Math.PI+(facadeYaw-Math.PI)*turnBack;
-      }
-      step.targetYaw += shortestTurn(aim-step.targetYaw);
-      const turn = T.MathUtils.smoothstep(step.elapsed,0,step.turnTime);
-      camera.rotation.y = T.MathUtils.lerp(step.yaw,step.targetYaw,turn);
-      const pitch=step.kind==="museum" ? T.MathUtils.lerp(arrivalPitch,receptionPitch,T.MathUtils.smoothstep(depth,0,1.65))*T.MathUtils.smoothstep(depth,-.3,1.65) : 0;
-      camera.rotation.x = T.MathUtils.lerp(step.pitch,pitch,turn);
-      step.arrived = t >= 1 && turn >= 1;
-    }
+    const t=step.reduced ? 1 : clamp(step.elapsed/step.seconds,0,1);
+    const progress=walkingProgress(t);
+    // Cover the long forecourt efficiently and slow through the nearby casing and threshold.
+    const covered=step.inbound ? 1-(1-progress)**1.56 : progress;
+    step.route.getPoint(covered,camera.position);
+    const aim=passageGaze(camera.position,mainDoor.z,step.reception,step.inbound);
+    step.targetYaw+=shortestTurn(aim.yaw-step.targetYaw);
+    const turn=step.reduced ? 1 : T.MathUtils.smoothstep(step.elapsed,0,step.turnTime);
+    camera.rotation.set(T.MathUtils.lerp(step.pitch,aim.pitch,turn),T.MathUtils.lerp(step.yaw,step.targetYaw,turn),0,"YXZ");
+    step.arrived=t===1;
     dirty = true;
   }
   function resetView(outdoors) {
@@ -235,8 +162,9 @@ export function createLobby(host, doors, onEnter, options = {}) {
       camera.position.set(phone ? 10.6 : 10.5,eyeHeight,plan.halfDepth+(phone ? 23.6 : 20.7));
       camera.lookAt(phone ? -2.30 : -2.15,phone ? 3.47 : 4.05,plan.halfDepth+.36);
     } else {
-      camera.position.set(receptionX,eyeHeight,plan.halfDepth-1.65+receptionSetback());
-      camera.rotation.set(receptionPitch,receptionYaw(camera.position),0,"YXZ");
+      const pose=receptionView(host.clientWidth/Math.max(1,host.clientHeight),mainDoor.z);
+      camera.position.set(pose.x,eyeHeight,pose.z);
+      camera.rotation.set(pose.pitch,pose.yaw,0,"YXZ");
     }
     camera.updateMatrixWorld();
     syncZone();
@@ -268,7 +196,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if(zone==="grounds") {
       const nextX=clamp(x,-2.35,13);
       if(grounds.canWalk(nextX,pos.z,clearRadius))pos.x=nextX;
-      const nextZ=clamp(z,Math.abs(pos.x)<opening+.0001 ? entranceZ-.33 : entranceZ+.22,entranceZ+27);
+      const nextZ=clamp(z,Math.abs(pos.x)<opening+.0001 ? entranceZ-.33 : entranceZ+.46,entranceZ+27);
       if(grounds.canWalk(pos.x,nextZ,clearRadius))pos.z=nextZ;
       syncZone();invalidate();return;
     }
@@ -336,8 +264,11 @@ export function createLobby(host, doors, onEnter, options = {}) {
       // Keep the photographic opening still until the complete first view is ready.
       interior.garden.visible=Boolean(interior.panorama.image);
       const skyReady=interior.garden.visible && daylight.ready;
-      scene.fog.density=zone==="grounds" ? outdoorFog : 0;
-      floorReflection?.render(camera,zone==="lobby",now);
+      // The floor is visible through the open façade. Its reflection continues
+      // across the sill, and the garden haze dissipates beneath the portico.
+      scene.fog.density=outdoorFog*T.MathUtils.smoothstep(camera.position.z-mainDoor.z,.15,5.2);
+      visibleSpace.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      floorReflection?.render(camera,visibleSpace.intersectsObject(interior.reflectionFloor),now);
       renderer.render(scene,camera);
       if(openingFrame && (skyReady || interior.panorama.userData.loadFailed || approach || drag?.moved || keys.size || joy?.lengthSq() || zone==="lobby")){
         openingFrame=false;
@@ -514,10 +445,15 @@ export function createLobby(host, doors, onEnter, options = {}) {
       opaqueMeshes.push({mesh,bounds});
     });
   }
-  function setDoors(next){
+  function setDoors(next,state="ready"){
+    if(drag?.action==="first-hall" || drag?.action?.startsWith("sign:")){
+      const index=drag.action==="first-hall"?0:Number(drag.action.slice(5));
+      const from=doors[index],to=next[index];
+      if(!from || !to || from.showId!==to.showId || from.room!==to.room)drag.action=null;
+    }
     doors=next;
-    if(!doors.length || interior.signHits.length)return;
-    interior.mountDirectory(doors);
+    if(!interior.mountDirectory(doors,state))return;
+    setPointerHighlight(null);
     updateOcclusion();
     invalidate();
   }
@@ -527,7 +463,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     renderer.outputColorSpace = T.SRGBColorSpace;
     renderer.toneMapping = T.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.04;
-    interior = buildLobby(T, scene, doors, {...plan, invalidate, daylight});
+    interior = buildLobby(T, scene, doors, {...plan, invalidate, daylight,directoryState:options.directoryState});
     floorReflection=createFloorReflection(T,renderer,scene,interior.reflectionFloor,invalidate);
     grounds = buildMuseumGrounds(T,scene,{halfWidth:plan.halfWidth,halfDepth:plan.halfDepth,panorama:interior.panorama,invalidate,daylight});
     unsubscribeLight=subscribeDaylight(sample=>{

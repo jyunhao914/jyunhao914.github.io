@@ -563,8 +563,11 @@ body:is(.in-lobby,.visiting) > :is(header,footer) {display:none}
 #lobbyStage canvas {outline:none;cursor:grab}
 #lobbyStage canvas:active {cursor:grabbing}
 #hallEntrance.portal-outgoing {z-index:14}
-#hallEntrance:is(.portal-approach,.portal-outgoing,.portal-walking) :is(.lobby-head,#lobbyEnterDoor,.walk-pad),
+#hallEntrance:is(.portal-approach,.portal-outgoing) :is(.lobby-head,#lobbyEnterDoor,.walk-pad),
+#hallEntrance.portal-walking :is(.lobby-head,#lobbyEnterDoor),
 #visit[inert] :is(.museum-head,.reading-hud,.walk-pad) {opacity:0;visibility:hidden}
+#hallEntrance.portal-walking .walk-pad {opacity:.46}
+#hallEntrance.portal-walking.stick-active .walk-pad {opacity:1}
 #portalWait {
   position:absolute;bottom:max(20px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
   display:flex;align-items:center;gap:14px;white-space:nowrap;background:#23302de8;
