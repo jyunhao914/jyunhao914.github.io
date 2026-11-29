@@ -124,7 +124,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   function texture(file,color=true,repeat=true) {
     const tex=loading.load(new URL("./materials/"+file,import.meta.url).href,()=>{
       if(!disposed)invalidate?.();
-    });
+    },undefined,()=>{tex.userData.loadFailed=true;if(!disposed)invalidate?.();});
     if(color)tex.colorSpace=T.SRGBColorSpace;
     if(repeat)tex.wrapS=tex.wrapT=T.RepeatWrapping;
     textures.push(tex);
@@ -1012,7 +1012,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   }
   buildReception(T,root,{texture,materials,stoneMap,stoneNormal});
   root.updateMatrixWorld(true);
-  return {signHits,mountDirectory,highlightSign,reflectionFloor,floorMaterial:stone,panorama,constrainLobbyStep:partition.constrainLobbyStep,lobbyRoute:partition.lobbyRoute,dispose(){
+  return {signHits,mountDirectory,highlightSign,reflectionFloor,floorMaterial:stone,panorama,garden,constrainLobbyStep:partition.constrainLobbyStep,lobbyRoute:partition.lobbyRoute,dispose(){
     disposed=true;root.removeFromParent();
     root.traverse(node=>node.geometry?.dispose());
     materials.forEach(mat=>mat.dispose());textures.forEach(tex=>tex.dispose());

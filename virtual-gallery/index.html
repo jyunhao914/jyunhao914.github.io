@@ -5,7 +5,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1,viewport-fit=cover"
   /><title>美術館園區｜虛擬策展工作室</title
-  ><link rel="stylesheet" href="style.css?v=arrival70" />
+  ><link rel="stylesheet" href="style.css?v=arrival70a" />
   <link rel="stylesheet" href="typography.css?v=hall34">
   <header>
     <strong>虛擬策展工作室</strong>
@@ -175,7 +175,7 @@
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=arrival70";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=arrival70a";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -217,5 +217,5 @@
       captureEarlyNavigation(document.getElementById("lobbyStage"),document.getElementById("hallEntrance"));
     })();
   </script>
-  <script type="module" src="app.js?v=arrival70"></script>
+  <script type="module" src="app.js?v=arrival70a"></script>
 </html>

@@ -596,11 +596,13 @@ body:is(.in-lobby,.visiting) > :is(header,footer) {display:none}
 .lobby-tools button:hover {background:#35483d}
 .lobby-tools button:disabled {opacity:.65}
 /* The first frame uses a still from this same camera until the live canvas mounts. */
-#hallEntrance[data-zone="grounds"] #lobbyStage:not(:has(canvas)) {
+#hallEntrance[data-zone="grounds"] #lobbyStage {
   background:#263a35 url("materials/arrival-wide.webp") center / cover no-repeat;
 }
+#lobbyStage.garden-opening canvas {opacity:0}
+@media (prefers-reduced-motion:no-preference) {#lobbyStage canvas {transition:opacity .16s ease}}
 @media (orientation:portrait) {
-  #hallEntrance[data-zone="grounds"] #lobbyStage:not(:has(canvas)) {background-image:url("materials/arrival-portrait.webp")}
+  #hallEntrance[data-zone="grounds"] #lobbyStage {background-image:url("materials/arrival-portrait.webp")}
 }
 #lobbyMessage {
   position:absolute;left:max(18px,env(safe-area-inset-left));top:calc(max(16px,env(safe-area-inset-top)) + 60px);

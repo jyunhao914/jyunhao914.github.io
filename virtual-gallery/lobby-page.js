@@ -147,7 +147,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     message.textContent=startZone==="lobby" ? "正在開啟展場大廳…" : "正在開啟戶外園區…";message.hidden=false;
     el("lobbyHint").hidden=true;
     try {
-      const {createLobby}=await import("./lobby.js?v=arrival70");
+      const {createLobby}=await import("./lobby.js?v=arrival70a");
       if(!active || version!==generation)return;
       const signs=rooms.map(({title,room})=>({title,room}));
       scene=createLobby(stage,signs,index=>{

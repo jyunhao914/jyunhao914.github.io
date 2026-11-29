@@ -3,7 +3,7 @@ import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=lobby35";
 import { buildMuseumGrounds } from "./museum-grounds.js?v=depth61";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=glass60";
-import { buildLobby } from "./lobby-interior.js?v=arrival70";
+import { buildLobby } from "./lobby-interior.js?v=arrival70a";
 
 const eyeHeight = 1.60;
 const arrivalPitch = .085;
@@ -35,10 +35,13 @@ export function createLobby(host, doors, onEnter, options = {}) {
   const mainExit = {...mainDoor,nz:-1,yaw:Math.PI};
   const clearRadius = .16, opening = mainDoor.width/2-clearRadius;
   const scene = new T.Scene();
+  scene.background=new T.Color(0xc5ddec);
   const camera = new T.PerspectiveCamera(61, 1, .06, Math.max(85, 4 * Math.hypot(plan.halfDepth, plan.halfWidth) + 35));
   camera.rotation.order = "YXZ";
   const {renderer,release}=publicRenderer(T,host,{antialias:true,powerPreference:"high-performance"});
   const canvas = renderer.domElement;
+  let openingFrame=options.startZone!=="lobby";
+  host.classList.toggle("garden-opening",openingFrame);
   canvas.style.cssText = "display:block;width:100%;height:100%;touch-action:none;cursor:grab";
   canvas.tabIndex = 0;
   canvas.setAttribute("aria-label", "展場大廳");
@@ -321,8 +324,16 @@ export function createLobby(host, doors, onEnter, options = {}) {
       camera.updateMatrixWorld();
       syncZone();fitView();
       if(hoverPosition)updateHover(pick(hoverPosition));
+      // A textureless sky dome renders black. Keep the matching arrival still
+      // until the exterior is ready, but always respond when the visitor moves.
+      const skyReady=Boolean(interior.panorama.image);
+      interior.garden.visible=skyReady;
       floorReflection?.render(camera,zone==="lobby",now);
       renderer.render(scene,camera);
+      if(openingFrame && (skyReady || interior.panorama.userData.loadFailed || approach || drag?.moved || keys.size || joy?.lengthSq() || zone==="lobby")){
+        openingFrame=false;
+        host.classList.remove("garden-opening");
+      }
     }
     const needsFrame=dirty || approach || keys.size || joy?.lengthSq();
     frame = !disposed && !paused && !document.hidden && needsFrame ? requestAnimationFrame(tick) : 0;
@@ -471,6 +482,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       clean=true;
     } finally {
       canvas.remove();
+      host.classList.remove("garden-opening");
       release(discard || !clean);
     }
   }
