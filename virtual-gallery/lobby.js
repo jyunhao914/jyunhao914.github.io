@@ -332,10 +332,10 @@ export function createLobby(host, doors, onEnter, options = {}) {
       camera.updateMatrixWorld();
       syncZone();fitView();
       if(hoverPosition)updateHover(pick(hoverPosition));
-      // A textureless sky dome renders black. Keep the matching arrival still
-      // until the exterior is ready, but always respond when the visitor moves.
-      const skyReady=Boolean(interior.panorama.image && daylight.ready);
-      interior.garden.visible=skyReady;
+      // The live canopy can use the procedural sky while its cloud atlas loads.
+      // Keep the photographic opening still until the complete first view is ready.
+      interior.garden.visible=Boolean(interior.panorama.image);
+      const skyReady=interior.garden.visible && daylight.ready;
       scene.fog.density=zone==="grounds" ? outdoorFog : 0;
       floorReflection?.render(camera,zone==="lobby",now);
       renderer.render(scene,camera);

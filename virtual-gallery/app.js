@@ -1,4 +1,4 @@
-import {lobbyPage} from "./lobby-page.js?v=sky72";
+import {lobbyPage} from "./lobby-page.js?v=sky72a";
 
 const $ = (id) => document.getElementById(id),
   node = (tag, txt) => {
