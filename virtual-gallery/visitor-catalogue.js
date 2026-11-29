@@ -18,7 +18,7 @@ export function roomsOf(show) {
 
 // A derived wall view can travel with the public blob, but never with an
 // exhibition object used for draft comparison, backup, or republishing.
-const wallImages = new WeakMap(), thumbnails = new WeakMap();
+const wallImages = new WeakMap(), thumbnails = new WeakMap(), readingImages = new WeakMap();
 const minInlineSize = 1024 * 1024;
 const maxPreviewLength = 320 * 1024;
 export function inlinePhoto(work) {
@@ -42,21 +42,37 @@ export function rememberWallThumbnail(work,src) {
 export function wallThumbnail(work){return thumbnails.get(work);}
 
 export function wallImage(work) { return wallImages.get(work); }
+export function readingImage(work) { return readingImages.get(work); }
+export function rememberReadingImage(work,src) {
+  if(validPreview(src,800*1024))readingImages.set(work,src);
+}
 
 export function withoutDirectory(shows) {
   return shows.map(show=>{
-    if(!Object.hasOwn(show,"_galleryDirectory") && !Object.hasOwn(show,"_galleryWall"))return show;
-    const {_galleryDirectory,_galleryWall,...original}=show;
+    if(!Object.hasOwn(show,"_galleryDirectory") && !Object.hasOwn(show,"_galleryWall") && !Object.hasOwn(show,"_galleryReading"))return show;
+    const {_galleryDirectory,_galleryWall,_galleryReading,...original}=show;
     if(Array.isArray(_galleryWall?.deferredMedia) && Array.isArray(_galleryWall.works)){
       const deferred=new Map(_galleryWall.deferredMedia.map(media=>[media?.id,media]));
       const projections=new Map(_galleryWall.works.map(work=>[work?.id,work]));
+      const readingData=new Map();
+      if(Array.isArray(_galleryReading)){
+        let index=0;
+        for(const media of _galleryWall.deferredMedia)if(media?.reading){
+          const payload=_galleryReading[index++];
+          if(typeof payload==="string" && payload.length===media.reading.size)
+            readingData.set(media.id,"data:"+media.reading.mime+";base64,"+payload);
+        }
+      }
       for(const work of original.works){
         const view=projections.get(work.id);
         const info=deferred.get(work.id);
         if(info){
           const prefix="data:"+info.mime+";base64,";
           if(typeof work.src==="string" && work.src.length===prefix.length+info.size &&
-              work.src.slice(0,prefix.length).toLowerCase()===prefix)rememberWallImage(work,view?.src);
+              work.src.slice(0,prefix.length).toLowerCase()===prefix){
+            rememberWallImage(work,view?.src);
+            rememberReadingImage(work,readingData.get(work.id));
+          }
         }else if(view?.src===work.src)rememberWallThumbnail(work,view?.preview);
       }
     }
@@ -64,10 +80,12 @@ export function withoutDirectory(shows) {
   });
 }
 
-function packShow(show,includeWall) {
+function packShow(show,includeWall,includeReading) {
   const original=JSON.stringify(show),byteLength=encoder.encode(original).length;
   if(!includeWall)return {text:original,bytes:byteLength};
-  const deferredMedia=[],works=[];
+  const deferredMedia=[],works=[],readings=[];
+  const readingField=',\n"_galleryReading":[';
+  let readingCursor=byteLength-1+readingField.length;
   let cursor=0,byteCursor=0;
   for(const work of show.works){
     const preview=wallImages.get(work),media=preview && inlinePhoto(work);
@@ -79,21 +97,31 @@ function packShow(show,includeWall) {
     if(index<0){works.push(work);continue;}
     const start=index+quoted.length+media.prefix;
     const offset=byteCursor+encoder.encode(original.slice(cursor,start)).length;
-    deferredMedia.push({id:work.id,mime:media.mime,offset,size:media.size});
+    const descriptor={id:work.id,mime:media.mime,offset,size:media.size};
+    const reading=includeReading && readingImages.get(work);
+    if(reading){
+      const comma=reading.indexOf(","),mime=reading.slice(5,reading.indexOf(";"));
+      const payload=reading.slice(comma+1);
+      if(readings.length)readingCursor++;
+      descriptor.reading={mime,offset:readingCursor+1,size:payload.length};
+      readings.push('"'+payload+'"');
+      readingCursor+=payload.length+2;
+    }
+    deferredMedia.push(descriptor);
     cursor=start+media.size;byteCursor=offset+media.size;
     works.push({...work,src:preview});
   }
   if(!deferredMedia.length)return {text:original,bytes:byteLength};
-  const field=',"_galleryWall":';
+  const field=readings.length?readingField+readings.join(",")+'],\n"_galleryWall":':',"_galleryWall":';
   const view=JSON.stringify({...show,works,deferredMedia});
   const wall={offset:byteLength-1+field.length,size:encoder.encode(view).length};
   return {text:original.slice(0,-1)+field+view+"}",bytes:wall.offset+wall.size+1,wall};
 }
 
-export function packCatalogue(shows,includeWall=true) {
+export function packCatalogue(shows,includeWall=true,includeReading=true) {
   if (!shows.length) return "[]";
   shows = withoutDirectory(shows);
-  const records = shows.map(show=>packShow(show,includeWall));
+  const records = shows.map(show=>packShow(show,includeWall,includeReading));
   const summary = shows.map((show,i)=>({
     id:show.id, title:show.title, start:show.start || "", end:show.end || "",
     rooms:roomsOf(show), bytes:records[i].bytes,...(records[i].wall?{wall:records[i].wall}:{}),
@@ -240,6 +268,12 @@ function originalURL(blob,signal) {
   signal.addEventListener("abort",()=>URL.revokeObjectURL(url),{once:true});
   return url;
 }
+function imageLoader(directory,base,part) {
+  return async (signal,progress)=>{
+    const parts=await fragments(directory,base+part.offset,part.size,signal,progress,decodeImageChunk);
+    return originalURL(new Blob(parts,{type:part.mime}),signal);
+  };
+}
 function attachOriginals(wall,directory,show,base) {
   const {deferredMedia,...display}=wall;
   if (display.id!==show.id || !Array.isArray(display.works) ||
@@ -251,10 +285,12 @@ function attachOriginals(wall,directory,show,base) {
        !["image/png","image/jpeg","image/webp"].includes(entry.mime) || work.loadOriginal) {
       throw Error("作品原圖範圍異常");
     }
-    Object.defineProperty(work,"loadOriginal",{value:async (signal,progress)=>{
-      const parts=await fragments(directory,base+entry.offset,entry.size,signal,progress,decodeImageChunk);
-      return originalURL(new Blob(parts,{type:entry.mime}),signal);
-    }});
+    Object.defineProperty(work,"loadOriginal",{value:imageLoader(directory,base,entry)});
+    const read=entry.reading;
+    if(insideRecord(read,show.wall.offset) && read.offset>=entry.offset+entry.size &&
+       read.size%4===0 && ["image/webp","image/jpeg","image/png"].includes(read.mime)) {
+      Object.defineProperty(work,"loadReading",{value:imageLoader(directory,base,read)});
+    }
   }
   const mediaRoot=new URL("./media/",catalogueURL);
   for(const work of display.works){

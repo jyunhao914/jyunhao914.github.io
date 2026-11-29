@@ -1,7 +1,7 @@
-import {packCatalogue} from "../visitor-catalogue.js?v=focus74";
-import {prepareWallImages} from "./wall-images.js?v=focus74b";
+import {packCatalogue} from "../visitor-catalogue.js?v=focus75";
+import {prepareWallImages} from "./wall-images.js?v=focus75";
 import { mountFields, validateMount } from "../mount-fields.js?v=desk33";
-import { describePublication, listChanges, readPages, requireCatalogue, samePublication } from "./publication.js?v=focus74";
+import { describePublication, listChanges, readPages, requireCatalogue, samePublication } from "./publication.js?v=focus75";
 
 const owner = "jyunhao914",
   privateRepo = "virtual-gallery-private",
@@ -79,6 +79,7 @@ function decode(value) {
 }
 function encode(value, isCatalogue) {
   let bytes = encoder.encode(isCatalogue ? packCatalogue(value) : JSON.stringify(value));
+  if (isCatalogue && bytes.length > 85_000_000) bytes=encoder.encode(packCatalogue(value,true,false));
   if (isCatalogue && bytes.length > 85_000_000) bytes=encoder.encode(packCatalogue(value,false));
   if (bytes.length > 85_000_000)
     throw Error("資料超過 85 MB，請縮小影音或移除大型檔案。");

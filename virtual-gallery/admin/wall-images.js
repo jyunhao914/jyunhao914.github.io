@@ -1,6 +1,6 @@
-import {inlinePhoto,rememberWallImage,wallImage,rememberWallThumbnail,wallThumbnail} from "../visitor-catalogue.js?v=focus74";
+import {inlinePhoto,rememberWallImage,wallImage,rememberWallThumbnail,wallThumbnail,readingImage,rememberReadingImage} from "../visitor-catalogue.js?v=focus75";
 
-const longEdge=1600;
+const longEdge=1600,readingEdge=4096;
 const mediaRoot=new URL("../media/",import.meta.url);
 function uint32(bytes,i){
   return bytes[i]*0x1000000+(bytes[i+1]<<16)+(bytes[i+2]<<8)+bytes[i+3];
@@ -40,18 +40,40 @@ function staticRaster(work,media){
   return {};
 }
 
-async function makeWallImage(work,media,thumbnailURL){
+function renderSize(canvas,image,w,h,sizes,limit,quality){
+  const context=canvas.getContext("2d");
+  let encoding="image/webp";
+  for(const edge of sizes){
+    const scale=Math.min(1,edge/Math.max(w,h));
+    canvas.width=Math.max(1,Math.round(w*scale));
+    canvas.height=Math.max(1,Math.round(h*scale));
+    context.imageSmoothingEnabled=true;context.imageSmoothingQuality="high";
+    context.drawImage(image,0,0,canvas.width,canvas.height);
+    let src=canvas.toDataURL(encoding,quality);
+    if(src.startsWith("data:image/png;") && src.length>limit && encoding==="image/webp"){
+      // WebKit may encode PNG for a requested WebP. Preserve real alpha,
+      // and use JPEG only if every pixel in the displayed image is opaque.
+      const pixels=context.getImageData(0,0,canvas.width,canvas.height).data;
+      let opaque=true;
+      for(let i=3;i<pixels.length;i+=4)if(pixels[i]!==255){opaque=false;break;}
+      encoding=opaque?"image/jpeg":"image/png";
+      if(opaque)src=canvas.toDataURL(encoding,quality);
+    }
+    if(src.startsWith("data:image/") && src.length<=limit)return src;
+  }
+}
+
+async function makeImages(work,media,thumbnailURL){
   const raster=thumbnailURL?{}:staticRaster(work,media);
   if(!raster)return;
-  const maxURL=thumbnailURL?36*1024:320*1024;
-  const sizes=thumbnailURL?[600,500,400,300]:[longEdge,1280,960,640,448];
   let image,bitmap;
   const canvas=document.createElement("canvas");
   try {
     if(typeof createImageBitmap==="function" && raster.width && raster.height){
-      // Ask the decoder to resample the largest PNGs before creating a wall canvas.
+      // Decode large PNGs once at the largest needed viewing size.
       const blob=await (await fetch(work.src)).blob();
-      const sizing=raster.width>=raster.height?{resizeWidth:Math.min(longEdge,raster.width)}:{resizeHeight:Math.min(longEdge,raster.height)};
+      const edge=readingImage(work)?longEdge:readingEdge;
+      const sizing=raster.width>=raster.height?{resizeWidth:Math.min(edge,raster.width)}:{resizeHeight:Math.min(edge,raster.height)};
       try { bitmap=await createImageBitmap(blob,{...sizing,resizeQuality:"high"}); }
       catch { /* The DOM decoder remains available on older WebKit. */ }
     }
@@ -63,25 +85,15 @@ async function makeWallImage(work,media,thumbnailURL){
     }
     const w=image.naturalWidth||image.width,h=image.naturalHeight||image.height;
     if(!w||!h)return;
-    const context=canvas.getContext("2d");
-    let encoding="image/webp";
-    for(const edge of sizes){
-      const scale=Math.min(1,edge/Math.max(w,h));
-      canvas.width=Math.max(1,Math.round(w*scale));
-      canvas.height=Math.max(1,Math.round(h*scale));
-      context.imageSmoothingEnabled=true;context.imageSmoothingQuality="high";
-      context.drawImage(image,0,0,canvas.width,canvas.height);
-      let src=canvas.toDataURL(encoding,.85);
-      if(src.startsWith("data:image/png;") && src.length>maxURL && encoding==="image/webp"){
-        // WebKit may encode PNG for a requested WebP. Preserve real alpha,
-        // and use JPEG only if every pixel in the displayed image is opaque.
-        const pixels=context.getImageData(0,0,canvas.width,canvas.height).data;
-        let opaque=true;
-        for(let i=3;i<pixels.length;i+=4)if(pixels[i]!==255){opaque=false;break;}
-        encoding=opaque?"image/jpeg":"image/png";
-        if(opaque)src=canvas.toDataURL(encoding,.85);
-      }
-      if(src.startsWith("data:image/") && src.length<=maxURL)return src;
+    if(thumbnailURL){
+      rememberWallThumbnail(work,renderSize(canvas,image,w,h,[600,500,400,300],36*1024,.85));
+      return;
+    }
+    if(!wallImage(work))
+      rememberWallImage(work,renderSize(canvas,image,w,h,[longEdge,1280,960,640,448],320*1024,.85));
+    if(wallImage(work) && !readingImage(work) && Math.max(w,h)>=2400){
+      const near=renderSize(canvas,image,w,h,[readingEdge,3584,3072,2560],800*1024,.80);
+      if(near && near.length<media.size*.80)rememberReadingImage(work,near);
     }
   } finally {
     bitmap?.close();
@@ -95,16 +107,20 @@ async function makeWallImage(work,media,thumbnailURL){
 export async function prepareWallImages(shows,previous=[]){
   const oldShows=new Map(previous.map(show=>[show.id,show]));
   for(const show of shows){
-    const oldWorks=new Map(oldShows.get(show.id)?.works.map(work=>[work.id,work])||[]);
+    const previousShow=oldShows.get(show.id);
+    if(show===previousShow)continue;
+    const oldWorks=new Map(previousShow?.works.map(work=>[work.id,work])||[]);
     for(const work of show.works){
-      if(wallImage(work))continue;
+      if(wallImage(work) && readingImage(work))continue;
       const media=inlinePhoto(work);
       if(!media)continue;
       const prior=oldWorks.get(work.id);
-      if(prior?.src===work.src && wallImage(prior)){
-        rememberWallImage(work,wallImage(prior));continue;
+      if(prior?.src===work.src){
+        rememberWallImage(work,wallImage(prior));
+        rememberReadingImage(work,readingImage(prior));
       }
-      try { rememberWallImage(work,await makeWallImage(work,media)); }
+      if(wallImage(work) && readingImage(work))continue;
+      try { await makeImages(work,media); }
       catch { /* Missing codecs do not prevent publication of the original. */ }
     }
     if(!show.works.some(work=>wallImage(work)))continue;
@@ -117,7 +133,7 @@ export async function prepareWallImages(shows,previous=[]){
       const prior=oldWorks.get(work.id);
       if(prior?.src===work.src)rememberWallThumbnail(work,wallThumbnail(prior));
       if(!wallThumbnail(work)){
-        try { rememberWallThumbnail(work,await makeWallImage(work,null,url.href)); }
+        try { await makeImages(work,null,url.href); }
         catch { /* The public URL still renders if the thumbnail is unavailable. */ }
       }
       budget-=wallThumbnail(work)?.length||0;

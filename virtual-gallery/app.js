@@ -1,5 +1,5 @@
 import {lobbyPage} from "./lobby-page.js?v=entry73";
-import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=focus74";
+import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=focus75";
 
 const $ = (id) => document.getElementById(id),
   node = (tag, txt) => {
@@ -405,9 +405,10 @@ $("overview").onclick = () => viewer?.overview();
 $("stage").addEventListener("gallerydetail",({detail})=>{
   const status=$("originalStatus");
   const pct=detail.total ? " "+Math.floor(100*detail.loaded/detail.total)+"%" : "";
-  const message=detail.state==="loading" ? "正在載入高清原圖"+pct :
-    detail.state==="decoding" ? "正在顯示筆畫細節" :
-    detail.state==="error" ? "高清原圖暫時無法讀取，點作品可重試" : "";
+  let message="";
+  if(detail.state==="loading")message=(detail.readingReady ? "可放大閱讀 · 原圖載入中" : "正在載入高清原圖")+pct;
+  if(detail.state==="decoding")message=detail.readingReady ? "可放大閱讀 · 原圖解碼中" : "正在顯示筆畫細節";
+  if(detail.state==="error")message=detail.readingReady ? "閱讀圖已顯示，點作品可重試原圖" : "原圖暫時無法讀取，點作品可重試";
   status.textContent=message;
   status.hidden=!message;
 });
@@ -542,7 +543,7 @@ let directoryDate, dateTimer;
 let collectionReady=false;
 const doors=[];
 let incomingDoor;
-function loadRoomRenderer() {return import("./gallery.js?v=focus74");}
+function loadRoomRenderer() {return import("./gallery.js?v=focus75");}
 const lobby=lobbyPage(door=>{
   incomingDoor=door;
   openRoom(door.show,door.room);

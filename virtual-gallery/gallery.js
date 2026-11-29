@@ -1,4 +1,4 @@
-import {artworkDetails} from "./art-detail.js?v=focus74";
+import {artworkDetails} from "./art-detail.js?v=focus75";
 import {mountFields} from "./mount-fields.js?v=desk33";
 import {mobileControls} from "./mobile-controls.js?v=stickspace20";
 import {roomSize} from "./room-size.js?v=desk33";
@@ -281,7 +281,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       let markArtwork;
       artworkReady=new Promise(resolve=>{markArtwork=resolve;});
       function showArtwork() {
-        if(face.userData.detailState==="ready"){markArtwork();return;}
+        if(face.userData.detailState==="ready" || face.userData.readingReady){markArtwork();return;}
         face.material.color.setHex(0xffffff);
         face.material.map=face.material.emissiveMap=tex;
         face.material.needsUpdate=true;

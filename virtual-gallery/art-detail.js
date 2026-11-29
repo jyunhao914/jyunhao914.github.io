@@ -8,18 +8,28 @@ export function artworkDetails(host,renderer,invalidate,signal) {
   const limit={overview:Math.min(max,small?3072:4096),region:Math.min(max,small?1536:2048)};
   function state(item,name,loaded,total){
     item.state=name;item.entry.face.userData.detailState=name;
-    host.dispatchEvent(new CustomEvent("gallerydetail",{detail:{id:item.entry.a.id,state:name,loaded,total}}));
+    host.dispatchEvent(new CustomEvent("gallerydetail",{detail:{id:item.entry.a.id,state:name,loaded,total,readingReady:Boolean(item.entry.face.userData.readingReady)}}));
   }
-  function release(item) {
-    item.controller.abort();item.worker?.terminate();
-    const {face}=item.entry;
-    if(item.overview && face.material.map===item.overview){
-      face.material.map=face.material.emissiveMap=item.entry.previewTexture;
-      face.material.needsUpdate=true;
-    }
+  function useMap(item,map){
+    const material=item.entry.face.material;
+    material.map=material.emissiveMap=map;
+    if(map)material.color.setHex(0xffffff);
+    material.needsUpdate=true;invalidate();
+  }
+  function releaseReading(item){
+    item.readingController?.abort();
+    item.reading?.dispose();item.reading=null;
+    item.entry.face.userData.readingReady=false;
+  }
+  function releaseOriginal(item){
+    item.controller?.abort();item.worker?.terminate();item.worker=null;
+    if(item.overview&&item.entry.face.material.map===item.overview)useMap(item,item.reading||item.entry.previewTexture);
     item.overview?.dispose();item.overview=null;
     if(item.region){item.region.removeFromParent();item.region.geometry.dispose();item.region.material.map?.dispose();item.region.material.dispose();item.region=null;}
-    invalidate();
+  }
+  function release(item){
+    if(item.entry.face.material.map===item.reading&&item.reading)useMap(item,item.entry.previewTexture);
+    releaseOriginal(item);releaseReading(item);
   }
   function clear(){
     if(!current)return;
@@ -28,7 +38,7 @@ export function artworkDetails(host,renderer,invalidate,signal) {
   signal.addEventListener("abort",clear,{once:true});
   function fail(item){
     if(current!==item||item.state==="error")return;
-    release(item);state(item,"error");
+    releaseOriginal(item);state(item,"error");
   }
   function textureOf(data,name){
     const tex=new T.DataTexture(data.rgba,data.width,data.height,T.RGBAFormat);
@@ -42,11 +52,10 @@ export function artworkDetails(host,renderer,invalidate,signal) {
     if(current!==item||item.controller.signal.aborted)return;
     const {face}=item.entry;
     if(data.type==="error"){fail(item);return;}
-    if(data.type==="region-error"){item.requested=null;return;}
+    if(data.type==="region-error")return;
     if(data.type==="overview"){
       item.original=data.original;item.overview=textureOf(data,"artwork-original-overview");
-      face.material.map=face.material.emissiveMap=item.overview;face.material.color.setHex(0xffffff);
-      face.material.needsUpdate=true;state(item,"ready");invalidate();return;
+      useMap(item,item.overview);releaseReading(item);state(item,"ready");return;
     }
     if(data.type!=="region")return;
     const {rect}=data,W=item.original.width,H=item.original.height;
@@ -60,22 +69,54 @@ export function artworkDetails(host,renderer,invalidate,signal) {
     mesh.material.map=mesh.material.emissiveMap=textureOf(data,mesh.name);
     mesh.material.needsUpdate=true;mesh.userData.sourceRect=rect;mesh.visible=true;invalidate();
   }
+  async function loadReading(item){
+    const controller=new AbortController();item.readingController=controller;
+    const image=new Image();image.decoding="async";image.crossOrigin="anonymous";
+    controller.signal.addEventListener("abort",()=>image.removeAttribute("src"),{once:true});
+    try{
+      const url=await item.entry.a.loadReading(controller.signal);
+      if(controller.signal.aborted)return;
+      image.src=url;await image.decode();
+      if(current!==item || controller.signal.aborted || item.overview)return;
+      let pixels=image;
+      const scale=Math.min(1,limit.overview/Math.max(image.naturalWidth,image.naturalHeight));
+      if(scale<1){
+        pixels=document.createElement("canvas");
+        pixels.width=Math.max(1,Math.round(image.naturalWidth*scale));pixels.height=Math.max(1,Math.round(image.naturalHeight*scale));
+        const ctx=pixels.getContext("2d");ctx.imageSmoothingQuality="high";ctx.drawImage(image,0,0,pixels.width,pixels.height);
+      }
+      item.reading=new T.Texture(pixels);item.reading.name="artwork-reading-overview";
+      item.reading.colorSpace=T.SRGBColorSpace;item.reading.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),6);item.reading.needsUpdate=true;
+      useMap(item,item.reading);item.entry.face.userData.readingReady=true;
+      host.dispatchEvent(new CustomEvent("galleryreading",{detail:{id:item.entry.a.id}}));
+      state(item,item.state);
+    }catch{controller.abort();}
+  }
   async function choose(entry,manual=true){
     if(typeof entry?.a?.loadOriginal!=="function"){clear();return;}
     if(current?.entry===entry && (current.state!=="error"||!manual))return;
-    clear();
-    const item={entry,controller:new AbortController()};current=item;state(item,"loading");
+    if(current?.entry!==entry)clear();
+    const item=current??{entry};current=item;
+    const controller=new AbortController();item.controller=controller;state(item,"loading");
     try{
-      const url=await entry.a.loadOriginal(item.controller.signal,(loaded,total)=>{
-        if(current===item && !item.controller.signal.aborted)
+      if(entry.a.loadReading && !item.reading && (!item.readingController||item.readingController.signal.aborted)){
+        // Give a small reading image the first transfer slot. If it stalls, the
+        // original still starts and can replace the wall preview independently.
+        let timer;
+        await Promise.race([loadReading(item),new Promise(resolve=>{timer=setTimeout(resolve,1800);})]);
+        clearTimeout(timer);
+      }
+      if(current!==item || controller.signal.aborted)return;
+      const url=await entry.a.loadOriginal(controller.signal,(loaded,total)=>{
+        if(current===item && !controller.signal.aborted)
           state(item,"loading",typeof loaded==="object"?loaded.loaded:loaded,typeof loaded==="object"?loaded.total:total);
       });
-      if(current!==item || item.controller.signal.aborted)return;
+      if(current!==item || controller.signal.aborted)return;
       state(item,"decoding");
-      const worker=new Worker(new URL("./art-detail-worker.js?v=focus74",import.meta.url),{type:"module"});
+      const worker=new Worker(new URL("./art-detail-worker.js?v=focus75",import.meta.url),{type:"module"});
       item.worker=worker;worker.onmessage=e=>receive(item,e.data);worker.onerror=()=>fail(item);
       worker.postMessage({type:"open",url,limit});
-    }catch{if(current===item&&!item.controller.signal.aborted)fail(item);}
+    }catch{if(current===item&&!controller.signal.aborted)fail(item);}
   }
   function update(camera){
     const item=current;if(!item?.overview || item.state!=="ready")return;
