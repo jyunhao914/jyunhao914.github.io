@@ -95,3 +95,12 @@ Calligraphy study windows: study-garden-detail.webp is a cropped higher-resoluti
 colour-matched derivative of the Shady Patch photograph by Greg Zaal (CC0), as
 credited above. It registers to woodland.webp in the visitors' sightline.
 study-garden-preview.webp is a reduced copy of the same photograph crop.
+
+garden-sky-mask.webp was generated from the Sunny Vondelpark garden-canopy photograph credited above. It separates the sky openings from the photographed trees. CC0 1.0 Universal.
+
+sky-cloud-atlas.webp contains cloud structure, luminance and night-sky detail derived from four CC0 photographic HDR panoramas by Greg Zaal and Jarod Guest (Poly Haven). Solar glare was suppressed and the fields packed in linear data channels for relighting by the museum's local clock and weather.
+https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+https://polyhaven.com/a/kloppenheim_06_puresky
+https://polyhaven.com/a/kloofendal_overcast_puresky
+https://polyhaven.com/a/kloppenheim_02_puresky
+https://polyhaven.com/license

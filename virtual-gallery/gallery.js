@@ -3,7 +3,7 @@ import {mobileControls} from "./mobile-controls.js?v=stickspace20";
 import {roomSize} from "./room-size.js?v=desk33";
 import * as T from "./vendor/three.module.js";
 import {mountRenderer, disposeMount} from "./mount-render.js?v=floor59";
-import { architecture } from "./architecture.js?v=daylight71";
+import { architecture } from "./architecture.js?v=sky72";
 import { createFloorReflection } from "./lobby-floor-reflection.js?v=glass60";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
@@ -70,8 +70,12 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   cam.far = Math.max(80,4*(halfWidth+halfDepth));
   cam.rotation.order = "YXZ";
   const station=new T.Vector3(0,1.65,2), entranceLook=new T.Vector3(0,1.65,-5);
-  const building = architecture(scene, box, renderer, theme, halfWidth, halfDepth, roomHeight);
   let queueProbe, lastAtmosphere;
+  const building = architecture(scene, box, renderer, theme, halfWidth, halfDepth, roomHeight,()=>{
+    invalidateReflection();
+    queueProbe?.();
+  });
+  signal.addEventListener("abort",()=>building.dispose?.(),{once:true});
   const stopDaylight = subscribeDaylight(light => {
     host.dataset.daylightPhase=light.phase;
     if(light.season)host.dataset.season=light.season;
@@ -1312,7 +1316,6 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       clearTimeout(artworkTimer);
       markDrawn?.();
       mounts.dispose();
-      building.dispose?.();
       building.textures.forEach((t) => t.dispose());
       scene.traverse((o) => o.shadow?.dispose());
       mobile?.dispose();

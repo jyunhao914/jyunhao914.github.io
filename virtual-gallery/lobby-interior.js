@@ -1,5 +1,5 @@
-import {gardenShader} from "./garden-lighting.js?v=daylight71";
-import {buildSkylight} from "./lobby-skylight.js?v=daylight71";
+import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=sky72";
+import {buildSkylight} from "./lobby-skylight.js?v=sky72";
 import {mountPierLetters} from "./pier-lettering.js?v=wayfinding53";
 import {buildReception,furnitureObstacles} from "./lobby-reception.js?v=daylight71";
 
@@ -238,10 +238,8 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
       vec3 l=diff*inversesqrt(d2);float cone=dot(-l,normalize(aim-fixture));
       return smoothstep(.70,.94,cone)*max(0.,dot(n,l))/(.55+.32*d2);
     }`;
-  const openSky=texture("atrium-pure-sky.webp",true,false),skyTurn=.66;
-  openSky.wrapS=T.RepeatWrapping;
   const skylightSun=buildSkylight(T,root,{rim,mouth,soffitY:H,halfWidth:w,northWall:wallNorth,
-    southWall:d,sky:openSky,skyTurn,texture,material,daylight:period});
+    southWall:d,texture,material,daylight:period});
 
   function daylight(mat) {
     mat.onBeforeCompile=shader=>{
@@ -260,7 +258,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         }}`).join("\n");
       shader.vertexShader="varying vec3 lobbyPoint;\n"+shader.vertexShader.replace("#include <worldpos_vertex>",
         "#include <worldpos_vertex>\nlobbyPoint=(modelMatrix*vec4(transformed,1.)).xyz;");
-      shader.fragmentShader=gardenShader+"varying vec3 lobbyPoint;uniform sampler2D treeShadow;\n"+partitionOcclusion+"\n"+skylightSun+"\n"+shader.fragmentShader;
+      shader.fragmentShader=gardenUniformGLSL+"varying vec3 lobbyPoint;uniform sampler2D treeShadow;\n"+partitionOcclusion+"\n"+skylightSun+"\n"+shader.fragmentShader;
       if(mat===wallStone || mat===portalStone){
         // Metre-scale slab joints and a displaced sample of the same real scan in each cut.
         shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`
@@ -929,28 +927,25 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   const backdrop=material(T.MeshBasicMaterial,{map:panorama,color:0xe3e9e7,side:T.BackSide,fog:false});
   backdrop.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,period.uniforms);
-    shader.uniforms.atriumSky={value:openSky};
     shader.uniforms.atriumRim={value:new T.Vector4(rim.x+.025,rim.north-.025,rim.south+.025,rim.y)};
     shader.vertexShader="varying vec3 vGardenWorld;\n"+shader.vertexShader.replace("#include <begin_vertex>",
       `#include <begin_vertex>
        vGardenWorld=(modelMatrix*vec4(position,1.0)).xyz;`);
     shader.fragmentShader=gardenShader+`varying vec3 vGardenWorld;
-      uniform sampler2D atriumSky;
       uniform vec4 atriumRim;
     `+shader.fragmentShader.replace("#include <colorspace_fragment>",`
       vec3 ray=normalize(vGardenWorld-cameraPosition);
-      gl_FragColor.rgb=gardenRadiance(gl_FragColor.rgb,ray);
+      gl_FragColor.rgb=gardenRadiance(gl_FragColor.rgb,ray,vMapUv);
       if(ray.y>0.001 && cameraPosition.y<atriumRim.w){
         vec3 crossing=cameraPosition+ray*((atriumRim.w-cameraPosition.y)/ray.y);
         if(abs(crossing.x)<atriumRim.x && crossing.z>atriumRim.y && crossing.z<atriumRim.z){
-          vec2 uvSky=vec2(atan(ray.z,ray.x)*0.159154943+${skyTurn.toFixed(3)},
-                          asin(clamp(ray.y,-1.0,1.0))*0.318309886+0.5);
-          gl_FragColor.rgb=gardenRadiance(texture2D(atriumSky,uvSky).rgb,ray);
+          gl_FragColor.rgb=museumSky(ray);
         }
       }
       #include <colorspace_fragment>`);
   };
   const garden=new T.Mesh(new T.SphereGeometry(radius,40,20),backdrop);
+  garden.name="park-sky-and-canopy";
   garden.rotation.y=-1.99;root.add(garden);
   const sky=new T.HemisphereLight(0xf5f7ff,0xc6b496,1.40);root.add(sky);
   const sun=new T.DirectionalLight(0xffedcc,1.32);sun.position.set(1.7,10,-2.84);root.add(sun);

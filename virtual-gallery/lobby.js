@@ -1,11 +1,11 @@
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=lobby35";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=daylight71";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=sky72";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=glass60";
-import { buildLobby } from "./lobby-interior.js?v=daylight71";
+import { buildLobby } from "./lobby-interior.js?v=sky72";
 
-import {gardenLighting} from "./garden-lighting.js?v=daylight71";
+import {gardenLighting} from "./garden-lighting.js?v=sky72";
 import {subscribeDaylight} from "./museum-daylight.js?v=daylight71";
 
 const eyeHeight = 1.60;
@@ -57,7 +57,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   const opaqueMeshes=[],intersectionPoint=new T.Vector3(),obstructions=[];
   let floorReflection, unsubscribeLight, weatherTimer;
   let outdoorFog=0;
-  const daylight=gardenLighting(T);
+  let daylight;
   let interior, grounds, stick, observer, zone;
   let disposed = false, paused = false, entering = false, space = false;
   let drag = null, dirty = true, frame = 0, last = 0;
@@ -334,7 +334,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       if(hoverPosition)updateHover(pick(hoverPosition));
       // A textureless sky dome renders black. Keep the matching arrival still
       // until the exterior is ready, but always respond when the visitor moves.
-      const skyReady=Boolean(interior.panorama.image);
+      const skyReady=Boolean(interior.panorama.image && daylight.ready);
       interior.garden.visible=skyReady;
       scene.fog.density=zone==="grounds" ? outdoorFog : 0;
       floorReflection?.render(camera,zone==="lobby",now);
@@ -486,6 +486,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       clearInput();
       clearTimeout(weatherTimer);
       unsubscribeLight?.();
+      daylight?.dispose();
       listeners.abort();
       observer?.disconnect();
       cancelAnimationFrame(frame);
@@ -521,6 +522,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     invalidate();
   }
   try {
+    daylight=gardenLighting(T,invalidate);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
     renderer.outputColorSpace = T.SRGBColorSpace;
     renderer.toneMapping = T.ACESFilmicToneMapping;

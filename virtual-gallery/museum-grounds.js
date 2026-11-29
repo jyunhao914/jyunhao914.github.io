@@ -1,7 +1,7 @@
 import {gardenWeather} from "./garden-weather.js?v=daylight71";
-import {gardenShader} from "./garden-lighting.js?v=daylight71";
-import {waterMaterial} from "./museum-water.js?v=daylight71";
-import {buildFacade,pavilionProfile} from "./museum-glazing.js?v=daylight71";
+import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=sky72";
+import {waterMaterial} from "./museum-water.js?v=sky72";
+import {buildFacade,pavilionProfile} from "./museum-glazing.js?v=sky72";
 
 // Exterior and foyer share metres, the same sun and the same eye height.
 // +z runs from the open south door out to the garden walk.
@@ -97,7 +97,8 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
           turf=mix(turf,foliage*dot(turf,vec3(.2126,.7152,.0722)),.66);
           diffuseColor.rgb=mix(turf,vec3(.67,.72,.71),gardenWeather.z*smoothstep(.09,.57,grassValue));`);
       }
-      s.fragmentShader=gardenShader+"varying vec3 groundPoint;uniform sampler2D leafLight,gardenSurroundings;\n"+s.fragmentShader.replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
+      const wetStone=m===pale || m===concrete || m===ashlar;
+      s.fragmentShader=(wetStone?gardenShader:gardenUniformGLSL)+"varying vec3 groundPoint;uniform sampler2D leafLight,gardenSurroundings;\n"+s.fragmentShader.replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
         vec3 p=groundPoint-vec3(0.,0.,${d.toFixed(3)});
         vec2 tilt=gardenRay.xz/max(.15,gardenRay.y);
         vec2 atLeaves=p.xz+tilt*max(0.,6.8-p.y);
@@ -131,7 +132,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.57,.27)*apron*gardenNight*.92;
 
       `);
-      if(m===pale || m===concrete || m===ashlar){
+      if(wetStone){
         s.fragmentShader=s.fragmentShader.replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
           vec3 faceNormal=normalize(cross(dFdx(groundPoint),dFdy(groundPoint)));
           roughnessFactor=mix(roughnessFactor,.22,gardenWeather.y*smoothstep(.67,1.,abs(faceNormal.y)));
@@ -143,7 +144,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
             vec3 eye=normalize(cameraPosition-groundPoint),r=reflect(-eye,wn);
             vec2 l=mat2(-.407,-.913,.913,-.407)*r.xz;
             vec2 uv=vec2(fract(atan(l.y,-l.x)/6.283185),asin(clamp(r.y,-1.,1.))/3.141593+.5);
-            vec3 reflected=gardenRadiance(texture2D(gardenSurroundings,uv,2.).rgb,r);
+            vec3 reflected=gardenRadiance(texture2D(gardenSurroundings,uv,2.).rgb,r,uv);
             float dz=r.z-.34*r.x;
             if(dz<-.001){
               float t=(.64+.34*p.x-p.z)/dz;vec3 hit=p+r*t;

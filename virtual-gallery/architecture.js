@@ -1,4 +1,4 @@
-import {roomClimate} from "./room-climate.js?v=daylight71";
+import {roomClimate} from "./room-climate.js?v=sky72";
 import * as T from "./vendor/three.module.js";
 
 // Small versions of the actual registered scans arrive together on a cold visit.
@@ -15,7 +15,7 @@ function loadScanPreview(){
 
 // The atlas contains diffuse interreflection from the garden window and roof apertures.
 // UV sets are independent: scanned textures tile in metres, irradiance spans the whole room.
-export function architecture(scene, box, renderer, theme = "", halfWidth = 6, halfDepth = 7, roomHeight) {
+export function architecture(scene, box, renderer, theme = "", halfWidth = 6, halfDepth = 7, roomHeight, invalidate) {
   // Front, rear, window and opposite wall share a plaster finish.
   const palettes = {
     calligraphy: [0x4b504b, 0x49453f, 0x474b45, 0x52594f],
@@ -29,7 +29,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     windowRGB:{value:new T.Color(0xf0f6ff)}, sunLevel:{value:1}, skyLevel:{value:1},
   };
   const uniformHeader="uniform vec3 sunDir, sunRGB, windowRGB; uniform float sunLevel, skyLevel;\n";
-  const climate=roomClimate(T);
+  const climate=roomClimate(T,invalidate);
   const glazing=[], outside=[], baked=[];
   function updateEnvironment(light) {
     climate.update(light);
@@ -168,7 +168,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
         {emissive:0xdeebf0,roughness:.36,metalness:.08});
       pane.name=theater ? "booth-diffusing-transom" : "gallery-rooflight";
       glazing.push(pane.material);
-      climate.glass(pane.material,true);
+      climate.glass(pane.material,true,theater);
       const panes=Math.ceil((z1-z0)/1.6);
       for(let i=1;i<panes;i++)
         box(scene,x1-x0,.043,.031,0x646460,apertureX,height+.068,z0+i*(z1-z0)/panes,{roughness:.52});
@@ -297,7 +297,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       key.intensity=study ? .21+.20*light.ambientPower : theater ? .75+.16*light.ambientPower : .57+.39*light.ambientPower;
       // Through the end of the day a closed screening room retains its neutral wall wash.
     }
-    return {floor, height, wood, textures, updateDaylight, animateClimate:climate.animate, previewReady: Promise.all(previews).then(()=>sheet).then(image=>image || Promise.all(loads)), ready: Promise.all(loads)};
+    return {floor, height, wood, textures, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(previews).then(()=>sheet).then(image=>image || Promise.all(loads)), ready: Promise.all(loads)};
   }
   const illumination = texture("daylight.webp");
   illumination.channel = 1;
@@ -599,7 +599,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     key.color.setHex(light.sun);
     key.intensity=.035+.44*light.sunPower*(1-light.night);
   }
-  return { floor, height:5.26, textures, wood, updateDaylight, animateClimate:climate.animate, previewReady: Promise.all(previews).then(()=>sheet).then(image=>image || Promise.all(loads)), ready: Promise.all(loads) };
+  return { floor, height:5.26, textures, wood, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(previews).then(()=>sheet).then(image=>image || Promise.all(loads)), ready: Promise.all(loads) };
 }
 
 // The west wall of the calligraphy study overlooks one continuous planted court.
@@ -728,7 +728,7 @@ function studyWindows(scene, texture, detail, plaster, wood, wallTone, halfWidth
         vec2 inside=(vMapUv-vec2(2688./8192.,1.-2816./4096.))/vec2(4736./8192.,1760./4096.);
         vec2 margin=min(inside,1.-inside);
         float detailWeight=smoothstep(0.,.028,min(margin.x,margin.y));
-        if(detailWeight>0. && textureSize(studyGardenDetail,0).x>1)
+        if(textureSize(studyGardenDetail,0).x>1)
           diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*texture2D(studyGardenDetail,inside).rgb,detailWeight);`);
   };
   const radius=Math.max(16,halfDepth+8);

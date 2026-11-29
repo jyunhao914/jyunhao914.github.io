@@ -10,13 +10,14 @@ subscribeDaylight(light=>{
   const hour=local.getHours()+local.getMinutes()/60;
   stage.dataset.weather=light.weather||"";
   stage.dataset.season=light.season||"";
-  // The stills are rendered in clear air. Keep this adjustment on the still
-  // layers only; live geometry and the navigation UI have their own lighting.
+  // Choose a clear or overcast photograph before adjusting the still layers
+  // for haze, precipitation and seasonal foliage.
   const cloud=light.cloud||0,mist=light.mist||0;
   const autumn=light.season==="秋季",winter=light.season==="冬季";
-  const saturation=1-cloud*.16-mist*.19-(winter?.18:0);
+  const overcast=cloud>.60;
+  const saturation=1-(overcast?0:cloud*.16)-mist*.13-(winter?.18:0);
   stage.style.setProperty("--arrival-air",
-    `saturate(${saturation}) sepia(${autumn?.15:winter?.055:0}) brightness(${1-cloud*.19})`);
+    `saturate(${saturation}) sepia(${autumn?.15:winter?.055:0}) brightness(${overcast?1:1-cloud*.16})`);
   const sky=(light.sky>>>0).toString(16).padStart(6,"0");
   const opacity=Math.round(255*(.25*mist+.07*cloud+(light.snow||0)*.11)).toString(16).padStart(2,"0");
   stage.style.setProperty("--arrival-veil","#"+sky+opacity);
@@ -25,8 +26,8 @@ subscribeDaylight(light=>{
   stage.dataset.daylightPhase=light.phase;
   for(const format of ["wide","portrait"]){
     const url=name=>{
-      const plate=name==="morning" ? format : name+"-"+format;
-      return 'url("'+new URL("./materials/arrival-"+plate+".webp?v=daylight71",import.meta.url).href+'")';
+      const plate=overcast ? "overcast-"+name+"-"+format : name==="morning" ? format : name+"-"+format;
+      return 'url("'+new URL("./materials/arrival-"+plate+".webp?v=sky72",import.meta.url).href+'")';
     };
     stage.style.setProperty("--arrival-base-"+format,url(from));
     stage.style.setProperty("--arrival-next-"+format,from===to ? "none" : url(to));
