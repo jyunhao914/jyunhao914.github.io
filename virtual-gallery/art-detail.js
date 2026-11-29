@@ -1,0 +1,113 @@
+import * as T from "./vendor/three.module.js";
+
+export function artworkDetails(host,renderer,invalidate,signal) {
+  let current=null;
+  const ray=new T.Raycaster(),normal=new T.Vector3(),hit=new T.Vector3(),plane=new T.Plane();
+  const small=matchMedia("(pointer:coarse), (max-width:700px)").matches;
+  const max=renderer.capabilities.maxTextureSize;
+  const limit={overview:Math.min(max,small?3072:4096),region:Math.min(max,small?1536:2048)};
+  function state(item,name,loaded,total){
+    item.state=name;item.entry.face.userData.detailState=name;
+    host.dispatchEvent(new CustomEvent("gallerydetail",{detail:{id:item.entry.a.id,state:name,loaded,total}}));
+  }
+  function release(item) {
+    item.controller.abort();item.worker?.terminate();
+    const {face}=item.entry;
+    if(item.overview && face.material.map===item.overview){
+      face.material.map=face.material.emissiveMap=item.entry.previewTexture;
+      face.material.needsUpdate=true;
+    }
+    item.overview?.dispose();item.overview=null;
+    if(item.region){item.region.removeFromParent();item.region.geometry.dispose();item.region.material.map?.dispose();item.region.material.dispose();item.region=null;}
+    invalidate();
+  }
+  function clear(){
+    if(!current)return;
+    const prev=current;current=null;release(prev);state(prev,"idle");
+  }
+  signal.addEventListener("abort",clear,{once:true});
+  function fail(item){
+    if(current!==item||item.state==="error")return;
+    release(item);state(item,"error");
+  }
+  function textureOf(data,name){
+    const tex=new T.DataTexture(data.rgba,data.width,data.height,T.RGBAFormat);
+    // Scanlines arrive top first. A negative UV scale registers them to the preview.
+    tex.repeat.y=-1;tex.offset.y=1;
+    tex.colorSpace=T.SRGBColorSpace;tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;
+    tex.generateMipmaps=true;tex.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),6);
+    tex.name=name;tex.needsUpdate=true;return tex;
+  }
+  function receive(item,data){
+    if(current!==item||item.controller.signal.aborted)return;
+    const {face}=item.entry;
+    if(data.type==="error"){fail(item);return;}
+    if(data.type==="region-error"){item.requested=null;return;}
+    if(data.type==="overview"){
+      item.original=data.original;item.overview=textureOf(data,"artwork-original-overview");
+      face.material.map=face.material.emissiveMap=item.overview;face.material.color.setHex(0xffffff);
+      face.material.needsUpdate=true;state(item,"ready");invalidate();return;
+    }
+    if(data.type!=="region")return;
+    const {rect}=data,W=item.original.width,H=item.original.height;
+    if(!item.region){
+      item.region=new T.Mesh(new T.PlaneGeometry(1,1),face.material.clone());
+      item.region.name="artwork-original-region";face.add(item.region);
+    }else item.region.material.map.dispose();
+    const mesh=item.region,fw=face.geometry.parameters.width,fh=face.geometry.parameters.height;
+    mesh.position.set(((rect.x+rect.w/2)/W-.5)*fw,(.5-(rect.y+rect.h/2)/H)*fh,.0017);
+    mesh.scale.set(fw*rect.w/W,fh*rect.h/H,1);
+    mesh.material.map=mesh.material.emissiveMap=textureOf(data,mesh.name);
+    mesh.material.needsUpdate=true;mesh.userData.sourceRect=rect;mesh.visible=true;invalidate();
+  }
+  async function choose(entry,manual=true){
+    if(typeof entry?.a?.loadOriginal!=="function"){clear();return;}
+    if(current?.entry===entry && (current.state!=="error"||!manual))return;
+    clear();
+    const item={entry,controller:new AbortController()};current=item;state(item,"loading");
+    try{
+      const url=await entry.a.loadOriginal(item.controller.signal,(loaded,total)=>{
+        if(current===item && !item.controller.signal.aborted)
+          state(item,"loading",typeof loaded==="object"?loaded.loaded:loaded,typeof loaded==="object"?loaded.total:total);
+      });
+      if(current!==item || item.controller.signal.aborted)return;
+      state(item,"decoding");
+      const worker=new Worker(new URL("./art-detail-worker.js?v=focus74",import.meta.url),{type:"module"});
+      item.worker=worker;worker.onmessage=e=>receive(item,e.data);worker.onerror=()=>fail(item);
+      worker.postMessage({type:"open",url,limit});
+    }catch{if(current===item&&!item.controller.signal.aborted)fail(item);}
+  }
+  function update(camera){
+    const item=current;if(!item?.overview || item.state!=="ready")return;
+    const {face}=item.entry,W=item.original.width,H=item.original.height,fw=face.geometry.parameters.width,fh=face.geometry.parameters.height;
+    face.getWorldDirection(normal);face.getWorldPosition(hit);plane.setFromNormalAndCoplanarPoint(normal,hit);
+    const bounds={x0:Infinity,x1:-Infinity,y0:Infinity,y1:-Infinity};
+    for(const x of [-1,1])for(const y of [-1,1]){
+      ray.setFromCamera({x,y},camera);
+      if(!ray.ray.intersectPlane(plane,hit))return;
+      face.worldToLocal(hit);
+      const u=hit.x/fw+.5,v=.5-hit.y/fh;
+      bounds.x0=Math.min(bounds.x0,u);bounds.x1=Math.max(bounds.x1,u);
+      bounds.y0=Math.min(bounds.y0,v);bounds.y1=Math.max(bounds.y1,v);
+    }
+    const {x0,x1,y0,y1}=bounds,spanX=x1-x0,spanY=y1-y0;
+    if(x1<=0||y1<=0||x0>=1||y0>=1)return;
+    const px=renderer.getPixelRatio(),cv=renderer.domElement;
+    // Ink strokes benefit from oversampling before one overview texel spans a whole screen pixel.
+    const hasMore=W>item.overview.image.width || H>item.overview.image.height;
+    if(!hasMore || Math.max(cv.clientWidth*px/(item.overview.image.width*spanX),cv.clientHeight*px/(item.overview.image.height*spanY))<.59){
+      if(item.region)item.region.visible=false;
+      return;
+    }
+    const x=Math.max(0,x0)*W,y=Math.max(0,y0)*H,endX=Math.min(1,x1)*W,endY=Math.min(1,y1)*H;
+    const covers=rect=>rect && rect.x<=x+.5 && rect.y<=y+.5 && rect.x+rect.w>=endX-.5 && rect.y+rect.h>=endY-.5 &&
+      Math.min(1,limit.region/Math.max(rect.w,rect.h))>=.80*Math.min(1,cv.clientWidth*px/(spanX*W),cv.clientHeight*px/(spanY*H));
+    if(covers(item.region?.userData.sourceRect)){item.region.visible=true;return;}
+    if(covers(item.requested))return;
+    const pad=.18,left=Math.max(0,Math.floor(x-(endX-x)*pad)),top=Math.max(0,Math.floor(y-(endY-y)*pad));
+    const rect={x:left,y:top,w:Math.min(W,Math.ceil(endX+(endX-x)*pad))-left,h:Math.min(H,Math.ceil(endY+(endY-y)*pad))-top};
+    if(item.requested && ['x','y','w','h'].every(k=>item.requested[k]===rect[k]))return;
+    item.requested=rect;item.worker.postMessage({type:"region",rect});
+  }
+  return {choose,clear,update,get active(){return current?.entry;}};
+}

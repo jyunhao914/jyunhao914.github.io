@@ -16,24 +16,90 @@ export function roomsOf(show) {
   return [...counts];
 }
 
+// A derived wall view can travel with the public blob, but never with an
+// exhibition object used for draft comparison, backup, or republishing.
+const wallImages = new WeakMap(), thumbnails = new WeakMap();
+const minInlineSize = 1024 * 1024;
+const maxPreviewLength = 320 * 1024;
+export function inlinePhoto(work) {
+  if (work.type !== "圖片" || typeof work.src !== "string" || work.src.length < minInlineSize) return null;
+  const header=/^data:(image\/(?:jpeg|png|webp));base64,/i.exec(work.src);
+  if(!header)return null;
+  const prefix=header[0].length,size=work.src.length-prefix;
+  if(size%4 || /[^A-Za-z0-9+/=]/.test(work.src.slice(prefix)))return null;
+  return {prefix,mime:header[1].toLowerCase(),size};
+}
+function validPreview(src,limit) {
+  return typeof src==="string" && src.length<=limit &&
+    /^data:image\/(?:webp|jpeg|png);base64,[A-Za-z0-9+/]+=*$/i.test(src);
+}
+export function rememberWallImage(work,src) {
+  if(validPreview(src,maxPreviewLength))wallImages.set(work,src);
+}
+export function rememberWallThumbnail(work,src) {
+  if(validPreview(src,36*1024))thumbnails.set(work,src);
+}
+export function wallThumbnail(work){return thumbnails.get(work);}
+
+export function wallImage(work) { return wallImages.get(work); }
+
 export function withoutDirectory(shows) {
-  if (shows[0] && Object.hasOwn(shows[0], "_galleryDirectory")) {
-    const {_galleryDirectory, ...first} = shows[0];
-    return [first, ...shows.slice(1)];
-  }
-  return shows;
+  return shows.map(show=>{
+    if(!Object.hasOwn(show,"_galleryDirectory") && !Object.hasOwn(show,"_galleryWall"))return show;
+    const {_galleryDirectory,_galleryWall,...original}=show;
+    if(Array.isArray(_galleryWall?.deferredMedia) && Array.isArray(_galleryWall.works)){
+      const deferred=new Map(_galleryWall.deferredMedia.map(media=>[media?.id,media]));
+      const projections=new Map(_galleryWall.works.map(work=>[work?.id,work]));
+      for(const work of original.works){
+        const view=projections.get(work.id);
+        const info=deferred.get(work.id);
+        if(info){
+          const prefix="data:"+info.mime+";base64,";
+          if(typeof work.src==="string" && work.src.length===prefix.length+info.size &&
+              work.src.slice(0,prefix.length).toLowerCase()===prefix)rememberWallImage(work,view?.src);
+        }else if(view?.src===work.src)rememberWallThumbnail(work,view?.preview);
+      }
+    }
+    return original;
+  });
 }
 
-export function packCatalogue(shows) {
+function packShow(show,includeWall) {
+  const original=JSON.stringify(show),byteLength=encoder.encode(original).length;
+  if(!includeWall)return {text:original,bytes:byteLength};
+  const deferredMedia=[],works=[];
+  let cursor=0,byteCursor=0;
+  for(const work of show.works){
+    const preview=wallImages.get(work),media=preview && inlinePhoto(work);
+    if(!media){
+      const thumb=thumbnails.get(work);
+      works.push(thumb && !work.preview?{...work,preview:thumb}:work);continue;
+    }
+    const quoted='"src":"',index=original.indexOf(quoted+work.src,cursor);
+    if(index<0){works.push(work);continue;}
+    const start=index+quoted.length+media.prefix;
+    const offset=byteCursor+encoder.encode(original.slice(cursor,start)).length;
+    deferredMedia.push({id:work.id,mime:media.mime,offset,size:media.size});
+    cursor=start+media.size;byteCursor=offset+media.size;
+    works.push({...work,src:preview});
+  }
+  if(!deferredMedia.length)return {text:original,bytes:byteLength};
+  const field=',"_galleryWall":';
+  const view=JSON.stringify({...show,works,deferredMedia});
+  const wall={offset:byteLength-1+field.length,size:encoder.encode(view).length};
+  return {text:original.slice(0,-1)+field+view+"}",bytes:wall.offset+wall.size+1,wall};
+}
+
+export function packCatalogue(shows,includeWall=true) {
   if (!shows.length) return "[]";
   shows = withoutDirectory(shows);
-  const records = shows.map(show=>JSON.stringify(show));
+  const records = shows.map(show=>packShow(show,includeWall));
   const summary = shows.map((show,i)=>({
     id:show.id, title:show.title, start:show.start || "", end:show.end || "",
-    rooms:roomsOf(show), bytes:encoder.encode(records[i]).length,
+    rooms:roomsOf(show), bytes:records[i].bytes,...(records[i].wall?{wall:records[i].wall}:{}),
   }));
-  return marker + JSON.stringify(summary) + "\n," + records[0].slice(1) +
-    records.slice(1).map(record=>",\n"+record).join("") + "]";
+  return marker + JSON.stringify(summary) + "\n," + records[0].text.slice(1) +
+    records.slice(1).map(record=>",\n"+record.text).join("") + "]";
 }
 
 function readDirectory(bytes, total, etag) {
@@ -51,6 +117,7 @@ function readDirectory(bytes, total, etag) {
           typeof pair[0]==="string" && Number.isSafeInteger(pair[1]) && pair[1]>0) ||
         !Number.isSafeInteger(row.bytes) || row.bytes < 2) throw Error("展覽名錄格式異常");
     const first = i===0, size = row.bytes-(first?1:0);
+    if (row.wall && !insideRecord(row.wall,row.bytes)) throw Error("展牆資料範圍異常");
     const entry = {...row, offset, size, first};
     offset += size+2;
     return entry;
@@ -80,13 +147,13 @@ function contentRange(r) {
   return m && m.slice(1).map(Number);
 }
 
-export async function fetchDirectory() {
+export async function fetchDirectory(signal) {
   // A typical directory including all five current halls fits in the first kilobyte.
   // Increase the read only for unusually large directories. A legacy publisher or
   // a host without Range support can always serve the standard full JSON file.
   try {
     for (let size=8192; size<=524288; size*=4) {
-      const r=await fetchFile({Range:"bytes=0-"+(size-1)},10000);
+      const r=await fetchFile({Range:"bytes=0-"+(size-1)},10000,signal);
       if (r.status===200) return readFull(await r.json());
       if (r.status!==206) break;
       const bytes=new Uint8Array(await r.arrayBuffer()), range=contentRange(r);
@@ -101,7 +168,7 @@ export async function fetchDirectory() {
       }
     }
   } catch { /* Retry through the original full-file path. */ }
-  return fullCatalogue();
+  return fullCatalogue(signal);
 }
 
 const fragmentSize=2*1024*1024;
@@ -127,41 +194,111 @@ async function showRange(directory,start,end,signal) {
   return bytes;
 }
 
-export async function fetchShow(directory, show, signal, progress) {
-  if (Array.isArray(show.works)) return {show};
+function insideRecord(part, recordSize) {
+  return part && Number.isSafeInteger(part.offset) && part.offset>=1 &&
+    Number.isSafeInteger(part.size) && part.size>0 && part.size<=recordSize-part.offset;
+}
+
+// Fragment boundaries are multiples of four: each base64 chunk decodes independently.
+// Keep only binary Blob parts for an original, never a second image-sized base64 string.
+async function fragments(directory, start, size, signal, progress, decode) {
   const group=new AbortController();
   const cancel=()=>group.abort();
-  if (signal?.aborted)group.abort();
+  if (signal?.aborted)cancel();
   signal?.addEventListener("abort",cancel,{once:true});
-  try {
-    let bytes;
-    if(show.size<=fragmentSize*2) {
-      bytes=await showRange(directory,show.offset,show.offset+show.size-1,group.signal);
-    }else{
-      bytes=new Uint8Array(show.size);
-      let next=0, received=0;
-      async function readFragments(){
-        while(next<show.size){
-          const from=next;
-          next=Math.min(show.size,from+fragmentSize);
-          const last=next-1;
-          const part=await showRange(directory,show.offset+from,show.offset+last,group.signal);
-          bytes.set(part,from);
-          received+=part.length;
-          progress?.(received,show.size);
-        }
-      }
-      await Promise.all(Array.from({length:4},readFragments));
+  const parts=[];
+  let next=0, received=0;
+  async function read() {
+    while (next<size) {
+      const from=next;
+      const end=Math.min(size,from+fragmentSize);
+      next=end;
+      const part=await showRange(directory,start+from,start+end-1,group.signal);
+      parts[from/fragmentSize]=decode(part);
+      received+=part.length;
+      progress?.(received,size);
     }
-    const text=decoder.decode(bytes);
-    const data=JSON.parse((show.first?"{":"")+text);
-    if(data.id!==show.id || !Array.isArray(data.works))throw new CatalogueChanged();
-    return {show:data};
-  }catch(error){
-    group.abort();
-    if(!(error instanceof CatalogueChanged) || signal?.aborted)throw error;
-    return {directory:await fullCatalogue(signal)};
+  }
+  try {
+    await Promise.all(Array.from({length:Math.min(4,Math.ceil(size/fragmentSize))},read));
+    return parts;
   }finally{
+    group.abort();
     signal?.removeEventListener("abort",cancel);
+  }
+}
+function decodeImageChunk(bytes) {
+  const text=decoder.decode(bytes);
+  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(text);
+  const raw=atob(text), decoded=new Uint8Array(raw.length);
+  for(let i=0;i<raw.length;i++)decoded[i]=raw.charCodeAt(i);
+  return decoded;
+}
+function originalURL(blob,signal) {
+  if(signal.aborted)throw new DOMException("已離開作品","AbortError");
+  const url=URL.createObjectURL(blob);
+  signal.addEventListener("abort",()=>URL.revokeObjectURL(url),{once:true});
+  return url;
+}
+function attachOriginals(wall,directory,show,base) {
+  const {deferredMedia,...display}=wall;
+  if (display.id!==show.id || !Array.isArray(display.works) ||
+      !Array.isArray(deferredMedia) || !deferredMedia.length) throw Error("展牆資料格式異常");
+  const byId=new Map(display.works.map(work=>[work.id,work]));
+  for(const entry of deferredMedia){
+    const work=byId.get(entry.id);
+    if(!work || !insideRecord(entry,show.wall.offset) || entry.size%4 ||
+       !["image/png","image/jpeg","image/webp"].includes(entry.mime) || work.loadOriginal) {
+      throw Error("作品原圖範圍異常");
+    }
+    Object.defineProperty(work,"loadOriginal",{value:async (signal,progress)=>{
+      const parts=await fragments(directory,base+entry.offset,entry.size,signal,progress,decodeImageChunk);
+      return originalURL(new Blob(parts,{type:entry.mime}),signal);
+    }});
+  }
+  const mediaRoot=new URL("./media/",catalogueURL);
+  for(const work of display.works){
+    if(work.loadOriginal || work.type!=="圖片" || !validPreview(work.preview,36*1024) ||
+       typeof work.src!=="string" || !work.src.startsWith("media/"))continue;
+    const url=new URL(work.src,catalogueURL);
+    if(!url.href.startsWith(mediaRoot.href) || !/\.(webp|jpe?g|png)$/i.test(url.pathname))continue;
+    work.src=work.preview;
+    delete work.preview;
+    Object.defineProperty(work,"loadOriginal",{value:async signal=>{
+      const response=await fetch(url,{signal});
+      if(!response.ok)throw Error("無法讀取作品原圖");
+      return originalURL(await response.blob(),signal);
+    }});
+  }
+  return display;
+}
+async function readShow(directory,show,signal,progress) {
+  if (Array.isArray(show.works)) return show;
+  if (show.wall) {
+    const base=show.offset-(show.first?1:0),start=base+show.wall.offset;
+    const bytes=await showRange(directory,start,start+show.wall.size-1,signal);
+    return attachOriginals(JSON.parse(decoder.decode(bytes)),directory,show,base);
+  }
+  let text;
+  if(show.size<=fragmentSize*2){
+    const bytes=await showRange(directory,show.offset,show.offset+show.size-1,signal);
+    text=decoder.decode(bytes);
+  }else{
+    const parts=await fragments(directory,show.offset,show.size,signal,progress,bytes=>bytes);
+    text=await new Blob(parts).text();
+  }
+  const data=JSON.parse((show.first?"{":"")+text);
+  if(data.id!==show.id || !Array.isArray(data.works)) throw new CatalogueChanged();
+  return data;
+}
+export async function fetchShow(directory,show,signal,progress) {
+  try {
+    return {show:await readShow(directory,show,signal,progress)};
+  }catch(error){
+    if(!(error instanceof CatalogueChanged) || signal?.aborted)throw error;
+    // Resolve the selected ID again after a publication. Fetch only the replacement
+    // wall projection; a changed Pages build is never a reason to prefetch its original.
+    const fresh=await fetchDirectory(signal),next=fresh.shows.find(s=>s.id===show.id);
+    return {directory:fresh,show:next && await readShow(fresh,next,signal,progress)};
   }
 }

@@ -1,3 +1,4 @@
+import {artworkDetails} from "./art-detail.js?v=focus74";
 import {mountFields} from "./mount-fields.js?v=desk33";
 import {mobileControls} from "./mobile-controls.js?v=stickspace20";
 import {roomSize} from "./room-size.js?v=desk33";
@@ -66,6 +67,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   let reflectionDirty=true;
   const invalidateReflection=()=>{reflectionDirty=true;};
   const mounts=mountRenderer(renderer,invalidateReflection), mounted=new Map();
+  const details=artworkDetails(host,renderer,invalidateReflection,signal);
   const hasBench = theme === "ink" || !theme;
   cam.far = Math.max(80,4*(halfWidth+halfDepth));
   cam.rotation.order = "YXZ";
@@ -279,6 +281,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       let markArtwork;
       artworkReady=new Promise(resolve=>{markArtwork=resolve;});
       function showArtwork() {
+        if(face.userData.detailState==="ready"){markArtwork();return;}
         face.material.color.setHex(0xffffff);
         face.material.map=face.material.emissiveMap=tex;
         face.material.needsUpdate=true;
@@ -286,7 +289,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       }
       function loadedImage(image) {
         showArtwork();
-        if(disposed || a.tiles?.length || (!spec.isHandscroll && w < 4*h) || image.width<=4096) return;
+        if(disposed || a.loadOriginal || a.tiles?.length || (!spec.isHandscroll && w < 4*h) || image.width<=4096) return;
         const count=Math.ceil(image.width/2048);
         for(let i=0;i<count;i++){
           const left=Math.round(image.width*i/count), right=Math.round(image.width*(i+1)/count);
@@ -334,7 +337,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       g.add(section);
       return section;
     }
-    if (Array.isArray(a.tiles)) {
+    if (!a.loadOriginal && Array.isArray(a.tiles)) {
       a.tiles.forEach((url,index)=>{
         const tile=artworkTexture(url,()=>{section.visible=true;});
         const section=addSection(tile,index,a.tiles.length);
@@ -361,7 +364,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       new T.MeshStandardMaterial({ map: tagTex }),
     );
     plaque.position.set(spec.right+.28,-h/2+.08,-.064);
-    const entry={mount,face,plaque,g,a,artworkReady,strip:mountedSurfaceTarget(g,a,spec)};
+    if(a.loadOriginal)face.userData.detailState="idle";
+    const entry={mount,face,plaque,g,a,artworkReady,previewTexture:tex,strip:mountedSurfaceTarget(g,a,spec)};
     mounted.set(a.id,entry);
     g.add(plaque);
     plaque.userData.a = a;
@@ -517,16 +521,18 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     cam.updateMatrixWorld();
     screenRay(point,rect);
     const forward=cam.getWorldDirection(new T.Vector3());
+    const aimed=ray.intersectObjects(targets,false)[0];
+    const entry=reading&&guide>=0?mounted.get(works[guide].id):mounted.get(aimed?.object.userData.a?.id);
     let anchor;
     if(reading) {
       const plane=new T.Plane().setFromNormalAndCoplanarPoint(reading.normal,reading.faceCenter);
       anchor=ray.ray.intersectPlane(plane,new T.Vector3());
     }
-    anchor ??= ray.intersectObjects(targets,false)[0]?.point
+    anchor ??= aimed?.point
       ?? ray.ray.intersectBox(roomBounds,new T.Vector3())
       ?? ray.ray.at(2,new T.Vector3());
     const depth=anchor.clone().sub(cam.position).dot(forward);
-    return {rect,anchor,forward,depth:Math.max(.18,depth)};
+    return {rect,anchor,forward,entry,depth:Math.max(.18,depth)};
   }
   function beginPinch() {
     cancelDrag();
@@ -538,6 +544,9 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     if(fingers.size!==2)return;
     if(!pinch){beginPinch();return;}
     const pair=fingerPair();
+    if(!pinch.detailRequested && pinch.entry && pair.span>pinch.span*1.04){
+      pinch.detailRequested=true;details.choose(pinch.entry);
+    }
     if(pair.span>=4)placeZoom(pinch,pair,pinch.depth*pinch.span/pair.span);
   }
   function fractionInside(start,end,low,high) {
@@ -583,6 +592,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     const view=zoomAnchor(point,rect);
     const unit=mode===1 ? 16 : mode===2 ? rect.height : 1;
     const step=T.MathUtils.clamp(e.deltaY*unit,-240,240)*.00135;
+    if(step<0 && view.entry)details.choose(view.entry);
     // Carry unfinished notches forward only while aiming at the same detail.
     const previous=wheelZoom;
     const continueZoom=previous && previous.point.x===point.x && previous.point.y===point.y &&
@@ -738,6 +748,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         onPick(work);
       }
       else if (drag.gesture !== "pan") changeWork(works.indexOf(work), drag.u);
+      else details.choose(mounted.get(work.id));
     } else if (drag.obj) onMove(drag.obj.userData.a,drag.members ?? [drag.obj.userData.a]);
     else if (drag.dist < 9 && !onMove) {
       if (!hit(e) && !host.dispatchEvent(new Event("galleryblanktap",{cancelable:true}))) {
@@ -793,7 +804,11 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   function blocked(x, z) {
     return hasBench && Math.abs(x) < 1.67 && z > -1.78 && z < -0.62;
   }
+  let walked=false,nextDetailCheck=0;
+  const inspectRay=new T.Raycaster(),nearAim=new T.Vector2();
+  const deferredWorks=works.some(a=>typeof a.loadOriginal==="function");
   function move(x, z) {
+    walked=true;
     x = T.MathUtils.clamp(x, -halfWidth + .4, halfWidth - .4);
     z = T.MathUtils.clamp(z, -halfDepth + .4, halfDepth - .4);
     if (!blocked(x, cam.position.z)) cam.position.x = x;
@@ -867,6 +882,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     };
   }
   function resetView() {
+    walked=false;details.clear();
     blur();
     zoomed=false;
     travel=null;
@@ -1007,6 +1023,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     }
     if(tapTravel.length) tapTravel=tapTravel.filter(tap=>tap.remaining>0);
     if (travel) {
+      if(!travel.look)walked=true;
       const t = T.MathUtils.clamp(
           (now - travel.started) / travel.duration,
           0,
@@ -1042,6 +1059,22 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     if(wheelZoom)advanceWheel(now);
     if (!travel) marker.visible = false;
     const cameraChanged=!cam.position.equals(reflectedPosition)||!cam.quaternion.equals(reflectedRotation);
+    if(deferredWorks && !onMove && now>=nextDetailCheck && (walked || details.active)){
+      nextDetailCheck=now+175;
+      cam.updateMatrixWorld();
+      if(walked && guide<0){
+        walked=false;
+        let nearby;
+        inspectRay.far=1.9;
+        for(const x of [0,-.34,.34]){
+          inspectRay.setFromCamera(nearAim.set(x,0),cam);
+          const hit=inspectRay.intersectObjects(targets,false)[0];
+          if(hit?.object.userData.picture){nearby=mounted.get(hit.object.userData.a.id);break;}
+        }
+        details.choose(nearby,false);
+      }
+      details.update(cam);
+    }
     const movingArtwork=animated.length || videos.some(video=>video.readyState>=2&&!video.paused);
     if (surfaceReady && (reflectionDirty || cameraChanged || (movingArtwork && now-lastReflection>=42))
       && floorReflection.render(cam,true,now)) {
@@ -1193,6 +1226,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     reading=null;
     guide = (i + works.length) % works.length;
     const a=works[guide];
+    details.choose(mounted.get(a.id));
     if (!onMove) onPick(a);
     if (!onMove && followsWall(a)) {
       const spec=mounted.get(a.id).mount.userData.spec;
@@ -1309,10 +1343,11 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       }
     },
     home:resetView,
-    focus,
+    focus(i,animate=false){if(!onMove)details.choose(mounted.get(works[i]?.id));focus(i,animate);},
     dispose() {
       if(disposed)return;
       disposed=true;
+      details.clear();
       clearTimeout(artworkTimer);
       markDrawn?.();
       mounts.dispose();

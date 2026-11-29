@@ -7,8 +7,8 @@ import {roomSize} from "../room-size.js?v=desk33";
 import { artworkList, artworkDetail } from "./art-preview.js?v=wall24";
 import { bindInventory, inventoryMarkup } from "./desk-inventory.js?v=inventory68";
 import { addToExhibition } from "./inventory-placement.js?v=inventory68";
-import { state, post, versions, exhibition } from "./storage.js?v=entry73";
-import { publicationController } from "./publication-controller.js?v=entry73";
+import { state, post, versions, exhibition } from "./storage.js?v=focus74";
+import { publicationController } from "./publication-controller.js?v=focus74";
 const $ = (s) => document.querySelector(s),
   app = $("#app"),
   status = $("#status");
@@ -954,7 +954,7 @@ function layout(keepScene=false) {
         showDeskRulers();
       };
       let t = token;
-      import("../gallery.js?v=sky72")
+      import("../gallery.js?v=focus74")
         .then(({ gallery }) => {
           if (t !== token) return;
           viewer = gallery(
@@ -1336,7 +1336,7 @@ if(requested) {
     const live=await (await fetch("../exhibitions.json",{cache:"no-store"})).json();
     const published=live.find(item=>item.id===requested);
     if(!draft && published) {
-      const {works,_galleryDirectory,...metadata}=published;
+      const {works,_galleryDirectory,_galleryWall,...metadata}=published;
       draft={...metadata,status:"草稿",ids:[],layout:{},publicWorkIds:{}};
       for(const work of works) {
         const key=db.arts.some(item=>item.id===work.id)?id():work.id;

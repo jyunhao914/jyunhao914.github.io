@@ -1,5 +1,5 @@
 import {lobbyPage} from "./lobby-page.js?v=entry73";
-import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=entry73b";
+import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=focus74";
 
 const $ = (id) => document.getElementById(id),
   node = (tag, txt) => {
@@ -98,6 +98,7 @@ function disposeViewer(){
   viewerEvents=null;
   viewer?.dispose();
   viewer=null;
+  $("originalStatus").hidden=true;
 }
 function leave(entireFullscreen=false) {
   $("visit").inert=false;
@@ -401,6 +402,15 @@ window.addEventListener("blur",()=>{
 });
 $("scrollPosition").oninput = e => viewer?.seek(Number(e.target.value)/1000);
 $("overview").onclick = () => viewer?.overview();
+$("stage").addEventListener("gallerydetail",({detail})=>{
+  const status=$("originalStatus");
+  const pct=detail.total ? " "+Math.floor(100*detail.loaded/detail.total)+"%" : "";
+  const message=detail.state==="loading" ? "正在載入高清原圖"+pct :
+    detail.state==="decoding" ? "正在顯示筆畫細節" :
+    detail.state==="error" ? "高清原圖暫時無法讀取，點作品可重試" : "";
+  status.textContent=message;
+  status.hidden=!message;
+});
 function showFocus(a) {
   if(a)updateEditLink(a);
   const wide = a && (a.mount==="手卷" || (a.mount!=="冊頁" && a.width >= 4*a.height));
@@ -532,7 +542,7 @@ let directoryDate, dateTimer;
 let collectionReady=false;
 const doors=[];
 let incomingDoor;
-function loadRoomRenderer() {return import("./gallery.js?v=sky72");}
+function loadRoomRenderer() {return import("./gallery.js?v=focus74");}
 const lobby=lobbyPage(door=>{
   incomingDoor=door;
   openRoom(door.show,door.room);
@@ -636,14 +646,10 @@ async function applyRoute() {
         if(!request.signal.aborted && lastRoute===target)showProgress(loading+" · "+Math.round(received/total*100)+"%");
       });
       if(request.signal.aborted || location.href!==target || lastRoute!==target)return;
-      if(result.directory){
-        installDirectory(result.directory);
-        show=shows.find(s=>s.id===show.id);
-      }else{
-        const index=shows.indexOf(show);
-        if(index<0)return;
-        shows[index]=show=result.show;
-      }
+      if(result.directory)installDirectory(result.directory);
+      const index=shows.findIndex(s=>s.id===show.id);
+      show=index<0 ? null : result.show;
+      if(show)shows[index]=show;
       if(!show || !valid(show) || (params.get("room") && !roomsOf(show).some(([room])=>room===params.get("room")))){
         history.replaceState(null,"",entranceUrl(true));
         lastRoute=undefined;
