@@ -595,14 +595,27 @@ body:is(.in-lobby,.visiting) > :is(header,footer) {display:none}
 .lobby-tools button:focus-visible {outline-offset:-4px}
 .lobby-tools button:hover {background:#35483d}
 .lobby-tools button:disabled {opacity:.65}
-/* The first frame uses a still from this same camera until the live canvas mounts. */
+/* The two photographs share the camera, materials and clock of the live view. */
 #hallEntrance[data-zone="grounds"] #lobbyStage {
-  background:#263a35 url("materials/arrival-wide.webp") center / cover no-repeat;
+  --arrival-base:var(--arrival-base-wide,none);--arrival-next:var(--arrival-next-wide,none);
+  background:#263039;
 }
+#hallEntrance[data-zone="grounds"] #lobbyStage::before,
+#hallEntrance[data-zone="grounds"] #lobbyStage::after {
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(var(--arrival-veil,transparent),var(--arrival-veil,transparent)),var(--arrival-image) center / cover no-repeat;
+  filter:var(--arrival-air,none);
+}
+#lobbyStage::before {--arrival-image:var(--arrival-base)}
+#lobbyStage::after {--arrival-image:var(--arrival-next);opacity:var(--arrival-transition,0)}
+#lobbyStage {isolation:isolate}
+#lobbyStage canvas {z-index:1}
 #lobbyStage.garden-opening canvas {opacity:0}
 @media (prefers-reduced-motion:no-preference) {#lobbyStage canvas {transition:opacity .16s ease}}
 @media (orientation:portrait) {
-  #hallEntrance[data-zone="grounds"] #lobbyStage {background-image:url("materials/arrival-portrait.webp")}
+  #hallEntrance[data-zone="grounds"] #lobbyStage {
+    --arrival-base:var(--arrival-base-portrait,none);--arrival-next:var(--arrival-next-portrait,none);
+  }
 }
 #lobbyMessage {
   position:absolute;left:max(18px,env(safe-area-inset-left));top:calc(max(16px,env(safe-area-inset-top)) + 60px);
@@ -694,3 +707,13 @@ header nav a[aria-current="page"] {box-shadow:inset 0 -2px #26445a;font-weight:6
 @media(max-width:420px) {
   .lobby-head {gap:6px;padding-inline:max(10px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-right))}
 }
+
+.museum-environment-menu {border-block-start:1px solid #87968a59;margin-block:.65rem;color:inherit}
+.museum-environment-menu summary {display:list-item;min-height:44px;align-content:center;cursor:pointer;font-weight:600}
+.environment-settings {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;padding:0 0 10px}
+.environment-settings :is(p,small,.environment-location) {grid-column:1/-1;margin:0;line-height:1.6}
+.environment-settings label {display:grid;gap:4px;min-width:0}
+.environment-settings select,.environment-settings button {min-height:44px;box-sizing:border-box;width:auto}
+.environment-location {display:flex;gap:8px;flex-wrap:wrap}
+.environment-settings small:empty,.environment-settings [hidden] {display:none!important}
+.environment-settings a {color:inherit;text-decoration:underline}

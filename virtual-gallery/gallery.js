@@ -3,8 +3,9 @@ import {mobileControls} from "./mobile-controls.js?v=stickspace20";
 import {roomSize} from "./room-size.js?v=desk33";
 import * as T from "./vendor/three.module.js";
 import {mountRenderer, disposeMount} from "./mount-render.js?v=floor59";
-import { architecture } from "./architecture.js?v=garden64";
+import { architecture } from "./architecture.js?v=daylight71";
 import { createFloorReflection } from "./lobby-floor-reflection.js?v=glass60";
+import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 export function gallery(host, works, onPick, onMove, onRead = () => {}, tools, portalEntry = false, reuseCanvas = false) {
   const options={antialias:true};
@@ -42,7 +43,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   host.replaceChildren(renderer.domElement);
   const canvas = renderer.domElement;
   scene.background = new T.Color(0xe5e8e8);
-  scene.add(new T.HemisphereLight(0xeef2fa, 0xc4ae91, 0.5));
+  const ambientFill = new T.HemisphereLight(0xeef2fa, 0xc4ae91, 0.5);
+  scene.add(ambientFill);
   function box(parent, w, h, d, color, x, y, z, props = {}) {
     let m = new T.Mesh(
       new T.BoxGeometry(w, h, d),
@@ -69,6 +71,23 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   cam.rotation.order = "YXZ";
   const station=new T.Vector3(0,1.65,2), entranceLook=new T.Vector3(0,1.65,-5);
   const building = architecture(scene, box, renderer, theme, halfWidth, halfDepth, roomHeight);
+  let queueProbe, lastAtmosphere;
+  const stopDaylight = subscribeDaylight(light => {
+    host.dataset.daylightPhase=light.phase;
+    if(light.season)host.dataset.season=light.season;
+    if(light.weather)host.dataset.weather=light.weather;
+    scene.background.setHex(light.sky);
+    ambientFill.color.setHex(light.ambient).lerp(new T.Color(0xfffaf3), .69);
+    ambientFill.intensity=.34 + .31*light.ambientPower;
+    building.updateDaylight(light);
+    const atmosphere=[light.phase,light.season,light.weather].join("/");
+    if(lastAtmosphere && atmosphere!==lastAtmosphere)queueProbe?.();
+    lastAtmosphere=atmosphere;
+    scene.environmentIntensity=.22 + .08*light.ambientPower;
+    renderer.shadowMap.needsUpdate=true;
+    invalidateReflection();
+  });
+  signal.addEventListener("abort",stopDaylight,{once:true});
   const floorFinish=theme==="calligraphy" ? 1.28 : theme==="projection" ? 1.25 : 1.32;
   const floorReflection=createFloorReflection(T,renderer,scene,building.floor,undefined,{
     strength:floorFinish,name:"gallery-floor-reflection",maxSize:520,edgeFade:.27,
@@ -83,23 +102,37 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   let reflection, disposed=false;
   signal.addEventListener("abort",()=>{disposed=true;},{once:true});
   surfaces.then(()=>{if(!disposed){surfaceReady=true;invalidateReflection();}});
-  building.ready
-    .then(() => {
-      if (disposed) return;
-      const cube = new T.WebGLCubeRenderTarget(64, { type: T.HalfFloatType });
-      const probe = new T.CubeCamera(0.08, 78, cube);
-      probe.position.copy(new T.Vector3(0, 1.7, 0));
+  let probeTimer;
+  function captureEnvironment() {
+    if (disposed) return;
+    const cube = new T.WebGLCubeRenderTarget(64, {type:T.HalfFloatType});
+    const pmrem = new T.PMREMGenerator(renderer);
+    try {
+      const probe = new T.CubeCamera(.08,cam.far,cube);
+      probe.position.set(0,1.7,0);
       floorReflection.render(cam,false,0);
-      probe.update(renderer, scene);
-      const pmrem = new T.PMREMGenerator(renderer);
-      reflection = pmrem.fromCubemap(cube.texture);
-      scene.environment = reflection.texture;
-      scene.environmentIntensity = 0.28;
+      probe.update(renderer,scene);
+      const next=pmrem.fromCubemap(cube.texture);
+      scene.environment=next.texture;
+      reflection?.dispose();
+      reflection=next;
       invalidateReflection();
+    } catch(error) {
+      console.warn("展廳環境反射無法載入",error);
+    } finally {
       cube.dispose();
       pmrem.dispose();
-    })
-    .catch((error) => console.warn("展廳環境反射無法載入", error));
+    }
+  }
+  building.ready.then(()=>{
+    if(disposed)return;
+    captureEnvironment();
+    queueProbe=()=>{
+      clearTimeout(probeTimer);
+      probeTimer=setTimeout(captureEnvironment,180);
+    };
+  });
+  signal.addEventListener("abort",()=>clearTimeout(probeTimer),{once:true});
   let groups = [],
     targets = [],
     videos = [],
@@ -1001,6 +1034,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         tex.needsUpdate = true;
       }
     }
+    building.animateClimate(now);
     if(wheelZoom)advanceWheel(now);
     if (!travel) marker.visible = false;
     const cameraChanged=!cam.position.equals(reflectedPosition)||!cam.quaternion.equals(reflectedRotation);

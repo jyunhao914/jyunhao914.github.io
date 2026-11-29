@@ -1,9 +1,12 @@
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=lobby35";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=depth61";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=daylight71";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=glass60";
-import { buildLobby } from "./lobby-interior.js?v=arrival70a";
+import { buildLobby } from "./lobby-interior.js?v=daylight71";
+
+import {gardenLighting} from "./garden-lighting.js?v=daylight71";
+import {subscribeDaylight} from "./museum-daylight.js?v=daylight71";
 
 const eyeHeight = 1.60;
 const arrivalPitch = .085;
@@ -36,6 +39,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   const clearRadius = .16, opening = mainDoor.width/2-clearRadius;
   const scene = new T.Scene();
   scene.background=new T.Color(0xc5ddec);
+  scene.fog=new T.FogExp2(0xc5ddec,0);
   const camera = new T.PerspectiveCamera(61, 1, .06, Math.max(85, 4 * Math.hypot(plan.halfDepth, plan.halfWidth) + 35));
   camera.rotation.order = "YXZ";
   const {renderer,release}=publicRenderer(T,host,{antialias:true,powerPreference:"high-performance"});
@@ -51,7 +55,9 @@ export function createLobby(host, doors, onEnter, options = {}) {
   const keys = new Map();
   const raycaster = new T.Raycaster(), point = new T.Vector2();
   const opaqueMeshes=[],intersectionPoint=new T.Vector3(),obstructions=[];
-  let floorReflection;
+  let floorReflection, unsubscribeLight, weatherTimer;
+  let outdoorFog=0;
+  const daylight=gardenLighting(T);
   let interior, grounds, stick, observer, zone;
   let disposed = false, paused = false, entering = false, space = false;
   let drag = null, dirty = true, frame = 0, last = 0;
@@ -78,6 +84,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if (disposed) return;
     clearInput();
     if (value) cancelApproach();
+    clearTimeout(weatherTimer);
     paused = Boolean(value);
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
@@ -319,6 +326,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       moveOrTurn(side, forward, limit, space);
     }
     if (disposed || paused) { frame = 0; return; }
+    const drifting=grounds?.precipitation.frame(now) && zone==="grounds" && !reducedMotion.matches;
     if (dirty) {
       dirty=false;
       camera.updateMatrixWorld();
@@ -328,6 +336,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       // until the exterior is ready, but always respond when the visitor moves.
       const skyReady=Boolean(interior.panorama.image);
       interior.garden.visible=skyReady;
+      scene.fog.density=zone==="grounds" ? outdoorFog : 0;
       floorReflection?.render(camera,zone==="lobby",now);
       renderer.render(scene,camera);
       if(openingFrame && (skyReady || interior.panorama.userData.loadFailed || approach || drag?.moved || keys.size || joy?.lengthSq() || zone==="lobby")){
@@ -337,6 +346,9 @@ export function createLobby(host, doors, onEnter, options = {}) {
     }
     const needsFrame=dirty || approach || keys.size || joy?.lengthSq();
     frame = !disposed && !paused && !document.hidden && needsFrame ? requestAnimationFrame(tick) : 0;
+    clearTimeout(weatherTimer);
+    if(!frame && drifting && !disposed && !paused && !document.hidden)
+      weatherTimer=setTimeout(invalidate,42);
   }
   function keydown(e) {
     if (paused || disposed || e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;
@@ -472,6 +484,8 @@ export function createLobby(host, doors, onEnter, options = {}) {
     try {
       cancelApproach();
       clearInput();
+      clearTimeout(weatherTimer);
+      unsubscribeLight?.();
       listeners.abort();
       observer?.disconnect();
       cancelAnimationFrame(frame);
@@ -511,9 +525,21 @@ export function createLobby(host, doors, onEnter, options = {}) {
     renderer.outputColorSpace = T.SRGBColorSpace;
     renderer.toneMapping = T.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.04;
-    interior = buildLobby(T, scene, doors, {...plan, invalidate});
+    interior = buildLobby(T, scene, doors, {...plan, invalidate, daylight});
     floorReflection=createFloorReflection(T,renderer,scene,interior.reflectionFloor,invalidate);
-    grounds = buildMuseumGrounds(T,scene,{halfWidth:plan.halfWidth,halfDepth:plan.halfDepth,panorama:interior.panorama,invalidate});
+    grounds = buildMuseumGrounds(T,scene,{halfWidth:plan.halfWidth,halfDepth:plan.halfDepth,panorama:interior.panorama,invalidate,daylight});
+    unsubscribeLight=subscribeDaylight(sample=>{
+      daylight.update(sample);
+      interior.setDaylight(sample);
+      grounds.setDaylight(sample);
+      outdoorFog=.0015+.032*(sample.mist||0)+.0035*(sample.cloud||0);
+      scene.fog.color.setHex(sample.sky);
+      host.dataset.season=sample.season || "";
+      host.dataset.weather=sample.weather || "";
+      scene.background.setHex(sample.sky);
+      host.dataset.daylightPhase=sample.phase;
+      invalidate();
+    });
     updateOcclusion();
     host.append(canvas);
     stick = mobileControls(host, turn, () => paused || disposed || Boolean(approach), {

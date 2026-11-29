@@ -1,6 +1,7 @@
-import {buildSkylight} from "./lobby-skylight.js?v=glazing63";
+import {gardenShader} from "./garden-lighting.js?v=daylight71";
+import {buildSkylight} from "./lobby-skylight.js?v=daylight71";
 import {mountPierLetters} from "./pier-lettering.js?v=wayfinding53";
-import {buildReception,furnitureObstacles} from "./lobby-reception.js?v=plaques65";
+import {buildReception,furnitureObstacles} from "./lobby-reception.js?v=daylight71";
 
 // One sampled centreline is shared by the masonry, the contact shadow, and walking.
 function partitionPlan(w,d,obstacles){
@@ -106,7 +107,7 @@ function partitionPlan(w,d,obstacles){
 }
 
 // Coordinates are metres. Exhibit destinations are placed by the navigation controller.
-export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalidate}={}) {
+export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalidate,daylight:period}={}) {
   const w=halfWidth ?? 5.7, d=halfDepth ?? 5.9, H=4.10;
   const root=new T.Group(), textures=[], materials=[], batches=new Map();
   root.name="lobby-interior";
@@ -240,19 +241,26 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   const openSky=texture("atrium-pure-sky.webp",true,false),skyTurn=.66;
   openSky.wrapS=T.RepeatWrapping;
   const skylightSun=buildSkylight(T,root,{rim,mouth,soffitY:H,halfWidth:w,northWall:wallNorth,
-    southWall:d,sky:openSky,skyTurn,texture,material});
+    southWall:d,sky:openSky,skyTurn,texture,material,daylight:period});
 
   function daylight(mat) {
     mat.onBeforeCompile=shader=>{
+      Object.assign(shader.uniforms,period.uniforms);
       shader.uniforms.treeShadow={value:canopy};
       const sideGlass=gardenBays.map(({low,high,sill,head})=>`{
         vec3 source=vec3(${(-w-.23).toFixed(3)},${((sill+head)/2).toFixed(3)},${((low+high)/2).toFixed(3)})-p;
         float dist2=max(.06,dot(source,source)),area=${((high-low)*(head-sill)).toFixed(3)};
         vec3 unit=source*inversesqrt(dist2);
-        westSky+=area/(area+dist2)*max(0.,dot(nWorld,unit))*max(0.,-unit.x);}`).join("\n");
+        westSky+=area/(area+dist2)*max(0.,dot(nWorld,unit))*max(0.,-unit.x);
+        if(sunTilt.x<-.001){
+          float t=(${(-w-.23).toFixed(3)}-p.x)/sunTilt.x;
+          vec2 aperture=p.yz+vec2(1.,sunTilt.y)*t;
+          float margin=min(min(aperture.x-${sill.toFixed(3)},${head.toFixed(3)}-aperture.x),min(aperture.y-(${low.toFixed(3)}),${high.toFixed(3)}-aperture.y));
+          windowLight=max(windowLight,step(.001,t)*smoothstep(-.07,.07,margin));
+        }}`).join("\n");
       shader.vertexShader="varying vec3 lobbyPoint;\n"+shader.vertexShader.replace("#include <worldpos_vertex>",
         "#include <worldpos_vertex>\nlobbyPoint=(modelMatrix*vec4(transformed,1.)).xyz;");
-      shader.fragmentShader="varying vec3 lobbyPoint;uniform sampler2D treeShadow;\n"+partitionOcclusion+"\n"+skylightSun+"\n"+shader.fragmentShader;
+      shader.fragmentShader=gardenShader+"varying vec3 lobbyPoint;uniform sampler2D treeShadow;\n"+partitionOcclusion+"\n"+skylightSun+"\n"+shader.fragmentShader;
       if(mat===wallStone || mat===portalStone){
         // Metre-scale slab joints and a displaced sample of the same real scan in each cut.
         shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`
@@ -289,7 +297,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
       }
       shader.fragmentShader=shader.fragmentShader.replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
         vec3 p=lobbyPoint,nWorld=inverseTransformDirection(normal,viewMatrix);
-        vec2 sunTilt=vec2(.17,-.284);
+        vec2 sunTilt=gardenRay.xz/max(.15,gardenRay.y);
         float westSky=0.,windowLight=0.;
         ${sideGlass}
         vec2 upperCenter=vec2(0.,${((rim.north+rim.south)/2).toFixed(4)});
@@ -319,15 +327,22 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         float gardenFactor=${((openingRight-openingLeft)*(northHead-northSill)).toFixed(3)}/(${((openingRight-openingLeft)*(northHead-northSill)).toFixed(3)}+garden2)*max(0.,dot(nWorld,gardenDir))*max(0.,-gardenDir.z);
         // Test both ends of the rising north reveal, then the lowest point of
         // the opaque pitched roof between a receiver and the slot.
-        float northSun=max(0.,(p.z-(${wallNorth.toFixed(3)}))/.284);
-        float insideY=p.y+northSun,outsideY=insideY+${slotDepth.toFixed(3)}/.284;
-        float insideX=p.x+.17*northSun,outsideX=insideX+.17*${slotDepth.toFixed(3)}/.284;
+        float northTilt=max(.001,-sunTilt.y);
+        float northSun=max(0.,(p.z-(${wallNorth.toFixed(3)}))/northTilt);
+        float insideY=p.y+northSun,outsideY=insideY+${slotDepth.toFixed(3)}/northTilt;
+        float insideX=p.x+sunTilt.x*northSun,outsideX=insideX+sunTilt.x*${slotDepth.toFixed(3)}/northTilt;
         vec2 slotClear=min(vec2(min(insideX,outsideX)-(${openingLeft.toFixed(3)}),${openingRight.toFixed(3)}-max(insideX,outsideX)),
           vec2(50.));
         float slotMargin=min(min(slotClear.x,slotClear.y),min(min(insideY-${northSill.toFixed(3)},${northHead.toFixed(3)}-insideY),
           min(outsideY-${outerSill.toFixed(3)},${outerHead.toFixed(3)}-outsideY)));
-        float lowRoof=p.z<=${pitchStart.toFixed(3)}?1.:1.-smoothstep(${(H-.04).toFixed(3)},${H.toFixed(3)},p.y+(p.z-(${pitchStart.toFixed(3)}))/.284);
-        windowLight=smoothstep(-.055,.055,slotMargin)*lowRoof;
+        float lowRoof=p.z<=${pitchStart.toFixed(3)}?1.:1.-smoothstep(${(H-.04).toFixed(3)},${H.toFixed(3)},p.y+(p.z-(${pitchStart.toFixed(3)}))/northTilt);
+        windowLight=max(windowLight,step(.001,-sunTilt.y)*smoothstep(-.055,.055,slotMargin)*lowRoof);
+        if(sunTilt.y>.001){
+          float t=(${d.toFixed(3)}-p.z)/sunTilt.y;
+          vec2 entry=p.xy+vec2(sunTilt.x,1.)*t;
+          float margin=min(2.4-abs(entry.x),min(entry.y,3.64-entry.y));
+          windowLight=max(windowLight,step(.001,t)*smoothstep(-.08,.08,margin));
+        }
         if(windowLight+beam>.001){
           float passing=partitionVisibility(p,vec3(sunTilt.x,1.,sunTilt.y),max(.1,6.5-p.y));
           windowLight*=passing;beam*=passing*skylightTransmission(p,sunTilt);
@@ -348,8 +363,11 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
 
         reflectedLight.directDiffuse*=.36+.24*windowLight+.46*beam*dapple;
         reflectedLight.indirectDiffuse*=ao*(.67+.19*skyVisible);
-        reflectedLight.indirectDiffuse+=diffuseColor.rgb*(vec3(.91,1.01,1.14)*(1.48*westSky+gardenFactor*1.57)+vec3(.84,1.01,1.24)*sky*3.38+
-          vec3(1.,.85,.67)*bounce*.76+vec3(1.,.92,.79)*sunFacing*(1.22*windowLight+3.02*beam*dapple));
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*(gardenWindow*gardenAmbient*((1.48*westSky+gardenFactor*1.57)+sky*3.38)+
+          gardenWindow*gardenAmbient*bounce*.76+gardenSun*gardenSunPower*sunFacing*(1.22*windowLight+3.02*beam*dapple));
+        // Low warm light from reception and its concealed cove takes over after dusk.
+        float deskFalloff=1./(1.+.21*dot(p.xz-vec2(-2.3,-3.),p.xz-vec2(-2.3,-3.)));
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.62,.33)*gardenNight*(.17+.76*deskFalloff);
         bool inGallery=p.x>.42 && p.z<${(entryZ-entryDepth+.045).toFixed(4)} && p.y<3.54;
         if(inGallery && p.z>=${doorZ.toFixed(3)}){
 
@@ -375,13 +393,13 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         float westStrip=1.-smoothstep(.10,.62,abs(p.x+${(w-.064).toFixed(3)}));
         float vertical=smoothstep(2.93,3.08,p.y)*(1.-smoothstep(3.12,4.23,p.y));
         float cove=vertical*max(leftStrip*step(p.x,.34),westStrip*step(-4.62,p.z)*step(p.z,1.96));
-        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.77,.52)*cove*1.63;
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.77,.52)*cove*(1.63+1.1*gardenNight);
         ${mat===soffit?`vec2 fromCourt=max(vec2(0.),abs(p.xz-lowerCenter)-lowerHalf);
           float returnGlow=exp(-length(fromCourt)*.65);
-          reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.72,.67,.55)*(.06+.46*returnGlow);`:""}
+          reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.72,.67,.55)*(.06+.46*returnGlow)*gardenAmbient;`:""}
         ${mat===splay?`float exposure=smoothstep(${H.toFixed(4)},${rim.y.toFixed(4)},p.y);
-          reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.66,.72,.79)*(.29+.71*exposure);
-          reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(.62,.49,.33)*sunFacing*(.34+.66*exposure);`:""}`);
+          reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.66,.72,.79)*(.29+.71*exposure)*gardenAmbient;
+          reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(.62,.49,.33)*sunFacing*(.34+.66*exposure)*gardenSunPower;`:""}`);
     };
     mat.customProgramCacheKey=()=>"central-court-"+mat.uuid;
   }
@@ -910,22 +928,24 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   const panorama=texture("garden-canopy.webp",true,false);
   const backdrop=material(T.MeshBasicMaterial,{map:panorama,color:0xe3e9e7,side:T.BackSide,fog:false});
   backdrop.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,period.uniforms);
     shader.uniforms.atriumSky={value:openSky};
     shader.uniforms.atriumRim={value:new T.Vector4(rim.x+.025,rim.north-.025,rim.south+.025,rim.y)};
     shader.vertexShader="varying vec3 vGardenWorld;\n"+shader.vertexShader.replace("#include <begin_vertex>",
       `#include <begin_vertex>
        vGardenWorld=(modelMatrix*vec4(position,1.0)).xyz;`);
-    shader.fragmentShader=`varying vec3 vGardenWorld;
+    shader.fragmentShader=gardenShader+`varying vec3 vGardenWorld;
       uniform sampler2D atriumSky;
       uniform vec4 atriumRim;
     `+shader.fragmentShader.replace("#include <colorspace_fragment>",`
       vec3 ray=normalize(vGardenWorld-cameraPosition);
+      gl_FragColor.rgb=gardenRadiance(gl_FragColor.rgb,ray);
       if(ray.y>0.001 && cameraPosition.y<atriumRim.w){
         vec3 crossing=cameraPosition+ray*((atriumRim.w-cameraPosition.y)/ray.y);
         if(abs(crossing.x)<atriumRim.x && crossing.z>atriumRim.y && crossing.z<atriumRim.z){
           vec2 uvSky=vec2(atan(ray.z,ray.x)*0.159154943+${skyTurn.toFixed(3)},
                           asin(clamp(ray.y,-1.0,1.0))*0.318309886+0.5);
-          gl_FragColor.rgb=texture2D(atriumSky,uvSky).rgb;
+          gl_FragColor.rgb=gardenRadiance(texture2D(atriumSky,uvSky).rgb,ray);
         }
       }
       #include <colorspace_fragment>`);
@@ -1010,9 +1030,20 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   function highlightSign(action){
     for(const row of signRows)row.face.emissive.setHex(row.action===action?0x22180c:0);
   }
-  buildReception(T,root,{texture,materials,stoneMap,stoneNormal});
+  const adjustReception=buildReception(T,root,{texture,materials,stoneMap,stoneNormal});
+  function setDaylight(sample){
+    adjustReception(sample.night);
+    sky.color.setHex(sample.ambient);
+    sky.groundColor.setHex(0xbfb098);
+    sky.intensity=.18+1.46*sample.ambientPower;
+    sun.color.setHex(sample.sun);
+    sun.intensity=1.52*sample.sunPower;
+    sun.position.fromArray(sample.direction).multiplyScalar(12);
+    bounce.color.setHex(sample.window);
+    bounce.intensity=.46*sample.ambientPower;
+  }
   root.updateMatrixWorld(true);
-  return {signHits,mountDirectory,highlightSign,reflectionFloor,floorMaterial:stone,panorama,garden,constrainLobbyStep:partition.constrainLobbyStep,lobbyRoute:partition.lobbyRoute,dispose(){
+  return {signHits,mountDirectory,highlightSign,setDaylight,reflectionFloor,floorMaterial:stone,panorama,garden,constrainLobbyStep:partition.constrainLobbyStep,lobbyRoute:partition.lobbyRoute,dispose(){
     disposed=true;root.removeFromParent();
     root.traverse(node=>node.geometry?.dispose());
     materials.forEach(mat=>mat.dispose());textures.forEach(tex=>tex.dispose());

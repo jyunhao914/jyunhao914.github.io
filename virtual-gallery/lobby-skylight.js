@@ -1,7 +1,8 @@
+import {gardenShader} from "./garden-lighting.js?v=daylight71";
 // A drained rooflight sits on the masonry curb. Dimensions are in metres.
 // Keep the glass and the three aluminium / rubber finishes in four draws.
 export function buildSkylight(T,root,{rim,mouth,soffitY,halfWidth,northWall,southWall,
-  sky,skyTurn,texture,material}){
+  sky,skyTurn,texture,material,daylight}){
   const group=new T.Group();
   group.name="museum-skylight-glazing";
   root.add(group);
@@ -73,7 +74,7 @@ export function buildSkylight(T,root,{rim,mouth,soffitY,halfWidth,northWall,sout
   geo.setAttribute("uv",new T.Float32BufferAttribute(uvs,2));geo.setIndex(indices);
   const glass=material(T.ShaderMaterial,{
     side:T.DoubleSide,toneMapped:false,
-    uniforms:{insideView:{value:inside},daySky:{value:sky},skyTurn:{value:skyTurn},
+    uniforms:{...daylight.uniforms,insideView:{value:inside},daySky:{value:sky},skyTurn:{value:skyTurn},
       paneFall:{value:fall},baySize:{value:new T.Vector2(bayX,bayZ)},
       probe:{value:new T.Vector3(0,rim.y-.04,mid)},
       mouth:{value:new T.Vector4(mouth.x,mouth.north,mouth.south,soffitY)},
@@ -84,7 +85,7 @@ export function buildSkylight(T,root,{rim,mouth,soffitY,halfWidth,northWall,sout
         point=(modelMatrix*vec4(position,1.)).xyz;paneUv=uv;
         gl_Position=projectionMatrix*viewMatrix*vec4(point,1.);
       }`,
-    fragmentShader:`uniform sampler2D insideView,daySky;
+    fragmentShader:gardenShader+`uniform sampler2D insideView,daySky;
       uniform float paneFall,skyTurn;uniform vec2 baySize;
       uniform vec3 probe,room;uniform vec4 mouth,rim;
       varying vec3 point;varying vec2 paneUv;
@@ -118,9 +119,10 @@ export function buildSkylight(T,root,{rim,mouth,soffitY,halfWidth,northWall,sout
         float incidence=abs(dot(look,normal));
         vec3 reflected=reflect(look,normal);
         bool below=look.y>0.;
-        vec3 exterior=texture2D(daySky,sphereUV(below?look:reflected,skyTurn)).rgb;
+        vec3 exteriorRay=below?look:reflected;
+        vec3 exterior=gardenRadiance(texture2D(daySky,sphereUV(exteriorRay,skyTurn)).rgb,exteriorRay);
         vec3 ray=below?reflected:look;
-        vec3 interior=texture2D(insideView,sphereUV(interiorRay(point,ray),.5)).rgb;
+        vec3 interior=texture2D(insideView,sphereUV(interiorRay(point,ray),.5)).rgb*mix(vec3(1.),vec3(.36,.25,.18),gardenNight);
         // Internal and external interfaces share the Fresnel return. Absorption
         // increases with optical path length; the laminate edge stays blue-green.
         float f=.04+.96*pow(1.-incidence,5.);

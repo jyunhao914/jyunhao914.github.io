@@ -1,8 +1,9 @@
+import {gardenShader} from "./garden-lighting.js?v=daylight71";
 // Pool and façade geometry share metres. Trace the first opaque architectural
 // surface in the reflected direction, then composite any glass in front of it.
-export function waterMaterial(T, panorama, front, halfWidth) {
+export function waterMaterial(T, panorama, front, halfWidth, daylight) {
   return new T.ShaderMaterial({
-    uniforms: { skyMap:{value:panorama}, front:{value:front}, hallWidth:{value:halfWidth} },
+    uniforms: { ...daylight.uniforms,skyMap:{value:panorama}, front:{value:front}, hallWidth:{value:halfWidth} },
     vertexShader: `
       varying vec3 waterPoint;
       void main() {
@@ -10,7 +11,7 @@ export function waterMaterial(T, panorama, front, halfWidth) {
         waterPoint=world.xyz;
         gl_Position=projectionMatrix*viewMatrix*world;
       }`,
-    fragmentShader: `
+    fragmentShader: gardenShader+`
       uniform sampler2D skyMap;
       uniform float front,hallWidth;
       varying vec3 waterPoint;
@@ -45,7 +46,7 @@ export function waterMaterial(T, panorama, front, halfWidth) {
         vec3 direction=normalize(world+t*ray);
         vec2 local=mat2(-.407,-.913,.913,-.407)*direction.xz;
         vec2 uv=vec2(fract(atan(local.y,-local.x)/6.2831853),asin(clamp(direction.y,-1.,1.))/3.1415927+.5);
-        return texture2D(skyMap,uv,.38).rgb*vec3(.77,.82,.80);
+        return gardenRadiance(texture2D(skyMap,uv,.38).rgb,ray)*vec3(.77,.82,.80);
       }
       float seam(float distance,float fade) {
         return (1.-smoothstep(.001,.006+fade,distance))*min(1.,.011/fade);
@@ -129,6 +130,7 @@ export function waterMaterial(T, panorama, front, halfWidth) {
             color=mix(color,vec3(.096,.116,.11),1.-smoothstep(.008,.030,mullion));
           }
         }
+        if(hit.surface!=0)color*=mix(vec3(.13,.15,.19),vec3(1.),gardenAmbient);
         return color;
       }
       void main() {
@@ -137,9 +139,10 @@ export function waterMaterial(T, panorama, front, halfWidth) {
         float swell=sin(local.x*.77+local.z*.51)+.57*sin(local.z*1.47-local.x*.61);
         vec3 normal=normalize(vec3(.0038*sin(local.z*10.6+local.x*3.7+swell)
           +.0015*sin(local.z*17.2-swell),1.,.0041*sin(local.x*8.4+local.z*3.1+swell)));
+        normal=normalize(vec3(normal.x*(1.+1.7*gardenWeather.y),normal.y,normal.z*(1.+2.1*gardenWeather.y)));
         vec3 reflected=reflection(local,reflect(-eye,normal));
         float fresnel=.024+.976*pow(1.-clamp(dot(normal,eye),0.,1.),5.);
-        gl_FragColor=vec4(mix(vec3(.027,.054,.049),reflected,fresnel),1.);
+        gl_FragColor=vec4(mix(vec3(.027,.054,.049)*gardenAmbient,reflected,fresnel),1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`

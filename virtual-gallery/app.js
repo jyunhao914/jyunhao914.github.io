@@ -1,4 +1,4 @@
-import {lobbyPage} from "./lobby-page.js?v=arrival70a";
+import {lobbyPage} from "./lobby-page.js?v=daylight71";
 
 const $ = (id) => document.getElementById(id),
   node = (tag, txt) => {
@@ -528,7 +528,7 @@ let lastRoute;
 let collectionReady=false;
 const doors=[];
 let incomingDoor;
-function loadRoomRenderer() {return import("./gallery.js?v=return66");}
+function loadRoomRenderer() {return import("./gallery.js?v=daylight71");}
 const lobby=lobbyPage(door=>{
   incomingDoor=door;
   openRoom(door.show,door.room);

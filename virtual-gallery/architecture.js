@@ -1,3 +1,4 @@
+import {roomClimate} from "./room-climate.js?v=daylight71";
 import * as T from "./vendor/three.module.js";
 
 // Small versions of the actual registered scans arrive together on a cold visit.
@@ -22,6 +23,33 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
   };
   const colors = palettes[theme];
   const dark = Boolean(colors);
+  // Share uniforms across the plaster, stone and glazing so moving the sun never recompiles materials.
+  const daylight = {
+    sunDir:{value:new T.Vector3(-.6,.75,.28)}, sunRGB:{value:new T.Color(0xffeed2)},
+    windowRGB:{value:new T.Color(0xf0f6ff)}, sunLevel:{value:1}, skyLevel:{value:1},
+  };
+  const uniformHeader="uniform vec3 sunDir, sunRGB, windowRGB; uniform float sunLevel, skyLevel;\n";
+  const climate=roomClimate(T);
+  const glazing=[], outside=[], baked=[];
+  function updateEnvironment(light) {
+    climate.update(light);
+    daylight.sunDir.value.fromArray(light.direction);
+    daylight.sunRGB.value.setHex(light.sun);
+    daylight.windowRGB.value.setHex(light.window);
+    daylight.sunLevel.value=light.sunPower*(1-light.night);
+    daylight.skyLevel.value=light.ambientPower;
+    for(const mat of outside) {
+      mat.color.setHex(light.window).multiplyScalar(.055+.98*light.ambientPower*(1-.78*light.night));
+    }
+    for(const pane of glazing) {
+      pane.emissive.setHex(light.window);
+      pane.emissiveIntensity=.055+light.ambientPower*(1-.8*light.night)*1.2;
+      pane.color.setHex(light.sky).multiplyScalar(.20+.46*light.ambientPower);
+    }
+    for(const material of baked) {
+      material.lightMapIntensity=material.userData.dayMap*(.14+.86*light.ambientPower);
+    }
+  }
 
   const textures = [],
     loads = [];
@@ -116,9 +144,35 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     ];
     walls.forEach(wall => facing(wall,1.08));
     if (study) {
-      walls.push(studyWindows(scene, texture, gardenDetail, plaster, wood, tones[2], w, l, height, lightBays, bayPitch, openingWidth));
+      walls.push(studyWindows(scene, texture, gardenDetail, plaster, wood, tones[2], w, l, height, lightBays, bayPitch, openingWidth,daylight,uniformHeader,outside,climate));
     }
-    const ceiling = facing(box(scene, w*2,.12,l*2, study ? 0xa19a8d : theater ? 0x494b50 : 0x87847d, 0,height,0,plaster),1.08);
+    const ceilings=[];
+    const roof = (x0,x1,z0,z1) => {
+      ceilings.push(facing(box(scene,x1-x0,.12,z1-z0,study ? 0xa19a8d : theater ? 0x494b50 : 0x87847d,
+        (x0+x1)/2,height,(z0+z1)/2,plaster),1.08));
+    };
+    // The projection room borrows diffuse light through a small frosted rear transom.
+    // The main and long-scroll galleries have a recessed rooflight between the lighting tracks.
+    const apertureX=theater ? -w*.68 : -w*.28;
+    const apertureZ=theater ? l*.64 : 0;
+    const halfPaneX=theater ? .23 : Math.min(.62,.09*w);
+    const halfPaneZ=theater ? Math.min(.82,l*.19) : Math.min(7,l*.67);
+    if(study) roof(-w,w,-l,l);
+    else {
+      const x0=apertureX-halfPaneX,x1=apertureX+halfPaneX;
+      const z0=apertureZ-halfPaneZ,z1=apertureZ+halfPaneZ;
+      roof(-w,x0,-l,l);roof(x1,w,-l,l);roof(x0,x1,-l,z0);roof(x0,x1,z1,l);
+      for(const x of [x0,x1])box(scene,.044,.20,z1-z0+.042,0x524e47,x,height+.04,apertureZ,{roughness:.57});
+      for(const z of [z0,z1])box(scene,x1-x0,.20,.044,0x524e47,apertureX,height+.04,z,{roughness:.57});
+      const pane=box(scene,x1-x0,.02,z1-z0,0xc4cdce,apertureX,height+.12,apertureZ,
+        {emissive:0xdeebf0,roughness:.36,metalness:.08});
+      pane.name=theater ? "booth-diffusing-transom" : "gallery-rooflight";
+      glazing.push(pane.material);
+      climate.glass(pane.material,true);
+      const panes=Math.ceil((z1-z0)/1.6);
+      for(let i=1;i<panes;i++)
+        box(scene,x1-x0,.043,.031,0x646460,apertureX,height+.068,z0+i*(z1-z0)/panes,{roughness:.52});
+    }
     // A recessed dark skirting gives the floor a consistent junction with the
     // walls while leaving the artwork planes and circulation clear.
     const trimTone=study ? 0x38312a : theater ? 0x24252b : 0x3e3d39;
@@ -132,17 +186,19 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     const lampPitch=l*2/Math.max(1,Math.ceil(l*2/4.1));
     const leafMask=study ? texture("canopy-light.webp") : null;
     // Broad reflected window light and occlusion at perpendicular surface joins.
-    for (const mesh of [floor, ceiling, ...walls]) {
+    for (const mesh of [floor, ...ceilings, ...walls]) {
+      const horizontal=mesh===floor || ceilings.includes(mesh);
       mesh.material.onBeforeCompile = (shader) => {
+        Object.assign(shader.uniforms,daylight);
         if(study)shader.uniforms.studyLeafMask={value:leafMask};
         shader.vertexShader = "varying vec3 roomPoint;\n" + shader.vertexShader.replace(
           "#include <worldpos_vertex>", "#include <worldpos_vertex>\nroomPoint=(modelMatrix*vec4(transformed,1.)).xyz;");
-        shader.fragmentShader = (study ? "uniform sampler2D studyLeafMask;\n" : "")+"varying vec3 roomPoint;\n"+shader.fragmentShader.replace(
+        shader.fragmentShader = uniformHeader + (study ? "uniform sampler2D studyLeafMask;\n" : "")+"varying vec3 roomPoint;\n"+shader.fragmentShader.replace(
           "#include <lights_fragment_end>", `#include <lights_fragment_end>
           vec2 edge=max(vec2(0.),vec2(${w.toFixed(3)},${l.toFixed(3)})-abs(roomPoint.xz));
           vec3 worldNormal=inverseTransformDirection(normal,viewMatrix);
-          float join=${mesh===floor||mesh===ceiling ? "min(edge.x,edge.y)" : "min(roomPoint.y,"+height.toFixed(3)+"-roomPoint.y)"};
-          float corner=${mesh===floor||mesh===ceiling ? "max(edge.x,edge.y)" : "abs(worldNormal.x)>.5?edge.y:edge.x"};
+          float join=${horizontal ? "min(edge.x,edge.y)" : "min(roomPoint.y,"+height.toFixed(3)+"-roomPoint.y)"};
+          float corner=${horizontal ? "max(edge.x,edge.y)" : "abs(worldNormal.x)>.5?edge.y:edge.x"};
           reflectedLight.indirectDiffuse *= (.60 + .40*smoothstep(0.,.49,join)) *
             (.79+.21*smoothstep(0.,.63,corner));
           reflectedLight.indirectSpecular*=.53+.47*smoothstep(0.,.60,join);
@@ -154,26 +210,26 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
             }
             // Project the west aperture onto receivers with a broad penumbra,
             // softened further by the trees between the sun and the gallery.
-            vec3 toGarden=normalize(vec3(-1.,.86,-.41));
+            vec3 toGarden=sunDir;
             float travel=max(0.,roomPoint.x+${(w+.206).toFixed(4)});
-            vec2 atGlass=roomPoint.yz+vec2(.86,-.41)*travel;
+            vec2 atGlass=roomPoint.yz+toGarden.yz*travel/max(.07,-toGarden.x);
             float bayZ=mod(atGlass.y+${l.toFixed(4)},${bayPitch.toFixed(4)})-${(bayPitch/2).toFixed(4)};
             float aperture=min(${(openingWidth/2-.075).toFixed(4)}-abs(bayZ),min(atGlass.x-1.274,2.904-atGlass.x));
             float penumbra=.035+.052*travel;
-            float beam=smoothstep(-penumbra,penumbra,aperture);
+            float beam=smoothstep(-penumbra,penumbra,aperture)*smoothstep(.05,.27,-toGarden.x);
             float meeting=abs(bayZ+${(openingWidth*.15).toFixed(4)});
             beam*=.46+.54*smoothstep(0.,.033+penumbra,meeting);
             float foliage=texture2D(studyLeafMask,atGlass.yx*vec2(.083,.16)+vec2(.23,.07)).r;
-            vec3 daylight=vec3(1.,.95,.82)*max(0.,dot(worldNormal,toGarden))*beam*(.28+foliage*.99);
+            vec3 daylightTerm=sunRGB*sunLevel*max(0.,dot(worldNormal,toGarden))*beam*(.37+foliage*1.35);
             float lampOffset=(${height.toFixed(3)}-roomPoint.y-.53)/1.22;
             float grazing=max(0.,-worldNormal.x)*exp(-lampOffset*lampOffset)*
               smoothstep(0.,1.2,edge.y);
-            reflectedLight.indirectDiffuse+=diffuseColor.rgb*(daylight+vec3(.90,.94,1.)*windowBounce*.96+
+            reflectedLight.indirectDiffuse+=diffuseColor.rgb*(daylightTerm+windowRGB*skyLevel*windowBounce+
               vec3(1.,.85,.68)*grazing*.38);` : theater ? `
             float guidance=max(0.,worldNormal.y)*exp(-edge.x*2.7);
             float reflectedFill=max(0.,1.-abs(worldNormal.y))*smoothstep(.14,2.4,roomPoint.y);
             reflectedLight.indirectDiffuse+=diffuseColor.rgb*(vec3(.88,.91,1.)*reflectedFill*.16+
-              vec3(1.,.76,.48)*guidance*.12);
+              vec3(1.,.76,.48)*guidance*.12+windowRGB*skyLevel*.18*exp(-length(roomPoint.xz-vec2(${apertureX.toFixed(3)},${apertureZ.toFixed(3)}))*.64));
           ` : `
             float bayOffset=mod(roomPoint.z+${l.toFixed(3)},${lampPitch.toFixed(4)})-${(lampPitch*.5).toFixed(4)};
             float lampZ=roomPoint.z-bayOffset+clamp(bayOffset,-${((lampPitch-.54)*.5).toFixed(4)},${((lampPitch-.54)*.5).toFixed(4)});
@@ -184,7 +240,16 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
               vec3 ray=toLamp*inversesqrt(dist2);
               wash+=max(0.,dot(worldNormal,ray))*max(0.,ray.y)/(1.+dist2*.27);
             }
-            reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.93,.87)*wash*.44;
+            vec2 roofHit=roomPoint.xz+sunDir.xz*(${(height+.10).toFixed(3)}-roomPoint.y)/max(.09,sunDir.y);
+            vec2 localPane=roofHit-vec2(${apertureX.toFixed(3)},${apertureZ.toFixed(3)});
+            vec2 inside=vec2(${halfPaneX.toFixed(3)},${halfPaneZ.toFixed(3)})-abs(localPane);
+            float penumbra=.05+.026*max(0.,${height.toFixed(3)}-roomPoint.y);
+            float opening=smoothstep(-penumbra,penumbra,min(inside.x,inside.y));
+            float panePitch=${(2*halfPaneZ/Math.ceil(2*halfPaneZ/1.6)).toFixed(4)};
+            float rail=abs(mod(localPane.y+${halfPaneZ.toFixed(3)}+panePitch*.5,panePitch)-panePitch*.5);
+            opening*=.62+.38*smoothstep(.012,penumbra+.02,rail);
+            reflectedLight.indirectDiffuse+=diffuseColor.rgb*(vec3(1.,.93,.87)*wash*.44+
+              sunRGB*sunLevel*opening*max(0.,dot(worldNormal,sunDir))*1.8);
           `}
           `);
         if(mesh!==floor)
@@ -226,7 +291,13 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     // The overhead fill represents reflected room light. A directional
     // shadow map here would project the ceiling tracks across the art walls.
     scene.add(key);
-    return {floor, height, wood, textures, previewReady: Promise.all(previews).then(()=>sheet).then(image=>image || Promise.all(loads)), ready: Promise.all(loads)};
+    function updateDaylight(light) {
+      updateEnvironment(light);
+      key.color.setHex(light.ambient).lerp(new T.Color(0xffeed9),theater ? .90 : .69);
+      key.intensity=study ? .21+.20*light.ambientPower : theater ? .75+.16*light.ambientPower : .57+.39*light.ambientPower;
+      // Through the end of the day a closed screening room retains its neutral wall wash.
+    }
+    return {floor, height, wood, textures, updateDaylight, animateClimate:climate.animate, previewReady: Promise.all(previews).then(()=>sheet).then(image=>image || Promise.all(loads)), ready: Promise.all(loads)};
   }
   const illumination = texture("daylight.webp");
   illumination.channel = 1;
@@ -234,13 +305,28 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
   illumination.wrapS = illumination.wrapT = T.ClampToEdgeWrapping;
   function bake(mesh, face) {
     mesh.material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms,daylight);
       shader.vertexShader="varying vec3 galleryPoint;\n"+shader.vertexShader.replace(
         "#include <worldpos_vertex>", "#include <worldpos_vertex>\ngalleryPoint=(modelMatrix*vec4(transformed,1.)).xyz;");
-      shader.fragmentShader="varying vec3 galleryPoint;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",`
+      shader.fragmentShader=uniformHeader+"varying vec3 galleryPoint;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",`
         #include <lights_fragment_end>
         vec2 edge=max(vec2(0.),vec2(6.,7.)-abs(galleryPoint.xz));
         float contact=${face === 0 || face > 4 ? "min(edge.x,edge.y)" : "min(galleryPoint.y,5.26-galleryPoint.y)"};
         reflectedLight.indirectDiffuse*=.67+.33*smoothstep(0.,.46,contact);
+        // Project the two continuous skylights and west window onto each receiving surface.
+        vec3 worldN=inverseTransformDirection(normal,viewMatrix);
+        vec2 roofHit=galleryPoint.xz+sunDir.xz*(5.28-galleryPoint.y)/max(.09,sunDir.y);
+        float skylight=min(.27-abs(abs(roofHit.x)-3.),6.92-abs(roofHit.y));
+        float edgeWidth=.04+.025*max(0.,5.28-galleryPoint.y);
+        float roof=smoothstep(-edgeWidth,edgeWidth,skylight);
+        float rail=abs(mod(roofHit.y+5.+1.75,3.5)-1.75);
+        roof*=.62+.38*smoothstep(.02,.02+edgeWidth,rail);
+        vec2 winHit=galleryPoint.yz+sunDir.yz*(galleryPoint.x+6.13)/max(.07,-sunDir.x);
+        float jamb=min(2.005-abs(winHit.y+4.5),1.53-abs(winHit.x-1.98));
+        float west=smoothstep(-.14,.14,jamb)*smoothstep(.06,.28,-sunDir.x);
+        float mullion=min(abs(winHit.y+5.18),abs(winHit.y+3.82));
+        west*=.6+.4*smoothstep(.02,.13,mullion);
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*sunRGB*sunLevel*max(0.,dot(worldN,sunDir))*max(roof,west)*1.45;
         `);
       if (face !== 0) {
         shader.fragmentShader = shader.fragmentShader.replace(
@@ -251,7 +337,8 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     };
     mesh.material.customProgramCacheKey=()=>`vault-irradiance-${face}`;
     mesh.material.lightMap = illumination;
-    mesh.material.lightMapIntensity = 15;
+    mesh.material.lightMapIntensity = mesh.material.userData.dayMap = 15;
+    baked.push(mesh.material);
     mesh.updateMatrixWorld(true);
     const pos = mesh.geometry.attributes.position,
       uv = [],
@@ -338,6 +425,16 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
   exterior.material.side = T.FrontSide;
   exterior.rotation.y = Math.PI;
   scene.add(exterior);
+  outside.push(exterior.material);
+  climate.landscape(exterior.material);
+  const windowPane=new T.Mesh(new T.PlaneGeometry(end-start-.05,3.06),new T.MeshStandardMaterial({
+    color:0xe0eae5,metalness:.60,roughness:.12,transparent:true,opacity:.057,depthWrite:false,
+  }));
+  windowPane.position.set(-6.15,1.98,mid);
+  windowPane.rotation.y=Math.PI/2;
+  windowPane.name="ink-garden-glazing";
+  climate.glass(windowPane.material,false);
+  scene.add(windowPane);
   box(scene, 5, 0.16, 9, 0xafa38b, -8.6, -0.11, mid);
   box(scene, 0.4, 0.62, 9, 0x827c69, -10.4, 0.21, mid);
   box(scene, 0.52, 0.08, 9.08, 0xb3aa96, -10.4, 0.56, mid);
@@ -376,10 +473,12 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       scene.add(roof);
       bake(roof, face);
     }
-    box(scene, 0.65, 0.025, 14, 0xf7f7ef, center, 5.29, 0, {
+    const pane=box(scene, 0.65, 0.025, 14, 0xf7f7ef, center, 5.29, 0, {
       emissive: 0xfff5dc,
       emissiveIntensity: 1.1,
     });
+    glazing.push(pane.material);
+    climate.glass(pane.material,true);
     for (const delta of [-0.29, 0.29])
       box(scene, 0.045, 0.16, 14, 0x897f70, center + delta, 5.22, 0);
     for (const z of [-5, -1.5, 2, 5.5])
@@ -444,7 +543,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
   top.castShadow = top.receiveShadow = true;
   scene.add(top);
   bake(top, 0);
-  top.material.lightMapIntensity = 10;
+  top.material.lightMapIntensity = top.material.userData.dayMap = 10;
   for (const x of [-0.98, 0.98]) {
     box(scene, 0.084, 0.395, 0.44, 0x393632, x, 0.2, -1.2, {
       metalness: 0.52,
@@ -494,12 +593,18 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
   });
   key.shadow.mapSize.set(1024, 1024);
   key.shadow.normalBias = 0.012;
-  return { floor, height:5.26, textures, wood, previewReady: Promise.all(previews).then(()=>sheet).then(image=>image || Promise.all(loads)), ready: Promise.all(loads) };
+  function updateDaylight(light) {
+    updateEnvironment(light);
+    key.position.fromArray(light.direction).multiplyScalar(12).add(key.target.position);
+    key.color.setHex(light.sun);
+    key.intensity=.035+.44*light.sunPower*(1-light.night);
+  }
+  return { floor, height:5.26, textures, wood, updateDaylight, animateClimate:climate.animate, previewReady: Promise.all(previews).then(()=>sheet).then(image=>image || Promise.all(loads)), ready: Promise.all(loads) };
 }
 
 // The west wall of the calligraphy study overlooks one continuous planted court.
 // Batch the solid profiles by finish so adding a bay doesn't add draw calls.
-function studyWindows(scene, texture, detail, plaster, wood, wallTone, halfWidth, halfDepth, height, count, pitch, width) {
+function studyWindows(scene, texture, detail, plaster, wood, wallTone, halfWidth, halfDepth, height, count, pitch, width, daylight, uniformHeader, outside, climate) {
   const wallX=-halfWidth, sill=1.19, head=2.98, glassX=wallX-.206;
   const reveals=[], lining=[], bronze=[], seals=[], paleStone=[], courtStone=[], paving=[];
   const centres=Array.from({length:count},(_,i)=>-halfDepth+(i+.5)*pitch);
@@ -533,13 +638,14 @@ function studyWindows(scene, texture, detail, plaster, wood, wallTone, halfWidth
       // Sky entering from the court lifts the outside edge of the millwork.
       // The liner, sill and floor meet without a painted-on window surround.
       object.material.onBeforeCompile=shader=>{
+        Object.assign(shader.uniforms,daylight);
         shader.vertexShader="varying vec3 studyDetail;\n"+shader.vertexShader.replace(
           "#include <worldpos_vertex>","#include <worldpos_vertex>\nstudyDetail=position;");
         if(batch===lining)shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",
           `#include <map_fragment>
            float oak=dot(diffuseColor.rgb,vec3(.26,.62,.12));
            diffuseColor.rgb=mix(diffuseColor.rgb,oak*vec3(1.57,1.28,.99),.65)+vec3(.027,.022,.014);`);
-        shader.fragmentShader="varying vec3 studyDetail;\n"+shader.fragmentShader.replace(
+        shader.fragmentShader=uniformHeader+"varying vec3 studyDetail;\n"+shader.fragmentShader.replace(
           "#include <lights_fragment_end>",`#include <lights_fragment_end>
           vec3 nStudy=inverseTransformDirection(normal,viewMatrix);
           float exposure=1.-smoothstep(${(wallX-.21).toFixed(4)},${(wallX+.127).toFixed(4)},studyDetail.x);
@@ -547,7 +653,7 @@ function studyWindows(scene, texture, detail, plaster, wood, wallTone, halfWidth
           float local=abs(mod(studyDetail.z+${halfDepth.toFixed(4)},${pitch.toFixed(4)})-${(pitch/2).toFixed(4)});
           float corner=smoothstep(0.,.13,${(width/2).toFixed(4)}-local);
           float revealAO=.70+.30*corner;
-          reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.92,.97,1.03)*faceLight*(.54+1.12*exposure)*revealAO;`);
+          reflectedLight.indirectDiffuse+=diffuseColor.rgb*windowRGB*(.08+.92*skyLevel)*faceLight*(.54+1.12*exposure)*revealAO;`);
       };
       object.material.customProgramCacheKey=()=>"study-facing-"+name;
     }
@@ -628,6 +734,8 @@ function studyWindows(scene, texture, detail, plaster, wood, wallTone, halfWidth
   const radius=Math.max(16,halfDepth+8);
   garden.scale.setScalar(radius);garden.rotation.y=2.38;
   garden.position.set(wallX-1.5,1.65,0);
+  outside.push(garden.material);
+  climate.landscape(garden.material);
   garden.name="calligraphy-window-garden";scene.add(garden);
 
   const glass=new T.MeshStandardMaterial({metalness:1,roughness:.095,color:0xffffff,transparent:true,depthWrite:false});
@@ -654,6 +762,7 @@ function studyWindows(scene, texture, detail, plaster, wood, wallTone, halfWidth
         outgoingLight=roomReflection*vec3(.96,.99,1.)+vec3(.004,.012,.011);
         #include <opaque_fragment>`);
   };
+  climate.glass(glass,false);
   const glazing=new T.InstancedMesh(new T.PlaneGeometry(1,1),glass,panes.length);
   const transform=new T.Object3D();
   transform.rotation.y=Math.PI/2;

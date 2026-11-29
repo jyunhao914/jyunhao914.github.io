@@ -1,3 +1,4 @@
+import {gardenShader} from "./garden-lighting.js?v=daylight71";
 // Pavilion coordinates are measured from the garden elevation. The front
 // follows an oblique line while the upper roof rises gently towards the lawn.
 export function pavilionProfile(width) {
@@ -7,7 +8,7 @@ export function pavilionProfile(width) {
 }
 // The parent group is centred on the south wall: local +z faces the garden.
 // The grounds own the shared panorama, the materials array and all child geometries.
-export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,materials}){
+export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,materials,daylight}){
   const w=width, group=new T.Group();
   group.name="museum-facade";
   root.add(group);
@@ -24,11 +25,11 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
   // angle. The close soffit and paving intercept reflected rays before the distant tree line.
   const windowMaterial=new T.ShaderMaterial({
     transparent:true,depthWrite:false,side:T.DoubleSide,
-    uniforms:{environs:{value:panorama},halfWidth:{value:w}},
+    uniforms:{...daylight.uniforms,environs:{value:panorama},halfWidth:{value:w}},
     vertexShader:`varying vec3 localPoint;varying vec3 worldPoint;varying vec3 paneNormal;
       void main(){localPoint=position;paneNormal=normalize(mat3(modelMatrix)*normal);vec4 p=modelMatrix*vec4(position,1.);worldPoint=p.xyz;
       gl_Position=projectionMatrix*viewMatrix*p;}`,
-    fragmentShader:`uniform sampler2D environs;uniform float halfWidth;
+    fragmentShader:gardenShader+`uniform sampler2D environs;uniform float halfWidth;
       varying vec3 localPoint;varying vec3 worldPoint;varying vec3 paneNormal;
       void main(){
         vec3 sight=normalize(cameraPosition-worldPoint);
@@ -39,7 +40,7 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
         vec3 r=reflect(-sight,n);
         vec3 panoramaRay=vec3(-.407*r.x+.913*r.z,r.y,-.913*r.x-.407*r.z);
         vec2 uv=vec2(fract(atan(panoramaRay.z,-panoramaRay.x)/6.283185+.99999),asin(clamp(panoramaRay.y,-1.,1.))/3.141593+.5);
-        vec3 garden=texture2D(environs,uv).rgb;
+        vec3 garden=gardenRadiance(texture2D(environs,uv).rgb,r);
         vec3 reflected=garden*vec3(.88,.99,1.05)+vec3(.009,.017,.023);
         float left=-halfWidth-8.25,right=halfWidth+2.05,slope=0.;
         if(r.y-slope*r.x>.001){
@@ -60,7 +61,7 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
           reflected=mix(vec3(.16,.125,.089),vec3(.67,.72,.71),smoothstep(-.1,.70,r.y));
           alpha=.036+.67*fresnel;
         }
-        gl_FragColor=vec4(reflected,alpha);
+        gl_FragColor=vec4(reflected*mix(vec3(1.),vec3(.47,.47,.48),gardenNight),alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -218,20 +219,20 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
   }
   const upperGlass=new T.ShaderMaterial({
     transparent:true,depthWrite:false,side:T.DoubleSide,
-    uniforms:{sky:{value:panorama}},
+    uniforms:{...daylight.uniforms,sky:{value:panorama}},
     vertexShader:`varying vec3 world;varying vec3 faceNormal;
     void main(){world=(modelMatrix*vec4(position,1.)).xyz;faceNormal=normalize(mat3(modelMatrix)*normal);
       gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);}`,
-    fragmentShader:`uniform sampler2D sky;varying vec3 world;varying vec3 faceNormal;
+    fragmentShader:gardenShader+`uniform sampler2D sky;varying vec3 world;varying vec3 faceNormal;
     void main(){
       vec3 eye=normalize(cameraPosition-world);vec3 n=normalize(faceNormal);
       vec3 r=reflect(-eye,n);vec2 local=mat2(-.407,-.913,.913,-.407)*r.xz;
       vec2 uv=vec2(fract(atan(local.y,-local.x)/6.283185),asin(clamp(r.y,-1.,1.))/3.141593+.5);
-      vec3 exterior=texture2D(sky,uv,.48).rgb;
+      vec3 exterior=gardenRadiance(texture2D(sky,uv,.48).rgb,r);
       float grazing=pow(1.-abs(dot(n,eye)),3.);
       float value=dot(exterior,vec3(.21,.72,.07));
       vec3 coated=vec3(.006,.038,.058)+min(value,.72)*vec3(.090,.175,.211)+exterior*vec3(.034,.058,.066)*(.80+.34*grazing);
-      gl_FragColor=vec4(coated,.72+.15*grazing);
+      gl_FragColor=vec4(coated*mix(.36,1.,gardenAmbient),.72+.15*grazing);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`});

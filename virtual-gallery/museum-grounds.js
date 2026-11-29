@@ -1,13 +1,16 @@
-import {waterMaterial} from "./museum-water.js?v=atrium40";
-import {buildFacade,pavilionProfile} from "./museum-glazing.js?v=atrium40";
+import {gardenWeather} from "./garden-weather.js?v=daylight71";
+import {gardenShader} from "./garden-lighting.js?v=daylight71";
+import {waterMaterial} from "./museum-water.js?v=daylight71";
+import {buildFacade,pavilionProfile} from "./museum-glazing.js?v=daylight71";
 
 // Exterior and foyer share metres, the same sun and the same eye height.
 // +z runs from the open south door out to the garden walk.
-export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,panorama}) {
+export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,panorama,daylight}) {
   const root=new T.Group(), textures=[], materials=[], batches=new Map();
   root.name="museum-grounds";
   root.position.z=d;
   scene.add(root);
+  const precipitation=gardenWeather(T,root);
   let disposed=false, seed=1049;
   const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
   function texture(file,color=false) {
@@ -60,6 +63,8 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
   // the portico. World-space sampling keeps shadows anchored while walking.
   function shade(m) {
     m.onBeforeCompile=s=>{
+      s.uniforms.gardenSurroundings={value:surroundings};
+      Object.assign(s.uniforms,daylight.uniforms);
       s.uniforms.leafLight={value:canopy};
       s.vertexShader="varying vec3 groundPoint;\n"+s.vertexShader.replace("#include <worldpos_vertex>",
         "#include <worldpos_vertex>\ngroundPoint=(modelMatrix*vec4(transformed,1.)).xyz;");
@@ -87,14 +92,19 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
           vec2 soilUV=mat2(.83,.56,-.56,.83)*vMapUv*.239;
           float soil=dot(texture2D(map,soilUV).rgb,vec3(.2126,.7152,.0722));
           float moisture=smoothstep(.026,.37,grassValue)*.78+.22*smoothstep(.035,.34,soil);
-          diffuseColor.rgb=mix(vec3(.045,.075,.027),vec3(.29,.32,.135),moisture);`);
+          vec3 turf=mix(vec3(.045,.075,.027),vec3(.29,.32,.135),moisture);
+          vec3 foliage=gardenLeaf/max(.02,dot(gardenLeaf,vec3(.2126,.7152,.0722)));
+          turf=mix(turf,foliage*dot(turf,vec3(.2126,.7152,.0722)),.66);
+          diffuseColor.rgb=mix(turf,vec3(.67,.72,.71),gardenWeather.z*smoothstep(.09,.57,grassValue));`);
       }
-      s.fragmentShader="varying vec3 groundPoint;uniform sampler2D leafLight;\n"+s.fragmentShader.replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
+      s.fragmentShader=gardenShader+"varying vec3 groundPoint;uniform sampler2D leafLight,gardenSurroundings;\n"+s.fragmentShader.replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
         vec3 p=groundPoint-vec3(0.,0.,${d.toFixed(3)});
-        float crown=texture2D(leafLight,vec2(.067*p.x+.031*p.z+.39,.082*p.z-.021*p.x-.052*p.y+.17)).r;
+        vec2 tilt=gardenRay.xz/max(.15,gardenRay.y);
+        vec2 atLeaves=p.xz+tilt*max(0.,6.8-p.y);
+        float crown=texture2D(leafLight,vec2(.067*atLeaves.x+.031*atLeaves.y+.39,.082*atLeaves.y-.021*atLeaves.x+.17)).r;
         float shadeWeight=mix(.18,.88,smoothstep(-1.3,5.9,-p.x+.22*p.z))*(1.-smoothstep(5.3,8.1,p.y));
-        float leafShade=mix(1.,mix(.30,1.09,crown),shadeWeight);
-        vec2 shadowUV=p.xz+vec2(.8,-1.34);
+        float leafShade=mix(1.,mix(.30,1.09,crown),shadeWeight*gardenSunPower);
+        vec2 shadowUV=p.xz+tilt*max(0.,4.72-p.y);
         float barEdge=.34*shadowUV.x+.64;
         float roof=(1.-smoothstep(barEdge+.10,barEdge+.75,shadowUV.y))*smoothstep(barEdge-5.73,barEdge-5.11,shadowUV.y)
           *smoothstep(-${w.toFixed(3)}-8.52,-${w.toFixed(3)}-8.10,shadowUV.x)*(1.-smoothstep(${w.toFixed(3)}+2.10,${w.toFixed(3)}+2.55,shadowUV.x));
@@ -103,9 +113,47 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
         vec2 rightFoot=max(abs(p.xz-vec2(${w.toFixed(3)}+.70,(${w.toFixed(3)}+.70)*.34-1.76))-vec2(.87,1.91),vec2(0.));
         float contact=mix(.56,1.,smoothstep(0.,.57,min(length(leftFoot),length(rightFoot))));
         reflectedLight.directDiffuse*=leafShade*(1.-roof*.76*floorMask);
-        reflectedLight.indirectDiffuse*=mix(.78,1.0,leafShade)*mix(1.,contact*(1.-.26*roof),floorMask);
+        reflectedLight.indirectDiffuse*=mix(.78,1.0,leafShade)*mix(1.,contact*(1.-.26*roof*gardenSunPower),floorMask);
+        // Light from the occupied lobby spills through the south opening at night.
+        float lampZ=1.8+4.8*clamp(floor((p.z-1.8)/4.8+.5),0.,4.);
+        float lampX=.28-2.65*smoothstep(1.,14.,lampZ)-.5*(4.86-2.23*smoothstep(1.,8.,lampZ))-.12;
+        vec2 lampDelta=p.xz-vec2(lampX+.18,lampZ);
+        float guide=exp(-2.4*dot(lampDelta,lampDelta))*(1.-smoothstep(.11,.52,p.y));
+        float pierWash=0.;
+        for(int i=0;i<2;i++){
+          float px=i==0?- ${w.toFixed(3)}-5.06:${w.toFixed(3)}+.70;
+          float pz=.34*px-1.76+1.91;
+          float cone=.17+.23*clamp(p.y,0.,4.8);
+          pierWash+=exp(-pow((p.x-px)/cone,2.))*exp(-3.*abs(p.z-pz)-.32*max(0.,p.y));
+        }
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.57,.29)*(guide*.76+pierWash*.88)*gardenNight;
+        float apron=exp(-.13*abs(p.x)*abs(p.x)-.30*abs(p.z-.32));
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.57,.27)*apron*gardenNight*.92;
 
       `);
+      if(m===pale || m===concrete || m===ashlar){
+        s.fragmentShader=s.fragmentShader.replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
+          vec3 faceNormal=normalize(cross(dFdx(groundPoint),dFdy(groundPoint)));
+          roughnessFactor=mix(roughnessFactor,.22,gardenWeather.y*smoothstep(.67,1.,abs(faceNormal.y)));
+        `);
+        s.fragmentShader=s.fragmentShader.replace("#include <opaque_fragment>",`
+          vec3 wn=inverseTransformDirection(normal,viewMatrix);
+          float wet=gardenWeather.y*smoothstep(.68,.97,wn.y)*smoothstep(-.25,.85,p.z-.34*p.x);
+          if(wet>.01){
+            vec3 eye=normalize(cameraPosition-groundPoint),r=reflect(-eye,wn);
+            vec2 l=mat2(-.407,-.913,.913,-.407)*r.xz;
+            vec2 uv=vec2(fract(atan(l.y,-l.x)/6.283185),asin(clamp(r.y,-1.,1.))/3.141593+.5);
+            vec3 reflected=gardenRadiance(texture2D(gardenSurroundings,uv,2.).rgb,r);
+            float dz=r.z-.34*r.x;
+            if(dz<-.001){
+              float t=(.64+.34*p.x-p.z)/dz;vec3 hit=p+r*t;
+              if(t>0. && hit.y>4.72 && hit.y<8.6 && hit.x>-${w.toFixed(3)}-8.25 && hit.x<${w.toFixed(3)}+2.05)reflected*=.19;
+            }
+            float fresnel=.06+.72*pow(1.-max(0.,dot(eye,wn)),4.);
+            outgoingLight=mix(outgoingLight*(1.-wet*.23),reflected,wet*fresnel*.76);
+          }
+          #include <opaque_fragment>`);
+      }
     };
     m.customProgramCacheKey=()=>"garden-daylight-"+d+"-"+m.uuid;
   }
@@ -129,6 +177,14 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
   // The walk follows the lawn before broadening under the lifted gallery.
   const pathCenter=z=>.28-2.65*T.MathUtils.smoothstep(z,1,14);
   const pathWidth=z=>4.86-2.23*T.MathUtils.smoothstep(z,1,8);
+  const bollardFootprints=[];
+  const lampLens=material({color:0xe0c8a5,emissive:0xffc385,emissiveIntensity:0});
+  for(let i=0;i<5;i++){
+    const z=1.8+4.8*i,x=pathCenter(z)-pathWidth(z)*.5-.12;
+    bollardFootprints.push({x,z,width:.095,depth:.125});
+    block(bronze,x,.17,z,.095,.34,.125);
+    block(lampLens,x+.049,.234,z,.004,.026,.084);
+  }
   function flagstone(z0,z1,u0,u1,tone) {
     const data=batch(pale),first=data.p.length/3;
     // Independent quarry cuts retain the same scale and grain direction.
@@ -158,7 +214,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
     flagstone(z,z+depth-.004,split+.0007,1,.97+.035*rand());
     z+=depth;
   }
-  const bar=pavilionProfile(w),barriers=[];
+  const bar=pavilionProfile(w),barriers=bollardFootprints;
   function barrier(x,z,width,depth){barriers.push({x,z,width,depth});}
   for(const [x,width] of [[-w-5.06,1.36],[w+.70,1.74]]) {
     const z=bar.face(x)-2.40,h=bar.base(x)+.15;
@@ -174,13 +230,13 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
   barrier(-w-8.41,.90,.27,4.60);
   barrier(w+2.47,-2.61,4.80,3.90);
   barrier(bar.right-1.40,bar.face(bar.right-1.40)-4.19,2.64,2.88);
-  buildFacade(T,root,{width:w,depth:d,panorama:surroundings,timberTexture:grain,materials});
+  buildFacade(T,root,{width:w,depth:d,panorama:surroundings,timberTexture:grain,materials,daylight});
   const poolX=-7.27,poolZ=8.62,poolW=3.54,poolD=10.55;
   barrier(poolX,poolZ,poolW+.12,poolD+.12);
   block(dark,poolX,-.035,poolZ,poolW,.14,poolD);
   for(const x of [poolX-poolW/2,poolX+poolW/2])block(concrete,x,.026,poolZ,.125,.12,poolD+.12);
   for(const z of [poolZ-poolD/2,poolZ+poolD/2])block(concrete,poolX,.026,z,poolW,.12,.125);
-  const waterMat=waterMaterial(T,surroundings,d,w);
+  const waterMat=waterMaterial(T,surroundings,d,w,daylight);
   materials.push(waterMat);
   const water=new T.Mesh(new T.PlaneGeometry(poolW-.13,poolD-.13),waterMat);
   water.name="garden-reflecting-pool";water.rotation.x=-Math.PI/2;water.position.set(poolX,.047,poolZ);root.add(water);
@@ -202,7 +258,11 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
       return dx*dx+dz*dz<radius*radius;
     });
   }
-  return {hits:[hit],canWalk,dispose(){
+  return {hits:[hit],canWalk,precipitation,setDaylight(sample){
+    lampLens.emissiveIntensity=.08+3.2*sample.night;
+    precipitation.update(sample);
+  },dispose(){
+    precipitation.dispose();
     disposed=true;root.removeFromParent();root.traverse(object=>object.geometry?.dispose());
     for(const m of materials)m.dispose();for(const t of textures)t.dispose();
   }};

@@ -176,4 +176,20 @@ export function buildReception(T,root,{texture,materials,stoneMap,stoneNormal}){
   slab(bench,ash,0,.334,0,2.52,.081,.57,.051);
   for(const x of [-.817,0,.817])slab(bench,pad,x,.416,.002,.805,.046,.525,.060,.008);
   batchJoinery(bench);
+  // The wall cove and pendant bounce warm diffuse light back onto the front
+  // of the desk. The short task spotlight itself stays aimed at the worktop.
+  const coveFill={value:0};
+  for(const finish of [stone,walnut,ash,deep,footStone,pad,brass]){
+    const compile=finish.onBeforeCompile;
+    finish.onBeforeCompile=function(shader,renderer){
+      compile.call(this,shader,renderer);
+      shader.uniforms.receptionFill=coveFill;
+      shader.fragmentShader="uniform float receptionFill;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",
+        `#include <lights_fragment_end>
+         vec3 facing=inverseTransformDirection(normal,viewMatrix);
+         reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.64,.37)*receptionFill*(.21+.34*max(0.,facing.z));`);
+    };
+    finish.customProgramCacheKey=()=>finish.uuid+"-cove";
+  }
+  return night=>{taskLight.intensity=15+3*night;coveFill.value=night;};
 }
