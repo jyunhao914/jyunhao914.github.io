@@ -1,5 +1,5 @@
 import {packCatalogue} from "../visitor-catalogue.js?v=focus74";
-import {prepareWallImages} from "./wall-images.js?v=focus74";
+import {prepareWallImages} from "./wall-images.js?v=focus74b";
 import { mountFields, validateMount } from "../mount-fields.js?v=desk33";
 import { describePublication, listChanges, readPages, requireCatalogue, samePublication } from "./publication.js?v=focus74";
 

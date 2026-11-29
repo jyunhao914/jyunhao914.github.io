@@ -14,7 +14,8 @@ function staticRaster(work,media){
   const read=(start,n)=>readHeader(work.src,media.prefix,start,n);
   if(media.mime==="image/png"){
     const hdr=read(0,24);
-    if(hdr.length<24 || uint32(hdr,0)!==0x89504e47)return null;
+    if(hdr.length<24 || uint32(hdr,0)!==0x89504e47 || uint32(hdr,4)!==0x0d0a1a0a ||
+        String.fromCharCode(...hdr.slice(12,16))!=="IHDR")return null;
     // APNG declares animation before the first IDAT. Read chunk headers only;
     // transparent or colour-profiled static PNGs retain their normal treatment.
     for(let offset=8,step=0;offset<media.size*.75 && step<2048;step++){
@@ -29,8 +30,12 @@ function staticRaster(work,media){
   }
   if(media.mime==="image/webp"){
     const hdr=read(0,22);
-    if(String.fromCharCode(...hdr.slice(8,12))!=="WEBP" ||
-       (String.fromCharCode(...hdr.slice(12,16))==="VP8X" && (hdr[20]&2)))return null;
+    const encoding=String.fromCharCode(...hdr.slice(12,16));
+    if(String.fromCharCode(...hdr.slice(0,4))!=="RIFF" || String.fromCharCode(...hdr.slice(8,12))!=="WEBP" ||
+       !["VP8 ","VP8L","VP8X"].includes(encoding) || (encoding==="VP8X" && (hdr[20]&2)))return null;
+  }else if(media.mime==="image/jpeg"){
+    const hdr=read(0,3);
+    if(hdr[0]!==0xff || hdr[1]!==0xd8 || hdr[2]!==0xff)return null;
   }
   return {};
 }

@@ -7,8 +7,8 @@ import {roomSize} from "../room-size.js?v=desk33";
 import { artworkList, artworkDetail } from "./art-preview.js?v=wall24";
 import { bindInventory, inventoryMarkup } from "./desk-inventory.js?v=inventory68";
 import { addToExhibition } from "./inventory-placement.js?v=inventory68";
-import { state, post, versions, exhibition } from "./storage.js?v=focus74";
-import { publicationController } from "./publication-controller.js?v=focus74";
+import { state, post, versions, exhibition } from "./storage.js?v=focus74b";
+import { publicationController } from "./publication-controller.js?v=focus74b";
 const $ = (s) => document.querySelector(s),
   app = $("#app"),
   status = $("#status");
