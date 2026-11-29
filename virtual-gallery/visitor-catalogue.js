@@ -104,20 +104,64 @@ export async function fetchDirectory() {
   return fullCatalogue();
 }
 
-export async function fetchShow(directory, show, signal) {
-  if (Array.isArray(show.works)) return {show};
-  const last=show.offset+show.size-1;
-  const r=await fetchFile({Range:"bytes="+show.offset+"-"+last,"If-Range":directory.etag},180000,signal);
-  // If a publication changed after entering the foyer, If-Range yields the new
-  // full catalogue. Use its real IDs and schedules, never the old byte offsets.
-  if (r.status===200) return {directory:readFull(await r.json())};
-  if (r.status===206 && r.headers.get("ETag")===directory.etag) {
-    const range=contentRange(r);
-    if (range && range[0]===show.offset && range[1]===last && range[2]===directory.total) {
-      const text=await r.text();
-      const data=JSON.parse((show.first?"{":"")+text);
-      if (data.id===show.id && Array.isArray(data.works)) return {show:data};
-    }
+const fragmentSize=2*1024*1024;
+
+// If the visitor returns to the foyer, stop all transfers for this exhibition.
+// If Pages switches builds mid-read, discard the fragments before reading the new catalogue.
+class CatalogueChanged extends Error {}
+async function showRange(directory,start,end,signal) {
+  const response=await fetchFile({Range:"bytes="+start+"-"+end,"If-Range":directory.etag},180000,signal);
+  if (response.status===200 || response.status===416) {
+    await response.body?.cancel();
+    throw new CatalogueChanged();
   }
-  return {directory:await fullCatalogue(signal)};
+  if (!response.ok) throw Error("無法讀取展覽資料");
+  const range=contentRange(response);
+  if (response.headers.get("ETag")!==directory.etag || !range ||
+      range[0]!==start || range[1]!==end || range[2]!==directory.total) {
+    await response.body?.cancel();
+    throw new CatalogueChanged();
+  }
+  const bytes=new Uint8Array(await response.arrayBuffer());
+  if (bytes.length!==end-start+1) throw Error("展覽資料未完整傳送");
+  return bytes;
+}
+
+export async function fetchShow(directory, show, signal, progress) {
+  if (Array.isArray(show.works)) return {show};
+  const group=new AbortController();
+  const cancel=()=>group.abort();
+  if (signal?.aborted)group.abort();
+  signal?.addEventListener("abort",cancel,{once:true});
+  try {
+    let bytes;
+    if(show.size<=fragmentSize*2) {
+      bytes=await showRange(directory,show.offset,show.offset+show.size-1,group.signal);
+    }else{
+      bytes=new Uint8Array(show.size);
+      let next=0, received=0;
+      async function readFragments(){
+        while(next<show.size){
+          const from=next;
+          next=Math.min(show.size,from+fragmentSize);
+          const last=next-1;
+          const part=await showRange(directory,show.offset+from,show.offset+last,group.signal);
+          bytes.set(part,from);
+          received+=part.length;
+          progress?.(received,show.size);
+        }
+      }
+      await Promise.all(Array.from({length:4},readFragments));
+    }
+    const text=decoder.decode(bytes);
+    const data=JSON.parse((show.first?"{":"")+text);
+    if(data.id!==show.id || !Array.isArray(data.works))throw new CatalogueChanged();
+    return {show:data};
+  }catch(error){
+    group.abort();
+    if(!(error instanceof CatalogueChanged) || signal?.aborted)throw error;
+    return {directory:await fullCatalogue(signal)};
+  }finally{
+    signal?.removeEventListener("abort",cancel);
+  }
 }

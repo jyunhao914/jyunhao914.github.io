@@ -1,5 +1,5 @@
 import {lobbyPage} from "./lobby-page.js?v=entry73";
-import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=entry73";
+import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=entry73b";
 
 const $ = (id) => document.getElementById(id),
   node = (tag, txt) => {
@@ -569,6 +569,7 @@ function displayShow(show,room,work,catalogue) {
   const throughDoor=Boolean(incomingDoor && incomingDoor.show.id===show.id &&
     (!room || incomingDoor.room===room) && !work && !catalogue);
   incomingDoor=null;
+  if(throughDoor)$("portalWait").querySelector("[role=status]").textContent="正在開啟"+(room || show.title);
   const expanded=throughDoor ? lobby.hold() : lobby.close();
   $("hallEntrance").hidden=!throughDoor;
   $("entranceLink").removeAttribute("aria-current");
@@ -620,11 +621,20 @@ async function applyRoute() {
     showEntrance();return;
   }
   if(!Array.isArray(show.works)){
-    if(incomingDoor)lobby.hold();
+    const fromLobby=Boolean(incomingDoor);
+    const label=fromLobby ? $("portalWait").querySelector("[role=status]") : $("stage");
+    const loading="正在開啟"+(params.get("room") || show.title);
+    const showProgress=text=>{
+      if(fromLobby || !label.querySelector("canvas"))label.textContent=text;
+    };
+    showProgress(loading);
+    if(fromLobby)lobby.hold();
     const request=new AbortController();
     roomRequest=request;
     try {
-      const result=await fetchShow(publicDirectory,show,request.signal);
+      const result=await fetchShow(publicDirectory,show,request.signal,(received,total)=>{
+        if(!request.signal.aborted && lastRoute===target)showProgress(loading+" · "+Math.round(received/total*100)+"%");
+      });
       if(request.signal.aborted || location.href!==target || lastRoute!==target)return;
       if(result.directory){
         installDirectory(result.directory);
