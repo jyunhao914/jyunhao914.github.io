@@ -309,96 +309,89 @@ $("homeView").onclick = () => viewer?.home();
 $("stage").addEventListener("viewreset", () => {
   showFocus(null);
   updateEditLink(current.works.find(w=>w.room===$("room").value));
-  menu(false);
+  quietNavigation();
 });
 const visit = $("visit");
 const activePointers = new Set();
-let idleTimer, canvasPress, stickPointer, keyboardFocus=false;
+let idleTimer, stickPointer, revealOnWallTap=false, keyboardFocus=false;
 function fullView() {
   return !visit.hidden && (document.fullscreenElement === visit || document.fullscreenElement === document.documentElement || visit.classList.contains("expanded"));
 }
 function revealControls() {
   clearTimeout(idleTimer);
   visit.classList.remove("controls-idle");
-  if (fullView() && !activePointers.size && $("visitMenu").hidden) {
-    idleTimer=setTimeout(()=>{
-      if (fullView() && !activePointers.size && $("visitMenu").hidden &&
-          !(keyboardFocus && visit.contains(document.activeElement) && document.activeElement.matches("button,input,select,summary,a")))
-        visit.classList.add("controls-idle");
-    },2500);
-  }
+  if(activePointers.size || !$("visitMenu").hidden)return;
+  idleTimer=setTimeout(()=>{
+    if(keyboardFocus && visit.contains(document.activeElement) &&
+       document.activeElement.matches("button,input,select,summary,a"))return;
+    quietNavigation();
+  },2500);
 }
 function quietNavigation() {
   clearTimeout(idleTimer);
+  if(document.activeElement?.closest("#visitMenu,.museum-head,#inspectControls"))
+    $("stage").querySelector("canvas")?.focus({preventScroll:true});
   $("visitMenu").hidden=true;
+  $("visitOffice").open=false;
   $("menuButton").setAttribute("aria-expanded","false");
   visit.classList.add("controls-idle");
 }
-visit.addEventListener("pointerdown", e=>{
+visit.addEventListener("pointerdown",e=>{
   keyboardFocus=false;
-  if(!fullView()) return;
   if(e.target.closest(".walk-stick")){
     quietNavigation();
     stickPointer=e.pointerId;
     visit.classList.add("stick-active");
-  } else if(e.target.tagName==="CANVAS"){
-    canvasPress={id:e.pointerId,x:e.clientX,y:e.clientY};
-  } else {
+  }else if(e.target.tagName==="CANVAS"){
+    revealOnWallTap=visit.classList.contains("controls-idle");
+    quietNavigation();
+  }else if(e.target.closest(".museum-head,#visitMenu,#inspectControls")){
     activePointers.add(e.pointerId);
     revealControls();
   }
 },true);
-visit.addEventListener("pointermove", e=>{
-  if(fullView() && canvasPress?.id===e.pointerId &&
-      Math.hypot(e.clientX-canvasPress.x,e.clientY-canvasPress.y)>6) {
-    quietNavigation();
-    canvasPress=null;
-  }
-},{passive:true});
-$("stage").addEventListener("gallerypinchstart",()=>{
-  canvasPress=null;
-  if(fullView())quietNavigation();
-});
+$("stage").addEventListener("gallerynavigate",quietNavigation);
 $("stage").addEventListener("wheel",e=>{
-  if(e.defaultPrevented && e.target.tagName==="CANVAS" && fullView())quietNavigation();
+  if(e.defaultPrevented && e.target.tagName==="CANVAS")quietNavigation();
 },{passive:true});
 $("stage").addEventListener("galleryblanktap",e=>{
-  if(fullView() && visit.classList.contains("controls-idle")) {
-    e.preventDefault();
-    revealControls();
-  }
+  e.preventDefault();
+  if(revealOnWallTap)revealControls();
+  revealOnWallTap=false;
 });
 function endInteraction(e) {
-  if(canvasPress?.id===e.pointerId) canvasPress=null;
   if(stickPointer===e.pointerId){
     stickPointer=null;
     visit.classList.remove("stick-active");
   }
-  if(activePointers.delete(e.pointerId)) revealControls();
+  if(activePointers.delete(e.pointerId))revealControls();
 }
 window.addEventListener("pointerup",endInteraction,true);
 window.addEventListener("pointercancel",endInteraction,true);
 document.addEventListener("keydown",e=>{
-  if(e.key!=="Tab" || !fullView()) return;
+  if(e.key!=="Tab" || visit.hidden || visit.inert || document.querySelector("dialog[open]"))return;
   keyboardFocus=true;
+  const wasQuiet=visit.classList.contains("controls-idle");
   revealControls();
+  if(wasQuiet){
+    e.preventDefault();
+    (e.shiftKey ? $("menuButton") : $("homeView")).focus({preventScroll:true});
+  }
 },true);
 visit.addEventListener("focusin",e=>{
-  if(fullView() && keyboardFocus && e.target.matches("button,input,select,summary,a")) revealControls();
+  if(keyboardFocus && e.target.matches("button,input,select,summary,a"))revealControls();
 });
 function resetControls() {
   activePointers.clear();
-  canvasPress=null;
   stickPointer=null;
+  revealOnWallTap=false;
+  keyboardFocus=false;
   visit.classList.remove("stick-active");
-  revealControls();
+  quietNavigation();
 }
 window.addEventListener("blur",()=>{
-  activePointers.clear();
-  canvasPress=null;
-  stickPointer=null;
-  visit.classList.remove("stick-active");
-  if(fullView() && $("visitMenu").hidden) quietNavigation();
+  if($("visitMenu").hidden)resetControls();
+  else activePointers.clear();
 });
 $("scrollPosition").oninput = e => viewer?.seek(Number(e.target.value)/1000);
 $("overview").onclick = () => viewer?.overview();
@@ -432,11 +425,16 @@ function menu(open) {
   const changed = $("visitMenu").hidden === open;
   if(changed)$("visitOffice").open=false;
   $("visitMenu").hidden = !open;
-  if(changed) revealControls();
+  if(open)revealControls();
+  else if(changed)quietNavigation();
   if(!open && !$("visit").hidden) $("stage").querySelector("canvas")?.focus({preventScroll:true});
   $("menuButton").setAttribute("aria-expanded", String(open));
 }
 $("menuButton").onclick = () => menu($("visitMenu").hidden);
+$("visitMenuShortcut").onclick=()=>{
+  menu(true);
+  $("backToEntrance").focus({preventScroll:true});
+};
 $("tour").addEventListener("change", () => menu(false));
 function syncExpand() {
   resetControls();
@@ -543,7 +541,7 @@ let directoryDate, dateTimer;
 let collectionReady=false;
 const doors=[];
 let incomingDoor;
-function loadRoomRenderer() {return import("./gallery.js?v=focus76");}
+function loadRoomRenderer() {return import("./gallery.js?v=quiet77");}
 const lobby=lobbyPage(door=>{
   incomingDoor=door;
   openRoom(door.show,door.room);

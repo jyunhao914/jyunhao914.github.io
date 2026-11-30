@@ -238,10 +238,12 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     return new T.CanvasTexture(c);
   }
   function mountedSurfaceTarget(g,a,spec) {
-    if(!spec.isHandscroll && !spec.isAlbum)return null;
-    // Pick the blank frontispiece and colophon as parts of the roll, including beyond the image UVs.
-    const strip=new T.Mesh(new T.PlaneGeometry(spec.width,spec.height),new T.MeshBasicMaterial());
-    strip.name=spec.isHandscroll ? "handscroll-hit" : "album-hit"; strip.visible=false;
+    if(onMove && !spec.isHandscroll && !spec.isAlbum)return null;
+    // The silk above a hanging scroll and the mat around a frame belong to the work.
+    const width=spec.isScroll ? spec.scrollWidth : spec.width;
+    const strip=new T.Mesh(new T.PlaneGeometry(width,spec.height),new T.MeshBasicMaterial());
+    strip.name=spec.isHandscroll ? "handscroll-hit" : spec.isAlbum ? "album-hit" : "mount-hit";
+    strip.visible=false;
     strip.userData={a,mountSurface:true};
     strip.position.set((spec.left+spec.right)/2,(spec.top+spec.bottom)/2,spec.faceZ-.0024);
     g.add(strip); targets.push(strip);
@@ -649,6 +651,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     }
     drag = {
       pointer: e.pointerId,
+      started: e.timeStamp,
       startX: e.clientX,
       startY: e.clientY,
       gesture, index,
@@ -725,7 +728,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     }
   },{signal});
   canvas.tabIndex = 0;
-  canvas.setAttribute("aria-label", "展廳視角，可拖曳環視、雙指縮放或點地板前往");
+  const controlsHint=onMove ? "" : "，輕點空牆或按 Tab 顯示控制";
+  canvas.setAttribute("aria-label", "展廳視角，可拖曳環視、雙指縮放或點地板前往"+controlsHint);
   canvas.addEventListener("pointerup",e=>{
     if(endTouch(e))return;
     if (e.defaultPrevented) { drag=null; return; }
@@ -733,13 +737,14 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     if(drag.obj)editorSelection=drag.index;
     const dx = e.clientX - drag.startX,
       dy = e.clientY - drag.startY;
+    const isTap=onMove ? drag.dist<9 : drag.dist<=5 && Math.hypot(dx,dy)<=5;
     if (
       drag.gesture === "switch" &&
       Math.abs(dx) > 42 &&
       Math.abs(dx) > Math.abs(dy) * 1.3
     )
       changeWork(drag.index + (dx < 0 ? 1 : -1));
-    else if (drag.dist < 9 && drag.click) {
+    else if (isTap && drag.click) {
       const work = drag.click.userData.a;
       if (onMove) {
         editorSelection=drag.index;
@@ -750,15 +755,13 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       else if (drag.gesture !== "pan") changeWork(works.indexOf(work), drag.u);
       else details.choose(mounted.get(work.id));
     } else if (drag.obj) onMove(drag.obj.userData.a,drag.members ?? [drag.obj.userData.a]);
-    else if (drag.dist < 9 && !onMove) {
-      if (!hit(e) && !host.dispatchEvent(new Event("galleryblanktap",{cancelable:true}))) {
-        drag=null;
-        return;
-      }
+    else if (isTap && !onMove && !hit(e)) {
       const floorHit = ray.intersectObject(building.floor)[0];
       if (floorHit) {
         stopInspection();
         navigate(floorHit.point);
+      } else if(e.button===0 && e.timeStamp-drag.started<600) {
+        host.dispatchEvent(new Event("galleryblanktap",{cancelable:true}));
       }
     }
     drag = null;
@@ -931,6 +934,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     if(host.getBoundingClientRect().bottom<40 || host.getBoundingClientRect().top>innerHeight) return;
     if(code==="Space" && e.target.closest?.("button,a,summary") && !e.target.closest(".walk-stick")) return;
     e.preventDefault();
+    if(!e.repeat && !onMove)host.dispatchEvent(new Event("gallerynavigate"));
     if(code==="Space") { spaceHeld=true; return; }
     if(keys.has(code) || (code==="KeyR" && e.repeat)) return;
     if(code==="KeyR"){resetView();return;}
