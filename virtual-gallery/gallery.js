@@ -1,4 +1,4 @@
-import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-camera.js?v=tour80";
+import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-camera.js?v=wide81";
 import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
 import {artworkDetails} from "./art-detail.js?v=focus75";
 import {mountFields} from "./mount-fields.js?v=desk33";
@@ -1158,8 +1158,10 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       if(Math.abs(previousAspect-cam.aspect)>.01){
         if(reading && tour.phase==="roll" && !travel){
           const progress=tour.rollClock??0;
-          syncReadingTrack(cam.position);
+          const fraction=reading.limit ? reading.x/reading.limit : 0;
           tour.frame=makeTourFrame();
+          startTourRoll(0,false);
+          panTo(fraction*reading.limit);
           tour.elapsed=1.1+progress*rollDuration();tour.last=null;
         }else if(tour.state==="paused")tour.reframe=true;
         else visitTourStop(tour.stop);
@@ -1499,10 +1501,11 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     reachTourPose(tour.frame.arrival);
     reportTour(tour.state);
   }
-  function startTour() {
+  function startTour(firstWork) {
     if(onMove || !works.length)return;
     blur();
-    tour={state:"playing",order:exhibitionOrder(works,guide)};
+    const start=firstWork==null ? guide : works.findIndex(a=>a.id===firstWork);
+    tour={state:"playing",order:exhibitionOrder(works,start)};
     visitTourStop(0);
   }
   function pauseTour(paused) {
@@ -1522,21 +1525,25 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     if(tour.state==="paused")tour.reframe=true;
     else visitTourStop(tour.stop);
   },{signal});
+  function startTourRoll(x,animate){
+    startReading(x,animate,tour.frame.rollFieldHeight/works[guide].height);
+  }
   function rollDuration(){
-    return reducedMotion.matches?5.8:Math.max(5,2*reading.limit/(.34*Math.max(.01,reading.fieldWidth)));
+    const speed=Math.max(.01,Math.min(.26*reading.fieldWidth,.60*works[guide].height));
+    return reducedMotion.matches?5.8:Math.max(5,2*reading.limit/speed);
   }
   function advanceTour(now) {
     if(!tour || tour.state!=="playing" || travel || document.hidden)return;
     if(tour.last!=null)tour.elapsed+=Math.min(.25,Math.max(0,(now-tour.last)/1000));
     tour.last=now;
     if(tour.phase==="arrival"){
-      if(tour.elapsed<1.3)return;
+      if(tour.elapsed<2.6)return;
       const entry=mounted.get(works[guide].id);
       details.choose(entry);
       tour.elapsed=0;tour.last=null;
       if(tour.roll){
         tour.phase="roll";
-        startReading(tour.roll*Infinity,!reducedMotion.matches,1.14);
+        startTourRoll(tour.roll*Infinity,!reducedMotion.matches);
       }else{
         tour.phase="view";
         tour.sequence=artworkSequence(tour.frame,reducedMotion.matches,benchDetour);

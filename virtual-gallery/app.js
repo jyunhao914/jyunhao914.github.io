@@ -258,7 +258,7 @@ async function enter(workId,throughDoor=false) {
     if (n === seq && viewer) {
       $("startRoomTour").disabled=!roomWorks.length;
       $("nextStop").hidden=roomWorks.length<2;
-      if(target)viewer.select(roomWorks.indexOf(target));
+      if(target && invitedUrl!==location.href)viewer.select(roomWorks.indexOf(target));
       const canvas=$("stage").querySelector("canvas");
       viewerEvents=new AbortController();
       const {signal}=viewerEvents;
@@ -579,7 +579,7 @@ let directoryDate, dateTimer;
 let collectionReady=false;
 const doors=[];
 let incomingDoor;
-function loadRoomRenderer() {return import("./gallery.js?v=tour80");}
+function loadRoomRenderer() {return import("./gallery.js?v=wide81");}
 const lobby=lobbyPage(door=>{
   incomingDoor=door;
   openRoom(door.show,door.room);
@@ -919,10 +919,11 @@ $("museumTour").onclick=()=>{
 };
 $("startRoomTour").onclick=()=>{
   if(!viewer)return;
+  const firstWork=invitedUrl===location.href ? launchQuery.get("work") : null;
   dismissLaunch();
   menu(false);
   if(!$("tourBar").hidden){viewer.pauseTour(false);return;}
-  tourFullscreen();viewer.startTour();
+  tourFullscreen();viewer.startTour(firstWork);
 };
 $("tourPause").onclick=()=>viewer?.pauseTour(visit.classList.contains("tour-playing"));
 $("tourNext").onclick=()=>viewer?.nextTourStop();
