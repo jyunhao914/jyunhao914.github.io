@@ -1,8 +1,8 @@
 import {artworkDetails} from "./art-detail.js?v=focus75";
 import {mountFields} from "./mount-fields.js?v=desk33";
 import {mobileControls} from "./mobile-controls.js?v=stickspace20";
-import {elevationKeys,preferences} from "./visitor-controls.js?v=visit78";
-import {floorWaypoints} from "./viewing-points.js?v=visit78";
+import {elevationKeys,preferences} from "./visitor-controls.js?v=control79";
+import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=desk33";
 import * as T from "./vendor/three.module.js";
 import {mountRenderer, disposeMount} from "./mount-render.js?v=focus76";
@@ -399,6 +399,16 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       : g.position.clone();
   }
   function followsWall(a) { return a.mount==="手卷" || (a.mount!=="冊頁" && a.width>=4*a.height); }
+  function wallBounds(art,along) {
+    const {g,mount}=mounted.get(art.id),spec=mount.userData.spec;
+    const bounds=new T.Box2();
+    g.updateMatrixWorld(true);
+    for (const x of [spec.left,spec.right]) for (const y of [spec.bottom,spec.top]) {
+      const point=g.localToWorld(new T.Vector3(x,y,spec.faceZ));
+      bounds.expandByPoint(new T.Vector2(point.dot(along),point.y));
+    }
+    return bounds;
+  }
   function publicEntrance() {
     if (!works.length) {
       station.set(0,1.60,halfDepth*.65);
@@ -410,20 +420,9 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     const normal=new T.Vector3(Math.sin(angle),0,Math.cos(angle));
     const sideWall=wall%2,wallDepth=sideWall ? halfWidth : halfDepth;
     const wallSpan=sideWall ? halfDepth : halfWidth;
-    function wallBounds(art) {
-      const {g,mount}=mounted.get(art.id),spec=mount.userData.spec;
-      const bounds=new T.Box2();
-      g.updateMatrixWorld(true);
-      for (const x of [spec.left,spec.right]) for (const y of [spec.bottom,spec.top]) {
-        const point=g.localToWorld(new T.Vector3(x,y,spec.faceZ));
-        bounds.expandByPoint(new T.Vector2(point.dot(along),point.y));
-      }
-      return bounds;
-    }
-
     const aspect=Math.max(.22,host.clientWidth/Math.max(1,host.clientHeight));
     const vertical=2*Math.tan(T.MathUtils.degToRad(cam.fov/2)),horizontal=vertical*aspect;
-    const artBox=wallBounds(first);
+    const artBox=wallBounds(first,along);
     const faceDepth=groups[0].position.dot(normal);
     const clearance=Math.max(.5,wallDepth-.52-faceDepth);
     const maxOverview=Math.min(clearance,theme==="ink" ? 9.6 : 8.4);
@@ -433,7 +432,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       const neighbours=works.slice(1).filter(art=>(art.wall||0)===wall)
         .sort((a,b)=>Math.abs(a.x-first.x)-Math.abs(b.x-first.x));
       for (const art of neighbours) {
-        const joined=artBox.clone().union(wallBounds(art));
+        const joined=artBox.clone().union(wallBounds(art,along));
         if (joined.max.x-joined.min.x>maxOverview*horizontal*.82) break;
         artBox.copy(joined);
       }
@@ -493,14 +492,105 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     drag,
     guide = -1;
   let reading = null, tour=null;
+  const hanging=onMove ? [] : works.map((a,index)=>{
+    const wall=a.wall || 0, angle=walls[wall];
+    const bounds=wallBounds(a,new T.Vector3(Math.cos(angle),0,-Math.sin(angle)));
+    return {index,wall,bounds,center:bounds.getCenter(new T.Vector2())};
+  });
+  const gaze=new T.Vector3();
+  function facingWork(){
+    cam.getWorldDirection(gaze);
+    if(guide>=0){
+      const angle=walls[works[guide].wall || 0];
+      if(travel || gaze.x*Math.sin(angle)+gaze.z*Math.cos(angle)<-.18)return guide;
+    }
+    let wall=-1,range=Infinity,along=0;
+    walls.forEach((angle,i)=>{
+      const s=Math.sin(angle),c=Math.cos(angle),dot=gaze.x*s+gaze.z*c;
+      if(dot>=-.001)return;
+      const distance=(-(i%2 ? halfWidth : halfDepth)-cam.position.x*s-cam.position.z*c)/dot;
+      if(distance>=0 && distance<range){
+        wall=i;range=distance;
+        along=(cam.position.x+distance*gaze.x)*c-(cam.position.z+distance*gaze.z)*s;
+      }
+    });
+    let nearest=-1,score=Infinity;
+    const level=cam.position.y+gaze.y*range;
+    for(const spot of hanging){
+      if(spot.wall!==wall)continue;
+      const d=Math.hypot(spot.center.x-along,spot.center.y-level);
+      if(d<score){nearest=spot.index;score=d;}
+    }
+    return nearest;
+  }
+  function neighbours(index=facingWork()){
+    const base=hanging[index];
+    if(!base)return {left:-1,right:-1};
+    if(base.neighbours)return base.neighbours;
+    const result={left:-1,right:-1}, scores={left:Infinity,right:Infinity},rows={left:false,right:false};
+    for(const spot of hanging){
+      const dx=spot.center.x-base.center.x;
+      if(spot.wall!==base.wall || Math.abs(dx)<.01)continue;
+      const side=dx<0 ? "left" : "right";
+      const sameRow=spot.bounds.min.y<=base.bounds.max.y && base.bounds.min.y<=spot.bounds.max.y;
+      const score=Math.hypot(dx,1.5*(spot.center.y-base.center.y));
+      if((sameRow && !rows[side]) || (sameRow===rows[side] && score<scores[side])){
+        result[side]=spot.index;scores[side]=score;rows[side]=sameRow;
+      }
+    }
+    base.neighbours=result;
+    return result;
+  }
+  function visitNeighbour(side,index){
+    const next=neighbours(index)[side];
+    if(next>=0){endTour();changeWork(next);}
+  }
   const waypoints=onMove || !works.length ? null : floorWaypoints(T,scene,works,groups,mounted,walls,halfWidth,halfDepth,hasBench);
   const benchForPoints=new T.Box3(new T.Vector3(-1.67,0,-1.78),new T.Vector3(1.67,.59,-.62));
   const occlusionPoint=new T.Vector3();
-  function waypointHit(){
-    if(!waypoints || !preferences.landmarks || tour || !waypoints.marks.visible)return;
+  let hintStart=-Infinity, explicitHints=false;
+  const hintDuration=2300;
+  function showWaypoints(explicit=false){
+    if(!waypoints || (tour && !(explicit && tour.state==="paused")) || (!explicit && !preferences.landmarks))return;
+    hintStart=performance.now();explicitHints=explicit;
+  }
+  function hideWaypoints(){
+    hintStart=-Infinity;
+    if(waypoints)waypoints.marks.visible=false;
+  }
+  function paintWaypoints(now){
+    if(!waypoints)return;
+    const age=now-hintStart, holding=drag?.stop!=null && drag.dist<=5;
+    const visible=(!tour || (explicitHints && tour.state==="paused")) && (preferences.landmarks || explicitHints) && (age<hintDuration || holding);
+    waypoints.marks.visible=visible;
+    if(visible){
+      const fade=reducedMotion.matches || holding ? 1 : Math.max(0,Math.min(1,age/120,(hintDuration-age)/340));
+      waypoints.marks.material.opacity=.38*fade;
+    }
+  }
+  const hintMatrix=new T.Matrix4(),hintPosition=new T.Vector3(),hintRay=new T.Ray();
+  function waypointHit(e){
+    if(!waypoints || !waypoints.marks.visible || waypoints.marks.material.opacity<.03)return;
     const hit=ray.intersectObject(waypoints.marks,false)[0];
     if(hit && (!hasBench || !ray.ray.intersectBox(benchForPoints,occlusionPoint) ||
        occlusionPoint.distanceTo(ray.ray.origin)>hit.distance))return hit.instanceId;
+    if(e.pointerType!=="touch")return;
+    const rect=canvas.getBoundingClientRect();
+    let nearest,limit=24*24;
+    for(let i=0;i<waypoints.marks.count;i++){
+      waypoints.marks.getMatrixAt(i,hintMatrix);
+      hintPosition.setFromMatrixPosition(hintMatrix);
+      hintRay.origin.copy(cam.position);
+      hintRay.direction.subVectors(hintPosition,cam.position).normalize();
+      if(hasBench && hintRay.intersectBox(benchForPoints,occlusionPoint) &&
+        occlusionPoint.distanceToSquared(cam.position)<hintPosition.distanceToSquared(cam.position))continue;
+      hintPosition.project(cam);
+      if(hintPosition.z< -1 || hintPosition.z>1 || Math.abs(hintPosition.x)>1 || Math.abs(hintPosition.y)>1)continue;
+      const dx=rect.left+(1+hintPosition.x)*rect.width/2-e.clientX,dy=rect.top+(1-hintPosition.y)*rect.height/2-e.clientY;
+      const distance=dx*dx+dy*dy;
+      if(distance<limit){nearest=i;limit=distance;}
+    }
+    return nearest;
   }
   function hit(e) {
     let r = canvas.getBoundingClientRect();
@@ -604,6 +694,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     const rect=canvas.getBoundingClientRect();
     if(!rect.width || !rect.height)return;
     endTour();
+    hideWaypoints();
     e.preventDefault();
     const point={x:e.clientX,y:e.clientY};
     const view=zoomAnchor(point,rect);
@@ -646,6 +737,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
       if(fingers.size>1 || multiTouch) {
         endTour();
+        hideWaypoints();
         canvas.setPointerCapture(e.pointerId);
         if(!multiTouch)host.dispatchEvent(new Event("gallerypinchstart"));
         multiTouch=true;
@@ -658,13 +750,13 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     if (guide < 0 || onMove) travel = null;
     canvas.focus({ preventScroll: true });
     let obj = hit(e);
-    const stop=obj ? undefined : waypointHit();
+    const stop=obj ? undefined : waypointHit(e);
     const index = obj ? works.indexOf(obj.userData.a) : -1;
     let gesture = "look";
     const onArt=obj?.userData.picture || obj?.userData.mountSurface;
     if (!onMove && onArt) {
       if (reading && index === guide) gesture = "pan";
-      else if (guide>=0 && !followsWall(works[index])) gesture = "switch";
+      else if (!followsWall(works[index])) gesture = "switch";
     }
     drag = {
       pointer: e.pointerId,
@@ -707,6 +799,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     drag.dist += Math.abs(dx) + Math.abs(dy);
     drag.x = e.clientX;
     drag.y = e.clientY;
+    if(drag.dist>5)hideWaypoints();
     if(tour){
       if(drag.dist<=5)return;
       endTour();
@@ -770,7 +863,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     const dx = e.clientX - drag.startX,
       dy = e.clientY - drag.startY;
     const isTap=onMove ? drag.dist<9 : drag.dist<=5 && Math.hypot(dx,dy)<=5;
-    if(tour && isTap){
+    if(tour && isTap && drag.stop==null){
       drag=null;
       host.dispatchEvent(new Event("galleryblanktap",{cancelable:true}));
       return;
@@ -780,10 +873,10 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       Math.abs(dx) > 42 &&
       Math.abs(dx) > Math.abs(dy) * 1.3
     )
-      changeWork(drag.index + (dx < 0 ? 1 : -1));
+      visitNeighbour(dx<0 ? "right" : "left",drag.index);
     else if(isTap && drag.stop!=null) {
       hit(e);
-      if(waypointHit()===drag.stop)changeWork(drag.stop);
+      if(waypointHit(e)===drag.stop){endTour();changeWork(drag.stop);}
     } else if (isTap && drag.click) {
       endTour();
       const work = drag.click.userData.a;
@@ -813,18 +906,43 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   canvas.addEventListener("pointercancel",pointerCancelled,{signal});
   canvas.addEventListener("lostpointercapture",pointerCancelled,{signal});
   let travel = null;
-  function setEyeLevel(value) {
-    if(!Number.isFinite(value))return;
-    endTour();
+  function adjustCamera() {
+    if(tour){pauseTour(true);tour.reframe=true;}
+    hideWaypoints();
     wheelZoom=null;
     if(travel && reading)syncReadingTrack(cam.position);
     travel=null;
     zoomed=true;
+  }
+  function setEyeLevel(value) {
+    if(!Number.isFinite(value))return;
+    adjustCamera();
     cam.position.y=T.MathUtils.clamp(value,.18,building.height-.18);
     if(reading)reading.origin.y=cam.position.y-reading.axis.y*reading.x;
     cam.updateMatrixWorld();
   }
+  function setViewAngles(pitch,yawStep=0) {
+    if(!Number.isFinite(pitch) || !Number.isFinite(yawStep))return;
+    adjustCamera();
+    cam.rotation.x=T.MathUtils.clamp(T.MathUtils.degToRad(pitch),-1.2,1.2);
+    cam.rotation.y+=T.MathUtils.degToRad(yawStep);
+    if(reading)reading.orientation.copy(cam.quaternion);
+    cam.updateMatrixWorld();
+  }
+  function stepView(distance) {
+    if(!Number.isFinite(distance) || !distance)return;
+    if(guide<0){
+      operate(distance>0 ? "前進" : "後退",Math.abs(distance)/.9);
+      return;
+    }
+    adjustCamera();
+    const rect=canvas.getBoundingClientRect();
+    const point={x:rect.left+rect.width/2,y:rect.top+rect.height/2};
+    const view=zoomAnchor(point,rect);
+    placeZoom(view,point,view.depth-distance*Math.min(1,view.depth));
+  }
   function operate(action,dt,speed=1) {
+    hideWaypoints();
     wheelZoom=null;
     if(action==="升高" || action==="降低"){
       setEyeLevel(cam.position.y+(action==="升高"?1:-1)*dt*.52);
@@ -944,6 +1062,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     };
   }
   function resetView() {
+    hideWaypoints();
     endTour();
     walked=false;details.clear();
     blur();
@@ -971,6 +1090,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   let tapTravel = [];
   function key(e) {
     if(host.closest("[inert]"))return;
+    if(e.type==="keydown" && e.target.closest?.("#quickPanel"))return;
     const code=e.code || (e.key.length===1 ? "Key"+e.key.toUpperCase() : e.key);
     if(!shortcuts[code] && code!=="KeyR" && code!=="Space") return;
     if(e.type==="keyup") {
@@ -1124,12 +1244,15 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       if (reading && travel.readStart !== undefined)
         cam.position.addScaledVector(reading.axis,(reading.x-travel.readStart)*ease);
       if (t === 1) {
+        const manualArrival=travel.look && guide>=0 && !tour && !onMove;
         travel = null;
         if (reading) placeOnTrack();
+        if(manualArrival)host.dispatchEvent(new Event("gallerymanualfocus"));
       }
     }
     advanceTour(now);
-    if(waypoints)waypoints.marks.visible=preferences.landmarks && !tour;
+    // Navigation hints live in the visitor's view, outside the cached floor reflection.
+    if(waypoints)waypoints.marks.visible=false;
     for (let { img, ctx, tex } of animated) {
       if (img.complete && img.naturalWidth) {
         ctx.drawImage(img, 0, 0, 512, 512);
@@ -1164,6 +1287,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       lastReflection=now;
       reflectionDirty=false;
     }
+    paintWaypoints(now);
     renderer.render(scene, cam);
     if(surfaceReady && arrivalArtworkReady && markDrawn && !renderer.getContext().isContextLost()) {
       markDrawn();
@@ -1304,6 +1428,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   }
   function changeWork(i,u,whole=false,animate=true) {
     if (!works.length) return;
+    hideWaypoints();
     reading=null;
     guide = (i + works.length) % works.length;
     const a=works[guide];
@@ -1316,6 +1441,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       startReading(start,animate);
     }
     else focus(guide,animate);
+    if(!onMove && !tour)host.dispatchEvent(new Event("gallerymanualfocus"));
     return a;
   }
   function reportTour(state) {
@@ -1342,6 +1468,9 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   }
   function pauseTour(paused) {
     if(!tour || paused===(tour.state==="paused"))return;
+    if(!paused && tour.reframe){
+      tour.reframe=false;tour.state="playing";visitTourStop(guide);return;
+    }
     if(paused)tour.pausedAt=performance.now();
     else if(travel)travel.started+=performance.now()-tour.pausedAt;
     tour.state=paused ? "paused" : "playing";
@@ -1408,8 +1537,10 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   }));
   return {
     ready,
-    get eyeLevel(){return {value:cam.position.y,min:.18,max:building.height-.18};},
-    setEyeLevel,startTour,pauseTour,endTour,
+    get touring(){return Boolean(tour);},
+    neighbours,visitNeighbour,stepView,
+    get eyeLevel(){return {value:cam.position.y,min:.18,max:building.height-.18,pitch:T.MathUtils.radToDeg(cam.rotation.x),pitchLimit:69};},
+    setEyeLevel,setViewAngles,startTour,pauseTour,endTour,showWaypoints,hideWaypoints,
     nextTourStop(){if(tour)visitTourStop(guide+1);},
     seek(fraction) { endTour();wheelZoom=null; if (reading) panTo((fraction*2-1)*reading.limit); },
     overview() {

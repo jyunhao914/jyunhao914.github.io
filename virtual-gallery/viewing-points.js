@@ -3,19 +3,21 @@ export function floorWaypoints(T,scene,works,groups,mounted,walls,halfWidth,half
   const image=document.createElement("canvas");
   image.width=image.height=128;
   const pen=image.getContext("2d");
-  pen.fillStyle="rgba(26,47,49,.48)";
-  pen.strokeStyle="rgba(255,248,223,.88)";
-  pen.lineWidth=4;
-  pen.beginPath();pen.arc(64,64,52,0,Math.PI*2);pen.fill();pen.stroke();
-  pen.lineWidth=8;pen.lineCap="round";pen.lineJoin="round";
-  pen.beginPath();pen.moveTo(43,73);pen.lineTo(64,52);pen.lineTo(85,73);pen.stroke();
+  // Keep the ground plane large enough for a thumb. Only its small central
+  // glyph is painted, so the floor grain shows through even during a hint.
+  pen.strokeStyle="#f5efdd";
+  pen.lineWidth=2;pen.lineCap="round";pen.lineJoin="round";
+  pen.beginPath();pen.arc(64,64,21,Math.PI*.14,Math.PI*.86);pen.stroke();
+  pen.lineWidth=3.5;
+  pen.beginPath();pen.moveTo(56,67);pen.lineTo(64,60);pen.lineTo(72,67);pen.stroke();
   const texture=new T.CanvasTexture(image);
   texture.colorSpace=T.SRGBColorSpace;
   const marks=new T.InstancedMesh(new T.PlaneGeometry(.86,.86),new T.MeshBasicMaterial({
-    map:texture,transparent:true,opacity:.85,depthWrite:false,toneMapped:false,
+    map:texture,transparent:true,opacity:0,depthWrite:false,toneMapped:false,
     polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2
   }),works.length);
   marks.name="gallery-viewing-points";
+  marks.visible=false;
   const pose=new T.Object3D();
   works.forEach((work,i)=>{
     const angle=walls[work.wall || 0], spec=mounted.get(work.id).mount.userData.spec;

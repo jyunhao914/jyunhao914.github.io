@@ -773,3 +773,57 @@ header nav a[aria-current="page"] {box-shadow:inset 0 -2px #26445a;font-weight:6
   #visit .museum-head button {padding-inline:8px}
 }
 @media(prefers-reduced-motion:reduce){#tourBar{transition:none}}
+
+/* A small edge tab stays reachable while the artwork and the walking controls are quiet. */
+#quickControls {position:absolute;inset:0;z-index:7;pointer-events:none}
+#quickToggle {
+  position:absolute;right:max(2px,env(safe-area-inset-right));bottom:max(76px,17%);
+  padding:0 4px;min-width:48px;min-height:48px;pointer-events:auto;
+  color:#fff;border:0;background:transparent;box-shadow:none;
+}
+#quickToggle span {display:block;padding:4px 7px;background:#172a32a8;border:1px solid #eff5f047;border-radius:8px;line-height:1.25}
+#quickToggle:hover span,#quickToggle:focus-visible span {background:#172a32e8}
+#quickToggle[aria-expanded=true] {visibility:hidden}
+#quickPanel {
+  position:absolute;right:max(8px,env(safe-area-inset-right));bottom:max(64px,calc(env(safe-area-inset-bottom) + 56px));
+  width:min(254px,calc(100% - 82px));box-sizing:border-box;max-height:calc(100% - max(76px,env(safe-area-inset-top) + 76px));
+  overflow:auto;overscroll-behavior:contain;pointer-events:auto;margin:0;padding:8px 12px;
+  color:#fafaf4;background:#1e3338eb;border:1px solid #eff5f055;border-radius:10px;box-shadow:0 4px 20px #0a202932;
+}
+#quickPanel .quick-head,#quickPanel label {display:flex;align-items:center;justify-content:space-between;gap:7px;margin:0}
+#quickHeading {margin:0;color:inherit;font-weight:700}
+#quickPanel button {background:transparent;color:inherit;border:0;min-height:44px;padding:0 6px}
+#quickPanel button:focus-visible,#quickPanel button:hover {background:#f0f6f01c}
+#quickPanel output {color:#d4e2df;font-variant-numeric:tabular-nums}
+#quickPanel input[type=range] {width:100%;min-height:36px;box-sizing:border-box;margin:0;padding:0;accent-color:#b8ddd6}
+.quick-actions {display:flex;border-top:1px solid #edece22e}
+.quick-actions button {flex:1}
+@media(pointer:coarse){#quickPanel .key-speed{display:none}}
+@media(max-height:500px){#quickPanel{bottom:max(4px,env(safe-area-inset-bottom));max-height:calc(100% - 12px)}}
+
+#directNavigation {pointer-events:none}
+#directNavigation button {touch-action:none;user-select:none;-webkit-user-select:none;min-height:44px;min-width:44px;pointer-events:auto}
+#directNavigation b {font-weight:500}
+#quickControls > #directNavigation > button {
+  position:absolute;top:45%;transform:translateY(-50%);min-width:48px;min-height:50px;
+  padding:0;color:#fff;border:0;background:transparent;
+}
+#quickControls > #directNavigation > button span {
+  display:inline-flex;align-items:center;justify-content:center;width:26px;height:31px;border-radius:14px;
+  background:#1a303a8c;border:1px solid #f2f4ef55;font-size:1.25rem!important;
+}
+#quickControls > #directNavigation > button b {display:none}
+#workLeft {left:max(2px,env(safe-area-inset-left))}
+#workRight {right:max(2px,env(safe-area-inset-right))}
+#quickControls > #directNavigation .step-controls {
+  position:absolute;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);
+  display:flex;padding-inline:3px;border-radius:22px;background:#1a303a9e;border:1px solid #f2f4ef48;
+}
+#quickControls > #directNavigation .step-controls button {color:#fff;border:0;background:transparent;padding:0 10px}
+#directNavigation button:active {filter:brightness(1.22)}
+#quickNavSlot #directNavigation {display:grid;grid-template-columns:1fr 1fr;pointer-events:auto}
+#quickNavSlot #workLeft {grid-column:1}
+#quickNavSlot #workRight {grid-column:2}
+#quickNavSlot #directNavigation > button span {display:none}
+#quickNavSlot #directNavigation button {border-top:1px solid #edece22e}
+#quickNavSlot .step-controls {display:grid;grid-template-columns:1fr 1fr;grid-column:1 / -1}

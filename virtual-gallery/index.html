@@ -5,7 +5,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1,viewport-fit=cover"
   /><title>美術館園區｜虛擬策展工作室</title
-  ><link rel="stylesheet" href="style.css?v=visit78" />
+  ><link rel="stylesheet" href="style.css?v=control79" />
   <link rel="stylesheet" href="typography.css?v=hall34">
   <header>
     <strong>虛擬策展工作室</strong>
@@ -169,24 +169,49 @@
       <dt id="guideStep">從戶外入館</dt><dd id="guideDirection">點入口前的「進入大廳」，沿步道走進室內。</dd>
       <dt>移動與轉身</dt>
       <dd class="guide-key">用方向鍵或 WASD 行走。拖曳空白處轉身，也可按住空白鍵搭配方向鍵環顧。</dd>
-      <dd class="guide-touch">推左下角搖桿行走，輕推可微調，放手即停。拖曳空白處轉身。</dd>
+      <dd class="guide-touch">推左下角搖桿行走，拖空牆轉身。隨時點右側「調整」，可改速度、升降視點或抬頭低頭。</dd>
       <dt>看作品細節</dt>
       <dd class="guide-key">點作品靠近，游標對準細節後滾動滾輪。E 升高視點，Q 降低。按 R 回到起點。</dd>
-      <dd class="guide-touch">點作品靠近，雙指縮放。上下拖動畫面中的作品可調整視點，左右滑可換件，長卷可沿牆橫移。</dd>
+      <dd class="guide-touch">點作品靠近，雙指縮放。點邊緣箭頭可看同一面牆的鄰作。輕點前進或後退走一小步，按住連續移動。長卷可沿牆橫移。</dd>
     </dl>
-    <p class="guide-reopen">在園區或大廳，可從「展廳名錄」重開指引。進廳後，輕點空牆或按 Tab 顯示選單。自動導覽中輕點畫面即可叫出暫停與跳站控制。</p>
+    <p class="guide-reopen">在展廳輕點空牆，可短暫顯示地面觀賞點。自動導覽中輕點畫面可暫停或跳站。</p>
     <details id="guideSettings">
       <summary>調整行走速度與視點</summary>
-      <label for="keyboardSpeed">鍵盤行走速度 <output id="keyboardValue" for="keyboardSpeed"></output></label>
-      <input type="range" id="keyboardSpeed" min=".5" max="8" step=".5" value="1">
-      <label for="joystickSpeed">搖桿行走速度 <output id="joystickValue" for="joystickSpeed"></output></label>
-      <input type="range" id="joystickSpeed" min=".5" max="8" step=".5" value="1">
-      <label for="eyeHeight">視點離地高度 <output id="eyeValue" for="eyeHeight"></output></label>
-      <input type="range" id="eyeHeight" min="18" max="300" step="1" value="160" disabled>
-      <label class="guide-check"><input type="checkbox" id="showLandmarks" checked> 顯示展廳地面觀賞點</label>
+      <div id="viewAdjustFields">
+        <div class="key-speed"><label for="keyboardSpeed">鍵盤行走速度 <output id="keyboardValue" for="keyboardSpeed"></output></label>
+          <input type="range" id="keyboardSpeed" min=".5" max="8" step=".5" value="1"></div>
+        <div><label for="joystickSpeed">搖桿行走速度 <output id="joystickValue" for="joystickSpeed"></output></label>
+          <input type="range" id="joystickSpeed" min=".5" max="8" step=".5" value="1"></div>
+        <div><label for="eyeHeight">視點離地高度 <output id="eyeValue" for="eyeHeight"></output></label>
+          <input type="range" id="eyeHeight" min="18" max="300" step="1" value="160" disabled></div>
+        <div><label for="eyePitch">俯仰角 <output id="pitchValue" for="eyePitch"></output></label>
+          <input type="range" id="eyePitch" min="-65" max="65" step="1" value="0" disabled></div>
+      </div>
+      <label class="guide-check"><input type="checkbox" id="showLandmarks" checked> 輕點空牆時短暫提示觀賞點</label>
     </details>
     <div class="guide-actions"><button type="button" id="guideDone" autofocus>開始參觀</button><button type="button" id="guideTour" disabled>全螢幕自動導覽</button></div>
   </dialog>
+  <div id="quickControls" hidden>
+    <button type="button" id="quickToggle" aria-label="調整速度與視角" aria-expanded="false" aria-controls="quickPanel"><span>調整</span></button>
+    <section id="quickPanel" role="region" aria-labelledby="quickHeading" hidden>
+      <div class="quick-head"><h2 id="quickHeading">速度與視角</h2><button type="button" id="quickClose">收起</button></div>
+      <div id="quickFields"></div>
+      <div class="quick-actions">
+        <button type="button" id="quickLeft" aria-label="向左轉十五度">左轉</button>
+        <button type="button" id="quickRight" aria-label="向右轉十五度">右轉</button>
+        <button type="button" id="quickLevel">平視</button>
+      </div>
+      <div class="quick-actions" id="quickRoomActions" hidden>
+        <button type="button" id="quickPoints">顯示觀賞點</button><button type="button" id="quickNext">下一觀賞點</button>
+      </div>
+      <div id="quickNavSlot"></div>
+    </section>
+    <div id="directNavigation" role="group" aria-label="移動與相鄰作品" hidden>
+      <button type="button" id="workLeft" aria-label="前往左側作品" hidden><span aria-hidden="true">‹</span><b>左側作品</b></button>
+      <button type="button" id="workRight" aria-label="前往右側作品" hidden><b>右側作品</b><span aria-hidden="true">›</span></button>
+      <div class="step-controls"><button type="button" id="stepForward">前進</button><button type="button" id="stepBack">後退</button></div>
+    </div>
+  </div>
   <script>
     // Capture the first navigation gesture while the exhibition data and WebGL module load.
     (() => {
@@ -210,7 +235,7 @@
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=visit78";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=control79";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -254,5 +279,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=sky72"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=visit78"></script>
+  <script type="module" src="app.js?v=control79"></script>
 </html>

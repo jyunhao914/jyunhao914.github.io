@@ -1,7 +1,7 @@
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=lobby35";
-import {elevationKeys,preferences} from "./visitor-controls.js?v=visit78";
+import {elevationKeys,preferences} from "./visitor-controls.js?v=control79";
 import { buildMuseumGrounds } from "./museum-grounds.js?v=sky72";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=glass60";
 import { buildLobby } from "./lobby-interior.js?v=entry73";
@@ -195,6 +195,13 @@ export function createLobby(host, doors, onEnter, options = {}) {
     camera.position.y=clamp(value,.18,2.90);
     invalidate();
   }
+  function setViewAngles(pitch,yawStep=0) {
+    if(!Number.isFinite(pitch) || !Number.isFinite(yawStep) || disposed)return;
+    cancelApproach();
+    camera.rotation.x=clamp(T.MathUtils.degToRad(pitch),-1.13,1.13);
+    camera.rotation.y+=T.MathUtils.degToRad(yawStep);
+    camera.updateMatrixWorld();invalidate();
+  }
   function walk(side, forward) {
     const pos = camera.position, yaw = camera.rotation.y;
     const dx = Math.cos(yaw) * side - Math.sin(yaw) * forward;
@@ -316,7 +323,8 @@ export function createLobby(host, doors, onEnter, options = {}) {
   function keydown(e) {
     if (paused || disposed || e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;
     const active = e.target.closest?.("input,select,textarea,button,a,summary,[contenteditable=true]");
-    if (active && !active.closest(".walk-stick") && active.getClientRects().length) return;
+    if (active && !active.closest(".walk-stick") && active.getClientRects().length &&
+      !(active.id==="quickToggle" && (movementKeys.has(e.code) || e.code==="KeyR"))) return;
     const rect=host.getBoundingClientRect();
     if (!rect.width || !rect.height || rect.bottom<=0 || rect.top>=innerHeight) return;
     if(movementKeys.has(e.code) || e.code==="Space" || e.code==="Enter")setPointerHighlight(null);
@@ -561,6 +569,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     dispose(true);
     throw error;
   }
-  return { dispose,setDoors,setPaused,enterDoor:enter,enterMuseum,exitMuseum,home,setEyeLevel,
-    get eyeLevel(){return {value:camera.position.y,min:.18,max:2.90};} };
+  return { dispose,setDoors,setPaused,enterDoor:enter,enterMuseum,exitMuseum,home,setEyeLevel,setViewAngles,
+    stepView(distance){if(!paused && !disposed && Number.isFinite(distance)){cancelApproach();moveOrTurn(0,distance,1,false);}},
+    get eyeLevel(){return {value:camera.position.y,min:.18,max:2.90,pitch:T.MathUtils.radToDeg(camera.rotation.x),pitchLimit:65};} };
 }

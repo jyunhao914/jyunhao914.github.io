@@ -1,3 +1,4 @@
+import {directNavigation} from "./direct-navigation.js?v=control79";
 const storageKey="virtual-gallery.visitor-controls";
 const defaults={keyboard:1,joystick:1,landmarks:true,welcomed:false};
 export const preferences={...defaults};
@@ -21,15 +22,19 @@ export function visitorGuide(getView,startTour) {
   const byId=id=>document.getElementById(id);
   const dialog=byId("visitorGuide"), settings=byId("guideSettings"), close=byId("guideDone");
   const height=byId("eyeHeight"), heightText=byId("eyeValue");
+  const pitch=byId("eyePitch"),pitchText=byId("pitchValue");
+  const quick=byId("quickControls"), panel=byId("quickPanel"), toggle=byId("quickToggle"), fields=byId("viewAdjustFields");
+  const direct=directNavigation(getView,()=>preferences.joystick);
   const steps={
     grounds:["從戶外入館","點入口前的「進入大廳」，鏡頭會帶你沿步道走進室內。"],
     lobby:["在大廳選一個展廳","點石牌上的廳名入場，也可以從「展廳名錄」選擇。"],
-    room:["走到作品面前","點作品或地上的觀賞點，鏡頭會移到畫前。想坐著欣賞，可開啟全螢幕自動導覽。"],
+    room:["走到作品面前","點作品走近欣賞。輕點空牆可叫出觀賞點，右側「調整」可直接改變觀看角度。"],
     catalogue:["從作品清單出發","選擇展覽，點「進入 3D 展廳」開始參觀。"]
   };
   let opener=null, refreshTimer, lastZone;
   function sync() {
     const {zone,controller,tourAvailable}=getView();
+    if(!panel.hidden)direct.sync();
     byId("guideTour").disabled=!tourAvailable;
     byId("guideTour").hidden=zone==="catalogue";
     if(zone!==lastZone){
@@ -39,11 +44,19 @@ export function visitorGuide(getView,startTour) {
       lastZone=zone;
     }
     const eye=controller?.eyeLevel;
-    height.disabled=!eye;
+    height.disabled=pitch.disabled=byId("quickLeft").disabled=byId("quickRight").disabled=byId("quickLevel").disabled=!eye;
+    byId("quickRoomActions").hidden=zone!=="room";
+    byId("quickPoints").disabled=!controller?.showWaypoints;
+    byId("quickNext").disabled=!controller?.next;
     if(eye){
       height.min=Math.round(eye.min*100);height.max=Math.floor(eye.max*100);
-      height.value=Math.round(eye.value*100);
+      if(+height.value!==Math.round(eye.value*100))height.value=Math.round(eye.value*100);
+      pitch.min=-eye.pitchLimit;pitch.max=eye.pitchLimit;
+      if(+pitch.value!==Math.round(eye.pitch))pitch.value=Math.round(eye.pitch);
     }
+    const angle=Number(pitch.value);
+    const direction=!eye ? "場景載入後可調整" : angle===0 ? "平視" : (angle>0 ? "抬頭 " : "低頭 ")+Math.abs(angle)+"°";
+    if(pitchText.textContent!==direction){pitchText.textContent=direction;pitch.setAttribute("aria-valuetext",direction);}
     const text=eye ? height.value+" 公分" : "進入 3D 場景後可調整";
     if(heightText.textContent!==text){
       heightText.textContent=text;
@@ -64,8 +77,61 @@ export function visitorGuide(getView,startTour) {
   pins.checked=preferences.landmarks;
   pins.onchange=()=>{preferences.landmarks=pins.checked;save();};
   height.oninput=()=>{getView().controller?.setEyeLevel(Number(height.value)/100);sync();};
+  pitch.oninput=()=>{getView().controller?.setViewAngles(Number(pitch.value));sync();};
+  function closeQuick(focus=false){
+    if(panel.hidden)return;
+    clearInterval(refreshTimer);
+    settings.insertBefore(fields,settings.querySelector(".guide-check"));
+    direct.dock(false);
+    panel.hidden=true;toggle.setAttribute("aria-expanded","false");
+    if(focus)toggle.focus({preventScroll:true});
+  }
+  function mountQuick(){
+    const {zone}=getView();
+    const surface=zone==="room" ? byId("visit") : zone==="catalogue" ? null : byId("hallEntrance");
+    if(!surface || quick.parentElement!==surface){closeQuick();direct.hide();}
+    quick.hidden=!surface;
+    if(surface && quick.parentElement!==surface)surface.append(quick);
+  }
+  const routeWatch=new MutationObserver(mountQuick);
+  for(const id of ["visit","hallEntrance"])routeWatch.observe(byId(id),{attributes:true,attributeFilter:["hidden","inert"]});
+  mountQuick();
+  toggle.onclick=event=>{
+    if(!panel.hidden){closeQuick(true);return;}
+    getView().controller?.pauseTour?.(true);
+    byId("quickFields").append(fields);
+    direct.dock(true);
+    panel.hidden=false;toggle.setAttribute("aria-expanded","true");
+    sync();clearInterval(refreshTimer);refreshTimer=setInterval(sync,220);
+    if(event.detail===0)byId("quickClose").focus({preventScroll:true});
+  };
+  byId("quickClose").onclick=()=>closeQuick(true);
+  for(const [id,degrees] of [["quickLeft",15],["quickRight",-15]]){
+    byId(id).onclick=()=>{
+      const view=getView().controller;
+      if(view)view.setViewAngles(view.eyeLevel.pitch,degrees);
+      sync();
+    };
+  }
+  byId("quickLevel").onclick=()=>{getView().controller?.setViewAngles(0);sync();};
+  byId("quickPoints").onclick=()=>{
+    const view=getView().controller;
+    closeQuick(true);view?.showWaypoints?.(true);
+  };
+  byId("quickNext").onclick=()=>{
+    const view=getView().controller;
+    closeQuick(true);
+    if(view?.touring)view.nextTourStop();
+    else view?.next?.();
+  };
+  document.addEventListener("keydown",e=>{
+    if(e.key==="Escape" && !panel.hidden && !document.querySelector("dialog[open]")){
+      e.preventDefault();e.stopImmediatePropagation();closeQuick(true);
+    }
+  },true);
   function open(button,adjust=false) {
     if(dialog.open)return;
+    closeQuick();
     opener=button;
     settings.open=adjust;
     const full=document.fullscreenElement;

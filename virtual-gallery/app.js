@@ -1,5 +1,5 @@
-import {lobbyPage} from "./lobby-page.js?v=visit78";
-import {visitorGuide} from "./visitor-controls.js?v=visit78";
+import {lobbyPage} from "./lobby-page.js?v=control79";
+import {visitorGuide} from "./visitor-controls.js?v=control79";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=focus75";
 
 const $ = (id) => document.getElementById(id),
@@ -374,7 +374,8 @@ $("stage").addEventListener("wheel",e=>{
 },{passive:true});
 $("stage").addEventListener("galleryblanktap",e=>{
   e.preventDefault();
-  if(revealOnWallTap)revealControls();
+  if(revealOnWallTap){revealControls();viewer?.showWaypoints();$("stage").dispatchEvent(new Event("visitorarrows"));}
+  else viewer?.hideWaypoints();
   revealOnWallTap=false;
 });
 function endInteraction(e) {
@@ -388,9 +389,12 @@ window.addEventListener("pointerup",endInteraction,true);
 window.addEventListener("pointercancel",endInteraction,true);
 document.addEventListener("keydown",e=>{
   if(e.key!=="Tab" || visit.hidden || visit.inert || document.querySelector("dialog[open]"))return;
+  if(e.target.closest?.("#quickPanel,#directNavigation"))return;
   keyboardFocus=true;
   const wasQuiet=visit.classList.contains("controls-idle");
   revealControls();
+  viewer?.showWaypoints();
+  $("stage").dispatchEvent(new Event("visitorarrows"));
   if(wasQuiet){
     e.preventDefault();
     const target=$("tourBar").hidden ? (e.shiftKey ? "menuButton" : "homeView") : (e.shiftKey ? "tourStop" : "tourPause");
@@ -564,7 +568,7 @@ let directoryDate, dateTimer;
 let collectionReady=false;
 const doors=[];
 let incomingDoor;
-function loadRoomRenderer() {return import("./gallery.js?v=visit78");}
+function loadRoomRenderer() {return import("./gallery.js?v=control79");}
 const lobby=lobbyPage(door=>{
   incomingDoor=door;
   openRoom(door.show,door.room);
