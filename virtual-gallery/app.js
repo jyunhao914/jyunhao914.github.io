@@ -100,7 +100,7 @@ function disposeViewer(){
   viewer?.dispose();
   viewer=null;
   $("startRoomTour").disabled=true;
-  $("tourLaunch").hidden=true;
+  tourLaunch.hidden=true;
   $("nextStop").hidden=true;
   $("tourBar").hidden=true;
   $("visit").classList.remove("tour-active","tour-playing");
@@ -265,7 +265,7 @@ async function enter(workId,throughDoor=false) {
       let notice;
       canvas.addEventListener("webglcontextlost",()=>{
         if(n===seq && !notice) {
-          $("tourLaunch").hidden=true;
+          tourLaunch.hidden=true;
           $("startRoomTour").disabled=true;
           $("nextStop").hidden=true;
           if(museumTrip || !$("tourBar").hidden){viewer?.endTour();finishTourPresentation();}
@@ -292,7 +292,7 @@ async function enter(workId,throughDoor=false) {
       }
       canvas.focus({preventScroll:true});
       offerTourLaunch(visit,roomWorks.length);
-      if(!$("tourLaunch").hidden)$("tourLaunch").focus({preventScroll:true});
+      if(!tourLaunch.hidden)tourLaunch.focus({preventScroll:true});
       if(museumTrip && isTourRoom(current.id,roomName)){
         await viewer.ready;
         if(n===seq && museumTrip && isTourRoom(current.id,roomName))viewer.startTour();
@@ -335,6 +335,12 @@ $("stage").addEventListener("viewreset", () => {
   quietNavigation();
 });
 const visit = $("visit");
+const tourLaunch=$("tourLaunch") || node("button","開始全螢幕導覽");
+// A returning visitor may still have the previous Pages document in the browser cache.
+if(!tourLaunch.isConnected){
+  tourLaunch.id="tourLaunch";tourLaunch.type="button";tourLaunch.hidden=true;
+  visit.append(tourLaunch);
+}
 const activePointers = new Set();
 let idleTimer, stickPointer, revealOnWallTap=false, keyboardFocus=false;
 function fullView() {
@@ -852,7 +858,7 @@ const launchQuery=new URLSearchParams(location.search);
 let invitedUrl=!privatePreview && !["#exhibits","#works"].includes(location.hash)
   && launchQuery.get("tour")==="1" && launchQuery.get("view")!=="works" ? location.href : null;
 function offerTourLaunch(surface,hasWorks){
-  const button=$("tourLaunch");
+  const button=tourLaunch;
   if(!hasWorks || invitedUrl!==location.href){
     if(button.parentElement===surface)button.hidden=true;
     return;
@@ -862,11 +868,11 @@ function offerTourLaunch(surface,hasWorks){
   button.hidden=false;
 }
 function dismissLaunch(){
-  invitedUrl=null;$("tourLaunch").hidden=true;
+  invitedUrl=null;tourLaunch.hidden=true;
 }
-$("tourLaunch").onclick=()=>($("tourLaunch").parentElement===visit ? $("startRoomTour") : $("museumTour")).click();
+tourLaunch.onclick=()=>(tourLaunch.parentElement===visit ? $("startRoomTour") : $("museumTour")).click();
 document.addEventListener("pointerdown",e=>{
-  if(!$("tourLaunch").hidden && !$("tourLaunch").contains(e.target))dismissLaunch();
+  if(!tourLaunch.hidden && !tourLaunch.contains(e.target))dismissLaunch();
 },true);
 $("stage").addEventListener("gallerynavigate",dismissLaunch);
 function isTourRoom(showId,room) {
