@@ -5,7 +5,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1,viewport-fit=cover"
   /><title>美術館園區｜虛擬策展工作室</title
-  ><link rel="stylesheet" href="style.css?v=quiet77" />
+  ><link rel="stylesheet" href="style.css?v=visit78" />
   <link rel="stylesheet" href="typography.css?v=hall34">
   <header>
     <strong>虛擬策展工作室</strong>
@@ -38,6 +38,7 @@
       <p id="lobbyHint" class="visually-hidden" hidden>拖曳環顧 · 沿石徑入館</p>
       <dialog id="lobbyDirectoryPanel" aria-labelledby="directoryTitle">
         <div class="entrance-heading"><h2 id="directoryTitle">展廳名錄</h2><button type="button" id="lobbyDirectoryClose" autofocus>返回大廳</button></div>
+        <div class="visit-options"><button type="button" data-visitor-guide data-adjust>操作指引與速度</button><button type="button" id="museumTour" disabled>全館自動導覽</button></div>
         <p id="hallStatus" role="status">正在讀取展廳名錄…</p>
         <button type="button" id="reloadDirectory" hidden>重試名錄</button>
         <nav id="hallList" aria-label="開放展廳"></nav>
@@ -73,6 +74,7 @@
       <div id="stage" tabindex="-1" aria-label="可行走的 3D 展廳">正在開啟 3D 展廳…</div>
       <button type="button" id="visitMenuShortcut" tabindex="-1" aria-controls="visitMenu">開啟展廳選單</button>
       <div class="museum-head">
+        <button type="button" id="nextStop" hidden>下一觀賞點</button>
         <button id="homeView" title="回到本廳預設視角（R）" aria-keyshortcuts="R">回到預設</button>
         <button id="expand">全螢幕</button
         ><button
@@ -93,6 +95,7 @@
       <div id="visitMenu" role="region" aria-labelledby="visitTitle" hidden>
         <h1 id="visitTitle">展廳</h1>
         <p class="work-summary"><strong id="focusTitle"></strong><span id="originalStatus" hidden></span></p>
+        <div class="visit-options"><button type="button" data-visitor-guide data-adjust>操作指引與速度</button><button type="button" id="startRoomTour" disabled>全螢幕自動導覽</button></div>
         <nav class="museum-route" aria-label="返回參觀路線">
           <button type="button" id="backToEntrance">返回展場大廳</button><a id="backToGrounds" href="./?entry=grounds">戶外園區</a>
         </nav>
@@ -100,8 +103,10 @@
         <small>即時畫面更新率　<output id="frameMeter">量測中</output></small>
         <details class="gesture-guide">
           <summary>操作指引</summary>
+          <p>自動導覽中，輕點畫面或按 Tab 可暫停、前往下一站或結束。拖曳畫面、推搖桿或按移動鍵可接手鏡頭。</p>
           <p>輕點空白牆面或按 Tab 顯示控制項；再次輕點空牆即可收起。推左下角可使用搖桿。</p>
           <p id="viewHelp">點作品走近觀賞，拖曳空牆環顧。</p>
+          <p>E 或 Page Up 升高視點，Q 或 Page Down 降低。靠近作品後，在畫上往下拖可看上端，往上拖可看下端。「操作指引與速度」可設定視點高度以及鍵盤、搖桿各自的行走速度。</p>
           <p>方向鍵 ↑／↓ 前進、後退，←／→ 左右側移。輕點移動一小步，按住連續慢移，放開就停。按住空白鍵搭配 ←／→ 轉身，搭配 ↑／↓ 抬頭、低頭。W、A、S、D 也可移動。長卷近看時按 ←／→ 沿牆慢移。按 R 回到本廳預設視角。</p>
           <p>用滑鼠或手指輕推圓形搖桿微調，推近外圈才加快。按住空白鍵推搖桿可原地轉向，上下推可抬頭或低頭；近看長卷時左右推動沿牆細移，放手即停。開啟陀螺儀後，轉動手機可環顧；看畫時固定朝向作品。點作品走到畫前。拖空白牆面可轉身，點地板可走到該處。</p>
           <p>將滑鼠游標對準想看的筆畫，滾輪向上拉近、向下拉遠。觸控時兩指張開拉近、合攏拉遠。在一般作品上左右滑可換件。在長卷上拖曳可沿牆慢移，放手即停；拖動位置滑桿可快速跳到別處。</p>
@@ -132,6 +137,13 @@
           <a id="editLayout" href="admin/">進入策展後臺</a>
         </details>
       </div>
+      <div id="tourBar" aria-label="自動導覽播放控制" role="group" hidden>
+        <output id="tourCount" aria-live="off"></output>
+        <button type="button" id="tourPause">暫停</button>
+        <button type="button" id="tourNext">下一站</button>
+        <button type="button" id="tourStop">結束</button>
+      </div>
+      <span id="tourNotice" class="sr-only" role="status"></span>
     </section>
     <div id="works" class="section" hidden>
       <h2>展出作品</h2>
@@ -150,6 +162,30 @@
   <dialog id="detail">
     <button id="close">關閉展籤</button>
     <section id="content"></section>
+  </dialog>
+  <dialog id="visitorGuide" aria-labelledby="guideHeading" aria-describedby="guideDirection">
+    <h2 id="guideHeading">參觀操作指引</h2>
+    <dl class="guide-steps">
+      <dt id="guideStep">從戶外入館</dt><dd id="guideDirection">點入口前的「進入大廳」，沿步道走進室內。</dd>
+      <dt>移動與轉身</dt>
+      <dd class="guide-key">用方向鍵或 WASD 行走。拖曳空白處轉身，也可按住空白鍵搭配方向鍵環顧。</dd>
+      <dd class="guide-touch">推左下角搖桿行走，輕推可微調，放手即停。拖曳空白處轉身。</dd>
+      <dt>看作品細節</dt>
+      <dd class="guide-key">點作品靠近，游標對準細節後滾動滾輪。E 升高視點，Q 降低。按 R 回到起點。</dd>
+      <dd class="guide-touch">點作品靠近，雙指縮放。上下拖動畫面中的作品可調整視點，左右滑可換件，長卷可沿牆橫移。</dd>
+    </dl>
+    <p class="guide-reopen">在園區或大廳，可從「展廳名錄」重開指引。進廳後，輕點空牆或按 Tab 顯示選單。自動導覽中輕點畫面即可叫出暫停與跳站控制。</p>
+    <details id="guideSettings">
+      <summary>調整行走速度與視點</summary>
+      <label for="keyboardSpeed">鍵盤行走速度 <output id="keyboardValue" for="keyboardSpeed"></output></label>
+      <input type="range" id="keyboardSpeed" min=".5" max="8" step=".5" value="1">
+      <label for="joystickSpeed">搖桿行走速度 <output id="joystickValue" for="joystickSpeed"></output></label>
+      <input type="range" id="joystickSpeed" min=".5" max="8" step=".5" value="1">
+      <label for="eyeHeight">視點離地高度 <output id="eyeValue" for="eyeHeight"></output></label>
+      <input type="range" id="eyeHeight" min="18" max="300" step="1" value="160" disabled>
+      <label class="guide-check"><input type="checkbox" id="showLandmarks" checked> 顯示展廳地面觀賞點</label>
+    </details>
+    <div class="guide-actions"><button type="button" id="guideDone" autofocus>開始參觀</button><button type="button" id="guideTour" disabled>全螢幕自動導覽</button></div>
   </dialog>
   <script>
     // Capture the first navigation gesture while the exhibition data and WebGL module load.
@@ -174,7 +210,7 @@
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=entry73";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=visit78";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -198,7 +234,7 @@
         function capture(e) {
           if(surface.hidden || surface.inert || stage.querySelector("canvas") || document.querySelector("dialog[open]") || e.altKey || e.ctrlKey || e.metaKey ||
              e.target.closest?.("input,textarea,select,button,a,summary,[contenteditable=true]") ||
-             !["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","KeyW","KeyA","KeyS","KeyD","Space","KeyR"].includes(e.code)) return;
+             !["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","KeyW","KeyA","KeyS","KeyD","KeyQ","KeyE","PageUp","PageDown","Space","KeyR"].includes(e.code)) return;
           e.preventDefault();
           if(!e.repeat && pending.length<64) pending.push({code:e.code,type:e.type});
         }
@@ -218,5 +254,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=sky72"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=quiet77"></script>
+  <script type="module" src="app.js?v=visit78"></script>
 </html>

@@ -716,3 +716,60 @@ header nav a[aria-current="page"] {box-shadow:inset 0 -2px #26445a;font-weight:6
 .environment-location {display:flex;gap:8px;flex-wrap:wrap}
 .environment-settings small:empty,.environment-settings [hidden] {display:none!important}
 .environment-settings a {color:inherit;text-decoration:underline}
+
+/* Visitor instructions use the same dialog in the forecourt, foyer and galleries. */
+#visitorGuide {
+  width:min(27rem,calc(100vw - 28px));box-sizing:border-box;max-height:calc(100dvh - 28px);
+  padding:clamp(19px,4vw,28px);border:1px solid #bdc7c6;border-radius:14px;
+  color:#1b3038;background:#fafaf6;box-shadow:0 16px 80px #0c202655;overflow:auto;
+}
+#visitorGuide::backdrop {background:#11212676}
+#visitorGuide h2 {margin:0 0 1.1rem;font-weight:750;line-height:1.45}
+.guide-steps {margin:0}
+.guide-steps dt {font-weight:700;margin-top:.8rem}
+.guide-steps dd {margin:.2rem 0 0;line-height:1.55;color:#374b51}
+.guide-touch {display:none}
+@media(pointer:coarse){.guide-touch{display:block}.guide-key{display:none}}
+.guide-reopen {line-height:1.5;color:#4d6268;margin:1rem 0}
+#guideSettings {border-block:1px solid #cbd3d0;margin:.7rem 0 1rem}
+#guideSettings summary {cursor:pointer;min-height:44px;line-height:44px;font-weight:650}
+#guideSettings label {display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:.4rem 0 0}
+#guideSettings output {color:#3d5d68;font-variant-numeric:tabular-nums}
+#guideSettings input[type=range] {display:block;width:100%;box-sizing:border-box;min-height:36px;accent-color:#274e59;padding:0}
+#guideSettings .guide-check {justify-content:flex-start;min-height:44px;margin-bottom:.35rem}
+#guideSettings input[type=checkbox] {width:19px;height:19px;accent-color:#274e59}
+#guideDone {display:block;width:100%;min-height:44px;color:white;background:#203e49;border:0;border-radius:6px;font-weight:650}
+.guide-actions {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#guideTour {min-height:44px;border:1px solid #b7c5c4;border-radius:6px;color:#24434d;background:transparent}
+#guideTour:disabled {opacity:.48}
+.visit-options {display:flex;flex-wrap:wrap;gap:.45rem;margin:.5rem 0 .85rem}
+.visit-options button {flex:1 1 7rem;min-height:44px}
+#lobbyEnterDoor[data-anchored] {
+  left:var(--entry-x);top:var(--entry-y);right:auto;bottom:auto;transform:translate(-50%,-50%);
+  padding:0 13px;gap:9px;min-height:44px;background:#19342ec9;color:#fff;
+  border-color:#dfede2ac;box-shadow:0 2px 8px #122a2940;
+}
+#lobbyEnterDoor[data-anchored] svg {background:transparent;transform:rotate(var(--entry-arrow,-45deg))}
+#lobbyEnterDoor[data-anchored]:hover {background:#16352f}
+#hallEntrance[data-zone=lobby].show-arrival-hint #lobbyHint {
+  width:auto;height:auto;clip-path:none;white-space:normal;pointer-events:none;
+  left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);
+  margin:0;padding:7px 13px;background:#162c32d9;color:white;border-radius:20px;text-align:center;
+}
+#tourBar {
+  position:absolute;z-index:5;bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+  display:flex;align-items:center;white-space:nowrap;gap:2px;border:1px solid #ffffff52;
+  background:#17313be8;color:#fff;border-radius:24px;padding:0 7px;transition:opacity .2s;
+}
+#tourBar output {padding:0 8px;font-variant-numeric:tabular-nums}
+#tourBar button {color:white;background:transparent;border:0;min-height:44px;padding:0 .6rem}
+#tourBar button:focus-visible,#tourBar button:hover {background:#ffffff24;border-radius:18px}
+#visit.tour-playing.controls-idle #tourBar {opacity:0;visibility:hidden;pointer-events:none}
+#visit.tour-active .reading-hud {visibility:hidden}
+#visit.tour-active .museum-head {display:none}
+.sr-only {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:600px) {
+  #visit .museum-head {max-width:calc(100% - 18px);gap:3px;flex-wrap:wrap;justify-content:flex-end}
+  #visit .museum-head button {padding-inline:8px}
+}
+@media(prefers-reduced-motion:reduce){#tourBar{transition:none}}

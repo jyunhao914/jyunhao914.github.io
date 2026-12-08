@@ -5,6 +5,27 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
   const enter=el("lobbyEnterDoor"), expand=el("lobbyExpand"), home=el("lobbyHome"), retry=el("lobbyRetry");
   let scene, sceneEvents, generation=0, active=false, unavailable=false, fallbackFull=false, quietTimer, zone="grounds";
   let rooms=[], directoryState="loading", pointer, crossing=false, waitTimer, blend, pendingEntry=false;
+  let hintTimer, reminded=false, arrivalRoute=null, lastBearing="";
+  function arrivalHint(){
+    if(!active || zone!=="lobby" || !scene || reminded || document.querySelector("dialog[open]"))return;
+    reminded=true;
+    entrance.classList.add("show-arrival-hint");
+    hintTimer=setTimeout(()=>entrance.classList.remove("show-arrival-hint"),5500);
+  }
+  document.addEventListener("visitorguidedismissed",arrivalHint);
+  function entranceBearing(x,y) {
+    if(!Number.isFinite(x) || !Number.isFinite(y))return;
+    const left=Math.max(-50,Math.min(150,(x+1)*50)).toFixed(2);
+    const top=Math.max(-50,Math.min(150,(1-y)*50)).toFixed(2);
+    const angle=Math.abs(x)>1 || Math.abs(y)>1 ? Math.atan2(-y,x)*180/Math.PI : -45;
+    const key=[left,top,angle.toFixed(1)].join("/");
+    if(key===lastBearing)return;
+    lastBearing=key;
+    enter.dataset.anchored="";
+    enter.style.setProperty("--entry-x","clamp(74px,"+left+"%,calc(100% - 74px))");
+    enter.style.setProperty("--entry-y","clamp(95px,"+top+"%,calc(100% - 94px))");
+    enter.style.setProperty("--entry-arrow",angle.toFixed(1)+"deg");
+  }
   const fullscreen=()=>document.fullscreenElement===document.documentElement || fallbackFull;
   function reveal() {
     clearTimeout(quietTimer);
@@ -47,6 +68,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
   panel.addEventListener("close",()=>{
     if(!active || panel.open || unavailable || crossing)return;
     scene?.setPaused(false);
+    arrivalHint();
     stage.querySelector("canvas")?.focus({preventScroll:true});
     reveal();
   });
@@ -97,6 +119,8 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     el("lobbyHint").textContent=outside ? "拖曳環顧 · 沿石徑入館" : "點石牌上的廳名入場，拖曳空白處環顧";
     el("lobbyGrounds").hidden=outside || unavailable;
     home.textContent=outside ? "回到園區起點" : "回到大廳起點";
+    if(outside){clearTimeout(hintTimer);entrance.classList.remove("show-arrival-hint");}
+    else arrivalHint();
     el("lobbyDirectoryClose").textContent=outside ? "返回園區" : "返回大廳";
     document.title=el("entranceTitle").textContent+"｜虛擬策展工作室";
   }
@@ -106,9 +130,12 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     sceneEvents=null;
     scene?.dispose();
     scene=null;
+    lastBearing="";
+    delete enter.dataset.anchored;
     stage.replaceChildren();
   }
   function failed() {
+    if(arrivalRoute){const route=arrivalRoute;arrivalRoute=null;queueMicrotask(route.enter);}
     destroyScene();
     unavailable=true;
     const outside=zone==="grounds";
@@ -147,7 +174,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     message.textContent=startZone==="lobby" ? "正在開啟展場大廳…" : "正在開啟戶外園區…";message.hidden=false;
     el("lobbyHint").hidden=true;
     try {
-      const {createLobby}=await import("./lobby.js?v=entry73");
+      const {createLobby}=await import("./lobby.js?v=visit78");
       if(!active || version!==generation)return;
       const signs=rooms.map(({title,room,show})=>({title,room,showId:show.id}));
       scene=createLobby(stage,signs,index=>{
@@ -156,8 +183,15 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
         startZone,directoryState,onZone:value=>{
           if(zone!==value)recordZone(value);
           setZone(value);
-        },onDirectory:showDirectory,
-        onTravel:walking=>entrance.classList.toggle("portal-walking",walking)
+        },onDirectory:showDirectory,onEntranceBearing:entranceBearing,
+        onTravel:(walking,arrived)=>{
+          entrance.classList.toggle("portal-walking",walking);
+          if(!walking && arrivalRoute){
+            const route=arrivalRoute;arrivalRoute=null;
+            if(arrived==="museum")queueMicrotask(route.enter);
+            else route.cancel();
+          }
+        }
       });
       const canvas=stage.querySelector("canvas");
       sceneEvents=new AbortController();
@@ -170,6 +204,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
       el("lobbyGrounds").disabled=false;
       message.hidden=true;
       el("lobbyHint").hidden=false;
+      arrivalHint();
       if(panel.open)scene.setPaused(true);
       else if(pendingEntry)scene.enterMuseum();
       await exit;
@@ -187,6 +222,16 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     entrance.classList.remove("portal-approach","portal-outgoing","portal-blending","portal-walking");
   }
   return {
+    get controller(){return scene;},
+    walkToFirstRoom(enter,cancel){
+      if(!active || unavailable || zone!=="grounds")return false;
+      if(panel.open)panel.close();
+      scene?.setPaused(false);
+      arrivalRoute={enter,cancel};
+      if(!scene){pendingEntry=true;return true;}
+      if(scene.enterMuseum())return true;
+      arrivalRoute=null;return false;
+    },
     setRooms(doors,state="ready") {
       rooms=doors;directoryState=state;
       if(active)scene?.setDoors(rooms.map(({title,room,show})=>({title,room,showId:show.id})),state);
@@ -225,11 +270,14 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     },
     close() {
       if(!active)return false;
+      arrivalRoute=null;
       const inherited=fallbackFull;
       active=false;unavailable=false;fallbackFull=false;pointer=null;
       resetCrossing();
       stage.dispatchEvent(new Event("discardnavigation"));
       clearTimeout(quietTimer);
+      clearTimeout(hintTimer);
+      entrance.classList.remove("show-arrival-hint");
       entrance.classList.remove("lobby-quiet","stick-active");
       document.body.classList.remove("in-lobby");
       delete document.body.dataset.zone;

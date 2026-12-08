@@ -1,6 +1,8 @@
 import {artworkDetails} from "./art-detail.js?v=focus75";
 import {mountFields} from "./mount-fields.js?v=desk33";
 import {mobileControls} from "./mobile-controls.js?v=stickspace20";
+import {elevationKeys,preferences} from "./visitor-controls.js?v=visit78";
+import {floorWaypoints} from "./viewing-points.js?v=visit78";
 import {roomSize} from "./room-size.js?v=desk33";
 import * as T from "./vendor/three.module.js";
 import {mountRenderer, disposeMount} from "./mount-render.js?v=focus76";
@@ -490,7 +492,16 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     ray = new T.Raycaster(),
     drag,
     guide = -1;
-  let reading = null;
+  let reading = null, tour=null;
+  const waypoints=onMove || !works.length ? null : floorWaypoints(T,scene,works,groups,mounted,walls,halfWidth,halfDepth,hasBench);
+  const benchForPoints=new T.Box3(new T.Vector3(-1.67,0,-1.78),new T.Vector3(1.67,.59,-.62));
+  const occlusionPoint=new T.Vector3();
+  function waypointHit(){
+    if(!waypoints || !preferences.landmarks || tour || !waypoints.marks.visible)return;
+    const hit=ray.intersectObject(waypoints.marks,false)[0];
+    if(hit && (!hasBench || !ray.ray.intersectBox(benchForPoints,occlusionPoint) ||
+       occlusionPoint.distanceTo(ray.ray.origin)>hit.distance))return hit.instanceId;
+  }
   function hit(e) {
     let r = canvas.getBoundingClientRect();
     ray.setFromCamera(
@@ -556,27 +567,30 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     if(end<low && end<start)return Math.max(0,(low-start)/(end-start));
     return 1;
   }
+  const sightline=new T.Ray(),sightEnd=new T.Vector3();
+  function constrainSightline(eye,destination) {
+    // Stop on the line of sight at a wall, floor or ceiling. Sliding sideways
+    // along a boundary would shift the detail away from the cursor.
+    const fraction=Math.min(fractionInside(eye.x,destination.x,-halfWidth+.25,halfWidth-.25),
+      fractionInside(eye.y,destination.y,.18,building.height-.18),
+      fractionInside(eye.z,destination.z,-halfDepth+.25,halfDepth-.25));
+    destination.lerpVectors(eye,destination,fraction);
+    if(hasBench && !blocked(eye.x,eye.z)) {
+      const length=destination.distanceTo(eye);
+      if(length>0) {
+        sightline.origin.copy(eye);
+        sightline.direction.subVectors(destination,eye).normalize();
+        if(sightline.intersectBox(benchBounds,sightEnd) && sightEnd.distanceTo(eye)<=length)
+          sightline.at(Math.max(0,sightEnd.distanceTo(eye)-.01),destination);
+      }
+    }
+  }
   function placeZoom(view,point,distance) {
     screenRay(point,view.rect);
     // The anchor remains on the same screen ray while the eye moves in 3D.
     const depth=T.MathUtils.clamp(distance,.18,cam.far*.8);
     const destination=ray.ray.direction.clone().multiplyScalar(-depth/ray.ray.direction.dot(view.forward)).add(view.anchor);
-    // Stop on the line of sight at a wall, floor or ceiling. Sliding sideways
-    // along a boundary would shift the detail away from the cursor.
-    const eye=cam.position;
-    const fraction=Math.min(fractionInside(eye.x,destination.x,-halfWidth+.25,halfWidth-.25),
-      fractionInside(eye.y,destination.y,.18,building.height-.18),
-      fractionInside(eye.z,destination.z,-halfDepth+.25,halfDepth-.25));
-    destination.lerpVectors(eye,destination,fraction);
-    if(hasBench) {
-      const delta=destination.clone().sub(cam.position);
-      const length=delta.length();
-      if(length>0 && !blocked(cam.position.x,cam.position.z)) {
-        const path=new T.Ray(cam.position,delta.normalize());
-        const edge=path.intersectBox(benchBounds,new T.Vector3());
-        if(edge && edge.distanceTo(cam.position)<=length)path.at(Math.max(0,edge.distanceTo(cam.position)-.01),destination);
-      }
-    }
+    constrainSightline(cam.position,destination);
     zoomed=true;
     cam.position.copy(destination);
     if(reading)syncReadingTrack(destination);
@@ -589,6 +603,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     if(!e.deltaY || Math.abs(e.deltaX)>Math.abs(e.deltaY))return;
     const rect=canvas.getBoundingClientRect();
     if(!rect.width || !rect.height)return;
+    endTour();
     e.preventDefault();
     const point={x:e.clientX,y:e.clientY};
     const view=zoomAnchor(point,rect);
@@ -630,6 +645,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       if(drag && !fingers.has(drag.pointer))return;
       fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
       if(fingers.size>1 || multiTouch) {
+        endTour();
         canvas.setPointerCapture(e.pointerId);
         if(!multiTouch)host.dispatchEvent(new Event("gallerypinchstart"));
         multiTouch=true;
@@ -642,6 +658,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     if (guide < 0 || onMove) travel = null;
     canvas.focus({ preventScroll: true });
     let obj = hit(e);
+    const stop=obj ? undefined : waypointHit();
     const index = obj ? works.indexOf(obj.userData.a) : -1;
     let gesture = "look";
     const onArt=obj?.userData.picture || obj?.userData.mountSurface;
@@ -654,7 +671,9 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       started: e.timeStamp,
       startX: e.clientX,
       startY: e.clientY,
-      gesture, index,
+      gesture, index,stop,axis:null,
+      heightPerPixel:onArt ? 2*Math.tan(T.MathUtils.degToRad(cam.fov/2))*
+        Math.max(.18,groups[index].position.clone().sub(cam.position).dot(cam.getWorldDirection(new T.Vector3())))/Math.max(1,canvas.clientHeight) : 0,
       u: onArt ? obj.parent.worldToLocal(ray.intersectObject(obj)[0].point.clone()).x/works[index].width+.5 : undefined,
       x: e.clientX,
       y: e.clientY,
@@ -688,6 +707,16 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     drag.dist += Math.abs(dx) + Math.abs(dy);
     drag.x = e.clientX;
     drag.y = e.clientY;
+    if(tour){
+      if(drag.dist<=5)return;
+      endTour();
+    }
+    if((drag.gesture==="pan" || drag.gesture==="switch") && !drag.axis){
+      const totalX=e.clientX-drag.startX,totalY=e.clientY-drag.startY;
+      if(Math.max(Math.abs(totalX),Math.abs(totalY))<6)return;
+      drag.axis=drag.index===guide && Math.abs(totalY)>Math.abs(totalX)*1.25 ? "vertical" : "horizontal";
+      dx=totalX;dy=totalY;
+    }
     if (drag.obj) {
       let a = drag.obj.userData.a;
       hit(e);
@@ -713,6 +742,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         );
         layout(drag.obj.parent, a);
       }
+    } else if(drag.axis==="vertical"){
+      setEyeLevel(cam.position.y+dy*drag.heightPerPixel);
     } else if (drag.gesture === "pan" && reading) {
       if (drag.dist > 3) takeOverApproach();
       // Move 35% of the drag distance on screen. During an interrupted
@@ -730,6 +761,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   canvas.tabIndex = 0;
   const controlsHint=onMove ? "" : "，輕點空牆或按 Tab 顯示控制";
   canvas.setAttribute("aria-label", "展廳視角，可拖曳環視、雙指縮放或點地板前往"+controlsHint);
+  canvas.setAttribute("aria-keyshortcuts","ArrowUp ArrowDown ArrowLeft ArrowRight W A S D E Q PageUp PageDown R");
   canvas.addEventListener("pointerup",e=>{
     if(endTouch(e))return;
     if (e.defaultPrevented) { drag=null; return; }
@@ -738,13 +770,22 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     const dx = e.clientX - drag.startX,
       dy = e.clientY - drag.startY;
     const isTap=onMove ? drag.dist<9 : drag.dist<=5 && Math.hypot(dx,dy)<=5;
+    if(tour && isTap){
+      drag=null;
+      host.dispatchEvent(new Event("galleryblanktap",{cancelable:true}));
+      return;
+    }
     if (
-      drag.gesture === "switch" &&
+      drag.gesture === "switch" && drag.axis!=="vertical" &&
       Math.abs(dx) > 42 &&
       Math.abs(dx) > Math.abs(dy) * 1.3
     )
       changeWork(drag.index + (dx < 0 ? 1 : -1));
-    else if (isTap && drag.click) {
+    else if(isTap && drag.stop!=null) {
+      hit(e);
+      if(waypointHit()===drag.stop)changeWork(drag.stop);
+    } else if (isTap && drag.click) {
+      endTour();
       const work = drag.click.userData.a;
       if (onMove) {
         editorSelection=drag.index;
@@ -757,7 +798,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     } else if (drag.obj) onMove(drag.obj.userData.a,drag.members ?? [drag.obj.userData.a]);
     else if (isTap && !onMove && !hit(e)) {
       const floorHit = ray.intersectObject(building.floor)[0];
-      if (floorHit) {
+      if (floorHit && !tour) {
         stopInspection();
         navigate(floorHit.point);
       } else if(e.button===0 && e.timeStamp-drag.started<600) {
@@ -772,8 +813,23 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   canvas.addEventListener("pointercancel",pointerCancelled,{signal});
   canvas.addEventListener("lostpointercapture",pointerCancelled,{signal});
   let travel = null;
-  function operate(action,dt) {
+  function setEyeLevel(value) {
+    if(!Number.isFinite(value))return;
+    endTour();
     wheelZoom=null;
+    if(travel && reading)syncReadingTrack(cam.position);
+    travel=null;
+    zoomed=true;
+    cam.position.y=T.MathUtils.clamp(value,.18,building.height-.18);
+    if(reading)reading.origin.y=cam.position.y-reading.axis.y*reading.x;
+    cam.updateMatrixWorld();
+  }
+  function operate(action,dt,speed=1) {
+    wheelZoom=null;
+    if(action==="升高" || action==="降低"){
+      setEyeLevel(cam.position.y+(action==="升高"?1:-1)*dt*.52);
+      return;
+    }
     if (reading && (action==="左移" || action==="右移")) {
       if (travel) { travel=null; placeOnTrack(); }
       panTo(reading.x+(action==="左移"?-1:1)*reading.fieldWidth*.35*dt);
@@ -785,8 +841,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     const forward=Number(action==="前進")-Number(action==="後退");
     const side=Number(action==="右移")-Number(action==="左移");
     if (forward || side) {
-      const step=dt*.9;
-      move(cam.position.x+step*(side*Math.cos(yaw)-forward*Math.sin(yaw)),
+      const distance=dt*.9*speed,steps=Math.max(1,Math.ceil(distance/.12)),step=distance/steps;
+      for(let i=0;i<steps;i++)move(cam.position.x+step*(side*Math.cos(yaw)-forward*Math.sin(yaw)),
            cam.position.z-step*(side*Math.sin(yaw)+forward*Math.cos(yaw)));
     } else {
       cam.rotation.y+=(Number(action==="左轉")-Number(action==="右轉"))*dt*.48;
@@ -801,6 +857,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   const mobile = (!onMove || tools)
     ? mobileControls(host,turn,()=>Boolean(travel || guide>=0 || drag || multiTouch || wheelZoom)) : null;
   const shortcuts={KeyW:"前進",KeyS:"後退",KeyA:"左移",KeyD:"右移",
+    KeyE:"升高",PageUp:"升高",KeyQ:"降低",PageDown:"降低",
     ArrowUp:"前進",ArrowDown:"後退",ArrowLeft:"左移",ArrowRight:"右移"};
   const turning={ArrowUp:"抬頭",ArrowDown:"低頭",ArrowLeft:"左轉",ArrowRight:"右轉"};
   const actionFor=code=>(spaceHeld && turning[code]) || shortcuts[code];
@@ -832,7 +889,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   function navigate(point, look = null) {
     const end = new T.Vector3(
       T.MathUtils.clamp(point.x, -halfWidth + .4, halfWidth - .4),
-      look ? point.y : 1.65,
+      look ? point.y : cam.position.y,
       T.MathUtils.clamp(point.z, -halfDepth + .4, halfDepth - .4),
     );
     if (blocked(end.x, end.z)) end.z = cam.position.z > -1.2 ? -0.54 : -1.86;
@@ -858,12 +915,12 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       steps.push(
         new T.Vector3(
           side,
-          1.65,
+          start.y,
           start.z >= -1.2 ? Math.max(start.z, -0.52) : Math.min(start.z, -1.88),
         ),
         new T.Vector3(
           side,
-          1.65,
+          start.y,
           end.z >= -1.2 ? Math.max(end.z, -0.52) : Math.min(end.z, -1.88),
         ),
       );
@@ -887,6 +944,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     };
   }
   function resetView() {
+    endTour();
     walked=false;details.clear();
     blur();
     zoomed=false;
@@ -920,7 +978,9 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       const motion=keys.get(code);
       if (motion && code.startsWith("Arrow")) {
         if (performance.now()-motion.start < arrowTapMs && !motion.mixed)
-          operate(motion.action, Math.max(0,arrowStep-motion.applied));
+          operate(motion.action, Math.max(0,arrowStep-motion.applied),preferences.keyboard);
+      } else if(motion && elevationKeys[code]){
+        if(performance.now()-motion.start<arrowTapMs)operate(motion.action,Math.max(0,.04/.52-motion.applied));
       } else if(motion && !motion.moved) {
         tapTravel.push({action:actionFor(code),remaining:.065});
       }
@@ -930,10 +990,11 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     if(e.altKey || e.metaKey || e.ctrlKey || document.querySelector("dialog[open]")) return;
     const field=e.target.closest?.("input,textarea,select,[contenteditable=true]");
     if(field && field.getClientRects().length &&
-       !(field.type==="range" && code.startsWith("Key"))) return;
+       !(field.type==="range" && code.startsWith("Key") && !elevationKeys[code])) return;
     if(host.getBoundingClientRect().bottom<40 || host.getBoundingClientRect().top>innerHeight) return;
     if(code==="Space" && e.target.closest?.("button,a,summary") && !e.target.closest(".walk-stick")) return;
     e.preventDefault();
+    endTour();
     if(!e.repeat && !onMove)host.dispatchEvent(new Event("gallerynavigate"));
     if(code==="Space") { spaceHeld=true; return; }
     if(keys.has(code) || (code==="KeyR" && e.repeat)) return;
@@ -958,8 +1019,19 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       h = host.clientHeight;
     renderer.setSize(w, h, false);
     invalidateReflection();
+    const previousAspect=cam.aspect;
     cam.aspect = w / h;
     cam.updateProjectionMatrix();
+    if(tour){
+      if(Math.abs(previousAspect-cam.aspect)>.01){
+        if(reading)syncReadingTrack(cam.position);
+        else {
+          tour.shot=null;tour.elapsed=0;tour.last=null;
+          focus(guide,tour.state==="playing");
+        }
+      }
+      return;
+    }
     if(zoomed) {
       if(reading)syncReadingTrack(cam.position);
       if(fingers.size===2)beginPinch();
@@ -997,6 +1069,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       }
     } else {elapsed=frames=fastFrames=0;}
     if(mobile && mobile.vector.lengthSq()>0) {
+      endTour();
       const {x,y}=mobile.vector;
       if (spaceHeld) {
         if(x) operate(x>0?"右轉":"左轉",dt*Math.abs(x));
@@ -1009,26 +1082,26 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         }
       }
       else {
-        if(x) operate(x>0?"右移":"左移",dt*Math.abs(x));
-        if(y) operate(y>0?"後退":"前進",dt*Math.abs(y));
+        if(x) operate(x>0?"右移":"左移",dt*Math.abs(x),preferences.joystick);
+        if(y) operate(y>0?"後退":"前進",dt*Math.abs(y),preferences.joystick);
       }
     }
     for(const [code,motion] of keys) {
       const ramp=Math.max(0,Math.min(1,(now-motion.start)/180));
       const arrow=code.startsWith("Arrow"), action=actionFor(code);
       const amount=dt*(.3+.7*ramp*ramp*(3-2*ramp))*(arrow ? arrowPrecision : 1);
-      operate(action,amount);
+      operate(action,amount,preferences.keyboard);
       motion.applied+=amount;
       if(action!==motion.action) motion.mixed=true;
       if (dt>0) motion.moved=true;
     }
     for(const tap of tapTravel) {
       const step=Math.min(tap.remaining,dt);
-      operate(tap.action,step);
+      operate(tap.action,step,preferences.keyboard);
       tap.remaining-=step;
     }
     if(tapTravel.length) tapTravel=tapTravel.filter(tap=>tap.remaining>0);
-    if (travel) {
+    if (travel && tour?.state!=="paused") {
       if(!travel.look)walked=true;
       const t = T.MathUtils.clamp(
           (now - travel.started) / travel.duration,
@@ -1055,6 +1128,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         if (reading) placeOnTrack();
       }
     }
+    advanceTour(now);
+    if(waypoints)waypoints.marks.visible=preferences.landmarks && !tour;
     for (let { img, ctx, tex } of animated) {
       if (img.complete && img.naturalWidth) {
         ctx.drawImage(img, 0, 0, 512, 512);
@@ -1227,21 +1302,104 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     if (!travel) placeOnTrack();
     onRead(limit ? (reading.x+limit)/(2*limit) : .5);
   }
-  function changeWork(i,u) {
+  function changeWork(i,u,whole=false,animate=true) {
     if (!works.length) return;
     reading=null;
     guide = (i + works.length) % works.length;
     const a=works[guide];
     details.choose(mounted.get(a.id));
     if (!onMove) onPick(a);
-    if (!onMove && followsWall(a)) {
+    if (!onMove && !whole && followsWall(a)) {
       const spec=mounted.get(a.id).mount.userData.spec;
       const midpoint=spec.isHandscroll ? (spec.left+spec.right)/2 : 0;
       const start=u!=null ? (u-.5)*a.width-midpoint : (spec.isHandscroll ? spec.width : a.width)/2;
-      startReading(start,true);
+      startReading(start,animate);
     }
-    else focus(guide,true);
+    else focus(guide,animate);
     return a;
+  }
+  function reportTour(state) {
+    host.dispatchEvent(new CustomEvent("gallerytour",{detail:{state,index:guide,count:works.length}}));
+  }
+  function endTour(completed=false) {
+    if(!tour)return;
+    tour=null;
+    if(travel && reading)syncReadingTrack(cam.position);
+    travel=null;
+    reportTour(completed ? "finished" : "off");
+  }
+  function visitTourStop(index) {
+    if(index>=works.length){endTour(true);return;}
+    tour.elapsed=0;tour.last=null;tour.shot=null;tour.scroll=false;
+    changeWork(index,null,true,tour.state!=="paused");
+    reportTour(tour.state);
+  }
+  function startTour() {
+    if(onMove || !works.length)return;
+    blur();
+    tour={state:"playing"};
+    visitTourStop(guide>=0 ? guide : 0);
+  }
+  function pauseTour(paused) {
+    if(!tour || paused===(tour.state==="paused"))return;
+    if(paused)tour.pausedAt=performance.now();
+    else if(travel)travel.started+=performance.now()-tour.pausedAt;
+    tour.state=paused ? "paused" : "playing";
+    tour.last=null;
+    reportTour(tour.state);
+  }
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)pauseTour(true);},{signal});
+  const tourEye=new T.Vector3();
+  function frameTourDetail(entry) {
+    const eye=cam.position.clone(),rotation=cam.quaternion.clone(), {g,face,a}=entry;
+    const at=face.getWorldPosition(new T.Vector3()),normal=face.getWorldDirection(new T.Vector3());
+    const distance=Math.max(.22,eye.clone().sub(at).dot(normal));
+    const fieldHeight=2*distance*Math.tan(T.MathUtils.degToRad(cam.fov/2));
+    const {w,h}=entry.mount.userData.spec;
+    const scale=T.MathUtils.clamp(Math.min(w/(fieldHeight*cam.aspect*.90),h/(fieldHeight*.90)),.28,.70);
+    const depth=Math.min(distance,Math.max(.22,distance*scale));
+    const ratio=depth/distance,detailHeight=fieldHeight*ratio,detailWidth=detailHeight*cam.aspect;
+    const overflowX=Math.max(0,(w-detailWidth)/2),overflowY=Math.max(0,(h-detailHeight)/2);
+    // Start at the top of tall writing or the left of a wide composition. Limit the
+    // distance to one close-up field so a narrow phone never races across an image.
+    const sweep=overflowY/h>=overflowX/w
+      ? new T.Vector3(0,Math.min(overflowY,detailHeight*.47),0)
+      : new T.Vector3(-Math.min(overflowX,detailWidth*.47),0,0);
+    sweep.applyQuaternion(g.quaternion);
+    const detail=at.clone().addScaledVector(normal,depth);
+    const facing=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(detail,at,cam.up));
+    return {eye,rotation,detail,facing,sweep,ratio,long:followsWall(a)};
+  }
+  function advanceTour(now) {
+    if(!tour || tour.state!=="playing" || travel || document.hidden)return;
+    if(!tour.shot){
+      tour.shot=frameTourDetail(mounted.get(works[guide].id));
+    }
+    if(tour.last!=null)tour.elapsed+=Math.min(.25,(now-tour.last)/1000);
+    tour.last=now;
+    const shot=tour.shot,t=tour.elapsed;
+    if(!reducedMotion.matches && shot.long){
+      if(!tour.scroll && t>=2.4){
+        tour.scroll=true;tour.elapsed=0;tour.last=null;
+        startReading(Infinity,true);
+      } else if(tour.scroll && reading) {
+        const span=2*reading.limit;
+        const duration=Math.max(4,span/(.34*Math.max(.01,reading.fieldWidth)));
+        panTo(reading.limit-span*T.MathUtils.clamp((t-1)/duration,0,1));
+        if(t>=duration+2.5)visitTourStop(guide+1);
+      }
+    } else {
+      if(!reducedMotion.matches){
+        const ease=T.MathUtils.smootherstep(t,1.5,5.8);
+        const blend=shot.ratio<.999 ? (1-shot.ratio**ease)/(1-shot.ratio) : ease;
+        const pan=1-2*T.MathUtils.smootherstep(t,4.8,9.2);
+        tourEye.copy(shot.detail).addScaledVector(shot.sweep,pan).lerp(shot.eye,1-blend);
+        constrainSightline(shot.eye,tourEye);
+        cam.position.copy(tourEye);
+        cam.quaternion.slerpQuaternions(shot.rotation,shot.facing,blend);
+      }
+      if(t>=(reducedMotion.matches ? 7.5 : 10.4))visitTourStop(guide+1);
+    }
   }
   const entryLook=e=>turn(-e.detail.dx*.003,-e.detail.dy*.003);
   host.addEventListener("entrylook",entryLook,{signal});
@@ -1250,17 +1408,23 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   }));
   return {
     ready,
-    seek(fraction) { wheelZoom=null; if (reading) panTo((fraction*2-1)*reading.limit); },
+    get eyeLevel(){return {value:cam.position.y,min:.18,max:building.height-.18};},
+    setEyeLevel,startTour,pauseTour,endTour,
+    nextTourStop(){if(tour)visitTourStop(guide+1);},
+    seek(fraction) { endTour();wheelZoom=null; if (reading) panTo((fraction*2-1)*reading.limit); },
     overview() {
+      endTour();
       const i=guide;
       if(i>=0){ stopInspection(); focus(i,true); }
     },
     next(offset = 1) {
+      endTour();
       return changeWork(
         guide < 0 ? (offset > 0 ? 0 : works.length - 1) : guide + offset,
       );
     },
     select(i) {
+      endTour();
       return changeWork(i);
     },
     inspectMountEdge(id) {
@@ -1356,6 +1520,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       details.clear();
       clearTimeout(artworkTimer);
       markDrawn?.();
+      waypoints?.dispose();
       mounts.dispose();
       building.textures.forEach((t) => t.dispose());
       scene.traverse((o) => o.shadow?.dispose());

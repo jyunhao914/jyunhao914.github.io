@@ -1,6 +1,7 @@
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=lobby35";
+import {elevationKeys,preferences} from "./visitor-controls.js?v=visit78";
 import { buildMuseumGrounds } from "./museum-grounds.js?v=sky72";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=glass60";
 import { buildLobby } from "./lobby-interior.js?v=entry73";
@@ -10,7 +11,7 @@ import {museumPassage,passageGaze,receptionView} from "./entrance-walk.js?v=entr
 import {subscribeDaylight} from "./museum-daylight.js?v=daylight71";
 
 const eyeHeight = 1.60;
-const movementKeys = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyW", "KeyA", "KeyS", "KeyD"]);
+const movementKeys = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyW", "KeyA", "KeyS", "KeyD",...Object.keys(elevationKeys)]);
 const clamp = T.MathUtils.clamp;
 const shortestTurn = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 
@@ -37,11 +38,12 @@ export function createLobby(host, doors, onEnter, options = {}) {
   canvas.style.cssText = "display:block;width:100%;height:100%;touch-action:none;cursor:grab";
   canvas.tabIndex = 0;
   canvas.setAttribute("aria-label", "展場大廳");
-  canvas.setAttribute("aria-keyshortcuts", "ArrowUp ArrowDown ArrowLeft ArrowRight W A S D Enter R");
+  canvas.setAttribute("aria-keyshortcuts", "ArrowUp ArrowDown ArrowLeft ArrowRight W A S D E Q PageUp PageDown Enter R");
   const listeners = new AbortController();
   const listen = (target, type, handler) => target.addEventListener(type, handler, {signal: listeners.signal});
   const keys = new Map();
   const raycaster = new T.Raycaster(), point = new T.Vector2();
+  const entrancePoint=new T.Vector3();
   const opaqueMeshes=[],intersectionPoint=new T.Vector3(),obstructions=[];
   const visibleSpace=new T.Frustum(),viewProjection=new T.Matrix4();
   let floorReflection, unsubscribeLight, weatherTimer;
@@ -109,12 +111,13 @@ export function createLobby(host, doors, onEnter, options = {}) {
     cancelApproach();
     clearInput();
     const reception=receptionView(camera.aspect,mainDoor.z),inbound=kind==="museum";
-    const passage=museumPassage(camera.position,inbound,mainDoor.z,reception,grounds,interior);
+    const floorPathStart=camera.position.clone();floorPathStart.y=eyeHeight;
+    const passage=museumPassage(floorPathStart,inbound,mainDoor.z,reception,grounds,interior);
     if(!passage)return false;
     canvas.focus({preventScroll:true});
     const gaze=passageGaze(camera.position,mainDoor.z,reception,inbound);
     const beginTurn=Math.abs(shortestTurn(gaze.yaw-camera.rotation.y));
-    approach={...passage,kind,reception,inbound,elapsed:0,arrived:false,
+    approach={...passage,kind,reception,inbound,eye:camera.position.y,elapsed:0,arrived:false,
       yaw:camera.rotation.y,pitch:camera.rotation.x,targetYaw:camera.rotation.y,
       turnTime:clamp(.35+.28*beginTurn,.35,.92),reduced:reducedMotion.matches};
     options.onTravel?.(true);
@@ -149,6 +152,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     // Cover the long forecourt efficiently and slow through the nearby casing and threshold.
     const covered=step.inbound ? 1-(1-progress)**1.56 : progress;
     step.route.getPoint(covered,camera.position);
+    camera.position.y=step.eye;
     const aim=passageGaze(camera.position,mainDoor.z,step.reception,step.inbound);
     step.targetYaw+=shortestTurn(aim.yaw-step.targetYaw);
     const turn=step.reduced ? 1 : T.MathUtils.smoothstep(step.elapsed,0,step.turnTime);
@@ -185,6 +189,12 @@ export function createLobby(host, doors, onEnter, options = {}) {
     camera.updateMatrixWorld();
     invalidate();
   }
+  function setEyeLevel(value) {
+    if(!Number.isFinite(value) || disposed)return;
+    cancelApproach();
+    camera.position.y=clamp(value,.18,2.90);
+    invalidate();
+  }
   function walk(side, forward) {
     const pos = camera.position, yaw = camera.rotation.y;
     const dx = Math.cos(yaw) * side - Math.sin(yaw) * forward;
@@ -216,7 +226,10 @@ export function createLobby(host, doors, onEnter, options = {}) {
   }
   function moveOrTurn(side, forward, amount, rotate) {
     if (rotate) turn(-side * amount, forward * amount);
-    else walk(side * amount, forward * amount);
+    else {
+      const steps=Math.max(1,Math.ceil(Math.hypot(side,forward)*amount/.12));
+      for(let i=0;i<steps;i++)walk(side*amount/steps,forward*amount/steps);
+    }
   }
   function tick(now) {
     // A nonzero frame ID suppresses duplicate requests from input applied in this tick.
@@ -225,32 +238,44 @@ export function createLobby(host, doors, onEnter, options = {}) {
     last = now;
     if (approach?.arrived) {
       // Keep one complete frame at the destination before switching scenes.
+      const arrived=approach.kind;
       approach=null;
-      options.onTravel?.(false);
+      options.onTravel?.(false,arrived);
       frame = 0;
       if (!disposed && !paused) invalidate();
       return;
     }
     if (approach) advanceApproach(Math.min(.12,elapsed));
     let side = 0, forward = 0;
+    let topSpeed=0;
     for (const [code, key] of keys) {
+      if(elevationKeys[code]){
+        const amount=dt*.52;
+        setEyeLevel(camera.position.y+elevationKeys[code]*amount);
+        key.travel+=amount;
+        continue;
+      }
       const axis = direction(code);
       const speed = code.startsWith("Arrow") ? .47 : 1.45;
-      const amount = dt * (space ? .78 : speed);
+      const rate=space ? .78 : speed*preferences.keyboard;
+      topSpeed=Math.max(topSpeed,rate);
+      const amount=dt*rate;
       side += axis[0] * amount;
       forward += axis[1] * amount;
       key.travel += amount;
       if (key.turn !== space) key.mixed = true;
     }
     const joy = stick?.vector;
-    if (joy) {
-      const amount = dt * (space ? .78 : 1.45);
+    if (joy?.lengthSq()) {
+      const rate=space ? .78 : 1.45*preferences.joystick;
+      topSpeed=Math.max(topSpeed,rate);
+      const amount=dt*rate;
       side += joy.x * amount;
       forward -= joy.y * amount;
     }
     const length = Math.hypot(side, forward);
     if (length && !approach) {
-      const limit = Math.min(1, dt * (space ? .78 : 1.45) / length);
+      const limit = Math.min(1, dt * topSpeed / length);
       moveOrTurn(side, forward, limit, space);
     }
     if (disposed || paused) { frame = 0; return; }
@@ -259,6 +284,13 @@ export function createLobby(host, doors, onEnter, options = {}) {
       dirty=false;
       camera.updateMatrixWorld();
       syncZone();fitView();
+      if(zone==="grounds" && grounds.hits.length && options.onEntranceBearing) {
+        grounds.hits[0].getWorldPosition(entrancePoint);
+        camera.worldToLocal(entrancePoint);
+        const behind=entrancePoint.z>=0, side=Math.sign(entrancePoint.x) || 1;
+        entrancePoint.applyMatrix4(camera.projectionMatrix);
+        options.onEntranceBearing(behind ? side*2 : entrancePoint.x,behind ? 0 : entrancePoint.y);
+      }
       if(hoverPosition)updateHover(pick(hoverPosition));
       // The live canopy can use the procedural sky while its cloud atlas loads.
       // Keep the photographic opening still until the complete first view is ready.
@@ -309,9 +341,13 @@ export function createLobby(host, doors, onEnter, options = {}) {
     const key = keys.get(e.code);
     if (!key) return;
     keys.delete(e.code);
+    if(elevationKeys[e.code]){
+      if(performance.now()-key.start<175)setEyeLevel(camera.position.y+elevationKeys[e.code]*Math.max(0,.04-key.travel));
+      return;
+    }
     if (!key.mixed && key.turn === space && performance.now() - key.start < 175) {
       const [side, forward] = direction(e.code);
-      moveOrTurn(side, forward, Math.max(0, (space ? .078 : .14) - key.travel), space);
+      moveOrTurn(side, forward, Math.max(0, (space ? .078 : .14*preferences.keyboard) - key.travel), space);
     }
   }
   function blockedAt(distance) {
@@ -525,5 +561,6 @@ export function createLobby(host, doors, onEnter, options = {}) {
     dispose(true);
     throw error;
   }
-  return { dispose,setDoors,setPaused,enterDoor:enter,enterMuseum,exitMuseum,home };
+  return { dispose,setDoors,setPaused,enterDoor:enter,enterMuseum,exitMuseum,home,setEyeLevel,
+    get eyeLevel(){return {value:camera.position.y,min:.18,max:2.90};} };
 }
