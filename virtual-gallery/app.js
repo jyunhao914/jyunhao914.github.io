@@ -100,6 +100,7 @@ function disposeViewer(){
   viewer?.dispose();
   viewer=null;
   $("startRoomTour").disabled=true;
+  $("tourLaunch").hidden=true;
   $("nextStop").hidden=true;
   $("tourBar").hidden=true;
   $("visit").classList.remove("tour-active","tour-playing");
@@ -264,6 +265,7 @@ async function enter(workId,throughDoor=false) {
       let notice;
       canvas.addEventListener("webglcontextlost",()=>{
         if(n===seq && !notice) {
+          $("tourLaunch").hidden=true;
           $("startRoomTour").disabled=true;
           $("nextStop").hidden=true;
           if(museumTrip || !$("tourBar").hidden){viewer?.endTour();finishTourPresentation();}
@@ -274,6 +276,7 @@ async function enter(workId,throughDoor=false) {
       canvas.addEventListener("webglcontextrestored",()=>{
         if(n!==seq)return;
         $("startRoomTour").disabled=!roomWorks.length;
+        offerTourLaunch(visit,roomWorks.length);
         $("nextStop").hidden=roomWorks.length<2;
         const restoreFocus=notice?.contains(document.activeElement);
         notice?.remove();
@@ -288,6 +291,8 @@ async function enter(workId,throughDoor=false) {
         releaseDoor();
       }
       canvas.focus({preventScroll:true});
+      offerTourLaunch(visit,roomWorks.length);
+      if(!$("tourLaunch").hidden)$("tourLaunch").focus({preventScroll:true});
       if(museumTrip && isTourRoom(current.id,roomName)){
         await viewer.ready;
         if(n===seq && museumTrip && isTourRoom(current.id,roomName))viewer.startTour();
@@ -529,7 +534,7 @@ async function loadExhibitions() {
 // Keep existing exhibition bookmarks and express an individual room independently of its title.
 function visitUrl(show, room, view, work) {
   const url=new URL(location.href);
-  for (const key of ["room","view","work"]) url.searchParams.delete(key);
+  for (const key of ["room","view","work","tour"]) url.searchParams.delete(key);
   if(room && show && roomsOf(show).some(([other])=>other!==room))url.searchParams.set("room",room);
   if(view)url.searchParams.set("view",view);
   if(work)url.searchParams.set("work",work);
@@ -568,7 +573,7 @@ let directoryDate, dateTimer;
 let collectionReady=false;
 const doors=[];
 let incomingDoor;
-function loadRoomRenderer() {return import("./gallery.js?v=control79");}
+function loadRoomRenderer() {return import("./gallery.js?v=tour80");}
 const lobby=lobbyPage(door=>{
   incomingDoor=door;
   openRoom(door.show,door.room);
@@ -596,6 +601,7 @@ function showEntrance() {
   $("entranceLink").setAttribute("aria-current","page");
   const zone=new URL(location.href).searchParams.get("entry")==="lobby" ? "lobby" : "grounds";
   lobby.open(doors,zone,exit,expanded);
+  offerTourLaunch($("hallEntrance"),doors.length);
 }
 function restorePageFocus(target,exit) {
   const focus=()=>{if(target.getClientRects().length)target.focus({preventScroll:true});};
@@ -736,6 +742,7 @@ function drawEntrance() {
   $("hallStatus").textContent=list.childElementCount ? "開放參觀 · "+list.childElementCount+" 個展廳" : "目前休展，仍可參觀園區與大廳。";
   $("museumTour").disabled=!doors.length;
   lobby.setRooms(doors);
+  if(!$("hallEntrance").hidden)offerTourLaunch($("hallEntrance"),doors.length);
 }
 function entranceUrl(inside){
   const url=visitUrl();
@@ -841,6 +848,27 @@ async function openCollection() {
 }
 $("reloadDirectory").onclick=openCollection;
 let museumTrip=null, tourScreen=null;
+const launchQuery=new URLSearchParams(location.search);
+let invitedUrl=!privatePreview && !["#exhibits","#works"].includes(location.hash)
+  && launchQuery.get("tour")==="1" && launchQuery.get("view")!=="works" ? location.href : null;
+function offerTourLaunch(surface,hasWorks){
+  const button=$("tourLaunch");
+  if(!hasWorks || invitedUrl!==location.href){
+    if(button.parentElement===surface)button.hidden=true;
+    return;
+  }
+  button.textContent=surface===visit ? "開始全螢幕導覽" : "開始全館導覽";
+  if(button.parentElement!==surface)surface.append(button);
+  button.hidden=false;
+}
+function dismissLaunch(){
+  invitedUrl=null;$("tourLaunch").hidden=true;
+}
+$("tourLaunch").onclick=()=>($("tourLaunch").parentElement===visit ? $("startRoomTour") : $("museumTour")).click();
+document.addEventListener("pointerdown",e=>{
+  if(!$("tourLaunch").hidden && !$("tourLaunch").contains(e.target))dismissLaunch();
+},true);
+$("stage").addEventListener("gallerynavigate",dismissLaunch);
 function isTourRoom(showId,room) {
   const stop=museumTrip?.rooms[museumTrip.index];
   return stop && stop.id===showId && stop.room===room;
@@ -877,6 +905,7 @@ function openTourRoom() {
 }
 $("museumTour").onclick=()=>{
   if(!doors.length)return;
+  dismissLaunch();
   museumTrip={rooms:doors.map(d=>({id:d.show.id,room:d.room})),index:0};
   tourFullscreen();
   const trip=museumTrip;
@@ -884,6 +913,7 @@ $("museumTour").onclick=()=>{
 };
 $("startRoomTour").onclick=()=>{
   if(!viewer)return;
+  dismissLaunch();
   menu(false);
   if(!$("tourBar").hidden){viewer.pauseTour(false);return;}
   tourFullscreen();viewer.startTour();
@@ -891,21 +921,21 @@ $("startRoomTour").onclick=()=>{
 $("tourPause").onclick=()=>viewer?.pauseTour(visit.classList.contains("tour-playing"));
 $("tourNext").onclick=()=>viewer?.nextTourStop();
 $("tourStop").onclick=()=>{viewer?.endTour();finishTourPresentation();};
-$("stage").addEventListener("gallerytour",({detail:{state,index,count}})=>{
+$("stage").addEventListener("gallerytour",({detail:{state,index,position=index,count}})=>{
   const active=state==="playing" || state==="paused";
   const entering=active && !visit.classList.contains("tour-active");
   visit.classList.toggle("tour-active",active);
   visit.classList.toggle("tour-playing",state==="playing");
   $("tourBar").hidden=!active;
-  $("tourCount").textContent=(index+1)+" / "+count;
-  $("tourCount").setAttribute("aria-label","第 "+(index+1)+" 站，共 "+count+" 站");
+  $("tourCount").textContent=(position+1)+" / "+count;
+  $("tourCount").setAttribute("aria-label","第 "+(position+1)+" 站，共 "+count+" 站");
   $("tourPause").textContent=state==="playing" ? "暫停" : "繼續";
   const nextHall=museumTrip && museumTrip.index+1<museumTrip.rooms.length;
-  $("tourNext").textContent=index+1<count ? "下一站" : nextHall ? "下一廳" : "完成";
+  $("tourNext").textContent=position+1<count ? "下一站" : nextHall ? "下一廳" : "完成";
   $("startRoomTour").textContent=active ? "繼續自動導覽" : "全螢幕自動導覽";
   if(active){
     if(state==="paused" || entering)revealControls();
-    $("tourNotice").textContent=(state==="paused" ? "已暫停，" : "")+"第 "+(index+1)+" 站，"+$("focusTitle").textContent;
+    $("tourNotice").textContent=(state==="paused" ? "已暫停，" : "")+"第 "+(position+1)+" 站，"+$("focusTitle").textContent;
   } else if(state==="finished" && museumTrip && museumTrip.index+1<museumTrip.rooms.length) {
     const trip=museumTrip;
     trip.index++;
@@ -923,5 +953,5 @@ const guide=visitorGuide(()=>{
   return {zone:"catalogue"};
 },zone=>(zone==="room" ? $("startRoomTour") : $("museumTour")).click());
 applyRoute();
-if(!privatePreview && !new URLSearchParams(location.search).has("studio-preview"))guide.welcome();
+if(!invitedUrl && !privatePreview && !launchQuery.has("studio-preview"))guide.welcome();
 openCollection();

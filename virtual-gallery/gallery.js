@@ -1,3 +1,5 @@
+import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-camera.js?v=tour80";
+import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
 import {artworkDetails} from "./art-detail.js?v=focus75";
 import {mountFields} from "./mount-fields.js?v=desk33";
 import {mobileControls} from "./mobile-controls.js?v=stickspace20";
@@ -1004,6 +1006,49 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   marker.rotation.x = -Math.PI / 2;
   marker.visible = false;
   scene.add(marker);
+  function keepTourEyeInside(eye) {
+    eye.x=T.MathUtils.clamp(eye.x,-halfWidth+.4,halfWidth-.4);
+    eye.y=T.MathUtils.clamp(eye.y,.18,building.height-.18);
+    eye.z=T.MathUtils.clamp(eye.z,-halfDepth+.4,halfDepth-.4);
+    if(!blocked(eye.x,eye.z))return;
+    const dx=1.79-Math.abs(eye.x),back=eye.z+1.91,front=-.49-eye.z;
+    if(dx<Math.min(front,back))eye.x=eye.x<0 ? -1.79 : 1.79;
+    else eye.z=front<back ? -.49 : -1.91;
+  }
+  // For a rectangular bench the shortest unobstructed path uses at most two corners.
+  function benchDetour(start,end) {
+    if(!hasBench || start.equals(end))return null;
+    const ray=new T.Ray(),intersection=new T.Vector3();
+    function clear(a,b) {
+      const length=a.distanceTo(b);
+      if(length<.001)return true;
+      ray.origin.copy(a);ray.direction.subVectors(b,a).divideScalar(length);
+      return !ray.intersectBox(benchBounds,intersection) || a.distanceTo(intersection)>=length;
+    }
+    if(clear(start,end))return null;
+    const corners=[[-1.84,-1.95],[1.84,-1.95],[1.84,-.45],[-1.84,-.45]]
+      .map(([x,z])=>new T.Vector3(x,start.y,z));
+    let best=null,shortest=Infinity;
+    const span=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+    for(const first of corners) {
+      if(!clear(start,first))continue;
+      for(const last of corners) {
+        if(!clear(first,last) || !clear(last,end))continue;
+        const total=span(start,first)+span(first,last)+span(last,end);
+        if(total<shortest){shortest=total;best=first===last?[first]:[first,last];}
+      }
+    }
+    if(!best)return null;
+    const curve=new T.CurvePath();
+    let previous=start,covered=0;
+    for(const corner of best){
+      covered+=span(previous,corner);
+      corner.y=T.MathUtils.lerp(start.y,end.y,covered/shortest);
+      curve.add(new T.LineCurve3(previous,corner));previous=corner;
+    }
+    curve.add(new T.LineCurve3(previous,end));
+    return curve;
+  }
   function navigate(point, look = null) {
     const end = new T.Vector3(
       T.MathUtils.clamp(point.x, -halfWidth + .4, halfWidth - .4),
@@ -1013,41 +1058,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     if (blocked(end.x, end.z)) end.z = cam.position.z > -1.2 ? -0.54 : -1.86;
     marker.position.set(end.x, 0.014, end.z);
     marker.visible = !look;
-    let start = cam.position.clone(),
-      steps = [],
-      crosses = false;
-    for (let i = 1; i <= 40; i++) {
-      let t = i / 40;
-      if (
-        blocked(
-          T.MathUtils.lerp(start.x, end.x, t),
-          T.MathUtils.lerp(start.z, end.z, t),
-        )
-      ) {
-        crosses = true;
-        break;
-      }
-    }
-    if (crosses) {
-      const side = (start.x + end.x >= 0 ? 1 : -1) * 1.83;
-      steps.push(
-        new T.Vector3(
-          side,
-          start.y,
-          start.z >= -1.2 ? Math.max(start.z, -0.52) : Math.min(start.z, -1.88),
-        ),
-        new T.Vector3(
-          side,
-          start.y,
-          end.z >= -1.2 ? Math.max(end.z, -0.52) : Math.min(end.z, -1.88),
-        ),
-      );
-    }
-    const path = [start, ...steps, end],
-      curve = new T.CurvePath();
-    for (let i = 1; i < path.length; i++)
-      if (path[i].distanceTo(path[i - 1]) > 0.001)
-        curve.add(new T.LineCurve3(path[i - 1], path[i]));
+    const start=cam.position.clone(),curve=benchDetour(start,end) || new T.CurvePath();
+    if(!curve.curves.length && start.distanceToSquared(end)>1e-6)curve.add(new T.LineCurve3(start,end));
     // At the viewing position a second click may only need to turn the camera.
     const distance=curve.curves.length ? curve.getLength() : 0;
     travel = {
@@ -1144,11 +1156,13 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     cam.updateProjectionMatrix();
     if(tour){
       if(Math.abs(previousAspect-cam.aspect)>.01){
-        if(reading)syncReadingTrack(cam.position);
-        else {
-          tour.shot=null;tour.elapsed=0;tour.last=null;
-          focus(guide,tour.state==="playing");
-        }
+        if(reading && tour.phase==="roll" && !travel){
+          const progress=tour.rollClock??0;
+          syncReadingTrack(cam.position);
+          tour.frame=makeTourFrame();
+          tour.elapsed=1.1+progress*rollDuration();tour.last=null;
+        }else if(tour.state==="paused")tour.reframe=true;
+        else visitTourStop(tour.stop);
       }
       return;
     }
@@ -1350,7 +1364,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       onPick(null);
     }
   }
-  function startReading(x, animate) {
+  function startReading(x, animate, margin=1) {
     wheelZoom=null;zoomed=false;
     const g=groups[guide], a=works[guide];
     const angle=walls[a.wall || 0];
@@ -1363,8 +1377,9 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     const rollWidth=spec.isHandscroll ? spec.width : a.width;
     const faceCenter=g.position.clone().addScaledVector(normal,face.position.z).addScaledVector(axis,centerOffset);
     const halfAngle=T.MathUtils.degToRad(cam.fov/2);
-    const distance=a.height/(2*Math.tan(halfAngle));
-    const fieldWidth=a.height*cam.aspect;
+    const closest=margin>1 ? .30 : 0;
+    const distance=Math.max(closest,a.height*margin/(2*Math.tan(halfAngle)));
+    const fieldWidth=2*distance*Math.tan(halfAngle)*cam.aspect;
     const limit=Math.max(0,(rollWidth-fieldWidth)/2);
     x=T.MathUtils.clamp(x,-limit,limit);
     const origin=faceCenter.clone().addScaledVector(normal,distance);
@@ -1426,14 +1441,20 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     if (!travel) placeOnTrack();
     onRead(limit ? (reading.x+limit)/(2*limit) : .5);
   }
-  function changeWork(i,u,whole=false,animate=true) {
-    if (!works.length) return;
+  function selectWork(i,loadDetail) {
     hideWaypoints();
     reading=null;
-    guide = (i + works.length) % works.length;
+    const next=(i+works.length)%works.length;
+    if(!loadDetail && next!==guide)details.clear();
+    guide=next;
     const a=works[guide];
-    details.choose(mounted.get(a.id));
-    if (!onMove) onPick(a);
+    if(loadDetail)details.choose(mounted.get(a.id));
+    if(!onMove)onPick(a);
+    return a;
+  }
+  function changeWork(i,u,whole=false,animate=true) {
+    if (!works.length) return;
+    const a=selectWork(i,true);
     if (!onMove && !whole && followsWall(a)) {
       const spec=mounted.get(a.id).mount.userData.spec;
       const midpoint=spec.isHandscroll ? (spec.left+spec.right)/2 : 0;
@@ -1444,32 +1465,50 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     if(!onMove && !tour)host.dispatchEvent(new Event("gallerymanualfocus"));
     return a;
   }
-  function reportTour(state) {
-    host.dispatchEvent(new CustomEvent("gallerytour",{detail:{state,index:guide,count:works.length}}));
+  function reportTour(state,position=tour?.stop) {
+    host.dispatchEvent(new CustomEvent("gallerytour",{detail:{state,index:guide,position,count:works.length}}));
   }
   function endTour(completed=false) {
     if(!tour)return;
+    const position=tour.stop;
     tour=null;
     if(travel && reading)syncReadingTrack(cam.position);
     travel=null;
-    reportTour(completed ? "finished" : "off");
+    reportTour(completed ? "finished" : "off",position);
   }
-  function visitTourStop(index) {
-    if(index>=works.length){endTour(true);return;}
-    tour.elapsed=0;tour.last=null;tour.shot=null;tour.scroll=false;
-    changeWork(index,null,true,tour.state!=="paused");
+  function makeTourFrame(){
+    const next=groups[tour.order[tour.stop+1]];
+    return tourFraming(mounted.get(works[guide].id),cam,next?.position,tour.roll,keepTourEyeInside);
+  }
+  function reachTourPose(pose){
+    wheelZoom=null;
+    if(!reducedMotion.matches && tour.state==="playing")navigate(pose.eye,pose.aim);
+    else {travel=null;cam.position.copy(pose.eye);cam.lookAt(pose.aim);}
+  }
+  function visitTourStop(position) {
+    if(position>=tour.order.length){endTour(true);return;}
+    tour.stop=position;tour.elapsed=0;tour.last=null;tour.sequence=null;tour.phase="arrival";
+    tour.rollClock=0;tour.reframe=false;
+    const art=selectWork(tour.order[position],false);
+    tour.roll=0;
+    if(followsWall(art) && stillArtwork(art)){
+      const traditional=/手卷|長卷|書法|水墨|書畫/.test([art.mount,art.category,art.room].join(" "));
+      tour.roll=traditional ? 1 : -1;
+    }
+    tour.frame=makeTourFrame();
+    reachTourPose(tour.frame.arrival);
     reportTour(tour.state);
   }
   function startTour() {
     if(onMove || !works.length)return;
     blur();
-    tour={state:"playing"};
-    visitTourStop(guide>=0 ? guide : 0);
+    tour={state:"playing",order:exhibitionOrder(works,guide)};
+    visitTourStop(0);
   }
   function pauseTour(paused) {
     if(!tour || paused===(tour.state==="paused"))return;
     if(!paused && tour.reframe){
-      tour.reframe=false;tour.state="playing";visitTourStop(guide);return;
+      tour.state="playing";visitTourStop(tour.stop);return;
     }
     if(paused)tour.pausedAt=performance.now();
     else if(travel)travel.started+=performance.now()-tour.pausedAt;
@@ -1478,57 +1517,47 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     reportTour(tour.state);
   }
   document.addEventListener("visibilitychange",()=>{if(document.hidden)pauseTour(true);},{signal});
-  const tourEye=new T.Vector3();
-  function frameTourDetail(entry) {
-    const eye=cam.position.clone(),rotation=cam.quaternion.clone(), {g,face,a}=entry;
-    const at=face.getWorldPosition(new T.Vector3()),normal=face.getWorldDirection(new T.Vector3());
-    const distance=Math.max(.22,eye.clone().sub(at).dot(normal));
-    const fieldHeight=2*distance*Math.tan(T.MathUtils.degToRad(cam.fov/2));
-    const {w,h}=entry.mount.userData.spec;
-    const scale=T.MathUtils.clamp(Math.min(w/(fieldHeight*cam.aspect*.90),h/(fieldHeight*.90)),.28,.70);
-    const depth=Math.min(distance,Math.max(.22,distance*scale));
-    const ratio=depth/distance,detailHeight=fieldHeight*ratio,detailWidth=detailHeight*cam.aspect;
-    const overflowX=Math.max(0,(w-detailWidth)/2),overflowY=Math.max(0,(h-detailHeight)/2);
-    // Start at the top of tall writing or the left of a wide composition. Limit the
-    // distance to one close-up field so a narrow phone never races across an image.
-    const sweep=overflowY/h>=overflowX/w
-      ? new T.Vector3(0,Math.min(overflowY,detailHeight*.47),0)
-      : new T.Vector3(-Math.min(overflowX,detailWidth*.47),0,0);
-    sweep.applyQuaternion(g.quaternion);
-    const detail=at.clone().addScaledVector(normal,depth);
-    const facing=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(detail,at,cam.up));
-    return {eye,rotation,detail,facing,sweep,ratio,long:followsWall(a)};
+  reducedMotion.addEventListener("change",()=>{
+    if(!tour)return;
+    if(tour.state==="paused")tour.reframe=true;
+    else visitTourStop(tour.stop);
+  },{signal});
+  function rollDuration(){
+    return reducedMotion.matches?5.8:Math.max(5,2*reading.limit/(.34*Math.max(.01,reading.fieldWidth)));
   }
   function advanceTour(now) {
     if(!tour || tour.state!=="playing" || travel || document.hidden)return;
-    if(!tour.shot){
-      tour.shot=frameTourDetail(mounted.get(works[guide].id));
-    }
-    if(tour.last!=null)tour.elapsed+=Math.min(.25,(now-tour.last)/1000);
+    if(tour.last!=null)tour.elapsed+=Math.min(.25,Math.max(0,(now-tour.last)/1000));
     tour.last=now;
-    const shot=tour.shot,t=tour.elapsed;
-    if(!reducedMotion.matches && shot.long){
-      if(!tour.scroll && t>=2.4){
-        tour.scroll=true;tour.elapsed=0;tour.last=null;
-        startReading(Infinity,true);
-      } else if(tour.scroll && reading) {
-        const span=2*reading.limit;
-        const duration=Math.max(4,span/(.34*Math.max(.01,reading.fieldWidth)));
-        panTo(reading.limit-span*T.MathUtils.clamp((t-1)/duration,0,1));
-        if(t>=duration+2.5)visitTourStop(guide+1);
+    if(tour.phase==="arrival"){
+      if(tour.elapsed<1.3)return;
+      const entry=mounted.get(works[guide].id);
+      details.choose(entry);
+      tour.elapsed=0;tour.last=null;
+      if(tour.roll){
+        tour.phase="roll";
+        startReading(tour.roll*Infinity,!reducedMotion.matches,1.14);
+      }else{
+        tour.phase="view";
+        tour.sequence=artworkSequence(tour.frame,reducedMotion.matches,benchDetour);
       }
-    } else {
-      if(!reducedMotion.matches){
-        const ease=T.MathUtils.smootherstep(t,1.5,5.8);
-        const blend=shot.ratio<.999 ? (1-shot.ratio**ease)/(1-shot.ratio) : ease;
-        const pan=1-2*T.MathUtils.smootherstep(t,4.8,9.2);
-        tourEye.copy(shot.detail).addScaledVector(shot.sweep,pan).lerp(shot.eye,1-blend);
-        constrainSightline(shot.eye,tourEye);
-        cam.position.copy(tourEye);
-        cam.quaternion.slerpQuaternions(shot.rotation,shot.facing,blend);
-      }
-      if(t>=(reducedMotion.matches ? 7.5 : 10.4))visitTourStop(guide+1);
+      return;
     }
+    const t=tour.elapsed;
+    if(tour.phase==="view"){
+      playArtworkSequence(cam,tour.sequence,t);
+      if(t>=tour.sequence.total)visitTourStop(tour.stop+1);
+    }else if(tour.phase==="roll"){
+      const duration=rollDuration();
+      const clock=T.MathUtils.clamp((t-1.1)/duration,0,1);
+      tour.rollClock=clock;
+      const progress=reducedMotion.matches?Math.floor(clock*2)/2:glide(clock);
+      panTo(tour.roll*reading.limit*(1-2*progress));
+      if(t>=1.1+duration+(reducedMotion.matches?2.5:1.4)){
+        tour.phase="departure";tour.elapsed=0;tour.last=null;reading=null;
+        reachTourPose(tour.frame.departure);
+      }
+    }else if(t>=.80)visitTourStop(tour.stop+1);
   }
   const entryLook=e=>turn(-e.detail.dx*.003,-e.detail.dy*.003);
   host.addEventListener("entrylook",entryLook,{signal});
@@ -1541,7 +1570,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     neighbours,visitNeighbour,stepView,
     get eyeLevel(){return {value:cam.position.y,min:.18,max:building.height-.18,pitch:T.MathUtils.radToDeg(cam.rotation.x),pitchLimit:69};},
     setEyeLevel,setViewAngles,startTour,pauseTour,endTour,showWaypoints,hideWaypoints,
-    nextTourStop(){if(tour)visitTourStop(guide+1);},
+    nextTourStop(){if(tour)visitTourStop(tour.stop+1);},
     seek(fraction) { endTour();wheelZoom=null; if (reading) panTo((fraction*2-1)*reading.limit); },
     overview() {
       endTour();

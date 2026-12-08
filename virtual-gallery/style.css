@@ -827,3 +827,9 @@ header nav a[aria-current="page"] {box-shadow:inset 0 -2px #26445a;font-weight:6
 #quickNavSlot #directNavigation > button span {display:none}
 #quickNavSlot #directNavigation button {border-top:1px solid #edece22e}
 #quickNavSlot .step-controls {display:grid;grid-template-columns:1fr 1fr;grid-column:1 / -1}
+
+#tourLaunch {
+  position:absolute;left:50%;bottom:max(28px,env(safe-area-inset-bottom));transform:translateX(-50%);
+  z-index:8;min-height:44px;padding:8px 18px;white-space:nowrap;border-radius:24px;
+  color:#fff;background:#192b31ec;border:1px solid #e4eeea70;
+}
