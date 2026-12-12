@@ -1,5 +1,5 @@
 import * as T from "./vendor/three.module.js";
-import {mountSpec,scrollBands,handscrollBands,albumPanels,mirrorBands,frameProfiles} from "./mount-spec.js?v=real82";
+import {mountSpec,scrollBands,handscrollBands,albumPanels,mirrorBands,frameProfiles} from "./mount-spec.js?v=mount83";
 
 // Average colours sampled from the mounting textiles and wood, visible during the first draw.
 const mountColours={"ash":"#dadada", "brocade":"#e0e0e0", "brush":"#f1f1f1", "cotton":"#efefef", "floral-twill":"#e6e6e6", "linen":"#dedede", "mottled-paper":"#ede8d9", "oak":"#d8d8d8", "plain-silk":"#ededed", "teak":"#dbdbdb", "walnut":"#dadada"};
@@ -133,7 +133,6 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     putMesh(g,"box-liner",mitredRing(width+2*lining,height+2*lining,lining,returnDepth,s.boxFloorZ,
       [[0,1],[1,1],[1,0]],period[kind]),new T.MeshStandardMaterial({
         ...surface(kind,.42),color:s.linerColor,roughness:.94,vertexColors:true}));
-    if(s.scrollCase)return;
     if(s.floatLift>0) {
       const inset=Math.min(.018,s.w*.07,s.h*.07);
       const block=putMesh(g,"box-spacer",new T.BoxGeometry(s.w-2*inset,s.h-2*inset,s.floatLift),
@@ -159,7 +158,7 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
       transparent:true,opacity:anti ? .033 : .063,depthWrite:false});
     // The nearby windows have appreciable parallax. Trace the reflected
     // ray to the actual bays, sharing the wall's daylight and court geometry.
-    glass.customProgramCacheKey=()=>westWindow?"case-west":"case-room";
+    glass.customProgramCacheKey=()=>westWindow?"glazing-west":"glazing-room";
     glass.onBeforeCompile=shader=>{
       if(westWindow) {
         const {plane,halfLength,pitch,openingWidth,tint,level}=westWindow;
@@ -315,21 +314,6 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     };
     putMesh(g,"frame-rail",mitredRing(s.width,s.height,f,depth,backZ,
       frameProfiles[s.profile],period[kind]||[1,1],s.profile==="浮框"),m);
-  }
-  function encloseScroll(g,s) {
-    const shell=new T.Group();
-    shell.name="scroll-case";
-    shell.position.y=s.caseY;
-    g.add(shell);
-    boxInterior(shell,s);
-    frameRail(shell,s);
-    const haze=Math.min(.021,s.rodDiameter*.34);
-    const liner=softShadow(g,"silk-on-linen",s.scrollWidth,s.scrollHeight,haze,.40,s.boxFloorZ+.0008);
-    liner.position.set(.004,(s.head+s.foot)/2-haze*1.16,s.boxFloorZ+.0008);
-    // The roller bears on the liner, and the head rail projects to the silk.
-    const stop=putMesh(g,"scroll-case-bracket",new T.BoxGeometry(.028,.012,s.faceZ-s.boxFloorZ),
-      new T.MeshStandardMaterial({color:0x9d8357,roughness:.46,metalness:.55}));
-    stop.position.set(0,s.head+.068,(s.faceZ+s.boxFloorZ)/2);
   }
   function scroll(g,s) {
     const sw=s.scrollWidth, h=s.h, z=s.faceZ-.0013, top=s.head, foot=s.foot;
@@ -535,7 +519,7 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     return shadow;
   }
   function contact(g,s,a) {
-    const openScroll=s.isScroll && !s.scrollCase;
+    const openScroll=s.isScroll;
     const w=openScroll ? s.scrollWidth : s.width,h=openScroll ? s.scrollHeight : s.height;
     const depth=openScroll ? Math.min(s.depth,s.rodDiameter) : s.depth;
     const spread=s.isBoard ? .0015+s.wallStandoff*.42+depth*.15 : .013+Math.min(depth,.22)*.34;
@@ -544,7 +528,6 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     shadow.userData.wallZ=wallZ;
     if(s.isHandscroll || s.isAlbum)shadow.position.x+=(s.left+s.right)/2;
     if(s.isAlbum)shadow.position.y+=(s.top+s.bottom)/2;
-    if(s.scrollCase)shadow.position.y+=s.caseY;
     if(openScroll)shadow.position.y+=(s.head+s.foot)/2;
     const cast=softShadow(g,"mount-cast",w,h,spread*.64,.4,wallZ);
     cast.userData.origin=shadow.position.clone();
@@ -566,11 +549,11 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     shadow.visible=cast.visible=lift>0 && lift<.35;
     const rig=group.getObjectByName("scroll-suspension");
     if(!rig)return;
-    const rise=s.scrollCase ? .068 : Math.min(.162,s.scrollWidth*.149,ceiling-a.y-s.head-.073);
-    rig.visible=s.scrollCase || rise>.036 && Math.abs(a.rotate||0)<.1 && lift<.22;
+    const rise=Math.min(.162,s.scrollWidth*.149,ceiling-a.y-s.head-.073);
+    rig.visible=rise>.036 && Math.abs(a.rotate||0)<.1 && lift<.22;
     if(!rig.visible)return;
-    const pin=rig.getObjectByName("scroll-pin"),tip=new T.Vector3(0,s.head+rise,s.scrollCase?s.faceZ:wallZ+.023);
-    pin.position.set(0,tip.y,s.scrollCase?s.faceZ-.004:wallZ+.016);
+    const pin=rig.getObjectByName("scroll-pin"),tip=new T.Vector3(0,s.head+rise,wallZ+.023);
+    pin.position.set(0,tip.y,wallZ+.016);
     pin.scale.y=.032;
     const up=new T.Vector3(0,1,0);
     for(const child of rig.children)if(child.userData.anchor){
@@ -586,7 +569,7 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     if(s.isBoard)board(group,s);
     else if(s.isAlbum)album(group,s);
     else if(s.isHandscroll)handscroll(group,s);
-    else if(s.isScroll){scroll(group,s);if(s.scrollCase)encloseScroll(group,s);}
+    else if(s.isScroll)scroll(group,s);
     else frame(group,s);
     contact(group,s,a);
     return group;

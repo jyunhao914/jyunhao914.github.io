@@ -31,16 +31,16 @@ function number(value, fallback) {
 function select(value, choices) { return choices.includes(value) ? value : choices[0]; }
 function color(value, fallback) { return /^#[\da-f]{6}$/i.test(value) ? value : fallback; }
 
-export const walnutScrollCase=Object.freeze({
-  mount:"框內掛軸",frame:"木框",profile:"立體盒框",woodSpecies:"胡桃木",frameColor:"#51372a",
-  frameWidth:.027,depth:.108,glazing:"低反射玻璃",surfaceSheen:.28,matMaterial:"亞麻",
-  linerColor:"#948978",matColor:"#dfd8c9"
-});
+// Import the retired hybrid style as an unframed hanging. Keep the
+// original record untouched when opening an older exhibition or backup.
+export function mountKind(name) {
+  return name==="框內掛軸" ? "掛軸" : name;
+}
 export function mountSpec(a) {
   const w=number(a.width,1), h=number(a.height,1);
   const isAcrylic=a.mount==="壓克力面裱", isBoard=isAcrylic || a.mount==="無框板裱";
-  const scrollCase=a.mount==="框內掛軸",isScroll=scrollCase || a.mount === "掛軸", isHandscroll=a.mount === "手卷";
-  const frame=scrollCase && a.frame==="無框" ? "木框" : isBoard ? "無框" : select(a.frame,["木框","金屬框","無框"]);
+  const isScroll=mountKind(a.mount) === "掛軸", isHandscroll=a.mount === "手卷";
+  const frame=isBoard || isScroll || isHandscroll ? "無框" : select(a.frame,["木框","金屬框","無框"]);
   const boardMaterial=select(a.boardMaterial,["鋁複合板","發泡板","木質板"]);
   const naturalEdge={"鋁複合板":"#424749","發泡板":"#e7e6df","木質板":"#b58d61"};
   const boardEdgeColor=color(a.boardEdgeColor,naturalEdge[boardMaterial]);
@@ -48,14 +48,11 @@ export function mountSpec(a) {
   const wallStandoff=Math.min(.12,number(a.wallStandoff,.018));
   const acrylicThickness=Math.max(.001,Math.min(.03,number(a.acrylicThickness,.006)));
   const isAlbum=a.mount==="冊頁", isMirror=a.mount==="鏡片";
-  const frameWidth=scrollCase ? Math.max(.008,number(a.frameWidth,.027)) : !isScroll && !isHandscroll && !isAlbum && frame!=="無框" ? number(a.frameWidth,.06) : 0;
+  const frameWidth=!isScroll && !isHandscroll && !isAlbum && frame!=="無框" ? number(a.frameWidth,.06) : 0;
   const mat=isBoard ? 0 : number(a.mat,.07);
+  const depth=isBoard ? boardThickness+(isAcrylic ? acrylicThickness : 0) : isScroll ? number(a.rodDiameter,.054)+.002 : isHandscroll ? .05 : number(a.depth,.05);
   const topBorder=number(a.topBorder,.29), bottomBorder=number(a.bottomBorder,.19);
   const rodDiameter=number(a.rodDiameter,.054);
-  // The pocket must clear the roller, mounting pin and glass even after
-  // increasing the axle diameter in the editor. Sizes stay in metres.
-  const minDepth=scrollCase ? Math.ceil((rodDiameter+.031)/.90*1000)/1000 : .01;
-  const depth=isBoard ? boardThickness+(isAcrylic ? acrylicThickness : 0) : scrollCase ? Math.max(minDepth,number(a.depth,.108)) : number(a.depth,.05);
   const scrollWidth=w+mat*2, scrollHeight=h+topBorder+bottomBorder;
   const head=h/2+topBorder, foot=-h/2-bottomBorder;
   const battenHeight=Math.min(.025,rodDiameter*.26);
@@ -78,10 +75,7 @@ export function mountSpec(a) {
     rect(1.44*coreRadius,handHeight,0,sheetRight)];
   const mirrorEnd=Math.min(.5,number(a.mirrorEnd,.12));
   const borderX=isMirror && w>h ? mirrorEnd : mat, borderY=isMirror && w<=h ? mirrorEnd : mat;
-  const caseTop=head+.105+battenHeight/2, caseBase=foot-rodDiameter/2-.048;
-  const caseY=(caseTop+caseBase)/2;
-  const innerW=scrollCase?scrollWidth+2*(finialLength+.038):w+2*borderX;
-  const innerH=scrollCase?caseTop-caseBase:h+2*borderY;
+  const innerW=w+2*borderX,innerH=h+2*borderY;
   const albumStyle=select(a.albumStyle,["經摺裝","蝴蝶裝","推篷裝"]);
   const albumLeafColor=color(a.albumLeafColor,"#e5dcc4"), albumCoverColor=color(a.albumCoverColor,"#54635d");
   const leafW=w+mat*2,leafH=h+mat*2, gap=Math.min(.012,.018*Math.min(leafH,leafW)), lip=Math.min(.014,.024*Math.min(leafW,leafH));
@@ -101,14 +95,14 @@ export function mountSpec(a) {
   const albumBottom=isAlbum ? Math.min(...albumLeaves.map(p=>p.y-p.h/2))-lip : 0;
   const albumTop=isAlbum ? Math.max(...albumLeaves.map(p=>p.y+p.h/2))+lip : 0;
   const albumCover=rect(albumRight-albumLeft,albumTop-albumBottom,(albumTop+albumBottom)/2,(albumRight+albumLeft)/2);
-  const rects=scrollCase ? [rect(innerW+2*frameWidth,innerH+2*frameWidth,caseY)] : isAlbum ? [albumCover] : isHandscroll ? handRects : isScroll ? [
+  const rects=isAlbum ? [albumCover] : isHandscroll ? handRects : isScroll ? [
     rect(scrollWidth,scrollHeight,(head+foot)/2),
     rect(scrollWidth,battenHeight,head),
     rect(scrollWidth+finialLength*2,rodDiameter,foot)
   ] : [rect(innerW+2*frameWidth,innerH+2*frameWidth)];
   const left=Math.min(...rects.map(r=>r.x-r.w/2)), right=Math.max(...rects.map(r=>r.x+r.w/2));
   const bottom=Math.min(...rects.map(r=>r.y-r.h/2)), top=Math.max(...rects.map(r=>r.y+r.h/2));
-  const profile=scrollCase?"立體盒框":select(a.profile,["平框","斜面框","階梯框","浮框","圓弧框","內凹框","立體盒框"]);
+  const profile=select(a.profile,["平框","斜面框","階梯框","浮框","圓弧框","內凹框","立體盒框"]);
   const scrollStyle=select(a.scrollStyle,["一色裱","二色裱","三色裱","文人裱","宣和裱"]);
   const woodSpecies=select(a.woodSpecies,["胡桃木","白橡木","梣木","柚木"]);
   const surfaceCover=select(a.surfaceCover,["原材","包膜"]), filmPattern=select(a.filmPattern,["素色","木紋","髮絲紋","織紋"]);
@@ -123,9 +117,9 @@ export function mountSpec(a) {
   const paperThickness=Math.min(.0012,depth*.065);
   const maxLift=Math.max(0,Math.min(.2,glassZ-boxFloorZ-paperThickness-Math.min(.004,depth*.09)));
   const floatLift=Math.min(maxLift,number(a.floatLift,.009));
-  const faceZ=scrollCase?boxFloorZ+rodDiameter+.007:isBoard ? backZ+boardThickness : isBox ? boxFloorZ+floatLift+paperThickness : backZ+depth*(frameWidth ? .73 : 1);
+  const faceZ=isBoard ? backZ+boardThickness : isBox ? boxFloorZ+floatLift+paperThickness : backZ+depth*(frameWidth ? .73 : 1);
   const frontZ=isBoard ? backZ+depth : Math.max(faceZ,backZ+depth);
-  const glazing=scrollCase && !a.glazing?"低反射玻璃":select(a.glazing,["無罩","透明壓克力","低反射玻璃"]);
+  const glazing=isScroll || isHandscroll ? "無罩" : select(a.glazing,["無罩","透明壓克力","低反射玻璃"]);
   const matColor=color(a.matColor,"#eee8d8");
   const shade=matColor.slice(1).match(/../g).map(v=>Math.round(parseInt(v,16)*.84).toString(16).padStart(2,"0")).join("");
   const linerColor=color(a.linerColor,"#"+shade);
@@ -133,7 +127,7 @@ export function mountSpec(a) {
     isBoard,isAcrylic,boardMaterial,boardEdgeColor,boardThickness,wallStandoff,acrylicThickness,panelWallZ,frontZ,
     isAlbum,isMirror,albumStyle,albumLeafColor,albumCoverColor,albumLeaves,albumCover,albumGap:gap,mirrorEnd,borderX,borderY,innerW,innerH,
     isHandscroll,handscrollStyle,headLength,tailLength,handHeight,handParts,divider,sheetLeft,sheetRight,coreRadius,endProjection,
-    scrollCase,caseY,minDepth,isScroll,isBox,boxFloorZ,glassZ,paperThickness,maxLift,floatLift,glazing,linerColor,frame,frameWidth,mat,depth,backZ,faceZ,topBorder,bottomBorder,rodDiameter,finialLength,battenHeight,
+    isScroll,isBox,boxFloorZ,glassZ,paperThickness,maxLift,floatLift,glazing,linerColor,frame,frameWidth,mat,depth,backZ,faceZ,topBorder,bottomBorder,rodDiameter,finialLength,battenHeight,
     scrollWidth,scrollHeight,head,foot,profile,scrollStyle,woodSpecies,surfaceCover,filmPattern,metalFinish,surfaceSheen,
     matMaterial,silkPattern,rodMaterial,frameColor:color(a.frameColor,frame==="金屬框" ? metalColors[metalFinish] : woodColors[woodSpecies]),
     matColor,silkColor:color(a.silkColor,"#c8ba94"),

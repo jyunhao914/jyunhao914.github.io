@@ -1,4 +1,4 @@
-import {hangingSystem} from "./gallery-hanging.js?v=real82";
+import {hangingSystem} from "./gallery-hanging.js?v=mount83";
 import {makeLabel,refreshLabel,placeLabels} from "./wall-label.js?v=real82";
 import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-camera.js?v=wide81";
 import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
@@ -7,9 +7,9 @@ import {mountFields} from "./mount-fields.js?v=desk33";
 import {mobileControls} from "./mobile-controls.js?v=stickspace20";
 import {elevationKeys,preferences} from "./visitor-controls.js?v=real82";
 import {floorWaypoints} from "./viewing-points.js?v=control79";
-import {roomSize} from "./room-size.js?v=real82";
+import {roomSize} from "./room-size.js?v=mount83";
 import * as T from "./vendor/three.module.js";
-import {mountRenderer, disposeMount} from "./mount-render.js?v=real82";
+import {mountRenderer, disposeMount} from "./mount-render.js?v=mount83";
 import { architecture } from "./architecture.js?v=real82";
 import { createFloorReflection } from "./lobby-floor-reflection.js?v=real82";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
@@ -241,7 +241,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   function mountedSurfaceTarget(g,a,spec) {
     if(onMove && !spec.isHandscroll && !spec.isAlbum)return null;
     // The silk above a hanging scroll and the mat around a frame belong to the work.
-    const width=spec.isScroll && !spec.scrollCase ? spec.scrollWidth : spec.width;
+    const width=spec.isScroll ? spec.scrollWidth : spec.width;
     const strip=new T.Mesh(new T.PlaneGeometry(width,spec.height),new T.MeshBasicMaterial());
     strip.name=spec.isHandscroll ? "handscroll-hit" : spec.isAlbum ? "album-hit" : "mount-hit";
     strip.visible=false;

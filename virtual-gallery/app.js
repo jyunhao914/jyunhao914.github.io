@@ -243,17 +243,10 @@ async function enter(workId,throughDoor=false) {
   }
   try {
     let { gallery } = await loadRoomRenderer();
-    // The comparison link is display-only. Never alter the published objects
-    // or apply the sample treatment to the curator's private preview.
-    let displayed=roomWorks;
-    if(!privatePreview && roomName==="書法展廳" && new URL(location.href).searchParams.get("display")==="case"){
-      const {walnutScrollCase}=await import("./mount-spec.js?v=real82");
-      displayed=roomWorks.map(a=>a.mount==="掛軸" ? Object.assign(Object.create(a),walnutScrollCase) : a);
-    }
     if (n === seq)
       viewer = gallery(
         $("stage"),
-        displayed,
+        roomWorks,
         showFocus,
         undefined,
         fraction => {
@@ -586,7 +579,7 @@ let directoryDate, dateTimer;
 let collectionReady=false;
 const doors=[];
 let incomingDoor;
-function loadRoomRenderer() {return import("./gallery.js?v=real82");}
+function loadRoomRenderer() {return import("./gallery.js?v=mount83");}
 const lobby=lobbyPage(door=>{
   incomingDoor=door;
   openRoom(door.show,door.room);

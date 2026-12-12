@@ -1,5 +1,5 @@
 import { mountChoices } from "../mount-fields.js?v=desk33";
-import { mountSpec, walnutScrollCase, frameProfiles, scrollBands, handscrollBands, albumPanels, mirrorBands } from "../mount-spec.js?v=real82";
+import { mountSpec, mountKind, frameProfiles, scrollBands, handscrollBands, albumPanels, mirrorBands } from "../mount-spec.js?v=mount83";
 
 const framePalettes = [
   ["胡桃與暖白", { frameColor: "#624532", matColor: "#f3ebd9" }],
@@ -68,8 +68,8 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
     if(outerSize.textContent!==outerText)outerSize.textContent=outerText;
     const isScroll=spec.isScroll, isHand=spec.isHandscroll, textile=isScroll || isHand;
     const album=spec.isAlbum, mirror=spec.isMirror, board=spec.isBoard, frameMount=!textile && !album && !board;
-    const isFramed = spec.scrollCase || frameMount && art.frame !== "無框";
-    const formName = spec.scrollCase ? spec.frame+"內掛軸" : isScroll ? spec.scrollStyle+"掛軸" : isHand ? spec.handscrollStyle :
+    const isFramed = frameMount && art.frame !== "無框";
+    const formName = isScroll ? spec.scrollStyle+"掛軸" : isHand ? spec.handscrollStyle :
       album ? spec.albumStyle+"冊頁" : board || mirror ? art.mount :
       isFramed ? spec.frame+"・"+spec.profile : "無框";
     if(current.textContent!==formName)current.textContent=formName;
@@ -79,10 +79,10 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
     const visibility = {
       scroll:isScroll, hand:isHand, textile, album, mirror, silk:textile || mirror, board,
       acrylic:spec.isAcrylic, trim:!board, extraSizes:isFramed || textile || mirror, finishable:isFramed || board,
-      picture:frameMount || spec.scrollCase, framed:isFramed, moulding:isFramed && !spec.scrollCase, card:spec.scrollCase || frameMount && !mirror, materials:!album,
-      paperColor:spec.scrollCase || isHand || frameMount && !mirror,
+      picture:frameMount, framed:isFramed, card:frameMount && !mirror, materials:!album,
+      paperColor:isHand || frameMount && !mirror,
       wood: isFramed && art.frame !== "金屬框", metal: isFramed && art.frame === "金屬框",
-      lift: spec.isBox && !spec.scrollCase, box: isFramed && spec.profile === "立體盒框",
+      box: isFramed && spec.profile === "立體盒框",
       film: isFramed && spec.surfaceCover === "包膜",
       accent: isHand || isScroll && spec.scrollStyle !== "一色裱",
       third: isHand || isScroll && ["三色裱", "宣和裱"].includes(spec.scrollStyle),
@@ -98,11 +98,7 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
       isHand ? "引首與拖尾紙色" : visibility.box ? "背板色" : "卡紙色";
     host.querySelector('[data-mount-field="matMaterial"]').parentElement.firstChild.textContent =
       visibility.box ? "背板材質" : "卡紙材質";
-    host.querySelector('[data-mount-field="floatLift"]').max=availableLiftCm(spec);
-    host.querySelector('[data-mount-field="depth"]').min=+(spec.minDepth*100).toFixed(2);
-    host.querySelector('[data-mount-field="frameWidth"]').min=spec.scrollCase ? .8 : 0;
-    const noFrame=host.querySelector('[data-mount-field="frame"] option[value="無框"]');
-    noFrame.hidden=noFrame.disabled=spec.scrollCase;
+    host.querySelector('[data-mount-field="floatLift"]').max = availableLiftCm(spec);
     host.querySelector('[data-mount-field="thirdColor"]').parentElement.firstChild.textContent =
       isHand ? "隔水細邊色" : spec.scrollStyle === "宣和裱" ? "仿古細邊色" : "副隔水色";
     if(board) {
@@ -126,8 +122,8 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
     for (const input of host.querySelectorAll("[data-mount-field]")) {
       const key = input.dataset.mountField;
       let value = spec[key] ?? art[key];
-      if (key === "mount") value = board ? art.mount : album ? "冊頁" : mirror ? "鏡片" : isHand ? "手卷" : isScroll ? art.mount : "畫框";
-      if (key === "frame") value = spec.frame;
+      if (key === "mount") value = board ? art.mount : album ? "冊頁" : mirror ? "鏡片" : isHand ? "手卷" : isScroll ? "掛軸" : "畫框";
+      if (key === "frame") value = art.frame || "木框";
       if (key === "finish") value = art.finish || "霧面";
       const factor=Number(input.dataset.factor) || (key==="surfaceSheen" ? 100 : 1);
       if(factor!==1)value=+(value*factor).toFixed(2);
@@ -140,7 +136,7 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
       spec.surfaceCover === "包膜" && isFramed ? spec.filmPattern + "包膜" : "",
     ].filter(Boolean).join(" · ");
     materialValue.textContent = materialLabel;
-    const spanLabel = spec.scrollCase ? "框寬" : textile || album || mirror ? "留邊" : isFramed ? "框寬" : "卡紙";
+    const spanLabel = textile || album || mirror ? "留邊" : isFramed ? "框寬" : "卡紙";
     const spanCm = cmFormat.format(100 * (isFramed && !mirror ? spec.frameWidth : spec.mat));
     sizeValue.textContent = spanLabel + " " + spanCm + " 公分";
     const palettes = album ? albumPalettes : mirror ? mirrorPalettes : textile ? scrollPalettes : framePalettes;
@@ -176,15 +172,16 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
   }
   function apply(patch, gesture) {
     const delta = {...patch};
+    if (delta.mount) delta.mount=mountKind(delta.mount);
+    if (["掛軸","手卷"].includes(delta.mount)) {
+      Object.assign(delta,{frame:"無框",frameWidth:0,glazing:"無罩"});
+    }
     if (delta.profile === "立體盒框" && art.profile !== delta.profile && !("depth" in delta) && art.floatLift == null) {
       delta.depth = Math.max(.06, mountSpec(art).depth);
       delta.floatLift = .01;
     }
     const next = mountSpec({...art,...delta});
-    if(next.scrollCase) {
-      if(next.depth!==(delta.depth ?? art.depth))delta.depth=next.depth;
-      if(next.frameWidth!==(delta.frameWidth ?? art.frameWidth))delta.frameWidth=next.frameWidth;
-    }else if (next.isBox) {
+    if (next.isBox) {
       const lift = Math.min(next.floatLift, availableLiftCm(next) / 100);
       if (lift !== (delta.floatLift ?? art.floatLift)) delta.floatLift = lift;
     }
@@ -324,11 +321,10 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
       if (input.dataset.factor || key==="surfaceSheen") value=Number(value)/Number(input.dataset.factor || 100);
       if (art[key] === value) return;
       const delta = { [key]: value };
-      if(key==="mount" && value==="框內掛軸")Object.assign(delta,walnutScrollCase);
       if (key === "frame" && art.frame === "無框" && value !== "無框" && !(art.frameWidth > 0))
         delta.frameWidth = .04;
       if (key === "finish") delta.surfaceSheen = null;
-      if (key === "mount" && ["畫框","鏡片"].includes(value) && art.frame === "無框" && !art.profile) {
+      if (key === "mount" && ["畫框","鏡片"].includes(value) && (["掛軸","手卷"].includes(mountKind(art.mount)) || art.frame === "無框" && !art.profile)) {
         delta.frame = "木框";
         if (!(art.frameWidth > 0)) delta.frameWidth = .04;
       }
@@ -361,7 +357,7 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
     else openSections.delete("自訂裝裱細節");
   };
   const form = section();
-  select(form, "mount", "裝裱方式", ["畫框", "掛軸", "框內掛軸", "手卷", "冊頁", "鏡片", "無框板裱", "壓克力面裱"]);
+  select(form, "mount", "裝裱方式", ["畫框", "掛軸", "手卷", "冊頁", "鏡片", "無框板裱", "壓克力面裱"]);
   select(form, "frame", "框材", ["木框", "金屬框", "無框"], "picture");
   const boards=section(undefined,"board");
   const mm=(key,label,min,max,when)=>control(boards,key,label+"（mm）",{type:"number",min,max,factor:1000},when);
@@ -381,7 +377,7 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
   }
   crossSection.append(elem("strong","側面剖面　牆 → 作品正面"),sectionBar,caption);
   boards.after(crossSection);
-  shapeSamples("profile", "框型", "moulding");
+  shapeSamples("profile", "框型", "framed");
   shapeSamples("scrollStyle", "裱式小樣", "scroll");
   shapeSamples("handscrollStyle", "手卷小樣", "hand");
   shapeSamples("albumStyle", "冊頁單開小樣", "album");
@@ -423,9 +419,8 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
   const restore = elem("button", "恢復原材色", "mount-restore");
   restore.type = "button";
   restore.onclick = () => {
-    const palette=art.mount==="掛軸" || art.mount==="手卷"
+    const palette=mountKind(art.mount)==="掛軸" || art.mount==="手卷"
       ? {silkColor:"", accentColor:"", thirdColor:"", rodColor:""} : {frameColor:"", matColor:"", linerColor:""};
-    if(art.mount==="框內掛軸")Object.assign(palette,{silkColor:"",accentColor:"",thirdColor:"",rodColor:""});
     if(art.mount==="冊頁")return apply({albumLeafColor:"",albumCoverColor:""});
     if(art.mount==="手卷")palette.matColor="";
     if(art.mount==="鏡片")palette.silkColor="";
@@ -436,7 +431,7 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
   const specs = section("其他尺寸","extraSizes");
   const sizeValue = recap(specs);
   cm(specs, "depth", "框深", 1, 50, "framed");
-  cm(specs, "floatLift", "畫心墊高", 0, 20, "lift");
+  cm(specs, "floatLift", "畫心墊高", 0, 20, "box");
   cm(specs, "mirrorEnd", "上下天地寬", 0, 50, "mirror");
   cm(specs, "topBorder", "天頭高度", 0, 200, "scroll");
   cm(specs, "bottomBorder", "地頭高度", 0, 200, "scroll");
@@ -511,10 +506,6 @@ export function paintWallMount(button, art) {
     cut(spec.rodColor,core.x,core.y,core.w,core.h);
     cut(spec.accentColor,cover.x,cover.y,cover.w,cover.h);
   } else if (spec.isScroll) {
-    if(spec.scrollCase) {
-      cut(spec.frameColor,0,spec.caseY,spec.width,spec.height);
-      cut(spec.matColor,0,spec.caseY,spec.innerW,spec.innerH);
-    }
     layer(m, m, spec.topBorder, spec.bottomBorder, spec.silkColor);
     scrollBands(spec,cut);
     const cap = spec.battenHeight / 2;

@@ -103,7 +103,7 @@ export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
       const reach=2.07;
       if(!reaches.has(wall)){run(wall,len,reach);reaches.set(wall,reach);}
       const hanging=mount.getObjectByName("scroll-suspension");
-      if(!s.scrollCase && hanging?.visible){
+      if(hanging?.visible){
         const pin=hanging.getObjectByName("scroll-pin").position;
         wire(wall,xw(pin.x,pin.y),yw(pin.x,pin.y),.023);
       }else{
@@ -111,7 +111,7 @@ export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
         const side=Math.min(.25,s.width*.15);
         for(let i=0;i<count;i++){
           const x=s.left+side+(s.width-2*side)*i/(count-1),y=s.top-.003;
-          wire(wall,xw(x,y),yw(x,y),dz+(s.isScroll&&!s.scrollCase?s.faceZ:s.backZ)+.003);
+          wire(wall,xw(x,y),yw(x,y),dz+(s.isScroll?s.faceZ:s.backZ)+.003);
         }
       }
       // Keep the lens below the lighting track, swivelling about its rear

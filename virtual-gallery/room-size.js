@@ -1,4 +1,4 @@
-import { mountSpec } from "./mount-spec.js?v=real82";
+import { mountSpec } from "./mount-spec.js?v=mount83";
 
 export function roomSize(works) {
   const room=works[0]?.room;
@@ -6,7 +6,7 @@ export function roomSize(works) {
   let [width,depth,height]=({calligraphy:[3.1,9,3.9],projection:[5.2,4.4,3.35],main:[8,5.5,5.8]})[theme] || [6,7,5.26];
   let panorama=false;
   for(const a of works) {
-    const s=mountSpec(a),boundMount=s.scrollCase || s.isHandscroll || s.isAlbum || s.isMirror;
+    const s=mountSpec(a),boundMount=s.isHandscroll || s.isAlbum || s.isMirror;
     const displayWidth=boundMount ? s.width : a.width;
     const long=displayWidth>=10 || displayWidth>=4*(boundMount ? s.height : a.height);
     if(!long && !boundMount)continue;

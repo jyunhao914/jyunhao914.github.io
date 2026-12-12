@@ -1,4 +1,4 @@
-import { mountSpec } from "../mount-spec.js?v=real82";
+import { mountSpec } from "../mount-spec.js?v=mount83";
 
 // Wall coordinates and physical artwork dimensions are expressed in metres.
 export function wallHeight(theme) {
