@@ -1,5 +1,5 @@
 import * as T from "./vendor/three.module.js";
-import {mountSpec,scrollBands,handscrollBands,albumPanels,mirrorBands,frameProfiles} from "./mount-spec.js?v=desk33";
+import {mountSpec,scrollBands,handscrollBands,albumPanels,mirrorBands,frameProfiles} from "./mount-spec.js?v=real82";
 
 // Average colours sampled from the mounting textiles and wood, visible during the first draw.
 const mountColours={"ash":"#dadada", "brocade":"#e0e0e0", "brush":"#f1f1f1", "cotton":"#efefef", "floral-twill":"#e6e6e6", "linen":"#dedede", "mottled-paper":"#ede8d9", "oak":"#d8d8d8", "plain-silk":"#ededed", "teak":"#dbdbdb", "walnut":"#dadada"};
@@ -7,7 +7,7 @@ const woodMaps={"白橡木":"oak","胡桃木":"walnut","梣木":"ash","柚木":"
 const weaveMaps={"織錦":"brocade","素絹":"plain-silk","花綾":"floral-twill","細麻":"linen"};
 // Each tile spans a measured length and width. A mitred corner changes the grain direction.
 const period={walnut:[1.22,.14],oak:[2.65,.255],ash:[2.45,.25],teak:[1.34,.185],
-  brush:[.25,.06],linen:[.079,.079],cotton:[.073,.073],"plain-silk":[.064,.064],"floral-twill":[.13,.13],brocade:[.28,.284]};
+  brush:[.25,.06],linen:[.079,.079],cotton:[.073,.073],"plain-silk":[.064,.064],"floral-twill":[.13,.13],brocade:[.41,.416]};
 
 function putMesh(group,name,geometry,material) {
   const mesh=new T.Mesh(geometry,material);
@@ -63,7 +63,7 @@ function panel(w,h,z,tile) {
   return g;
 }
 
-export function mountRenderer(renderer,onTextureLoad) {
+export function mountRenderer(renderer,onTextureLoad,westWindow) {
   const textures=new Map(), loader=new T.ImageLoader(), anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),8);
   function map(kind,channel) {
     const key=kind+"-"+channel;
@@ -98,10 +98,31 @@ export function mountRenderer(renderer,onTextureLoad) {
   function cloth(kind,color,gloss=.15) {
     const twill=kind==="floral-twill";
     const sheen=twill ? .62 : kind==="linen" ? .12 : .45;
-    return new T.MeshPhysicalMaterial({...surface(kind,kind==="brocade" ? .35 : .66),color,
+    const m=new T.MeshPhysicalMaterial({...surface(kind,kind==="brocade" ? .94 : .69),color,
       roughness:.93-gloss*.42,sheen,sheenRoughness:twill ? .47 : .58,
       sheenColor:new T.Color(color), envMapIntensity:.63,
       ...(twill ? {anisotropy:.32,anisotropyRotation:Math.PI/4} : {})});
+    // The neutral scan has almost constant albedo. Its registered gloss scan
+    // holds the damask pattern. A warp and a weft reflect in different directions.
+    const damask=kind==="brocade";
+    m.customProgramCacheKey=()=>"silk-"+kind;
+    m.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace("#include <roughnessmap_fragment>",`
+        #include <roughnessmap_fragment>
+        vec2 loom=vMapUv*vec2(${period[kind][0]},${period[kind][1]});
+        float warp=sin(loom.x*121.4+.32*sin(loom.y*13.4))+sin(loom.x*53.7+loom.y*.62);
+        float crossGrain=sin(loom.y*199.2+.42*sin(loom.x*24.));
+        float visibleGrain=1.-smoothstep(.004,.013,max(fwidth(loom.x),fwidth(loom.y)));
+        diffuseColor.rgb*=.966+.013*warp+.012*visibleGrain*crossGrain;
+        ${damask ? `
+          float figure=clamp((texelRoughness.g-.718)*1.58,-.18,.26);
+          float glint=pow(1.-abs(normalize(vViewPosition).z),1.4);
+          diffuseColor.rgb*=vec3(.969,.964,.953)+figure*(.98-1.64*glint);
+          roughnessFactor=clamp(roughnessFactor-.58*figure,.38,.87);
+        ` : ""}
+      `);
+    };
+    return m;
   }
   function boxInterior(g,s) {
     const width=s.innerW,height=s.innerH,kind=s.matMaterial==="亞麻" ? "linen" : "cotton";
@@ -112,6 +133,7 @@ export function mountRenderer(renderer,onTextureLoad) {
     putMesh(g,"box-liner",mitredRing(width+2*lining,height+2*lining,lining,returnDepth,s.boxFloorZ,
       [[0,1],[1,1],[1,0]],period[kind]),new T.MeshStandardMaterial({
         ...surface(kind,.42),color:s.linerColor,roughness:.94,vertexColors:true}));
+    if(s.scrollCase)return;
     if(s.floatLift>0) {
       const inset=Math.min(.018,s.w*.07,s.h*.07);
       const block=putMesh(g,"box-spacer",new T.BoxGeometry(s.w-2*inset,s.h-2*inset,s.floatLift),
@@ -134,10 +156,42 @@ export function mountRenderer(renderer,onTextureLoad) {
     // A thin dielectric surface on the glazing rebate. Fresnel rises as the viewer walks past.
     const glass=new T.MeshPhysicalMaterial({color:0xe6e9e9,metalness:.43,roughness:anti ? .21 : .068,
       clearcoat:1,clearcoatRoughness:anti ? .16 : .04,envMapIntensity:anti ? .84 : 1.32,
-      transparent:true,opacity:anti ? .021 : .054,depthWrite:false});
+      transparent:true,opacity:anti ? .033 : .063,depthWrite:false});
+    // The nearby windows have appreciable parallax. Trace the reflected
+    // ray to the actual bays, sharing the wall's daylight and court geometry.
+    glass.customProgramCacheKey=()=>westWindow?"case-west":"case-room";
     glass.onBeforeCompile=shader=>{
+      if(westWindow) {
+        const {plane,halfLength,pitch,openingWidth,tint,level}=westWindow;
+        shader.uniforms.glassBays={value:new T.Vector4(plane,halfLength,pitch,openingWidth)};
+        shader.uniforms.courtColour=tint;
+        shader.uniforms.courtLight=level;
+        shader.fragmentShader="#define WEST_COURT\nuniform vec4 glassBays; uniform vec3 courtColour; uniform float courtLight;\n"+shader.fragmentShader;
+      }
       shader.fragmentShader=shader.fragmentShader.replace("#include <opaque_fragment>",`
-        diffuseColor.a+=.16*pow(1.-max(0.,dot(normal,normalize(vViewPosition))),3.);
+        float angle=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+        diffuseColor.a+=.23*pow(angle,2.);
+        #ifdef USE_ENVMAP
+          vec3 room=getIBLRadiance(normalize(vViewPosition),normal,.155);
+          outgoingLight=mix(outgoingLight,room*1.45,.83);
+          diffuseColor.a+=.068*smoothstep(.33,1.,max(room.r,room.g));
+        #endif
+        #ifdef WEST_COURT
+          vec3 eye=normalize(vViewPosition);
+          vec3 ray=inverseTransformDirection(reflect(-eye,normal),viewMatrix);
+          vec3 pt=cameraPosition-inverseTransformDirection(eye,viewMatrix)*length(vViewPosition);
+          float run=(pt.x-glassBays.x)/max(.04,-ray.x);
+          vec2 hit=pt.yz+ray.yz*run;
+          float bay=mod(hit.y+glassBays.y,glassBays.z)-.5*glassBays.z;
+          float edge=min(.5*glassBays.w-.075-abs(bay),min(hit.x-1.274,2.904-hit.x));
+          edge=min(edge,glassBays.y-abs(hit.y));
+          float softness=.014+.004*run;
+          float pane=smoothstep(-softness,softness,edge)*smoothstep(.08,.24,-ray.x);
+          pane*=.35+.65*smoothstep(.008,.028+softness,abs(bay+.15*glassBays.w));
+          float glint=pane*clamp(courtLight,0.,1.)*smoothstep(1.2,2.95,hit.x);
+          outgoingLight=mix(outgoingLight,courtColour*1.65,glint);
+          diffuseColor.a+=glint*(opacity+.075*angle);
+        #endif
         #include <opaque_fragment>`);
     };
     const cover=putMesh(g,"frame-glazing",panel(s.innerW,s.innerH,s.glassZ,[1,1]),glass);
@@ -233,7 +287,10 @@ export function mountRenderer(renderer,onTextureLoad) {
       putMesh(g,"matboard",mitredRing(w+2*mat,h+2*mat,mat,range,base,
         [[0,0],[0,1],[cut,1],[1,Math.max(0,1-bevel/range)],[1,0]],period[kind]),material);
     }
-    if(!f)return;
+    if(f)frameRail(g,s);
+  }
+  function frameRail(g,s){
+    const {frameWidth:f,backZ,depth}=s;
     glazing(g,s);
     const metal=s.frame==="金屬框",film=s.surfaceCover==="包膜",gloss=s.surfaceSheen;
     const wood=woodMaps[s.woodSpecies];
@@ -247,13 +304,54 @@ export function mountRenderer(renderer,onTextureLoad) {
       clearcoat:film ? .54+.42*gloss : metal ? .06 : .15+.47*gloss,
       clearcoatRoughness:.64-.58*gloss,
       envMapIntensity:metal && !film ? 1.65 : 1.05});
+    // Cut the rail on a true mitre. Accentuate the grain below the finish
+    // without colouring a solid wrap, and keep the inside rebate in shade.
+    m.customProgramCacheKey=()=>"rail-"+String(kind);
+    if(kind)m.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`
+        #include <map_fragment>
+        diffuseColor.rgb*=clamp(1.+(sampledDiffuseColor.rgb-vec3(${kind==="brush"?".86":".70"}))*.83,.52,1.33);
+      `);
+    };
     putMesh(g,"frame-rail",mitredRing(s.width,s.height,f,depth,backZ,
       frameProfiles[s.profile],period[kind]||[1,1],s.profile==="浮框"),m);
+  }
+  function encloseScroll(g,s) {
+    const shell=new T.Group();
+    shell.name="scroll-case";
+    shell.position.y=s.caseY;
+    g.add(shell);
+    boxInterior(shell,s);
+    frameRail(shell,s);
+    const haze=Math.min(.021,s.rodDiameter*.34);
+    const liner=softShadow(g,"silk-on-linen",s.scrollWidth,s.scrollHeight,haze,.40,s.boxFloorZ+.0008);
+    liner.position.set(.004,(s.head+s.foot)/2-haze*1.16,s.boxFloorZ+.0008);
+    // The roller bears on the liner, and the head rail projects to the silk.
+    const stop=putMesh(g,"scroll-case-bracket",new T.BoxGeometry(.028,.012,s.faceZ-s.boxFloorZ),
+      new T.MeshStandardMaterial({color:0x9d8357,roughness:.46,metalness:.55}));
+    stop.position.set(0,s.head+.068,(s.faceZ+s.boxFloorZ)/2);
   }
   function scroll(g,s) {
     const sw=s.scrollWidth, h=s.h, z=s.faceZ-.0013, top=s.head, foot=s.foot;
     const kind=weaveMaps[s.silkPattern], tile=period[kind], silk=cloth(kind,s.silkColor);
-    const ground=putMesh(g,"scroll-silk",panel(sw,s.scrollHeight,z,tile),silk);
+    // Only the outer turn-under and the batten pockets lift off the liner.
+    // The original picture remains planar, including all high-resolution tiles.
+    const backing=new T.PlaneGeometry(sw,s.scrollHeight,52,84);
+    const {position:clothPos,uv:clothUV}=backing.attributes;
+    const half=s.scrollHeight/2, tones=[];
+    for(let i=0;i<clothPos.count;i++) {
+      const x=clothPos.getX(i),y=clothPos.getY(i),edge=sw/2-Math.abs(x);
+      const seam=Math.exp(-edge/.011), fold=Math.exp(-(half-Math.abs(y))/.023);
+      const ripple=Math.sin(48*x+.72*Math.sin(y*4.7))+.4*Math.sin(x*102+y*3.2);
+      clothPos.setZ(i,z-.0019*seam+.00026*ripple*fold);
+      clothUV.setXY(i,(x+.043)/tile[0],(y+.142)/tile[1]);
+      const tone=1.-.21*seam-.24*fold+.015*ripple;
+      tones.push(tone,tone,tone);
+    }
+    backing.setAttribute("color",new T.Float32BufferAttribute(tones,3));
+    backing.computeVertexNormals();
+    silk.vertexColors=true;
+    const ground=putMesh(g,"scroll-silk",backing,silk);
     ground.position.y=(top+foot)/2;
     // Each brocade is sewn from flat cuts. Group patches of one dye into one draw call.
     const strips=new Map();
@@ -266,6 +364,29 @@ export function mountRenderer(renderer,onTextureLoad) {
     }
     scrollBands(s,cut);
     for(const [color,strip] of strips)putMesh(g,"scroll-bands",strip.geometry(),cloth(kind,color));
+    // Folded side hems and narrow silk joint around the painting. Use
+    // the same dye as the textile instead of changing a curator's colourway.
+    const seams=shapeBuffer();
+    const ribbon=(l,r,b,t,tone,dz=.00094)=>{
+      if(r<=l||t<=b)return;
+      seams.quad([[l,b,z+dz],[r,b,z+dz],[r,t,z+dz],[l,t,z+dz]],
+        [[0,0],[1,0],[1,1],[0,1]],tone);
+    };
+    const selvedge=Math.min(.0045,s.mat*.33);
+    for(const side of [-1,1]){
+      const line=side*(sw/2-selvedge/2), lip=side*(s.w/2+selvedge*.5);
+      ribbon(line-selvedge/2,line+selvedge/2,foot,top,.62);
+      ribbon(lip-selvedge/2,lip+selvedge/2,-h/2,h/2,1.24);
+      const x=side*(s.w/2+selvedge*1.4);
+      ribbon(x-selvedge*.32,x+selvedge*.32,-h/2,h/2,.44);
+    }
+    const inner=Math.min(.006,s.topBorder/3,s.bottomBorder/3);
+    ribbon(-sw/2,sw/2,h/2,h/2+inner,1.25);
+    ribbon(-sw/2,sw/2,h/2+inner,h/2+1.5*inner,.49);
+    ribbon(-sw/2,sw/2,-h/2-inner,-h/2,1.15);
+    ribbon(-sw/2,sw/2,-h/2-1.5*inner,-h/2-inner,.44);
+    const seamMaterial=new T.MeshStandardMaterial({vertexColors:true,color:s.silkColor,roughness:.6});
+    putMesh(g,"scroll-hems",seams.geometry(),seamMaterial);
     const radius=s.rodDiameter/2;
     if(radius<=0)return;
     const copper=s.rodMaterial==="銅軸",lacquer=s.rodMaterial==="漆軸";
@@ -274,7 +395,7 @@ export function mountRenderer(renderer,onTextureLoad) {
       clearcoat:lacquer ? .93 : .28,clearcoatRoughness:lacquer ? .12 : .37,envMapIntensity:1.25});
     const batten=putMesh(g,"scroll-batten",new T.BoxGeometry(sw,s.battenHeight,Math.max(.002,s.battenHeight*.87)),shaft);
     batten.position.set(0,top,z+.001);
-    const roller=putMesh(g,"scroll-roller",new T.CylinderGeometry(radius,radius,sw,32),silk);
+    const roller=putMesh(g,"scroll-roller",new T.CylinderGeometry(radius,radius,sw,32),cloth(kind,s.silkColor));
     const uv=roller.geometry.attributes.uv;
     for(let i=0;i<uv.count;i++){
       const u=uv.getX(i),v=uv.getY(i);
@@ -283,6 +404,22 @@ export function mountRenderer(renderer,onTextureLoad) {
     roller.rotation.z=Math.PI/2;
     // The textile continues around the front of the roller.
     roller.position.set(0,foot,Math.max(s.backZ+radius,z-radius));
+    const fittings=new T.MeshStandardMaterial({color:0xb39560,metalness:.69,roughness:.4});
+    const cords=new T.MeshStandardMaterial({color:0x94794c,roughness:.73});
+    const suspension=new T.Group();
+    suspension.name="scroll-suspension";
+    g.add(suspension);
+    const hook=putMesh(suspension,"scroll-pin",new T.CylinderGeometry(.009,.009,1,12),fittings);
+    hook.rotation.x=Math.PI/2;
+    for(const side of [-1,1]){
+      const ring=putMesh(g,"scroll-collar",new T.CylinderGeometry(radius*.845,radius*.845,Math.min(.005,.13*s.finialLength),24),fittings);
+      ring.rotation.z=Math.PI/2;
+      ring.position.set(side*(sw*.5+s.finialLength*.072),foot,roller.position.z);
+      const eyelet=putMesh(suspension,"scroll-eyelet",new T.TorusGeometry(.008,.0026,6,16),fittings);
+      eyelet.position.set(side*sw*.31,top+s.battenHeight*.5+.006,z);
+      const cord=putMesh(suspension,"braided-cord",new T.CylinderGeometry(.0021,.0021,1,7),cords);
+      cord.userData.anchor=eyelet.position;
+    }
     const contour=[[0,.0],[.73,0],[.81,.035],[.82,.14],[.74,.18],[.70,.22],
       [.70,.36],[.82,.48],[.90,.69],[.90,.78],[.85,.83],[.85,.91],[.64,1],[0,1]];
     for(const side of [-1,1]) {
@@ -398,16 +535,50 @@ export function mountRenderer(renderer,onTextureLoad) {
     return shadow;
   }
   function contact(g,s,a) {
-    const w=s.isScroll ? s.scrollWidth : s.width, h=s.isScroll ? s.scrollHeight : s.height;
-    const depth=s.isScroll ? Math.min(s.depth,s.rodDiameter) : s.depth;
-    const spread=s.isBoard ? .0015+s.wallStandoff*.42+depth*.15 : .016+Math.min(depth,.22)*.24;
+    const openScroll=s.isScroll && !s.scrollCase;
+    const w=openScroll ? s.scrollWidth : s.width,h=openScroll ? s.scrollHeight : s.height;
+    const depth=openScroll ? Math.min(s.depth,s.rodDiameter) : s.depth;
+    const spread=s.isBoard ? .0015+s.wallStandoff*.42+depth*.15 : .013+Math.min(depth,.22)*.34;
     const wallZ=s.isBoard ? s.panelWallZ+.00018 : -.067;
     const shadow=softShadow(g,"mount-contact",w,h,spread,.33,wallZ-(a.z||0),spread*.21);
     shadow.userData.wallZ=wallZ;
     if(s.isHandscroll || s.isAlbum)shadow.position.x+=(s.left+s.right)/2;
     if(s.isAlbum)shadow.position.y+=(s.top+s.bottom)/2;
-    if(s.isScroll)shadow.position.y+=(s.head+s.foot)/2;
-    shadow.visible=Math.abs(a.z || 0)<.09;
+    if(s.scrollCase)shadow.position.y+=s.caseY;
+    if(openScroll)shadow.position.y+=(s.head+s.foot)/2;
+    const cast=softShadow(g,"mount-cast",w,h,spread*.64,.4,wallZ);
+    cast.userData.origin=shadow.position.clone();
+  }
+
+  // Project the front edge onto the wall from the actual spot. No shadow
+  // textures or scene-wide shadow updates while dragging a grouped hanging.
+  function align(group,a,ceiling,source) {
+    const s=group.userData.spec,shadow=group.getObjectByName("mount-contact"),cast=group.getObjectByName("mount-cast");
+    const wallZ=-.07-(a.z||0),lift=Math.max(0,s.frontZ-wallZ);
+    shadow.position.z=wallZ+.001;
+    cast.position.copy(cast.userData.origin);
+    cast.position.z=wallZ+.0016;
+    const beam=Math.min(.16,lift/Math.max(.2,source.z-s.frontZ));
+    cast.position.x-=beam*source.x;
+    cast.position.y-=beam*(source.y-cast.userData.origin.y);
+    cast.scale.set(1+beam,1+beam,1);
+    cast.material.uniforms.strength.value=Math.min(.43,(a.power||0)*.034)/(1+lift*1.6);
+    shadow.visible=cast.visible=lift>0 && lift<.35;
+    const rig=group.getObjectByName("scroll-suspension");
+    if(!rig)return;
+    const rise=s.scrollCase ? .068 : Math.min(.162,s.scrollWidth*.149,ceiling-a.y-s.head-.073);
+    rig.visible=s.scrollCase || rise>.036 && Math.abs(a.rotate||0)<.1 && lift<.22;
+    if(!rig.visible)return;
+    const pin=rig.getObjectByName("scroll-pin"),tip=new T.Vector3(0,s.head+rise,s.scrollCase?s.faceZ:wallZ+.023);
+    pin.position.set(0,tip.y,s.scrollCase?s.faceZ-.004:wallZ+.016);
+    pin.scale.y=.032;
+    const up=new T.Vector3(0,1,0);
+    for(const child of rig.children)if(child.userData.anchor){
+      const base=child.userData.anchor, delta=tip.clone().sub(base);
+      child.position.copy(base).lerp(tip,.5);
+      child.scale.y=delta.length();
+      child.quaternion.setFromUnitVectors(up,delta.normalize());
+    }
   }
   function build(a) {
     const s=mountSpec(a), group=new T.Group();
@@ -415,12 +586,12 @@ export function mountRenderer(renderer,onTextureLoad) {
     if(s.isBoard)board(group,s);
     else if(s.isAlbum)album(group,s);
     else if(s.isHandscroll)handscroll(group,s);
-    else if(s.isScroll)scroll(group,s);
+    else if(s.isScroll){scroll(group,s);if(s.scrollCase)encloseScroll(group,s);}
     else frame(group,s);
     contact(group,s,a);
     return group;
   }
-  return {build,dispose(){for(const texture of textures.values())texture.dispose();textures.clear();}};
+  return {build,align,dispose(){for(const texture of textures.values())texture.dispose();textures.clear();}};
 }
 
 export function disposeMount(group) {

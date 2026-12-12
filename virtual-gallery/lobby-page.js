@@ -16,8 +16,10 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
   function entranceBearing(x,y) {
     if(!Number.isFinite(x) || !Number.isFinite(y))return;
     const left=Math.max(-50,Math.min(150,(x+1)*50)).toFixed(2);
-    const top=Math.max(-50,Math.min(150,(1-y)*50)).toFixed(2);
-    const angle=Math.abs(x)>1 || Math.abs(y)>1 ? Math.atan2(-y,x)*180/Math.PI : -45;
+    // Leave the eye-level sightline through the doors unobstructed.
+    const lift=Math.abs(x)<.9 && Math.abs(y)<.7 ? 18 : 0;
+    const top=Math.max(-50,Math.min(150,(1-y)*50+lift)).toFixed(2);
+    const angle=Math.abs(x)>1 || Math.abs(y)>1 ? Math.atan2(-y,x)*180/Math.PI : lift ? -90 : -45;
     const key=[left,top,angle.toFixed(1)].join("/");
     if(key===lastBearing)return;
     lastBearing=key;
@@ -116,7 +118,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     el("entranceTitle").textContent=outside ? "美術館園區" : "展場大廳";
     stage.setAttribute("aria-label",outside ? "可步行的美術館園區" : "可步行的 3D 展場大廳");
     stage.querySelector("canvas")?.setAttribute("aria-label",outside ? "美術館園區" : "展場大廳");
-    el("lobbyHint").textContent=outside ? "拖曳環顧 · 沿石徑入館" : "點石牌上的廳名入場，拖曳空白處環顧";
+    el("lobbyHint").textContent=outside ? "拖曳環顧 · 沿石徑入館" : "點導覽牌上的廳名入場，拖曳空白處環顧";
     el("lobbyGrounds").hidden=outside || unavailable;
     home.textContent=outside ? "回到園區起點" : "回到大廳起點";
     if(outside){clearTimeout(hintTimer);entrance.classList.remove("show-arrival-hint");}
@@ -174,7 +176,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     message.textContent=startZone==="lobby" ? "正在開啟展場大廳…" : "正在開啟戶外園區…";message.hidden=false;
     el("lobbyHint").hidden=true;
     try {
-      const {createLobby}=await import("./lobby.js?v=control79");
+      const {createLobby}=await import("./lobby.js?v=real82");
       if(!active || version!==generation)return;
       const signs=rooms.map(({title,room,show})=>({title,room,showId:show.id}));
       scene=createLobby(stage,signs,index=>{

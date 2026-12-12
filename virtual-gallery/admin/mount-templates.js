@@ -1,5 +1,5 @@
-import { paintWallMount } from "./mount-editor.js?v=simple70";
-import { mountSpec } from "../mount-spec.js?v=desk33";
+import { paintWallMount } from "./mount-editor.js?v=real82";
+import { mountSpec, walnutScrollCase } from "../mount-spec.js?v=real82";
 import { mountFields } from "../mount-fields.js?v=desk33";
 
 // Explicit defaults replace any decoration inherited from the destination's library record.
@@ -20,6 +20,7 @@ const recipes = [
   ["水墨", "石青三色裱", {mount:"掛軸", scrollStyle:"三色裱", silkPattern:"織錦", silkColor:"#43585c", accentColor:"#cabf9e", thirdColor:"#9c926e", mat:.064, topBorder:.30, bottomBorder:.20, rodDiameter:.042}],
   ["水墨", "山水大鑲手卷", {mount:"手卷", handscrollStyle:"大鑲手卷", headLength:.35, tailLength:.56, mat:.032, silkPattern:"素絹", silkColor:"#99977e", accentColor:"#cbb791", thirdColor:"#eee4ce"}],
   ["水墨", "墨綠布面蝴蝶冊", {mount:"冊頁", albumStyle:"蝴蝶裝", albumCoverColor:"#54625b", albumLeafColor:"#e6ddc9", mat:.026}],
+  ["書法", "胡桃木框內掛軸", {...walnutScrollCase,mat:.057,topBorder:.26,bottomBorder:.18,rodDiameter:.041,silkPattern:"花綾",silkColor:"#afa883"}],
   ["書法", "宣紙懸浮盒框", {profile:"立體盒框", woodSpecies:"胡桃木", matColor:"#b5a690", matMaterial:"亞麻", linerColor:"#51483d", frameWidth:.031, depth:.066, floatLift:.012, mat:.072, glazing:"低反射玻璃"}],
   ["書法", "月白宣和裱", {mount:"掛軸", scrollStyle:"宣和裱", silkPattern:"素絹", silkColor:"#666f69", accentColor:"#c5c1aa", thirdColor:"#876f4e", rodMaterial:"漆軸", mat:.04, topBorder:.33, bottomBorder:.22, rodDiameter:.044}],
   ["攝影", "攝影白卡典藏框", {mount:"畫框", frame:"木框", profile:"平框", woodSpecies:"梣木", frameColor:"#333331", matColor:"#f4f1e9", matMaterial:"棉紙", frameWidth:.018, mat:.065, depth:.032, surfaceSheen:.16}],
@@ -31,7 +32,7 @@ const recipes = [
   ["無框", "無框只加厚度", {mount:"無框板裱", frame:"無框", frameWidth:0, mat:0, boardMaterial:"木質板", boardThickness:.01, wallStandoff:0}],
 ];
 
-const featured = ["胡桃木浮框","月白宣和裱","攝影白卡典藏框","無框只加厚度"];
+const featured = ["胡桃木浮框","胡桃木框內掛軸","月白宣和裱","攝影白卡典藏框","無框只加厚度"];
 const categories = [
   ["書法", /書法|書藝|篆刻|書道/], ["水墨", /水墨|國畫|山水|工筆/],
   ["攝影", /攝影|相片|照片/], ["設計", /設計|海報|印刷/],
@@ -41,13 +42,13 @@ function initialFamily(art) {
   const family = categories.find(([,pattern]) => pattern.test(art.category || ""));
   if (family) return family[0];
   if (["手卷","冊頁","鏡片"].includes(art.mount)) return "水墨";
-  if (art.mount === "掛軸") return "書法";
+  if (["掛軸","框內掛軸"].includes(art.mount)) return "書法";
   return "精選";
 }
 
 function preview(settings) {
   const example = { ...settings, width:.58, height:.46 };
-  if (example.mount === "掛軸") {example.width=.37;example.height=.67;}
+  if (["掛軸","框內掛軸"].includes(example.mount)) {example.width=.37;example.height=.67;}
   if (example.mount === "手卷") {example.width=1.48;example.height=.36;}
   const spec = mountSpec(example);
   const scale = Math.min(79/spec.width,46/spec.height);

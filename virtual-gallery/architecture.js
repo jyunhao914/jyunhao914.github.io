@@ -24,7 +24,7 @@ function loadScanPreview(){
 export function architecture(scene, box, renderer, theme = "", halfWidth = 6, halfDepth = 7, roomHeight, invalidate) {
   // Front, rear, window and opposite wall share a plaster finish.
   const palettes = {
-    calligraphy: [0x4b504b, 0x49453f, 0x474b45, 0x52594f],
+    calligraphy: [0x4b504b, 0x49453f, 0x474b45, 0x656d62],
     ink: [0x34433f, 0x383746, 0x2c3b49, 0x464443],
   };
   const colors = palettes[theme];
@@ -124,14 +124,13 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
   if (["calligraphy", "projection", "main","panorama"].includes(theme)) {
     const study = theme === "calligraphy";
     const theater = theme === "projection";
-    const height = roomHeight ?? (study ? 3.65 : theater ? 3.35 : 5.8);
+    const height = roomHeight ?? (study ? 3.9 : theater ? 3.35 : 5.8);
     const w = halfWidth, l = halfDepth;
     const tones = colors || (theater ? [0x3d414b, 0x3c343f, 0x34413e, 0x3d414a] :
       [0x424a50, 0x47423f, 0x394641, 0x46404a]);
     const gardenDetail=study ? texture("study-garden-detail.webp",true,1,1,"study-garden-preview.webp") : null;
     const plaster = {...surface("plaster", 1, 1), roughness: .91, normalScale: new T.Vector2(.13,.13)};
     const wood = surface("wood", 1, 1);
-    const timber = {...wood, roughness: .75};
     // Use metres for the scan coordinates on each face, including narrow returns.
     function facing(mesh, period) {
       const {position, normal, uv} = mesh.geometry.attributes;
@@ -160,7 +159,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     }
     const ceilings=[];
     const roof = (x0,x1,z0,z1) => {
-      ceilings.push(facing(box(scene,x1-x0,.12,z1-z0,study ? 0xa19a8d : theater ? 0x494b50 : 0x87847d,
+      ceilings.push(facing(box(scene,x1-x0,.12,z1-z0,study ? 0xb4aea1 : theater ? 0x494b50 : 0x87847d,
         (x0+x1)/2,height,(z0+z1)/2,plaster),1.08));
     };
     // The projection room borrows diffuse light through a small frosted rear transom.
@@ -237,7 +236,22 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
             float grazing=max(0.,-worldNormal.x)*exp(-lampOffset*lampOffset)*
               smoothstep(0.,1.2,edge.y);
             reflectedLight.indirectDiffuse+=diffuseColor.rgb*(daylightTerm+windowRGB*skyLevel*windowBounce+
-              vec3(1.,.85,.68)*grazing*.38);` : theater ? `
+              vec3(1.,.87,.74)*grazing*.43);
+            float vertical=1.-abs(worldNormal.y);
+            float reveal=max(0.,${(height-.11).toFixed(4)}-roomPoint.y);
+            float edgeLight=exp(-reveal*6.7)*smoothstep(.01,.13,reveal)*abs(worldNormal.x);
+            reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.76,.51)*edgeLight*1.17;
+            reflectedLight.indirectDiffuse*=1.-.21*vertical*exp(-roomPoint.y*4.2);
+            float bounceLine=exp(-max(0.,roomPoint.y-.10)*1.65);
+            reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.97,.72,.46)*bounceLine*.23*vertical;
+            ${ceilings.includes(mesh) ? `
+              vec2 seams=abs(fract((roomPoint.xz+vec2(.90,1.50))/vec2(1.8,3.)+.5)-.5)*vec2(1.8,3.);
+              float seam=min(seams.x,seams.y);
+              float aa=max(.001,fwidth(seam));
+              float joint=(1.-smoothstep(.0,.002+aa,seam))*.002/aa;
+              reflectedLight.indirectDiffuse*=1.-min(.37,joint*.47);
+              reflectedLight.indirectDiffuse+=diffuseColor.rgb*.22;` : ""}
+          ` : theater ? `
             float guidance=max(0.,worldNormal.y)*exp(-edge.x*2.7);
             float reflectedFill=max(0.,1.-abs(worldNormal.y))*smoothstep(.14,2.4,roomPoint.y);
             reflectedLight.indirectDiffuse+=diffuseColor.rgb*(vec3(.88,.91,1.)*reflectedFill*.16+
@@ -266,24 +280,26 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
           `);
         if(mesh!==floor)
           shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",
-            "#include <map_fragment>\n diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*.78,.39);");
+            "#include <map_fragment>\n diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*.71,.50);");
       };
       mesh.material.customProgramCacheKey=()=>theme+"-"+mesh.id;
     }
     const diffuser = {emissive: 0xffe2ad, emissiveIntensity: .7, roughness: .95};
     if (study) {
-      const timberTone=0x78644e;
-      const frame={...timber,roughness:.66,normalScale:new T.Vector2(.21,.21)};
-      for (let bay=0;bay<lightBays;bay++) {
-        const z=-l+(bay+.5)*bayPitch;
-        const beamZ=z+bayPitch/2;
-        if(beamZ<l-.22)
-          facing(box(scene,w*2-.12,.115,.167,timberTone,0,height-.119,beamZ,frame),1.8);
+      // Recess the perimeter cove behind the finished ceiling. The outer
+      // shadow gap and the picture channel are separate from the lamp track.
+      for(const side of [-1,1]){
+        box(scene,.18,.032,l*2-.12,0x48433b,side*(w-.159),height-.077,0,skirting);
+        box(scene,.018,.028,l*2-.16,0x99856b,side*(w-.24),height-.104,0,skirting);
+        box(scene,.024,.008,l*2-.25,0xffe8ca,side*(w-.204),height-.094,0,diffuser);
+        box(scene,.038,.019,l*2-.15,0x544f49,side*(w-.083),height-.114,0,skirting);
       }
-      const railX=w-.63,trackHeight=height-.135;
-      box(scene,.083,.046,l*2-.59,0x39332b,railX,trackHeight,0,skirting);
-      box(scene,.026,.012,l*2-.72,0xe7cca0,railX+.010,trackHeight-.026,0,
-        {emissive:0xffd7a1,emissiveIntensity:.45,roughness:.87});
+      const vents=new T.InstancedMesh(new T.BoxGeometry(.34,.004,.011),
+        new T.MeshStandardMaterial({color:0x363631,roughness:.9}),lightBays*10);
+      vents.name="study-slot-returns";
+      for(let i=0;i<lightBays;i++)for(let j=0;j<10;j++)
+        vents.setMatrixAt(i*10+j,new T.Matrix4().makeTranslation(-.46,height-.061,-l+(i+.5)*bayPitch+(j-4.5)*.022));
+      scene.add(vents);
     } else if (theater) {
       const aisleLight={emissive:0xc6a587,emissiveIntensity:.46,roughness:.88};
       for (const side of [-1,1]){
@@ -309,7 +325,11 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       key.intensity=study ? .21+.20*light.ambientPower : theater ? .75+.16*light.ambientPower : .57+.39*light.ambientPower;
       // Through the end of the day a closed screening room retains its neutral wall wash.
     }
-    return {floor, height, wood, textures, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(arrivals), ready: Promise.all(loads)};
+    const westWindow=study ? {
+      plane:-w-.206,halfLength:l,pitch:bayPitch,openingWidth,
+      tint:daylight.windowRGB,level:daylight.skyLevel
+    } : null;
+    return {floor, height, wood, textures, westWindow, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(arrivals), ready: Promise.all(loads)};
   }
   const illumination = texture("daylight.webp");
   illumination.channel = 1;
@@ -495,33 +515,6 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       box(scene, 0.045, 0.16, 14, 0x897f70, center + delta, 5.22, 0);
     for (const z of [-5, -1.5, 2, 5.5])
       box(scene, 0.58, 0.05, 0.035, 0x969184, center, 5.22, z);
-  }
-  // Thin suspended picture-light rails follow the line of the vault, with recessed lamp lenses.
-  for (const x of [-4.65, 4.65]) {
-    const h = 3.77;
-    box(scene, 0.042, 0.045, 13.3, 0x323330, x, h, 0);
-    for (const z of [-5.5, -1.85, 1.85, 5.5]) {
-      const hanger = 5.18 - 1.33 * ((Math.abs(x) - 3) / 3) ** 2 - h;
-      box(scene, 0.016, hanger, 0.016, 0x817d73, x, h + hanger / 2, z);
-      const lamp = new T.Mesh(
-        new T.CylinderGeometry(0.069, 0.064, 0.2, 24),
-        new T.MeshStandardMaterial({
-          color: 0x343432,
-          metalness: 0.52,
-          roughness: 0.32,
-        }),
-      );
-      lamp.position.set(x, h - 0.12, z);
-      lamp.rotation.z = x > 0 ? 0.52 : -0.52;
-      scene.add(lamp);
-      const lens = new T.Mesh(
-        new T.CircleGeometry(0.056, 24),
-        new T.MeshBasicMaterial({ color: 0xffe2b6 }),
-      );
-      lens.rotation.x = Math.PI / 2;
-      lens.position.y = -0.101;
-      lamp.add(lens);
-    }
   }
   const skirting={roughness:.75,metalness:.18};
   for (const side of [-1, 1]) {

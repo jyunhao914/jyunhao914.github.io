@@ -44,7 +44,7 @@
         <nav id="hallList" aria-label="開放展廳"></nav>
         <details id="lobbyGuide" class="gesture-guide">
           <summary>大廳操作指引</summary>
-          <p>從園區沿步道入館，或點「進入大廳」。進入大廳後，點石牌上的廳名即可入場。「第一廳入口」箭頭和走廊盡頭的玻璃門都通往第一廳。拖曳空白處轉身，輕推搖桿慢走，推遠加快，放手即停。</p>
+          <p>從園區沿步道入館，或點「進入大廳」。進入大廳後，點導覽牌上的廳名即可入場。走廊盡頭的玻璃門通往第一廳。拖曳空白處轉身，輕推搖桿慢走，推遠加快，放手即停。</p>
           <p>方向鍵或 WASD 移動。按住空白鍵搭配方向鍵轉頭。在大廳將廳牌移到視野中央，按 Enter 入場。也可按 Tab 選取「展廳名錄」，再按 Enter 開啟。Esc 可關閉名錄或停下自動行走，R 可回到起點。進入展廳後，輕點空白牆面或按 Tab 顯示控制項。</p>
           <div class="touch-motion"><button type="button" id="lobbyGyro" aria-pressed="false">陀螺儀轉向</button> <span id="lobbyGyroStatus" role="status"></span></div>
         </details>
@@ -106,6 +106,7 @@
           <summary>操作指引</summary>
           <p>自動導覽中，輕點畫面或按 Tab 可暫停、前往下一站或結束。拖曳畫面、推搖桿或按移動鍵可接手鏡頭。</p>
           <p>輕點空白牆面或按 Tab 顯示控制項；再次輕點空牆即可收起。推左下角可使用搖桿。</p>
+          <p>點牆上的作品卡可走近閱讀，再點一次就回到整幅作品。</p>
           <p id="viewHelp">點作品走近觀賞，拖曳空牆環顧。</p>
           <p>E 或 Page Up 升高視點，Q 或 Page Down 降低。靠近作品後，在畫上往下拖可看上端，往上拖可看下端。「操作指引與速度」可設定視點高度以及鍵盤、搖桿各自的行走速度。</p>
           <p>方向鍵 ↑／↓ 前進、後退，←／→ 左右側移。輕點移動一小步，按住連續慢移，放開就停。按住空白鍵搭配 ←／→ 轉身，搭配 ↑／↓ 抬頭、低頭。W、A、S、D 也可移動。長卷近看時按 ←／→ 沿牆慢移。按 R 回到本廳預設視角。</p>
@@ -236,7 +237,7 @@
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=control79";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=real82";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -278,7 +279,7 @@
       captureEarlyNavigation(document.getElementById("lobbyStage"),document.getElementById("hallEntrance"));
     })();
   </script>
-  <script type="module" src="arrival-light.js?v=sky72"></script>
+  <script type="module" src="arrival-light.js?v=real82"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=wide81"></script>
+  <script type="module" src="app.js?v=real82"></script>
 </html>

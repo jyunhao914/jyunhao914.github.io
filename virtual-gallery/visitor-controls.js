@@ -27,7 +27,7 @@ export function visitorGuide(getView,startTour) {
   const direct=directNavigation(getView,()=>preferences.joystick);
   const steps={
     grounds:["從戶外入館","點入口前的「進入大廳」，鏡頭會帶你沿步道走進室內。"],
-    lobby:["在大廳選一個展廳","點石牌上的廳名入場，也可以從「展廳名錄」選擇。"],
+    lobby:["在大廳選一個展廳","點導覽牌上的廳名入場，也可以從「展廳名錄」選擇。"],
     room:["走到作品面前","點作品走近欣賞。輕點空牆可叫出觀賞點，右側「調整」可直接改變觀看角度。"],
     catalogue:["從作品清單出發","選擇展覽，點「進入 3D 展廳」開始參觀。"]
   };

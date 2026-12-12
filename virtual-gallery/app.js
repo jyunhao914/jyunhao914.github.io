@@ -1,5 +1,5 @@
-import {lobbyPage} from "./lobby-page.js?v=control79";
-import {visitorGuide} from "./visitor-controls.js?v=control79";
+import {lobbyPage} from "./lobby-page.js?v=real82";
+import {visitorGuide} from "./visitor-controls.js?v=real82";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=focus75";
 
 const $ = (id) => document.getElementById(id),
@@ -243,10 +243,17 @@ async function enter(workId,throughDoor=false) {
   }
   try {
     let { gallery } = await loadRoomRenderer();
+    // The comparison link is display-only. Never alter the published objects
+    // or apply the sample treatment to the curator's private preview.
+    let displayed=roomWorks;
+    if(!privatePreview && roomName==="書法展廳" && new URL(location.href).searchParams.get("display")==="case"){
+      const {walnutScrollCase}=await import("./mount-spec.js?v=real82");
+      displayed=roomWorks.map(a=>a.mount==="掛軸" ? Object.assign(Object.create(a),walnutScrollCase) : a);
+    }
     if (n === seq)
       viewer = gallery(
         $("stage"),
-        roomWorks,
+        displayed,
         showFocus,
         undefined,
         fraction => {
@@ -579,7 +586,7 @@ let directoryDate, dateTimer;
 let collectionReady=false;
 const doors=[];
 let incomingDoor;
-function loadRoomRenderer() {return import("./gallery.js?v=wide81");}
+function loadRoomRenderer() {return import("./gallery.js?v=real82");}
 const lobby=lobbyPage(door=>{
   incomingDoor=door;
   openRoom(door.show,door.room);

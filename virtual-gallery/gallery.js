@@ -1,15 +1,17 @@
+import {hangingSystem} from "./gallery-hanging.js?v=real82";
+import {makeLabel,refreshLabel,placeLabels} from "./wall-label.js?v=real82";
 import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-camera.js?v=wide81";
 import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
 import {artworkDetails} from "./art-detail.js?v=focus75";
 import {mountFields} from "./mount-fields.js?v=desk33";
 import {mobileControls} from "./mobile-controls.js?v=stickspace20";
-import {elevationKeys,preferences} from "./visitor-controls.js?v=control79";
+import {elevationKeys,preferences} from "./visitor-controls.js?v=real82";
 import {floorWaypoints} from "./viewing-points.js?v=control79";
-import {roomSize} from "./room-size.js?v=desk33";
+import {roomSize} from "./room-size.js?v=real82";
 import * as T from "./vendor/three.module.js";
-import {mountRenderer, disposeMount} from "./mount-render.js?v=focus76";
-import { architecture } from "./architecture.js?v=focus76";
-import { createFloorReflection } from "./lobby-floor-reflection.js?v=glass60";
+import {mountRenderer, disposeMount} from "./mount-render.js?v=real82";
+import { architecture } from "./architecture.js?v=real82";
+import { createFloorReflection } from "./lobby-floor-reflection.js?v=real82";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 export function gallery(host, works, onPick, onMove, onRead = () => {}, tools, portalEntry = false, reuseCanvas = false) {
@@ -70,7 +72,6 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   const {theme,width:halfWidth,depth:halfDepth,height:roomHeight}=roomSize(works);
   let reflectionDirty=true;
   const invalidateReflection=()=>{reflectionDirty=true;};
-  const mounts=mountRenderer(renderer,invalidateReflection), mounted=new Map();
   const details=artworkDetails(host,renderer,invalidateReflection,signal);
   const hasBench = theme === "ink" || !theme;
   cam.far = Math.max(80,4*(halfWidth+halfDepth));
@@ -82,6 +83,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     queueProbe?.();
   });
   signal.addEventListener("abort",()=>building.dispose?.(),{once:true});
+  const mounts=mountRenderer(renderer,invalidateReflection,building.westWindow), mounted=new Map();
   const stopDaylight = subscribeDaylight(light => {
     host.dataset.daylightPhase=light.phase;
     if(light.season)host.dataset.season=light.season;
@@ -98,7 +100,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     invalidateReflection();
   });
   signal.addEventListener("abort",stopDaylight,{once:true});
-  const floorFinish=theme==="calligraphy" ? 1.28 : theme==="projection" ? 1.25 : 1.32;
+  const floorFinish=theme==="calligraphy" ? 1.42 : theme==="projection" ? 1.39 : 1.55;
   const floorReflection=createFloorReflection(T,renderer,scene,building.floor,undefined,{
     strength:floorFinish,name:"gallery-floor-reflection",maxSize:520,edgeFade:.27,
   });
@@ -195,11 +197,6 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     g.rotation.set(0, ang, 0);
     g.rotateZ(((a.rotate || 0) * Math.PI) / 180);
     let depth = ((a.wall % 2 ? halfWidth : halfDepth) - .13) - (a.z || 0);
-    const shadow=g.getObjectByName("mount-contact");
-    if(shadow){
-      shadow.position.z=(shadow.userData.wallZ ?? -.067)-(a.z || 0);
-      shadow.visible=Math.abs(a.z || 0)<.09;
-    }
     g.position.set(
       Math.cos(ang) * a.x - Math.sin(ang) * depth,
       a.y,
@@ -244,7 +241,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   function mountedSurfaceTarget(g,a,spec) {
     if(onMove && !spec.isHandscroll && !spec.isAlbum)return null;
     // The silk above a hanging scroll and the mat around a frame belong to the work.
-    const width=spec.isScroll ? spec.scrollWidth : spec.width;
+    const width=spec.isScroll && !spec.scrollCase ? spec.scrollWidth : spec.width;
     const strip=new T.Mesh(new T.PlaneGeometry(width,spec.height),new T.MeshBasicMaterial());
     strip.name=spec.isHandscroll ? "handscroll-hit" : spec.isAlbum ? "album-hit" : "mount-hit";
     strip.visible=false;
@@ -253,7 +250,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     g.add(strip); targets.push(strip);
     return strip;
   }
-  works.forEach((a) => {
+  const hangingOrder=works.length?exhibitionOrder(works,-1):[];
+  works.forEach((a,artIndex) => {
     let g = new T.Group();
     scene.add(g);
     groups.push(g);
@@ -351,37 +349,37 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         section.visible=false;
       });
     }
-    const tag = document.createElement("canvas");
-    tag.width = 512;
-    tag.height = 190;
-    const tc = tag.getContext("2d");
-    tc.fillStyle = "#edeade";
-    tc.fillRect(0, 0, 512, 190);
-    tc.fillStyle = "#202b31";
-    tc.font = canvasFont(32,700);
-    const creditY=drawLines(tc,a.title,24,41,464,39,2)+12;
-    tc.font = canvasFont(32,400);
-    drawLines(tc,a.artist || a.type,24,creditY,464,39,2);
-    const tagTex = new T.CanvasTexture(tag);
-    tagTex.colorSpace = T.SRGBColorSpace;
-    textures.push(tagTex);
-    const plaque = new T.Mesh(
-      new T.PlaneGeometry(0.43, 0.16),
-      new T.MeshStandardMaterial({ map: tagTex }),
-    );
-    plaque.position.set(spec.right+.28,-h/2+.08,-.064);
+    const plaque=makeLabel(a,hangingOrder.indexOf(artIndex)+1,canvasFont,drawLines,textures);
+    plaque.raycast=function(ray,hits){if(this.visible)T.Mesh.prototype.raycast.call(this,ray,hits);};
     if(a.loadOriginal)face.userData.detailState="idle";
     const entry={mount,face,plaque,g,a,artworkReady,previewTexture:tex,strip:mountedSurfaceTarget(g,a,spec)};
     mounted.set(a.id,entry);
     g.add(plaque);
-    plaque.userData.a = a;
     targets.push(plaque);
-    const light=new T.SpotLight(0xffffff, a.power, 12, a.angle*Math.PI/180, .72);
+    const light=new T.SpotLight(0xffffff, a.power, 12, a.angle*Math.PI/180, .85);
     entry.light=light;
     setLight(light,a);
     g.add(light);
     light.target = face;
   });
+  const rigging=hangingSystem(scene,theme,halfWidth,halfDepth,roomHeight,Array.from(mounted.values()));
+  function syncHanging(reorder=false) {
+    const entries=Array.from(mounted.values());
+    placeLabels(entries,halfWidth,halfDepth,roomHeight);
+    const order=reorder && works.length?exhibitionOrder(works,-1):hangingOrder;
+    entries.forEach(({mount,plaque,a},i)=>{
+      const light=entries[i].light;
+      const theta=(a.rotate||0)*Math.PI/180,sin=Math.sin(theta),cos=Math.cos(theta);
+      const above=sin*a.lx+cos*a.ly;
+      const trim=Math.max(0,a.y+above-rigging.trackY+.16);
+      light.position.set(a.lx-trim*sin,a.ly-trim*cos,a.lz);
+      mounts.align(mount,a,rigging.railY,light.position);
+      const no=order.indexOf(i)+1;
+      if(reorder && no!==plaque.userData.number)refreshLabel(plaque,a,no,canvasFont,drawLines);
+    });
+    rigging.update();
+  }
+  syncHanging();
   function setLight(light,art) {
     invalidateReflection();
     const t=(art.kelvin-2500)/4500;
@@ -393,6 +391,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   const rulers = onMove && tools?.makeRulers(T,host,works,groups,cam);
   function updatePlacement() {
     for (const art of drag.members) layout(groups[works.indexOf(art)],art);
+    syncHanging(true);
     rulers?.dirty();
   }
   function framingCenter(g,spec) {
@@ -836,6 +835,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
           4.5 - a.height / 2,
         );
         layout(drag.obj.parent, a);
+        syncHanging(true);
       }
     } else if(drag.axis==="vertical"){
       setEyeLevel(cam.position.y+dy*drag.heightPerPixel);
@@ -888,6 +888,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         if(drag.move){ drag.move(0,0); updatePlacement(); }
         onPick(work);
       }
+      else if (drag.click.name==="museum-label") inspectLabel(drag.index);
       else if (drag.gesture !== "pan") changeWork(works.indexOf(work), drag.u);
       else details.choose(mounted.get(work.id));
     } else if (drag.obj) onMove(drag.obj.userData.a,drag.members ?? [drag.obj.userData.a]);
@@ -1454,6 +1455,22 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     if(!onMove)onPick(a);
     return a;
   }
+  function inspectLabel(i) {
+    const {plaque}=mounted.get(works[i].id);
+    const point=plaque.getWorldPosition(new T.Vector3());
+    const normal=plaque.getWorldDirection(new T.Vector3());
+    // Tap a second time to step back to the complete work. Stay in the room,
+    // without bringing up a dialog or requesting a high-resolution original.
+    const distance=Math.max(.426,plaque.geometry.parameters.width/(1.57*Math.tan(cam.fov*Math.PI/360)*cam.aspect));
+    const dest=point.clone().addScaledVector(normal,distance);
+    if(cam.position.distanceTo(dest)<.10 && guide===i)return changeWork(i);
+    wheelZoom=null;reading=null;zoomed=false;
+    selectWork(i,false);
+    if(reducedMotion.matches){
+      travel=null;cam.position.copy(dest);cam.lookAt(point);
+    }else navigate(dest,point);
+    host.dispatchEvent(new Event("gallerymanualfocus"));
+  }
   function changeWork(i,u,whole=false,animate=true) {
     if (!works.length) return;
     const a=selectWork(i,true);
@@ -1647,7 +1664,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         tile.position.set(spec.w*((index+.5)/count-.5),0,spec.faceZ+.001);
         tile.scale.set(spec.w/count/tile.geometry.parameters.width,spec.h/tile.geometry.parameters.height,1);
       }
-      plaque.position.set(spec.right+.28,-spec.h/2+.08,-.064);
+      refreshLabel(plaque,a,plaque.userData.number,canvasFont,drawLines);
+      syncHanging(true);
       renderer.shadowMap.needsUpdate=true;
       rulers?.dirty();
     },
@@ -1656,6 +1674,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       if(!onMove || disposed || !entry)return;
       for(const key of ["lx","ly","lz","power","kelvin","angle"])entry.a[key]=next[key];
       setLight(entry.light,entry.a);
+      syncHanging(true);
       renderer.shadowMap.needsUpdate=true;
     },
     updatePlacements(changes) {
@@ -1667,6 +1686,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         Object.assign(work,{x:next.x,y:next.y,z:next.z,rotate:next.rotate,groupId:next.groupId});
         layout(groups[index],work);
       });
+      syncHanging(true);
       rulers?.dirty();
     },
     setPaused(paused) {
@@ -1688,6 +1708,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       clearTimeout(artworkTimer);
       markDrawn?.();
       waypoints?.dispose();
+      rigging.dispose();
       mounts.dispose();
       building.textures.forEach((t) => t.dispose());
       scene.traverse((o) => o.shadow?.dispose());
@@ -1709,6 +1730,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       });
       textures.forEach((t) => t.dispose());
       scene.traverse((o) => {
+        if(o.name==="study-slot-returns")o.dispose();
         o.geometry?.dispose();
         o.material?.dispose();
       });

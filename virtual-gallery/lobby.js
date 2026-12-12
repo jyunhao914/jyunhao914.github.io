@@ -1,10 +1,10 @@
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=lobby35";
-import {elevationKeys,preferences} from "./visitor-controls.js?v=control79";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=sky72";
-import {createFloorReflection} from "./lobby-floor-reflection.js?v=glass60";
-import { buildLobby } from "./lobby-interior.js?v=entry73";
+import {elevationKeys,preferences} from "./visitor-controls.js?v=real82";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=real82";
+import {createFloorReflection} from "./lobby-floor-reflection.js?v=real82";
+import { buildLobby } from "./lobby-interior.js?v=real82";
 
 import {gardenLighting} from "./garden-lighting.js?v=sky72";
 import {museumPassage,passageGaze,receptionView} from "./entrance-walk.js?v=entry73";
@@ -163,8 +163,8 @@ export function createLobby(host, doors, onEnter, options = {}) {
   function resetView(outdoors) {
     if (outdoors) {
       const phone=matchMedia("(max-width:700px), (pointer:coarse) and (max-height:550px)").matches;
-      camera.position.set(phone ? 10.6 : 10.5,eyeHeight,plan.halfDepth+(phone ? 23.6 : 20.7));
-      camera.lookAt(phone ? -2.30 : -2.15,phone ? 3.47 : 4.05,plan.halfDepth+.36);
+      camera.position.set(phone ? -1.22 : 7.5,eyeHeight,plan.halfDepth+(phone ? 16.8 : 20.3));
+      camera.lookAt(phone ? .12 : -1.55,phone ? 3.07 : 4.34,plan.halfDepth+.36);
     } else {
       const pose=receptionView(host.clientWidth/Math.max(1,host.clientHeight),mainDoor.z);
       camera.position.set(pose.x,eyeHeight,pose.z);

@@ -27,7 +27,7 @@ subscribeDaylight(light=>{
   for(const format of ["wide","portrait"]){
     const url=name=>{
       const plate=overcast ? "overcast-"+name+"-"+format : name==="morning" ? format : name+"-"+format;
-      return 'url("'+new URL("./materials/arrival-"+plate+".webp?v=sky72",import.meta.url).href+'")';
+      return 'url("'+new URL("./materials/arrival-"+plate+".webp?v=real82",import.meta.url).href+'")';
     };
     stage.style.setProperty("--arrival-base-"+format,url(from));
     stage.style.setProperty("--arrival-next-"+format,from===to ? "none" : url(to));

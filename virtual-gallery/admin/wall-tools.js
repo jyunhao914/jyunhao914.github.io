@@ -1,8 +1,8 @@
-import { mountSpec } from "../mount-spec.js?v=desk33";
+import { mountSpec } from "../mount-spec.js?v=real82";
 
 // Wall coordinates and physical artwork dimensions are expressed in metres.
 export function wallHeight(theme) {
-  return {calligraphy:3.65, projection:3.35, main:5.8, panorama:5.8}[theme] ?? 5.26;
+  return {calligraphy:3.9, projection:3.35, main:5.8, panorama:5.8}[theme] ?? 5.26;
 }
 
 function rotated(a,x,y) {

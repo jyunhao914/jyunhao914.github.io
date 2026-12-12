@@ -1,7 +1,8 @@
+import {plantGarden} from "./forecourt.js?v=real82";
 import {gardenWeather} from "./garden-weather.js?v=daylight71";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=sky72";
-import {waterMaterial} from "./museum-water.js?v=sky72";
-import {buildFacade,pavilionProfile} from "./museum-glazing.js?v=sky72";
+import {waterMaterial} from "./museum-water.js?v=real82";
+import {buildFacade,pavilionProfile} from "./museum-glazing.js?v=real82";
 
 // Exterior and foyer share metres, the same sun and the same eye height.
 // +z runs from the open south door out to the garden walk.
@@ -34,9 +35,9 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
   const ashlar=material({color:0xe1dfcd,map:limestone,normalMap:limeNormal,normalScale:new T.Vector2(.21,.21)});
   const concrete=material({color:0xbabbb0,map:limestone,roughness:.88});
   const pale=material({color:0xc1c0ac,map:limestone,normalMap:limeNormal,normalScale:new T.Vector2(.14,.14),roughness:.88});
-  const timber=material({color:0x665a4b,map:grain,roughness:.67});
+  const timber=material({color:0x996541,map:grain,roughness:.67});
   const bronze=material({color:0x424642,metalness:.32,roughness:.53});
-  const fascia=material({color:0x757873,metalness:.22,roughness:.57});
+  const fascia=material({color:0x44413a,metalness:.22,roughness:.57});
   const dark=material({color:0x55594d});
   const lawn=material({color:0x94a36a,map:texture("garden-grass.webp",true)});
   function batch(m) {
@@ -69,10 +70,10 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
       s.vertexShader="varying vec3 groundPoint;\n"+s.vertexShader.replace("#include <worldpos_vertex>",
         "#include <worldpos_vertex>\ngroundPoint=(modelMatrix*vec4(transformed,1.)).xyz;");
       if(m===pale || m===ashlar || m===concrete) {
-        const albedo=m===pale?"vec3(.34,.321,.274)":m===ashlar?"vec3(.66,.625,.54)":"vec3(.47,.48,.455)";
+        const albedo=m===pale?"vec3(.38,.345,.297)":m===ashlar?"vec3(.59,.508,.412)":"vec3(.42,.39,.35)";
         s.fragmentShader=s.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
           float mineral=dot(sampledDiffuseColor.rgb,vec3(.2126,.7152,.0722));
-          diffuseColor.rgb=${albedo}*(.74+.38*smoothstep(.18,.68,mineral));`);
+          diffuseColor.rgb=${albedo}*(.67+.49*smoothstep(.18,.68,mineral));`);
       }
       if(m===exposed) {
         s.fragmentShader=s.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
@@ -94,7 +95,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
           float moisture=smoothstep(.026,.37,grassValue)*.78+.22*smoothstep(.035,.34,soil);
           vec3 turf=mix(vec3(.045,.075,.027),vec3(.29,.32,.135),moisture);
           vec3 foliage=gardenLeaf/max(.02,dot(gardenLeaf,vec3(.2126,.7152,.0722)));
-          turf=mix(turf,foliage*dot(turf,vec3(.2126,.7152,.0722)),.66);
+          turf=mix(turf,foliage*dot(turf,vec3(.2126,.7152,.0722)),.41)*1.26;
           diffuseColor.rgb=mix(turf,vec3(.67,.72,.71),gardenWeather.z*smoothstep(.09,.57,grassValue));`);
       }
       const wetStone=m===pale || m===concrete || m===ashlar;
@@ -103,17 +104,46 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
         vec2 tilt=gardenRay.xz/max(.15,gardenRay.y);
         vec2 atLeaves=p.xz+tilt*max(0.,6.8-p.y);
         float crown=texture2D(leafLight,vec2(.067*atLeaves.x+.031*atLeaves.y+.39,.082*atLeaves.y-.021*atLeaves.x+.17)).r;
-        float shadeWeight=mix(.18,.88,smoothstep(-1.3,5.9,-p.x+.22*p.z))*(1.-smoothstep(5.3,8.1,p.y));
-        float leafShade=mix(1.,mix(.30,1.09,crown),shadeWeight*gardenSunPower);
+        float shadeWeight=mix(.40,.90,smoothstep(-1.3,5.9,-p.x+.22*p.z))*(1.-smoothstep(5.3,8.1,p.y));
+        float leafShade=mix(1.,mix(.27,1.14,crown),shadeWeight*gardenSunPower);
+        ${m===lawn?`
+          float roots=length(max(abs(vec2(abs(p.x)-4.23,p.z-4.38))-vec2(1.12,.58),vec2(0.)));
+          float west=length(max(abs(p.xz-vec2(-10.12,8.76))-vec2(1.14,5.58),vec2(0.)));
+          float east=abs(p.x-5.25-.435*p.z-.35*sin(p.z*1.16));
+          float margin=min(min(roots,west),max(east-.56,.0)+max(0.,4.55-p.z));
+          float groundAO=mix(.33,1.,smoothstep(0.,.75,margin));
+          float sunPatches=texture2D(leafLight,vec2(.072*p.x-.032*p.z+.07,.09*p.z+.05*p.x+.12)).r;
+          float grove=smoothstep(3.,10.,p.z)*smoothstep(.21,.92,gardenSunPower);
+          diffuseColor.rgb*=groundAO*mix(1.,.66+1.17*sunPatches,grove);
+        `:""}
         vec2 shadowUV=p.xz+tilt*max(0.,4.72-p.y);
         float barEdge=.34*shadowUV.x+.64;
         float roof=(1.-smoothstep(barEdge+.10,barEdge+.75,shadowUV.y))*smoothstep(barEdge-5.73,barEdge-5.11,shadowUV.y)
           *smoothstep(-${w.toFixed(3)}-8.52,-${w.toFixed(3)}-8.10,shadowUV.x)*(1.-smoothstep(${w.toFixed(3)}+2.10,${w.toFixed(3)}+2.55,shadowUV.x));
+        vec2 canopyHit=p.xz+tilt*max(0.,3.78-p.y);
+        float porch=(1.-smoothstep(5.21,5.68,abs(canopyHit.x)))*(1.-smoothstep(3.34,3.83,canopyHit.y))*step(p.y,3.75);
+        roof=max(roof,porch);
         float floorMask=1.-smoothstep(.07,.53,p.y);
         vec2 leftFoot=max(abs(p.xz-vec2(-${w.toFixed(3)}-5.06,(-${w.toFixed(3)}-5.06)*.34-1.76))-vec2(.68,1.91),vec2(0.));
         vec2 rightFoot=max(abs(p.xz-vec2(${w.toFixed(3)}+.70,(${w.toFixed(3)}+.70)*.34-1.76))-vec2(.87,1.91),vec2(0.));
         float contact=mix(.56,1.,smoothstep(0.,.57,min(length(leftFoot),length(rightFoot))));
-        reflectedLight.directDiffuse*=leafShade*(1.-roof*.76*floorMask);
+        float soffitShadow=(1.-smoothstep(5.38,5.87,abs(p.x)))*(1.-smoothstep(2.68,3.94,p.z))*step(p.y,3.7);
+        reflectedLight.directDiffuse*=leafShade*(1.-roof*.81*floorMask)*(1.-.59*soffitShadow);
+        reflectedLight.indirectDiffuse*=1.-.30*soffitShadow;
+        ${m===timber ? `
+          vec3 grainNormal=inverseTransformDirection(normal,viewMatrix);
+          float screen=step(4.91,p.y),outer=abs(grainNormal.z);
+          float linearGlow=exp(-2.2*abs(p.y-5.05));
+          float top=7.46+.06267*(p.x+13.95);
+          float eave=exp(-3.1*max(0.,top-p.y));
+          float wash=mix(.65+exp(-max(0.,3.68-p.y)*1.88),.39+linearGlow*2.3+eave,screen);
+          reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.75,.48)*wash*(.30+1.61*gardenNight)*(.54+.46*outer);
+          reflectedLight.directDiffuse*=.48+.50*outer;
+        `:""}
+        ${m===ashlar?`
+          float spill=exp(-2.4*abs(p.y-3.56));
+          reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.72,.43)*spill*(.14+gardenNight);
+        `:""}
         reflectedLight.indirectDiffuse*=mix(.78,1.0,leafShade)*mix(1.,contact*(1.-.26*roof*gardenSunPower),floorMask);
         // Light from the occupied lobby spills through the south opening at night.
         float lampZ=1.8+4.8*clamp(floor((p.z-1.8)/4.8+.5),0.,4.);
@@ -219,12 +249,66 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
   function barrier(x,z,width,depth){barriers.push({x,z,width,depth});}
   for(const [x,width] of [[-w-5.06,1.36],[w+.70,1.74]]) {
     const z=bar.face(x)-2.40,h=bar.base(x)+.15;
-    block(exposed,x,h/2,z,width,h,3.82);
+    block(dark,x,h/2,z,width-.045,h,3.78);
+    for(let k=0;k<6;k++)block(ashlar,x,(k+.5)*h/6,z,width,h/6-.011,3.82,.93+.12*rand());
     barrier(x,z,width+.02,3.845);
     block(concrete,x,.045,z,width+.02,.09,3.845,.85);
   }
+  // Tapered timber screens flank the clear upper gallery. Each blade has a
+  // deep return, set clear of the pressure caps to cast a real reveal at an angle.
+  const bay=(bar.right-bar.left)/13;
+  for(const i of [0,1,2,3,10,11,12]){
+    for(let k=0;k<7;k++){
+      const x=bar.left+bay*(i+(k+.5)/7),top=bar.top(x)-.025;
+      block(timber,x,(top+5.04)/2,bar.face(x)+.166,.086,top-5.04,.244,.84+rand()*.23,true);
+    }
+  }
+  for(let i=0;i<13;i++){
+    const x=bar.left+bay*(i+.5);
+    block(bronze,x,(bar.top(x)+5.04)/2,bar.face(x)-.04,.037,bar.top(x)-5.04,.093);
+  }
+  // A continuous waterproof canopy with an oak underside leads through
+  // the open garden porch. The ceiling joints meet the lobby's paired ribs.
+  block(fascia,0,3.835,1.792,11.24,.206,3.64);
+  block(bronze,0,3.914,3.625,11.26,.027,.043);
+  block(bronze,0,3.702,3.559,11.17,.059,.101);
+  block(dark,0,3.702,1.776,11.15,.061,3.49);
+  for(let i=0;i<20;i++){
+    block(timber,0,3.652,.294+i*.164,11.11,.068,.157,.90+rand()*.18);
+  }
+  for(const center of [-4.53,-2.88,2.65,4.63]){
+    for(const offset of [-.112,.112])
+      block(timber,center+offset,3.574,1.866,.159,.119,3.30,.95,true);
+    block(lampLens,center,3.586,1.86,.029,.019,3.19);
+  }
+  for(const x of [-3.6,-1.20,1.20,3.6]){
+    for(const z of [1.12,2.88]){
+      block(bronze,x,3.617,z,.106,.017,.106);
+      block(lampLens,x,3.607,z,.062,.004,.062);
+    }
+  }
+  // Paired slab walls frame the recess. The porch and threshold are level.
+  for(const side of [-1,1]){
+    const x=side*5.29;
+    block(dark,x,1.81,1.68,.50,3.62,3.20);
+    for(let i=0;i<5;i++)for(let j=0;j<2;j++){
+      block(ashlar,x,.36+i*.72,.881+j*1.61,.54,.71,1.602,.97+.055*rand());
+    }
+    barrier(x,1.68,.54,3.22);
+    for(let i=0;i<9;i++){
+      const rib=side*(3.695+.144*i);
+      block(timber,rib,1.841,.434,.054,3.493,.196,.9+rand()*.21,true);
+    }
+    barrier(side*4.28,.434,1.26,.196);
+    block(pale,side*3.57,-.074,1.83,2.90,.138,3.66);
+    block(bronze,side*3.57,-.065,3.68,2.90,.113,.04);
+    block(lampLens,side*3.57,-.022,3.705,2.88,.011,.01);
+  }
+  // A warmer return folds around the side gallery, beyond the limestone pier.
+  for(let k=0;k<17;k++)block(timber,7.48+k*.188,1.837,-.555,.064,3.545,.15,.80+rand()*.27,true);
+  block(ashlar,9.05,.157,-.237,3.47,.32,.82);
   // Low mineral garden walls finish the lawn and leave the shadow line beneath the upper volume visible.
-  block(exposed,-w-4.45,.485,3.12,8.20,.97,.34);
+  block(ashlar,-w-4.45,.485,3.12,8.20,.97,.34);
   block(concrete,-w-4.45,.987,3.12,8.22,.036,.36);
   block(exposed,-w-8.41,.485,.90,.27,.97,4.6);
   barrier(-w-4.45,3.12,8.22,.36);
@@ -241,6 +325,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
   materials.push(waterMat);
   const water=new T.Mesh(new T.PlaneGeometry(poolW-.13,poolD-.13),waterMat);
   water.name="garden-reflecting-pool";water.rotation.x=-Math.PI/2;water.position.set(poolX,.047,poolZ);root.add(water);
+  plantGarden(T,root,materials,daylight,rand);
   for(const [m,b] of batches) {
     const g=new T.BufferGeometry();
     for(const [name,data,size] of [["position",b.p,3],["normal",b.n,3],["uv",b.uv,2],["color",b.color,3]])
@@ -260,7 +345,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
     });
   }
   return {hits:[hit],canWalk,precipitation,setDaylight(sample){
-    lampLens.emissiveIntensity=.08+3.2*sample.night;
+    lampLens.emissiveIntensity=.48+2.46*sample.night;
     precipitation.update(sample);
   },dispose(){
     precipitation.dispose();

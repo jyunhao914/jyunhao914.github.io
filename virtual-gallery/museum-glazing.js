@@ -16,7 +16,7 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
     const m=new T.MeshStandardMaterial(opts);
     materials.push(m);return m;
   }
-  const metal=finish({color:0x263e3b,metalness:.29,roughness:.47});
+  const metal=finish({color:0x3b3931,metalness:.29,roughness:.47});
   const flashing=finish({color:0x545950,metalness:.36,roughness:.45});
   const roof=finish({color:0x89958e,roughness:.64,metalness:.21});
   const lead=finish({color:0x61706b,roughness:.63,metalness:.28});
@@ -46,7 +46,7 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
         if(r.y-slope*r.x>.001){
           float t=(4.72+slope*(localPoint.x-left)-localPoint.y)/(r.y-slope*r.x);
           vec3 p=localPoint+r*t;float depth=p.z-.34*p.x-.64;
-          if(t>0. && p.x>left-.32 && p.x<right+.32 && depth> -5.52 && depth<.32)
+          if(t>0. && ((p.x>left-.32 && p.x<right+.32 && depth> -5.52 && depth<.32) || (abs(p.x)<5.46 && p.z>0. && p.z<3.62)))
             reflected=vec3(.13,.114,.081)*(.8+.20*smoothstep(.002,.008,abs(fract(depth/.205+.5)-.5)*.205));
         }
         if(r.y<-.008){
@@ -143,8 +143,8 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
       float joint=abs(fract(deck.y/.205+.5)-.5)*.205;
       diffuseColor.rgb=vec3(.17,.14,.096)*(.70+.53*grainValue)*(.73+.27*smoothstep(.002,.007,joint));`);
   };
-  const inside=finish({color:0x435356,roughness:.78});
-  const brace=finish({color:0x91a2a0,metalness:.16,roughness:.66});
+  const inside=finish({color:0x685849,roughness:.78});
+
   function strip(mat,a,b,ruleA,ruleB) {
     mat.side=T.DoubleSide;
     polygon(piece(mat),[ruleA(a),ruleA(b),ruleB(b),ruleB(a)]);
@@ -210,12 +210,23 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
     pane(a+.02,b-.02,.14,gh-.06,gh-.06,gz);
     block(metal,a,gh/2,gz+.025,.045,gh,.065);
   }
-  // Shadowed depth, diagonal structure and rear wall can be seen through the coating.
+  // Reveal the back of the gallery through the protective coating.
   strip(inside,L,R,x=>[x,low(x)+.32,face(x)-back+.09],x=>[x,top(x)-.06,face(x)-back+.09]);
-  for(let i=0;i<7;i++){
-    const ax=L+(R-L)*i/7,bx=L+(R-L)*(i+1)/7;
-    strip(brace,ax,bx,x=>[x+.055,(x===ax)===(i%2===0)?low(x)+.20:top(x)-.06,face(x)-.60],
-      x=>[x-.055,(x===ax)===(i%2===0)?low(x)+.20:top(x)-.06,face(x)-.60]);
+  const lantern=finish({color:0xac8760,roughness:.71});
+  lantern.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,daylight.uniforms);
+    shader.vertexShader="varying vec3 pane;\n"+shader.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\npane=position;");
+    shader.fragmentShader="varying vec3 pane;uniform float gardenNight;\n"+shader.fragmentShader.replace(
+      "#include <emissivemap_fragment>",`#include <emissivemap_fragment>
+        float fade=clamp((pane.y-4.85)/(2.6+(pane.x+13.95)*.063),0.,1.);
+        float bay=.68+.32*cos((pane.x+13.95)*3.764);
+        totalEmissiveRadiance+=vec3(1.,.62,.28)*(.11+.92*gardenNight)*(.06+.78*pow(fade,2.)*bay);
+      `);
+  };
+  strip(lantern,L,R,x=>[x,low(x)+.31,face(x)-2.62],x=>[x,top(x),face(x)-2.62]);
+  for(let i=0;i<=13;i++){
+    const x=L+(R-L)*i/13;
+    block(black,x,(top(x)+low(x)+.30)/2,face(x)-1.33,.061,top(x)-low(x)-.30,2.59);
   }
   const upperGlass=new T.ShaderMaterial({
     transparent:true,depthWrite:false,side:T.DoubleSide,
@@ -226,18 +237,21 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
     fragmentShader:gardenShader+`uniform sampler2D sky;varying vec3 world;varying vec3 faceNormal;
     void main(){
       vec3 eye=normalize(cameraPosition-world);vec3 n=normalize(faceNormal);
+      float pane=floor((world.x+13.95)/1.66923);
+      n=normalize(n+vec3(.004*sin(pane*11.86+world.y*.65),.005*cos(pane*3.12),0.));
       vec3 r=reflect(-eye,n);vec2 local=mat2(-.407,-.913,.913,-.407)*r.xz;
       vec2 uv=vec2(fract(atan(local.y,-local.x)/6.283185),asin(clamp(r.y,-1.,1.))/3.141593+.5);
       vec3 exterior=gardenRadiance(texture2D(sky,uv,.48).rgb,r,uv);
       float grazing=pow(1.-abs(dot(n,eye)),3.);
       float value=dot(exterior,vec3(.21,.72,.07));
-      vec3 coated=vec3(.006,.038,.058)+min(value,.72)*vec3(.090,.175,.211)+exterior*vec3(.034,.058,.066)*(.80+.34*grazing);
-      gl_FragColor=vec4(coated*mix(.36,1.,gardenAmbient),.72+.15*grazing);
+      vec3 coated=vec3(.009,.023,.026)+min(value,.72)*vec3(.077,.113,.121)+exterior*vec3(.068,.092,.099)*(.95+.27*grazing);
+      coated*=.91+.06*sin(88.*pane)+.08*smoothstep(5.,7.6,world.y);
+      gl_FragColor=vec4(coated*mix(.36,1.,gardenAmbient),mix(.78,.49,gardenNight)+.14*grazing);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`});
   materials.push(upperGlass);
-  const upperPanes=geometryData(), bays=13, rows=4;
+  const upperPanes=geometryData(), bays=13, rows=1;
   for(let i=0;i<bays;i++){
     const a=L+(R-L)*i/bays,b=L+(R-L)*(i+1)/bays;
     const h=(x,t)=>low(x)+.30+(top(x)-low(x)-.30)*t;
@@ -247,7 +261,7 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
         [b-.017,h(b,(j+1)/rows)-.013,face(b)+z],[a+.017,h(a,(j+1)/rows)-.013,face(a)+z]]);
       if(j>0)strip(black,a,b,x=>[x,h(x,j/rows)-.013,face(x)+.019],x=>[x,h(x,j/rows)+.013,face(x)+.019]);
     }
-    block(black,a,(top(a)+low(a)+.30)/2,face(a)+.005,.032,top(a)-low(a)-.30,.055);
+    block(black,a,(top(a)+low(a)+.30)/2,face(a)+.037,.046,top(a)-low(a)-.30,.135);
   }
   for(const x of [L,R]){
     for(let j=0;j<rows;j++){

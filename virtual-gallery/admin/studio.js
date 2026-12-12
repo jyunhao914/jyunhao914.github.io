@@ -1,12 +1,12 @@
-import { exhibitionCheck } from "./exhibition-check.js?v=desk33";
-import { mountEditor, paintWallMount } from "./mount-editor.js?v=simple70";
-import { mountTemplates } from "./mount-templates.js?v=simple70";
+import { exhibitionCheck } from "./exhibition-check.js?v=real82";
+import { mountEditor, paintWallMount } from "./mount-editor.js?v=real82";
+import { mountTemplates } from "./mount-templates.js?v=real82";
 import { readDimensions } from "./dimensions.js";
-import * as wallTools from "./wall-tools.js?v=hall34";
-import {roomSize} from "../room-size.js?v=desk33";
+import * as wallTools from "./wall-tools.js?v=real82";
+import {roomSize} from "../room-size.js?v=real82";
 import { artworkList, artworkDetail } from "./art-preview.js?v=wall24";
 import { bindInventory, inventoryMarkup } from "./desk-inventory.js?v=inventory68";
-import { addToExhibition } from "./inventory-placement.js?v=inventory68";
+import { addToExhibition } from "./inventory-placement.js?v=real82";
 import { state, post, versions, exhibition } from "./storage.js?v=focus75";
 import { publicationController } from "./publication-controller.js?v=focus75";
 const $ = (s) => document.querySelector(s),
@@ -954,7 +954,7 @@ function layout(keepScene=false) {
         showDeskRulers();
       };
       let t = token;
-      import("../gallery.js?v=focus75")
+      import("../gallery.js?v=real82")
         .then(({ gallery }) => {
           if (t !== token) return;
           viewer = gallery(

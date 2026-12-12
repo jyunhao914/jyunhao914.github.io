@@ -1,5 +1,5 @@
-import { roomSize } from "../room-size.js?v=desk33";
-import { bounds } from "./wall-tools.js?v=hall34";
+import { roomSize } from "../room-size.js?v=real82";
+import { bounds } from "./wall-tools.js?v=real82";
 
 // An oversized mount can straddle both limits. Centre it for manual adjustment.
 function fit(value, min, max) {

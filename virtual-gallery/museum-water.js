@@ -104,11 +104,15 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
             else if(hit.normal.y>.5 || q.y>top-.015 || q.y<base+.30)color=vec3(.057,.067,.062);
             else {
               vec3 env=landscape(q,reflect(r,hit.normal));
-              color=vec3(.008,.038,.057)+min(dot(env,vec3(.21,.72,.07)),.72)*vec3(.09,.175,.211)+env*vec3(.034,.058,.066);
+              color=vec3(.009,.023,.026)+min(dot(env,vec3(.21,.72,.07)),.72)*vec3(.077,.113,.121)+env*vec3(.034,.058,.066);
               vec2 grid=vec2(abs(hit.normal.x)>.8?(q.z-.34*q.x-.64)/2.60:(q.x-left)*13./lengthX,
-                (q.y-base-.30)*4./(top-base-.30));
+                (q.y-base-.30)/(top-base-.30));
               float distance=min(abs(fract(grid.x+.5)-.5),abs(fract(grid.y+.5)-.5));
               color=mix(color*.32,color,smoothstep(.005,.037,distance));
+              if(abs(hit.normal.x)<.8 && (grid.x<4. || grid.x>10.)){
+                float fin=1.-smoothstep(.19,.32,abs(fract(grid.x*7.)-.5));
+                color=mix(color,vec3(.19,.106,.056)*(.5+gardenAmbient*.68),fin);
+              }
             }
           }else if(hit.surface==10)color=vec3(.042,.051,.044);
           else if(hit.surface==6)color=vec3(.16,.118,.079)*facing;

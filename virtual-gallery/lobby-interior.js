@@ -1,7 +1,7 @@
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=sky72";
 import {buildSkylight} from "./lobby-skylight.js?v=sky72";
-import {mountPierLetters} from "./pier-lettering.js?v=entry73";
-import {buildReception,furnitureObstacles} from "./lobby-reception.js?v=daylight71";
+import {mountPierLetters} from "./pier-lettering.js?v=real82";
+import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=real82";
 
 // One sampled centreline is shared by the masonry, the contact shadow, and walking.
 function partitionPlan(w,d,obstacles){
@@ -145,7 +145,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   const oak=standard({color:0xe3caab,map:oakMap,normalMap:oakNormal,normalScale:new T.Vector2(.16,.16),roughness:.65});
   const wallStone=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.12,.12),color:0x998f7c,roughness:.82,side:T.DoubleSide});
   // The registered black granite scan repeats every 1.20 m. Separate cut joints
-  // describe full-size stones across both rooms, including below the reception counter.
+  // describe full-size stones across both rooms, including below the seating bay.
   const slabMap=texture("reception-granite-color.webp"),slabNormals=texture("reception-granite-normal.webp",false);
   const stone=standard({map:slabMap,normalMap:slabNormals,roughnessMap:texture("reception-granite-rough.webp",false),
     normalScale:new T.Vector2(.13,.13),color:0xffffff,metalness:0,roughness:1});
@@ -193,7 +193,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   const doorSpan=doorRight-doorLeft,doorX=(doorLeft+doorRight)/2;
   const rearBarrier=piece("lobby-gallery-glass-threshold",(.48+w)/2,doorZ,w-.48,.08,doorHead);
   // Metres. The recessed stones and the masonry opening share one datum.
-  const directorySlab=piece("lobby-directory-facing",.10,entryZ-.037,1.72,.028,1.86);
+  const directorySlab=piece("lobby-directory-facing",.10,entryZ-.037,1.60,.028,1.85);
   const jambs=[galleryLeft+.026,galleryRight-.026].map(x=>piece("jamb",x,entryZ-.365,.052,.31,head));
   const partition=partitionPlan(w,d,[...piers,directorySlab,...cheeks,...galleryLeaves,rearBarrier,...jambs,...furnitureObstacles]),gardenBays=[];
   const openingLeft=-w+.81,openingRight=w-.82,northSill=3.19,northHead=5.97;
@@ -364,9 +364,13 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         reflectedLight.indirectDiffuse*=ao*(.67+.19*skyVisible);
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*(gardenWindow*gardenAmbient*((1.48*westSky+gardenFactor*1.57)+sky*3.38)+
           gardenWindow*gardenAmbient*bounce*.76+gardenSun*gardenSunPower*sunFacing*(1.22*windowLight+3.02*beam*dapple));
-        // Low warm light from reception and its concealed cove takes over after dusk.
-        float deskFalloff=1./(1.+.21*dot(p.xz-vec2(-2.3,-3.),p.xz-vec2(-2.3,-3.)));
-        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.62,.33)*gardenNight*(.17+.76*deskFalloff);
+        // Low warm light from the reading bay and its concealed cove takes over after dusk.
+        float bayFalloff=1./(1.+.21*dot(p.xz-vec2(-2.3,-3.),p.xz-vec2(-2.3,-3.)));
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.62,.33)*gardenNight*(.17+.76*bayFalloff);
+        ${mat===stone?`
+          float underSeat=exp(-max(0.,abs(p.z+4.03)-.18)*5.5)*(1.-smoothstep(1.33,1.82,abs(p.x+3.23)));
+          reflectedLight.indirectDiffuse+=vec3(.132,.073,.030)*underSeat;
+        `:""}
         bool inGallery=p.x>.42 && p.z<${(entryZ-entryDepth+.045).toFixed(4)} && p.y<3.54;
         if(inGallery && p.z>=${doorZ.toFixed(3)}){
 
@@ -470,7 +474,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     }
   }
   // Four primary timber lines leave a broad, quiet centre. The east pair bears on
-  // the stone piers and makes a continuous porch beside the reception room.
+  // the stone piers and makes a continuous porch beside the reading bay.
   for(const [i,centre] of [-4.53,-2.88,2.65,4.63].entries()){
     for(const offset of [-.112,.112]){
       const x=centre+offset;
@@ -594,7 +598,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
 
   // A trabeated opening bears on two broad masonry walls. The contrasting, deep
   // reveal continues into a genuinely walkable secondary bay at the north end.
-  const signY=1.54,pocketDepth=.085,perimeterJoint=.026;
+  const signY=1.57,pocketDepth=.085,perimeterJoint=.014;
   for(const b of piers){
     if(b===piers[0]){
       const openingW=directorySlab.width+2*perimeterJoint;
@@ -614,12 +618,15 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   }
   const beamWidth=w+.90,beamMid=(w-.90)/2;
   box(world,portalStone,beamWidth,H-head+.015,entryDepth,beamMid,(H+head)/2,entryZ-entryDepth/2,"lobby-gallery-stone-lintel");
-  const headerHeight=.32,joint=.016;
+  const headerHeight=.355,joint=.009;
   const headerY=signY+(directorySlab.height-headerHeight)/2;
-  {
-    const s=directorySlab;
-    box(world,darkVeneer,s.width,headerHeight-joint,s.depth,s.x,headerY,s.z,"lobby-direction-head");
-  }
+  // Brushed bronze surround, recessed dark backing and raised inlaid glyphs.
+  const s=directorySlab;
+  const metalCase=standard({color:0xa78956,roughness:.37,metalness:.51});
+  const enamel=standard({color:0x263331,roughness:.54,metalness:.22});
+  box(world,metalCase,s.width,s.height,s.depth,s.x,signY,s.z-.005,"lobby-guide-surround");
+  box(world,enamel,s.width-.027,s.height-.027,.009,s.x,signY,s.z+.009,"lobby-guide-panel");
+  box(world,metalCase,s.width-.19,.006,.002,s.x,headerY-headerHeight/2,s.z+.014);
   const portalFrame=standard({color:0x433d37,metalness:.28,roughness:.44});
   for(const x of [galleryLeft+.026,galleryRight-.026]){
     box(world,portalFrame,.052,head,.31,x,head/2,entryZ-.365);
@@ -786,16 +793,13 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     stripe.position.set(doorX,y,doorZ+.003);stripe.renderOrder=2;root.add(stripe);
   }
 
-  // At the welcome bay the ashlar datum becomes a dark timber canopy. Wide vertical
-  // cuts above it are seen in relief from both the threshold and the reception desk.
-  box(world,darkVeneer,w-.90,.28,.40,(-w-.90)/2,2.98,entryZ-.15,"lobby-reception-canopy");
-  box(world,bronze,w-.90,.035,.26,(-w-.90)/2,3.125,entryZ-.13);
+  // The open bay carries the timber rhythm of the entrance above the seat.
   const warmPiers=(length,place)=>{
-    const widths=[.48,.26,.58,.36,.51,.31],margin=.036;let pos=0;
+    const widths=[.32],margin=.014;let pos=0;
     for(let i=0;pos<length-.04;i++){
-      const span=Math.min(widths[i%widths.length],length-pos);
-      const deep=[.108,.070,.148,.086,.134,.072][i%6];
-      place(pos+span/2,span-margin,deep,i%6===2?innerStone:i%6===5?bronze:i%2?ribOak:portalStone);
+      const span=Math.min(widths[0],length-pos);
+      const deep=.082;
+      place(pos+span/2,span-margin,deep,ribOak);
       pos+=span;
     }
   };
@@ -959,15 +963,6 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   root.add(signGroup);
   let signKey;
   const hitMat=material(T.MeshBasicMaterial,{visible:false});
-  const honed=standard({color:0xe1ded5,normalScale:new T.Vector2(.07,.07),roughness:.70});
-  // The grazing lamp models the metal highlights. The lighter stone also receives
-  // broad indirect spill from the reception alcove below the reach of its hotspot.
-  honed.onBeforeCompile=shader=>{
-    shader.uniforms.signNight=period.uniforms.gardenNight;
-    shader.fragmentShader="uniform float signNight;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",
-      `#include <lights_fragment_end>
-       reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.91,.76)*(.17+.36*signNight);`);
-  };
   const reflectedDaylight=texture("pier-daylight.webp",true,false);
   reflectedDaylight.mapping=T.EquirectangularReflectionMapping;
   const brushed=texture("mount/brush-normal.webp",false);
@@ -986,8 +981,6 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     tex.addEventListener("load",apply);
     mat.addEventListener("dispose",cancel);
   }
-  bindWhenReady(honed,"map",stoneMap);
-  bindWhenReady(honed,"normalMap",stoneNormal);
   bindWhenReady(letterEdge,"envMap",reflectedDaylight);
   const lamp=new T.SpotLight(0xffecd7,3.1,4.1,.94,.64);
   lamp.position.set(pier.x-.76,2.98,plaqueFront+1.39);
@@ -1017,38 +1010,17 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     const rowPitch=(pier.height-headerHeight)/plaqueRows.length;
     const plaqueHeight=rowPitch-joint;
     const rowY=i=>headerY-headerHeight/2-(i+.5)*rowPitch;
-    const bevel=.0014,h=plaqueHeight/2,w=pier.width/2;
-    const outline=new T.Shape();
-    outline.moveTo(-w+bevel,-h+bevel);outline.lineTo(w-bevel,-h+bevel);
-    outline.lineTo(w-bevel,h-bevel);outline.lineTo(-w+bevel,h-bevel);outline.closePath();
-    plaqueRows.forEach((_,i)=>{
-      const y=rowY(i);
-      const geo=new T.ExtrudeGeometry(outline,{depth:pier.depth-2*bevel,bevelEnabled:true,
-        bevelThickness:bevel,bevelSize:bevel,bevelSegments:2,steps:1});
-      const {position,uv}=geo.attributes;
-      // Every cut samples another part of the same quarry scan, including its edges.
-      for(let j=0;j<position.count;j++){
-        const x=position.getX(j),v=position.getY(j),z=position.getZ(j);
-        const returnDepth=pier.depth-bevel-z;
-        const u=x+(Math.abs(x)>w-.006?Math.sign(x)*returnDepth:0);
-        const t=v+(Math.abs(v)>h-.006?Math.sign(v)*returnDepth:0);
-        uv.setXY(j,.50+.62*u,.27+.64*(y+t-signY));
-      }
-      const tablet=new T.Mesh(geo,honed);
-      tablet.position.set(pier.x,y,pier.z-pier.depth/2+bevel);
-      tablet.name="lobby-stone-plaque-"+i;signGroup.add(tablet);
-    });
     const font=getComputedStyle(document.documentElement).getPropertyValue("--gallery-font-family").trim()||"sans-serif";
-    const signs=[{title:hasDoors?"第一廳入口":"展廳名錄",action:hasDoors?"first-hall":"directory"},...plaqueRows];
+    const signs=[{title:"展廳導覽",action:"directory"},...plaqueRows];
     signs.forEach(({title,action},n)=>{
       const isHeader=n===0,i=n-1,y=isHeader?headerY:rowY(i);
-      const face=new T.MeshStandardMaterial({color:isHeader?0xfff4df:0x302a24,normalScale:new T.Vector2(.09,.09),
+      const face=new T.MeshStandardMaterial({color:isHeader?0xe7c486:0xf6eddb,emissive:isHeader?0x392812:0x363531,normalScale:new T.Vector2(.09,.09),
         roughness:.52,metalness:.27,envMapIntensity:.31});
       signMaterials.push(face);
       bindWhenReady(face,"normalMap",brushed);bindWhenReady(face,"envMap",reflectedDaylight);
       const ordinal=action?.startsWith("sign:")?String(n).padStart(2,"0"):"";
-      const height=isHeader?headerHeight:Math.min(.34,plaqueHeight*.95);
-      mountPierLetters(T,signGroup,{title,ordinal,isHeader,arrow:isHeader&&hasDoors,width:pier.width-.10,height,x:pier.x,y,z:plaqueFront,
+      const height=isHeader?headerHeight*.92:Math.min(.31,plaqueHeight*.96);
+      mountPierLetters(T,signGroup,{title,ordinal,isHeader,arrow:!!action&&!isHeader,width:pier.width-.15,height,x:pier.x,y,z:plaqueFront,
         family:font,face,edge:letterEdge,materials:signMaterials,textures:signTextures});
       if(!action)return;
       // Keep the joint inert when a touch browser rounds a projected point to CSS pixels.
@@ -1056,7 +1028,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
       const hit=new T.Mesh(new T.PlaneGeometry(pier.width,hitHeight),hitMat);
       hit.name=isHeader?"lobby-wayfinding-header-hit":"lobby-pier-sign-"+i;hit.userData.signAction=action;
       hit.position.set(pier.x,y,plaqueFront+.005);signGroup.add(hit);signHits.push(hit);
-      signRows.push({action,face});
+      signRows.push({action,face,base:face.emissive.getHex()});
     });
     if(hasDoors){
       const endHit=new T.Mesh(new T.PlaneGeometry(doorSpan-.045,doorHead-.055),hitMat);
@@ -1067,11 +1039,11 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   }
   mountDirectory(initialDoors,directoryState);
   function highlightSign(action){
-    for(const row of signRows)row.face.emissive.setHex(row.action===action?0x312113:0);
+    for(const row of signRows)row.face.emissive.setHex(row.action===action?0xa57947:row.base);
   }
-  const adjustReception=buildReception(T,root,{texture,materials,stoneMap,stoneNormal});
+  const adjustSeating=buildSeating(T,root,{texture,materials,stoneMap,stoneNormal});
   function setDaylight(sample){
-    adjustReception(sample.night);
+    adjustSeating(sample.night);
     lamp.intensity=3.1+3.6*sample.night;
     sky.color.setHex(sample.ambient);
     sky.groundColor.setHex(0xbfb098);

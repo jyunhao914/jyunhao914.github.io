@@ -1,30 +1,20 @@
 // All sizes are metres. The same two footprints are used to build the furniture,
 // its contact with the floor, and the clearance used by the first-person visitor.
 export const furnitureObstacles=Object.freeze([
-  {x:-3.70,z:-.68,yaw:55*Math.PI/180,width:3.52,depth:.95,radius:.105},
+  {x:-3.23,z:-4.028,yaw:0,width:3.36,depth:.70,radius:.07},
   {x:4.99,z:.94,yaw:-Math.PI/2,width:2.52,depth:.57,radius:.044}
 ]);
 
-export function buildReception(T,root,{texture,materials,stoneMap,stoneNormal}){
+export function buildSeating(T,root,{texture,materials,stoneMap,stoneNormal}){
   function finish(settings){
     const m=new T.MeshStandardMaterial(settings);materials.push(m);return m;
   }
   const walnutMap=texture("mount/walnut-color.webp"),ashMap=texture("mount/ash-color.webp");
   const walnut=finish({color:0x6b503d,map:walnutMap,roughness:.52});
   const ash=finish({color:0xa48b6b,map:ashMap,roughness:.55});
-  const endGrain=finish({color:0x6c513f,map:walnutMap,roughness:.63});
-  const stone=finish({color:0xc7beb2,map:texture("reception-counter-stone.webp"),normalMap:stoneNormal,normalScale:new T.Vector2(.041,.041),roughness:.51});
-  stone.onBeforeCompile=shader=>{
-    shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`#include <map_fragment>
-      vec3 quarry=diffuseColor.rgb/max(vec3(.001),diffuse);
-      float tone=dot(quarry,vec3(.22,.70,.08));
-      diffuseColor.rgb=diffuse*mix(vec3(.43,.415,.399),vec3(tone),.40);`);
-  };
   const footStone=finish({color:0x928879,map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.12,.12),roughness:.66});
   const deep=finish({color:0x373a34,roughness:.61});
   const brass=finish({color:0x998569,metalness:.36,roughness:.39});
-  const device=finish({color:0x3e4545,roughness:.46,metalness:.23});
-  const glass=finish({color:0x172e31,emissive:0x081b1f,emissiveIntensity:.29,roughness:.32,metalness:.24});
   const diffuser=finish({color:0xe2cd9e,emissive:0xf1cf91,emissiveIntensity:.70,roughness:.58});
   const pad=finish({color:0x575b50,map:texture("mount/linen-color.webp"),roughness:.89});
   function group(name,shape){
@@ -34,15 +24,14 @@ export function buildReception(T,root,{texture,materials,stoneMap,stoneNormal}){
     const mesh=new T.Mesh(g,m);mesh.position.set(x,y,z);parent.add(mesh);return mesh;
   }
   // The veneer is laid in metres, including the returns, so it follows the
-  // furniture when the desk is turned toward the visitor.
+  // furniture when the bench is turned.
   function grainUV(g,m){
     if(!m.map)return g;
     const pos=g.getAttribute("position"),norm=g.getAttribute("normal"),uv=g.getAttribute("uv");
     for(let i=0;i<pos.count;i++){
       const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
       const along=Math.abs(norm.getX(i))>.77 ? z : x;
-      if(m===stone)uv.setXY(i,.5+along/3.95,.5+(Math.abs(norm.getY(i))>.62?z:y)/1.20);
-      else uv.setXY(i,(along+.42)/1.84,(Math.abs(norm.getY(i))>.62?z:y)/.42);
+      uv.setXY(i,(along+.42)/1.84,(Math.abs(norm.getY(i))>.62?z:y)/.42);
     }
     return g;
   }
@@ -56,11 +45,6 @@ export function buildReception(T,root,{texture,materials,stoneMap,stoneNormal}){
     const geom=new T.ExtrudeGeometry(shape,{depth:h-2*bevel,curveSegments:5,bevelEnabled:true,
       bevelThickness:bevel,bevelSize:bevel,bevelSegments:2,steps:1});
     geom.rotateX(-Math.PI/2);return add(parent,grainUV(geom,m),m,x,bottom+bevel,z);
-  }
-  function rod(parent,m,a,b,r){
-    const A=new T.Vector3(...a),B=new T.Vector3(...b),span=B.clone().sub(A);
-    const pole=add(parent,new T.CylinderGeometry(r,r,span.length(),12),m,0,0,0);
-    pole.position.copy(A).lerp(B,.5);pole.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),span.normalize());return pole;
   }
   function floorContact(parent,w,d,opacity){
     const extW=w+.91,extD=d+.91;
@@ -99,72 +83,54 @@ export function buildReception(T,root,{texture,materials,stoneMap,stoneNormal}){
       geo.setIndex(b.indices);geo.computeBoundingSphere();add(parent,geo,m,0,0,0);
     }
   }
-  const desk=group("museum-reception-counter",furnitureObstacles[0]);
-  desk.scale.x=-1;
-  floorContact(desk,3.40,.86,.34);
-  // The main counter is 94 cm high. The lower return nearest the entrance
-  // shares its stone finish, with free knee space behind the visitor edge.
-  slab(desk,deep,-.56,.007,-.015,2.16,.096,.69,.057);
-  slab(desk,walnut,-.56,.103,-.014,2.32,.778,.85,.099,.008);
-  slab(desk,deep,-.56,.881,0,2.32,.021,.865,.098);
-  slab(desk,stone,-.56,.902,0,2.40,.038,.944,.107);
-  // The veined front is cut from one slab. The folded return exposes the
-  // recessed bronze-toned cabinet below the stone as the visitor walks past.
-  const profile=new T.Shape();
-  profile.moveTo(-1.746,.923);profile.lineTo(.625,.923);
-  profile.lineTo(.625,.543);profile.lineTo(-.07,.613);profile.lineTo(-1.41,.688);
-  profile.lineTo(-1.54,.109);profile.lineTo(-1.746,.109);profile.closePath();
-  const apron=new T.ExtrudeGeometry(profile,{depth:.046,bevelEnabled:true,bevelSize:.004,bevelThickness:.004,bevelSegments:2,steps:1});
-  add(desk,grainUV(apron,stone),stone,0,0,.413);
-  const returnProfile=new T.Shape();
-  returnProfile.moveTo(-.39,.923);returnProfile.lineTo(.442,.923);returnProfile.lineTo(.442,.109);
-  returnProfile.lineTo(.323,.105);returnProfile.lineTo(-.39,.337);returnProfile.closePath();
-  const waterfall=new T.ExtrudeGeometry(returnProfile,{depth:.036,bevelEnabled:true,bevelSize:.004,bevelThickness:.004,bevelSegments:2});
-  waterfall.rotateY(-Math.PI/2);add(desk,grainUV(waterfall,stone),stone,-1.708,0,0);
-  // Veneer bookmatches meet along narrow shadow joints instead of painted stripes.
-  for(const x of [-1.03,-.48,.07])block(desk,endGrain,x,.48,.413,.0028,.735,.0025);
-  slab(desk,stone,1.18,.711,.017,1.14,.051,.90,.085,.005);
-  slab(desk,walnut,1.63,.036,-.035,.155,.676,.75,.039);
-  slab(desk,deep,1.63,.009,-.035,.118,.028,.65,.025);
-  block(desk,brass,.99,.697,-.331,.74,.029,.036);
-  // Staff terminal and a shielded, low task light are scaled against the joinery.
-  slab(desk,device,-.64,.941,-.179,.281,.019,.166,.020);
-  rod(desk,device,[-.64,.955,-.179],[-.64,1.107,-.144],.016);
-  const terminal=new T.Group();terminal.position.set(-.64,1.211,-.147);terminal.rotation.x=.11;desk.add(terminal);
-  slab(terminal,device,0,-.134,0,.426,.258,.034,.013,.003);
-  block(terminal,glass,0,.002,-.018,.396,.218,.004);
-  block(terminal,device,0,-.128,-.020,.156,.013,.014);
-  slab(desk,brass,-1.34,.941,-.158,.120,.011,.087,.015);
-  rod(desk,brass,[-1.34,.952,-.16],[-1.34,1.239,-.16],.007);
-  rod(desk,brass,[-1.34,1.239,-.16],[-1.22,1.263,-.098],.007);
-  const lamp=slab(desk,device,-1.18,1.242,-.083,.148,.024,.071,.020);
-  lamp.rotation.y=-.16;
-  block(desk,diffuser,-1.18,1.241,-.081,.114,.004,.046);
-  // A slim visitor-facing terminal sits on the far edge of the 76 cm return.
-  const consoleGroup=new T.Group();consoleGroup.position.set(1.28,.807,-.196);consoleGroup.rotation.x=-.50;desk.add(consoleGroup);
-  block(consoleGroup,device,0,0,0,.235,.132,.017);
-  block(consoleGroup,glass,0,0,.009,.209,.108,.003);
-  block(desk,brass,1.28,.781,-.221,.104,.031,.075);
-  batchJoinery(desk);
-
-  // A narrow suspended task light marks the staffed side. Its physical light
-  // reaches the work surface; the short falloff ends inside the reception bay.
-  const pendant=group("museum-reception-pendant",furnitureObstacles[0]);pendant.scale.x=-1;
-  const h=2.71;
-  for(const x of [-1.02,.60]){
-    block(pendant,device,x,4.083,-.09,.091,.033,.072);
-    rod(pendant,brass,[x,4.07,-.09],[x,h+.026,-.09],.0065);
+  // A low reading bench occupies the old rear bay. The plinth is recessed
+  // on every side and carries its own shielded light along the underside.
+  const seat=group("atrium-window-seat",furnitureObstacles[0]);
+  floorContact(seat,3.22,.63,.44);
+  slab(seat,deep,0,.01,0,3.01,.065,.46,.057);
+  slab(seat,footStone,0,.075,0,3.05,.182,.49,.040);
+  slab(seat,diffuser,0,.257,0,3.09,.012,.51,.034,.002);
+  slab(seat,walnut,0,.269,0,3.36,.094,.70,.071,.007);
+  slab(seat,brass,0,.363,0,3.316,.007,.66,.056,.001);
+  const linen=finish({color:0x887d68,map:pad.map,roughness:.93});
+  for(const x of [-1.094,0,1.094]){
+    slab(seat,linen,x,.37,.018,1.08,.087,.614,.048,.016);
+    const rest=slab(seat,linen,x,.441,-.272,1.079,.298,.110,.035,.012);
+    rest.rotation.x=-.115;
   }
-  rod(pendant,brass,[-1.26,h,-.09],[.87,h,-.09],.014);
-  for(const [x,length] of [[-.95,.42],[-.22,.60],[.52,.40]]){
-    block(pendant,brass,x,h-.018,-.087,length,.039,.059);
-    block(pendant,diffuser,x,h-.039,-.084,length-.014,.007,.043);
+  batchJoinery(seat);
+  const flutes=group("atrium-walnut-screen",{x:-3.3,z:-4.527,yaw:0});
+  const honey=finish({color:0x926d50,map:walnutMap,roughness:.5});
+  const screen=finish({color:0x321f18,roughness:.84});
+  block(flutes,screen,0,1.51,0,4.78,2.99,.028);
+  const count=55,pitch=4.73/count;
+  for(let i=0;i<count;i++){
+    const x=(i-(count-1)/2)*pitch;
+    const fin=block(flutes,i%7===4?walnut:honey,x,1.495,.055,pitch*.68,2.86,.088);
+    const uv=fin.geometry.attributes.uv;
+    for(let j=0;j<uv.count;j++)uv.setXY(j,uv.getY(j)*.265+i*.156,uv.getX(j)*5);
   }
-  batchJoinery(pendant);
-  const taskLight=new T.SpotLight(0xffdbaf,15,2.53,.75,.75,2);
-  taskLight.position.set(-.25,h-.05,-.08);taskLight.target.position.set(-.25,.83,.02);
-  pendant.add(taskLight,taskLight.target);
-
+  block(flutes,brass,0,2.978,.116,4.77,.062,.28);
+  block(flutes,diffuser,0,2.943,.142,4.69,.015,.025);
+  block(flutes,deep,0,.065,.069,4.77,.13,.127);
+  batchJoinery(flutes);
+  // The wall washer falls away down the depth of each timber return.
+  for(const m of [honey,walnut]){
+    m.onBeforeCompile=shader=>{
+      shader.vertexShader="varying vec3 flutedPoint;\n"+shader.vertexShader.replace("#include <worldpos_vertex>",
+        "#include <worldpos_vertex>\nflutedPoint=(modelMatrix*vec4(transformed,1.)).xyz;");
+      shader.fragmentShader="varying vec3 flutedPoint;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",`
+        #include <lights_fragment_end>
+        vec3 localNormal=inverseTransformDirection(normal,viewMatrix);
+        float hemi=clamp(.42+.52*localNormal.z+.23*localNormal.x,0.,1.);
+        float wash=exp(-abs(2.96-flutedPoint.y)*1.64);
+        float reveal=smoothstep(-4.511,-4.429,flutedPoint.z);
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.76,.55)*hemi*(.39+wash*4.4);
+        reflectedLight.indirectDiffuse*=.58+.42*reveal;
+      `);
+    };
+    m.customProgramCacheKey=()=>"fluted-walnut";
+  }
   const bench=group("museum-lobby-bench",furnitureObstacles[1]);
   floorContact(bench,2.34,.48,.24);
   // A continuous oak apron carries three independent upholstered seat pads.
@@ -176,10 +142,9 @@ export function buildReception(T,root,{texture,materials,stoneMap,stoneNormal}){
   slab(bench,ash,0,.334,0,2.52,.081,.57,.051);
   for(const x of [-.817,0,.817])slab(bench,pad,x,.416,.002,.805,.046,.525,.060,.008);
   batchJoinery(bench);
-  // The wall cove and pendant bounce warm diffuse light back onto the front
-  // of the desk. The short task spotlight itself stays aimed at the worktop.
+  // Concealed cove light continues across the two seating bays at night.
   const coveFill={value:0};
-  for(const finish of [stone,walnut,ash,deep,footStone,pad,brass]){
+  for(const finish of [linen,ash,deep,footStone,pad,brass]){
     const compile=finish.onBeforeCompile;
     finish.onBeforeCompile=function(shader,renderer){
       compile.call(this,shader,renderer);
@@ -191,5 +156,5 @@ export function buildReception(T,root,{texture,materials,stoneMap,stoneNormal}){
     };
     finish.customProgramCacheKey=()=>finish.uuid+"-cove";
   }
-  return night=>{taskLight.intensity=15+3*night;coveFill.value=night;};
+  return night=>{coveFill.value=night;};
 }
