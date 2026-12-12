@@ -1,4 +1,4 @@
-import {lobbyPage} from "./lobby-page.js?v=real82";
+import {lobbyPage} from "./lobby-page.js?v=garden84";
 import {visitorGuide} from "./visitor-controls.js?v=real82";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=focus75";
 
@@ -579,7 +579,7 @@ let directoryDate, dateTimer;
 let collectionReady=false;
 const doors=[];
 let incomingDoor;
-function loadRoomRenderer() {return import("./gallery.js?v=mount83");}
+function loadRoomRenderer() {return import("./gallery.js?v=garden84");}
 const lobby=lobbyPage(door=>{
   incomingDoor=door;
   openRoom(door.show,door.room);

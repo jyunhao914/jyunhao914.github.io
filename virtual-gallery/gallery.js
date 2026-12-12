@@ -10,7 +10,7 @@ import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=mount83";
 import * as T from "./vendor/three.module.js";
 import {mountRenderer, disposeMount} from "./mount-render.js?v=mount83";
-import { architecture } from "./architecture.js?v=real82";
+import { architecture } from "./architecture.js?v=garden84";
 import { createFloorReflection } from "./lobby-floor-reflection.js?v=real82";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
@@ -1276,7 +1276,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         tex.needsUpdate = true;
       }
     }
-    building.animateClimate(now);
+    building.animateClimate(now,reducedMotion.matches);
     if(wheelZoom)advanceWheel(now);
     if (!travel) marker.visible = false;
     const cameraChanged=!cam.position.equals(reflectedPosition)||!cam.quaternion.equals(reflectedRotation);

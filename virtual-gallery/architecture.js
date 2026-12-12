@@ -1,4 +1,4 @@
-import {roomClimate} from "./room-climate.js?v=sky72";
+import {roomClimate} from "./room-climate.js?v=garden84";
 import * as T from "./vendor/three.module.js";
 
 // Small versions of the actual registered scans arrive together on a cold visit.
@@ -36,6 +36,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
   };
   const uniformHeader="uniform vec3 sunDir, sunRGB, windowRGB; uniform float sunLevel, skyLevel;\n";
   const climate=roomClimate(T,invalidate);
+  daylight.outdoorWind=climate.wind;
   const glazing=[], outside=[], baked=[];
   function updateEnvironment(light) {
     climate.update(light);
@@ -204,7 +205,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
         if(study)shader.uniforms.studyLeafMask={value:leafMask};
         shader.vertexShader = "varying vec3 roomPoint;\n" + shader.vertexShader.replace(
           "#include <worldpos_vertex>", "#include <worldpos_vertex>\nroomPoint=(modelMatrix*vec4(transformed,1.)).xyz;");
-        shader.fragmentShader = uniformHeader + (study ? "uniform sampler2D studyLeafMask;\n" : "")+"varying vec3 roomPoint;\n"+shader.fragmentShader.replace(
+        shader.fragmentShader = uniformHeader + (study ? "uniform sampler2D studyLeafMask; uniform vec4 outdoorWind;\n" : "")+"varying vec3 roomPoint;\n"+shader.fragmentShader.replace(
           "#include <lights_fragment_end>", `#include <lights_fragment_end>
           vec2 edge=max(vec2(0.),vec2(${w.toFixed(3)},${l.toFixed(3)})-abs(roomPoint.xz));
           vec3 worldNormal=inverseTransformDirection(normal,viewMatrix);
@@ -230,7 +231,8 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
             float beam=smoothstep(-penumbra,penumbra,aperture)*smoothstep(.05,.27,-toGarden.x);
             float meeting=abs(bayZ+${(openingWidth*.15).toFixed(4)});
             beam*=.46+.54*smoothstep(0.,.033+penumbra,meeting);
-            float foliage=texture2D(studyLeafMask,atGlass.yx*vec2(.083,.16)+vec2(.23,.07)).r;
+            vec2 breeze=outdoorWind.xy*(.082*outdoorWind.z*sin(dot(atGlass,vec2(.77,.95))-outdoorWind.w*1.91));
+            float foliage=texture2D(studyLeafMask,(atGlass.yx-breeze)*vec2(.083,.16)+vec2(.23,.07)).r;
             vec3 daylightTerm=sunRGB*sunLevel*max(0.,dot(worldNormal,toGarden))*beam*(.37+foliage*1.35);
             float lampOffset=(${height.toFixed(3)}-roomPoint.y-.53)/1.22;
             float grazing=max(0.,-worldNormal.x)*exp(-lampOffset*lampOffset)*

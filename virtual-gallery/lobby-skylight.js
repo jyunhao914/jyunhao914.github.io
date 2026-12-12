@@ -1,4 +1,4 @@
-import {gardenShader} from "./garden-lighting.js?v=sky72";
+import {gardenShader} from "./garden-lighting.js?v=garden84";
 // A drained rooflight sits on the masonry curb. Dimensions are in metres.
 // Keep the glass and the three aluminium / rubber finishes in four draws.
 export function buildSkylight(T,root,{rim,mouth,soffitY,halfWidth,northWall,southWall,

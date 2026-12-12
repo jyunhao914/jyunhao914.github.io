@@ -1,8 +1,9 @@
-import {plantGarden} from "./forecourt.js?v=real82";
+import {parkTrees,parkBirds} from "./park-life.js?v=garden84";
+import {plantGarden} from "./forecourt.js?v=garden84";
 import {gardenWeather} from "./garden-weather.js?v=daylight71";
-import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=sky72";
-import {waterMaterial} from "./museum-water.js?v=real82";
-import {buildFacade,pavilionProfile} from "./museum-glazing.js?v=real82";
+import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
+import {waterMaterial} from "./museum-water.js?v=garden84";
+import {buildFacade,pavilionProfile} from "./museum-glazing.js?v=garden84";
 
 // Exterior and foyer share metres, the same sun and the same eye height.
 // +z runs from the open south door out to the garden walk.
@@ -103,6 +104,8 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
         vec3 p=groundPoint-vec3(0.,0.,${d.toFixed(3)});
         vec2 tilt=gardenRay.xz/max(.15,gardenRay.y);
         vec2 atLeaves=p.xz+tilt*max(0.,6.8-p.y);
+        vec2 gust=movingShade(atLeaves);
+        atLeaves-=gust;
         float crown=texture2D(leafLight,vec2(.067*atLeaves.x+.031*atLeaves.y+.39,.082*atLeaves.y-.021*atLeaves.x+.17)).r;
         float shadeWeight=mix(.40,.90,smoothstep(-1.3,5.9,-p.x+.22*p.z))*(1.-smoothstep(5.3,8.1,p.y));
         float leafShade=mix(1.,mix(.27,1.14,crown),shadeWeight*gardenSunPower);
@@ -112,7 +115,12 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
           float east=abs(p.x-5.25-.435*p.z-.35*sin(p.z*1.16));
           float margin=min(min(roots,west),max(east-.56,.0)+max(0.,4.55-p.z));
           float groundAO=mix(.33,1.,smoothstep(0.,.75,margin));
-          float sunPatches=texture2D(leafLight,vec2(.072*p.x-.032*p.z+.07,.09*p.z+.05*p.x+.12)).r;
+          vec2 eastTree=vec2(11.05,8.85),westTree=vec2(-11.42,9.36);
+          float trunk=min(distance(p.xz,eastTree),distance(p.xz,westTree));
+          float canopyRadius=min(distance(atLeaves,eastTree),distance(atLeaves,westTree));
+          groundAO*=.21+.79*smoothstep(.21,1.87,trunk);
+          leafShade*=1.-(1.-smoothstep(2.57,4.54,canopyRadius))*(1.-crown*.56)*.62*gardenSunPower;
+          float sunPatches=texture2D(leafLight,vec2(.072*p.x-.032*p.z+.07,.09*p.z+.05*p.x+.12)-.087*gust).r;
           float grove=smoothstep(3.,10.,p.z)*smoothstep(.21,.92,gardenSunPower);
           diffuseColor.rgb*=groundAO*mix(1.,.66+1.17*sunPatches,grove);
         `:""}
@@ -173,7 +181,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
           if(wet>.01){
             vec3 eye=normalize(cameraPosition-groundPoint),r=reflect(-eye,wn);
             vec2 l=mat2(-.407,-.913,.913,-.407)*r.xz;
-            vec2 uv=vec2(fract(atan(l.y,-l.x)/6.283185),asin(clamp(r.y,-1.,1.))/3.141593+.5);
+            vec2 uv=vec2(fract(atan(l.y,-l.x)/6.283185),asin(clamp(r.y,-1.,1.))/3.141593+.5);uv=crownRay(uv);
             vec3 reflected=gardenRadiance(texture2D(gardenSurroundings,uv,2.).rgb,r,uv);
             float dz=r.z-.34*r.x;
             if(dz<-.001){
@@ -326,6 +334,8 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
   const water=new T.Mesh(new T.PlaneGeometry(poolW-.13,poolD-.13),waterMat);
   water.name="garden-reflecting-pool";water.rotation.x=-Math.PI/2;water.position.set(poolX,.047,poolZ);root.add(water);
   plantGarden(T,root,materials,daylight,rand);
+  parkTrees(T,root,materials,daylight,rand,barrier);
+  const birds=parkBirds(T,root,materials,daylight);
   for(const [m,b] of batches) {
     const g=new T.BufferGeometry();
     for(const [name,data,size] of [["position",b.p,3],["normal",b.n,3],["uv",b.uv,2],["color",b.color,3]])
@@ -344,7 +354,8 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
       return dx*dx+dz*dz<radius*radius;
     });
   }
-  return {hits:[hit],canWalk,precipitation,setDaylight(sample){
+  return {hits:[hit],canWalk,precipitation,birds,setDaylight(sample){
+    birds.update(sample);
     lampLens.emissiveIntensity=.48+2.46*sample.night;
     precipitation.update(sample);
   },dispose(){

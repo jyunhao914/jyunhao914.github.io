@@ -50,6 +50,7 @@ export function createSkyUniforms(T,invalidate=()=>{}) {
     msAtlas:{value:null},msLoaded:{value:0},msBlue:{value:new T.Color(0x85b8df)},
     msSunColor:{value:new T.Color(0xffecdc)},msSunDir:{value:new T.Vector3(.5,.8,.3).normalize()},
     msMoonDir:{value:new T.Vector3(0,-1,0)},msMoonPhase:{value:0},
+    msFlow:{value:new T.Vector4(1,0,.53,0)},msTravel:{value:0},
     msAir:{value:new T.Vector4(.08,0,0,0)},msDrift:{value:0},
   };
   const {asset,release}=acquireAtlas(T,()=>{
@@ -58,17 +59,38 @@ export function createSkyUniforms(T,invalidate=()=>{}) {
   });
   uniforms.msAtlas.value=asset.texture;
   uniforms.msLoaded.value=asset.loaded?1:0;
+  let started=false,last,heading=0,bearing=0,strength=.56;
+  const flow=uniforms.msFlow.value;
   return {uniforms,get ready(){return asset.settled;},
     update(s){
       uniforms.msBlue.value.setHex(s.sky);
       uniforms.msSunColor.value.setHex(s.sun);
       uniforms.msSunDir.value.fromArray(s.direction).normalize();
       uniforms.msAir.value.set(s.cloud||0,s.mist||0,s.night||0,Math.max(s.rain||0,s.snow||0));
-      // A full azimuthal revolution spans several days, wrapping continuously at the seam.
-      uniforms.msDrift.value=((s.stamp%10080)+10080)%10080/10080;
+      // Model a prevailing seasonal breeze. Do not report this as a wind observation.
+      bearing=({春季:-.36,夏季:-.86,秋季:2.48,冬季:2.76})[s.season] ?? -.5;
+      strength=.55+.29*(s.cloud||0)+.64*(s.rain||0)+.10*(s.snow||0)-.31*(s.mist||0);
+      if(!started) {
+        started=true;
+        uniforms.msDrift.value=((s.stamp%10080)+10080)%10080/10080;
+        heading=bearing;
+        flow.set(Math.cos(heading),Math.sin(heading),strength,0);
+      }
       const moon=moonAppearance(new Date(),s.latitude ?? 24.15);
       uniforms.msMoonDir.value.set(moon.x,moon.y,moon.z);
       uniforms.msMoonPhase.value=moon.phase;
+    },
+    frame(now,still=false) {
+      const dt=still || last==null ? 0 : Math.min(.125,Math.max(0,(now-last)*.001));
+      last=now;
+      flow.w+=dt;
+      const t=flow.w;
+      heading+=Math.atan2(Math.sin(bearing-heading),Math.cos(bearing-heading))*(1-Math.exp(-dt*.17));
+      const a=heading+.08*Math.sin(.21*t)+.024*Math.sin(.59*t);
+      flow.x=Math.cos(a);flow.y=Math.sin(a);
+      const gust=.84+.16*Math.sin(.82*t)+.13*Math.sin(1.51*t)+.19*Math.max(0,Math.sin(.36*t-1.6));
+      flow.z+=(strength*gust-flow.z)*(1-Math.exp(-dt*2.4));
+      uniforms.msTravel.value+=dt*(.38+.89*flow.z);
     },
     dispose:release,
   };
@@ -78,7 +100,23 @@ export const skyGLSL=`
 uniform sampler2D msAtlas;
 uniform float msLoaded,msMoonPhase,msDrift;
 uniform vec3 msBlue,msSunColor,msSunDir,msMoonDir;
-uniform vec4 msAir;
+uniform vec4 msAir,msFlow;
+uniform float msTravel;
+// Follow clouds at two heights on a tangent plane. Crossfade overlapping
+// advection cycles so the bank never stretches out, even on a long visit.
+vec2 cloudUV(vec3 dir,vec2 distanceXZ) {
+  vec3 local=normalize(vec3(dir.x, max(.001,dir.y), dir.z)
+      -vec3(distanceXZ.x,0.,distanceXZ.y)*(.22+.78*max(0.,dir.y)));
+  return vec2(atan(local.z,local.x)*.1591549431+.5,clamp(acos(clamp(local.y,0.,1.))*.31767,.001,.498));
+}
+vec3 bank(vec3 ray,vec2 offset) {
+  vec2 uv=cloudUV(ray,offset)+vec2(msDrift+.08,0.);
+  return vec3(texture2D(msAtlas,uv).rb,texture2D(msAtlas,uv+vec2(0.,.5)).r);
+}
+vec2 wisps(vec3 ray,vec2 offset) {
+  vec2 uv=cloudUV(ray,offset)+vec2(.21-msDrift,0.);
+  return vec2(texture2D(msAtlas,uv).g,texture2D(msAtlas,uv+vec2(0.,.5)).g);
+}
 float msGrain(vec3 v) {
   vec3 cell=floor(v),f=fract(v); f=f*f*(3.-2.*f);
   vec3 k=vec3(53.,113.,37.); float n=dot(cell,k);
@@ -98,14 +136,20 @@ vec3 museumSky(vec3 worldRay) {
   float v=clamp(uv.y*.499,.001,.498);
   float fair,thin,storm,relief,fibre,stars=0.;
   if(msLoaded>.5) {
-    vec3 data=texture2D(msAtlas,vec2(uv.x+msDrift+.08,v)).rgb;
-    vec3 fine=texture2D(msAtlas,vec2(uv.x+msDrift+.08,v+.5)).rgb;
-    vec2 upper=vec2(uv.x-msDrift+.21,v);
-    fair=data.r; thin=texture2D(msAtlas,upper).g; storm=data.b;
-    relief=fine.r; fibre=texture2D(msAtlas,upper+vec2(0.,.5)).g;
+    vec2 flow=msFlow.xy;
+    float k=fract(msTravel*.0125+.5);
+    vec3 cumulus=mix(bank(d,flow*.57*(fract(k+.5)-.5)),bank(d,flow*.57*(k-.5)),
+        smoothstep(.075,.425,min(k,1.-k)));
+    float j=fract(msTravel*.0058+.5);
+    vec2 upper=mat2(.963,.269,-.269,.963)*flow*.49;
+    vec2 cirrus=mix(wisps(d,upper*(fract(j+.5)-.5)),wisps(d,upper*(j-.5)),
+        smoothstep(.075,.425,min(j,1.-j)));
+    fair=cumulus.r; storm=cumulus.g; relief=cumulus.b;
+    thin=cirrus.r; fibre=cirrus.g;
     if(night>.01)stars=texture2D(msAtlas,vec2(uv.x,v+.5)).b;
   } else {
-    float n=.61*msGrain(d*14.)+.29*msGrain(d*31.)+.10*msGrain(d*74.);
+    vec3 cloudRay=d-vec3(msFlow.x,0.,msFlow.y)*msTravel*.005;
+    float n=.61*msGrain(cloudRay*14.)+.29*msGrain(cloudRay*31.)+.10*msGrain(cloudRay*74.);
     fair=smoothstep(.47,.70,n); thin=smoothstep(.45,.73,msGrain(d*22.));
     storm=n;relief=fair;fibre=thin;
   }

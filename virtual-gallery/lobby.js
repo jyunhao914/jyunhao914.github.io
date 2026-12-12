@@ -2,11 +2,11 @@ import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=lobby35";
 import {elevationKeys,preferences} from "./visitor-controls.js?v=real82";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=real82";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=garden84";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=real82";
-import { buildLobby } from "./lobby-interior.js?v=real82";
+import { buildLobby } from "./lobby-interior.js?v=garden84";
 
-import {gardenLighting} from "./garden-lighting.js?v=sky72";
+import {gardenLighting} from "./garden-lighting.js?v=garden84";
 import {museumPassage,passageGaze,receptionView} from "./entrance-walk.js?v=entry73";
 import {subscribeDaylight} from "./museum-daylight.js?v=daylight71";
 
@@ -286,7 +286,11 @@ export function createLobby(host, doors, onEnter, options = {}) {
       moveOrTurn(side, forward, limit, space);
     }
     if (disposed || paused) { frame = 0; return; }
-    const drifting=grounds?.precipitation.frame(now) && zone==="grounds" && !reducedMotion.matches;
+    const still=reducedMotion.matches;
+    daylight.frame(now,still);
+    const flying=grounds.birds.frame(still);
+    const raining=grounds.precipitation.frame(daylight.uniforms.parkWind.value.w*1000);
+    const animated=!still && host.clientWidth>0;
     if (dirty) {
       dirty=false;
       camera.updateMatrixWorld();
@@ -317,8 +321,9 @@ export function createLobby(host, doors, onEnter, options = {}) {
     const needsFrame=dirty || approach || keys.size || joy?.lengthSq();
     frame = !disposed && !paused && !document.hidden && needsFrame ? requestAnimationFrame(tick) : 0;
     clearTimeout(weatherTimer);
-    if(!frame && drifting && !disposed && !paused && !document.hidden)
-      weatherTimer=setTimeout(invalidate,42);
+    if(!frame && animated && !disposed && !paused && !document.hidden)
+      // Keep ambient animation independent of immediate input frames.
+      weatherTimer=setTimeout(invalidate,zone==="grounds" ? (flying||raining?15:28) : 65);
   }
   function keydown(e) {
     if (paused || disposed || e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;

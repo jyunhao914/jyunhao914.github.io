@@ -1,5 +1,5 @@
-import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=sky72";
-import {buildSkylight} from "./lobby-skylight.js?v=sky72";
+import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
+import {buildSkylight} from "./lobby-skylight.js?v=garden84";
 import {mountPierLetters} from "./pier-lettering.js?v=real82";
 import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=real82";
 
@@ -309,7 +309,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         float pn=.046+.024*max(0.,${rim.y.toFixed(4)}-p.y);
         float beam=smoothstep(-pn,pn,min(freeRay.x,freeRay.y))*step(p.y,${H.toFixed(4)}+.002);
         // Soft branch shadows from the measured park canopy, projected along the same ray as the roof.
-        float leaves=texture2D(treeShadow,(hi-upperCenter)*vec2(.116,.139)+vec2(.37,.64)).r;
+        float leaves=texture2D(treeShadow,(hi-upperCenter-movingShade(hi))*vec2(.116,.139)+vec2(.37,.64)).r;
         float dapple=mix(.48,1.,smoothstep(.14,.83,leaves));
         float sunFacing=max(0.,dot(nWorld,normalize(vec3(sunTilt.x,1.,sunTilt.y))));
         vec3 toSky=vec3(upperCenter.x,${rim.y.toFixed(4)},upperCenter.y)-p;
@@ -938,9 +938,12 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
        vGardenWorld=(modelMatrix*vec4(position,1.0)).xyz;`);
     shader.fragmentShader=gardenShader+`varying vec3 vGardenWorld;
       uniform vec4 atriumRim;
-    `+shader.fragmentShader.replace("#include <colorspace_fragment>",`
+    `+shader.fragmentShader.replace("#include <map_fragment>",`
+      vec2 canopyUV=crownRay(vMapUv);
+      diffuseColor*=texture2D(map,canopyUV);
+    `).replace("#include <colorspace_fragment>",`
       vec3 ray=normalize(vGardenWorld-cameraPosition);
-      gl_FragColor.rgb=gardenRadiance(gl_FragColor.rgb,ray,vMapUv);
+      gl_FragColor.rgb=gardenRadiance(gl_FragColor.rgb,ray,canopyUV);
       if(ray.y>0.001 && cameraPosition.y<atriumRim.w){
         vec3 crossing=cameraPosition+ray*((atriumRim.w-cameraPosition.y)/ray.y);
         if(abs(crossing.x)<atriumRim.x && crossing.z>atriumRim.y && crossing.z<atriumRim.z){

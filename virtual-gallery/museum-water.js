@@ -1,4 +1,4 @@
-import {gardenShader} from "./garden-lighting.js?v=sky72";
+import {gardenShader} from "./garden-lighting.js?v=garden84";
 // Pool and façade geometry share metres. Trace the first opaque architectural
 // surface in the reflected direction, then composite any glass in front of it.
 export function waterMaterial(T, panorama, front, halfWidth, daylight) {
@@ -45,7 +45,7 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         float t=-offset+sqrt(max(0.,offset*offset+radius*radius-dot(world,world)));
         vec3 direction=normalize(world+t*ray);
         vec2 local=mat2(-.407,-.913,.913,-.407)*direction.xz;
-        vec2 uv=vec2(fract(atan(local.y,-local.x)/6.2831853),asin(clamp(direction.y,-1.,1.))/3.1415927+.5);
+        vec2 uv=vec2(fract(atan(local.y,-local.x)/6.2831853),asin(clamp(direction.y,-1.,1.))/3.1415927+.5);uv=crownRay(uv);
         return gardenRadiance(texture2D(skyMap,uv,.38).rgb,ray,uv)*vec3(.77,.82,.80);
       }
       float seam(float distance,float fade) {
@@ -140,9 +140,10 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
       void main() {
         vec3 local=waterPoint-vec3(0,0,front);
         vec3 eye=normalize(cameraPosition-waterPoint);
-        float swell=sin(local.x*.77+local.z*.51)+.57*sin(local.z*1.47-local.x*.61);
-        vec3 normal=normalize(vec3(.0038*sin(local.z*10.6+local.x*3.7+swell)
-          +.0015*sin(local.z*17.2-swell),1.,.0041*sin(local.x*8.4+local.z*3.1+swell)));
+        float tide=parkWind.w;
+        float swell=sin(local.x*.77+local.z*.51-.58*tide)+.57*sin(local.z*1.47-local.x*.61+.77*tide);
+        vec3 normal=normalize(vec3(.0038*sin(local.z*10.6+local.x*3.7+swell-2.12*tide)
+          +.0015*sin(local.z*17.2-swell+2.64*tide),1.,.0041*sin(local.x*8.4+local.z*3.1+swell-1.8*tide)));
         normal=normalize(vec3(normal.x*(1.+1.7*gardenWeather.y),normal.y,normal.z*(1.+2.1*gardenWeather.y)));
         vec3 reflected=reflection(local,reflect(-eye,normal));
         float fresnel=.024+.976*pow(1.-clamp(dot(normal,eye),0.,1.),5.);

@@ -1,4 +1,4 @@
-import {createSkyUniforms,skyGLSL} from "./sky-atmosphere.js?v=sky72";
+import {createSkyUniforms,skyGLSL} from "./sky-atmosphere.js?v=garden84";
 
 // These shaders attach only to glazing and exterior scenery. Their local coordinates keep
 // raindrops on the glass as the camera moves; the exhibition and the artwork stay dry.
@@ -45,6 +45,7 @@ export function roomClimate(T,invalidate) {
         float leaf=smoothstep(.009,.1,scenery.g-scenery.b*.94)*smoothstep(-.045,.05,scenery.g-scenery.r*.81);
         vec3 leafHue=gardenLeaf/max(.025,dot(gardenLeaf,vec3(.2126,.7152,.0722)));
         scenery=mix(scenery,luminance*leafHue,.66*leaf);
+        scenery*=1.+.16*leaf*msFlow.z*sin(49.*viewRay.x+36.*viewRay.y-msFlow.w*1.54)*sin(68.*viewRay.y+34.*viewRay.z+2.48*msFlow.w);
         scenery=mix(scenery,vec3(luminance),weatherCover.x*.20);
         float snowCaps=leaf*smoothstep(.045,.37,luminance)*weatherCover.z;
         scenery=mix(scenery,vec3(.82,.85,.84),snowCaps*.73);
@@ -116,6 +117,7 @@ export function roomClimate(T,invalidate) {
       uniforms.weatherCover.value.set(light.cloud||0,light.rain||0,light.snow||0,light.mist||0);
       uniforms.gardenAir.value.setHex(light.window).lerp(new T.Color(.43,.49,.51),.58);
     },
-    animate(time) {uniforms.weatherTime.value=time*.001;},
+    wind:sky.uniforms.msFlow,
+    animate(time,still) {sky.frame(time,still);uniforms.weatherTime.value=sky.uniforms.msFlow.value.w;},
   };
 }
