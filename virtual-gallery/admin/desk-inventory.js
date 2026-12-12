@@ -5,8 +5,9 @@ export const inventoryMarkup = `
     <button type="button" id="inventory-shown" aria-controls="included-works">本展作品</button>
     <button type="button" id="inventory-available" aria-controls="available-works">可加入本展</button>
   </div>
-  <div id="included-works"><p id="wall-progress"></p><div id="wall-list"></div></div>
+  <div id="included-works"><p id="wall-progress"></p><p id="wall-capacity"></p><div id="wall-list"></div></div>
   <div id="available-works" hidden>
+    <small>新增作品會先找空位，展牆放滿或本區達 10 件時自動分區。已調整的掛位會保留。</small>
     <label>搜尋可加入的作品<input id="available-query" type="search" placeholder="作品名、創作者或分類"></label>
     <div id="available-list"></div>
     <p id="available-empty" role="status" hidden></p>

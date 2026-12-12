@@ -1,14 +1,15 @@
-import { exhibitionCheck } from "./exhibition-check.js?v=mount83";
-import { mountEditor, paintWallMount } from "./mount-editor.js?v=mount83";
-import { mountTemplates } from "./mount-templates.js?v=mount83";
+import {resolveMount} from "./auto-mount.js?v=studio85";
+import { exhibitionCheck } from "./exhibition-check.js?v=studio85";
+import { mountEditor, paintWallMount } from "./mount-editor.js?v=studio85";
+import { mountTemplates } from "./mount-templates.js?v=studio85";
 import { readDimensions } from "./dimensions.js";
 import * as wallTools from "./wall-tools.js?v=mount83";
-import {roomSize} from "../room-size.js?v=mount83";
+import {roomSize} from "../room-size.js?v=studio85";
 import { artworkList, artworkDetail } from "./art-preview.js?v=wall24";
-import { bindInventory, inventoryMarkup } from "./desk-inventory.js?v=inventory68";
-import { addToExhibition } from "./inventory-placement.js?v=mount83";
-import { state, post, versions, exhibition } from "./storage.js?v=focus75";
-import { publicationController } from "./publication-controller.js?v=focus75";
+import { bindInventory, inventoryMarkup } from "./desk-inventory.js?v=studio85";
+import { addToExhibition } from "./inventory-placement.js?v=studio85";
+import { state, post, versions, exhibition } from "./storage.js?v=studio85";
+import { publicationController } from "./publication-controller.js?v=studio85";
 const $ = (s) => document.querySelector(s),
   app = $("#app"),
   status = $("#status");
@@ -386,8 +387,8 @@ function library() {
     updateMountAction();
     openMount.onclick=()=>{
       const target=destination();
-      const members=target.ids.map(key=>({...db.arts.find(item=>item.id===key),...target.layout?.[key]}));
-      if(addToExhibition(target,a,members,null))changed();
+      const members=membersFor(target);
+      try{if(addToExhibition(target,a,members,null))changed();}catch(error){alert(error.message);return;}
       sid=target.id; aid=a.id; unmatchedEntry=null;
       deskTool="mount"; tab="佈展設定";
       render();
@@ -638,8 +639,8 @@ function manage() {
     label.append(choice,caption);
     $("#members").append(label);
     choice.onchange=()=>{
-      s.ids=s.ids.filter(i=>i!==a.id);
-      if(choice.checked)s.ids.push(a.id);
+      if(choice.checked){try {addToExhibition(s,a,membersFor(s),null);}catch(error){choice.checked=false;alert(error.message);return;}}
+      else s.ids=s.ids.filter(i=>i!==a.id);
       changed();
       updateOverview();
       listShows();
@@ -760,6 +761,10 @@ function showDeskRulers() {
   button.setAttribute("aria-pressed",String(visible));
 }
 
+function membersFor(s) {
+  const library=new Map(db.arts.map(art=>[art.id,art]));
+  return s.ids.map(id=>resolveMount({...library.get(id),...s.layout?.[id]}));
+}
 function layout(keepScene=false) {
   let s = show();
   if (!s) {
@@ -767,10 +772,7 @@ function layout(keepScene=false) {
     action("manage", () => { tab = "展覽管理"; render(); });
     return;
   }
-  let works = s.ids.map((i) => ({
-    ...db.arts.find((a) => a.id === i),
-    ...s.layout[i],
-  }));
+  let works = membersFor(s);
   if (inventoryBrowser.exhibition !== sid) {
     inventoryBrowser.exhibition = sid;
     inventoryBrowser.query = "";
@@ -808,7 +810,9 @@ function layout(keepScene=false) {
     inventoryMarkup+'</section><div id="form"></div></div></div></div>';
   function addWork(chosen) {
     const work = db.arts.find(item => item.id === chosen);
-    if (!work || !addToExhibition(s, work, works, a)) return;
+    try {
+      if (!work || !addToExhibition(s, work, works, a)) return;
+    }catch(error){alert(error.message);return;}
     aid = chosen;
     unmatchedEntry = null;
     Object.assign(inventoryBrowser, { available: false, preferred: null, query: "" });
@@ -920,6 +924,10 @@ function layout(keepScene=false) {
     changed();
   }
   let dimensions=roomSize(nearby);
+  function describeRoom() {
+    $("#wall-capacity").textContent=room+" · "+nearby.length+" 件 · 展間 "+(dimensions.width*2).toFixed(1)+" × "+(dimensions.depth*2).toFixed(1)+" 公尺";
+  }
+  describeRoom();
   let span=2*dimensions[wall%2 ? "depth" : "width"], height=dimensions.height;
   const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
   const group=wallTools.members(same,a), ordered=wallTools.units(same);
@@ -954,7 +962,7 @@ function layout(keepScene=false) {
         showDeskRulers();
       };
       let t = token;
-      import("../gallery.js?v=garden84")
+      import("../gallery.js?v=studio85")
         .then(({ gallery }) => {
           if (t !== token) return;
           viewer = gallery(
@@ -1112,6 +1120,7 @@ function layout(keepScene=false) {
       if(required.height!==dimensions.height || required.theme!==dimensions.theme ||
           required.width!==dimensions.width || required.depth!==dimensions.depth) {
         dimensions=required;
+        describeRoom();
         span=2*dimensions[axis];
         height=dimensions.height;
         const hangingHeight=$('#form [data-key="y"] input');

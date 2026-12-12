@@ -1,4 +1,5 @@
-import { roomSize } from "../room-size.js?v=mount83";
+import {resolveMount} from "./auto-mount.js?v=studio85";
+import { roomSize } from "../room-size.js?v=studio85";
 import { bounds } from "./wall-tools.js?v=mount83";
 
 const taipeiDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei" });
@@ -28,7 +29,7 @@ export function exhibitionCheck(db, show) {
       issues.push({ kind: "members", text: "清單中有作品已不在資料庫，請重新選件。" });
       continue;
     }
-    const work = { ...original, ...show.layout?.[workId] };
+    const work = resolveMount({ ...original, ...show.layout?.[workId] });
     if (work.reviewed) reviewed++;
     const title = "〈" + (work.title || "未命名作品") + "〉";
     if (!sized(original)) issues.push({ kind: "art", workId, field: Number.isFinite(original.width) && original.width > 0 ? "height" : "width", text: title + "需要填寫有效的原作寬高。" });

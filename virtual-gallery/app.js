@@ -1,3 +1,4 @@
+import {relatedSections,wing} from "./sections.js?v=studio85";
 import {lobbyPage} from "./lobby-page.js?v=garden84";
 import {visitorGuide} from "./visitor-controls.js?v=real82";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=focus75";
@@ -228,6 +229,15 @@ async function enter(workId,throughDoor=false) {
   const roomName = $("room").value;
   const roomWorks = current.works.filter((a) => a.room === roomName);
   $("visitTitle").textContent = roomName || current.title;
+  const related=relatedSections(current.works.map(a=>a.room),roomName);
+  const position=related.indexOf(roomName);
+  $("sectionNav").hidden=related.length<2;
+  $("sectionCount").textContent=(position+1)+" / "+related.length;
+  for(const [key,index] of [["prevSection",position-1],["nextSection",position+1]]) {
+    const dest=related[index],button=$(key);
+    button.disabled=dest==null;
+    button.onclick=()=>{if(dest!=null)openRoom(current,dest);};
+  }
   updateEditLink(target || roomWorks[0]);
   $("tour").replaceChildren(
     new Option("選擇導覽作品", ""),
@@ -579,7 +589,7 @@ let directoryDate, dateTimer;
 let collectionReady=false;
 const doors=[];
 let incomingDoor;
-function loadRoomRenderer() {return import("./gallery.js?v=garden84");}
+function loadRoomRenderer() {return import("./gallery.js?v=studio85");}
 const lobby=lobbyPage(door=>{
   incomingDoor=door;
   openRoom(door.show,door.room);
@@ -640,7 +650,7 @@ function displayShow(show,room,work,catalogue) {
   } else {
     showCatalogue(false);
     if(expanded)visit.classList.add("expanded");
-    if($("room").value==="書法展廳" && !document.querySelector("link[data-study-garden]")){
+    if(wing($("room").value)==="書法展廳" && !document.querySelector("link[data-study-garden]")){
       const link=document.createElement("link");
       link.rel="preload";link.as="image";link.crossOrigin="anonymous";link.fetchPriority="high";
       link.href=new URL("./materials/study-garden-preview.webp",import.meta.url).href;
@@ -939,7 +949,7 @@ $("stage").addEventListener("gallerytour",({detail:{state,index,position=index,c
   $("tourPause").textContent=state==="playing" ? "暫停" : "繼續";
   const nextHall=museumTrip && museumTrip.index+1<museumTrip.rooms.length;
   $("tourNext").textContent=position+1<count ? "下一站" : nextHall ? "下一廳" : "完成";
-  $("startRoomTour").textContent=active ? "繼續自動導覽" : "全螢幕自動導覽";
+  $("startRoomTour").textContent=active ? "繼續導覽" : "自動導覽";
   if(active){
     if(state==="paused" || entering)revealControls();
     $("tourNotice").textContent=(state==="paused" ? "已暫停，" : "")+"第 "+(position+1)+" 站，"+$("focusTitle").textContent;

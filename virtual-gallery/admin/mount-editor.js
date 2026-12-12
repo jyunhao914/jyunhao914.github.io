@@ -1,3 +1,4 @@
+import {recommendMount} from "./auto-mount.js?v=studio85";
 import { mountChoices } from "../mount-fields.js?v=desk33";
 import { mountSpec, mountKind, frameProfiles, scrollBands, handscrollBands, albumPanels, mirrorBands } from "../mount-spec.js?v=mount83";
 
@@ -45,6 +46,19 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
   undo.type="button";
   undo.dataset.mountUndo="";
   heading.append(current,undo);
+  const mode=elem("div",undefined,"auto-mount");
+  const auto=elem("button","自動裝裱"),manual=elem("button","手動調整");
+  const note=elem("small");
+  note.setAttribute("aria-live","polite");
+  auto.type=manual.type="button";
+  auto.dataset.autoMount="on";
+  manual.dataset.autoMount="off";
+  auto.onclick=()=>{
+    const proposed=recommendMount(art);
+    if(proposed && !art.autoMount)apply({...proposed.settings,autoMount:true});
+  };
+  manual.onclick=()=>{if(art.autoMount)apply({autoMount:false});};
+  mode.append(auto,manual,note);
   let refreshRecipes;
   const title = host.querySelector("legend");
   host.onkeydown = e => {
@@ -63,6 +77,12 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
   // Update the controls in place, including controls whose defaults depend on other fields.
   function refresh() {
     const spec = mountSpec(art);
+    const choice=recommendMount(art);
+    auto.disabled=!choice;
+    auto.setAttribute("aria-pressed",String(art.autoMount===true));
+    manual.setAttribute("aria-pressed",String(art.autoMount!==true));
+    note.textContent=choice ? (art.autoMount ? "已套用" : "建議")+"「"+choice.name+"」 · "+choice.why+
+      (art.autoMount ? "。更動細節會切換為手動。" : "。") : "請先填寫作品的實際寬高。";
     const imageText="畫心 "+sizeText(spec.w,spec.h), outerText="裝裱完成 "+sizeText(spec.width,spec.height);
     if(imageSize.textContent!==imageText)imageSize.textContent=imageText;
     if(outerSize.textContent!==outerText)outerSize.textContent=outerText;
@@ -171,7 +191,9 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
     ));
   }
   function apply(patch, gesture) {
-    const delta = {...patch};
+    // A manual adjustment pins the resolved materials and sizes at this revision.
+    const pin=art.autoMount===true && patch.autoMount!==true;
+    const delta = pin ? {...recommendMount(art)?.settings,...patch,autoMount:false} : {...patch};
     if (delta.mount) delta.mount=mountKind(delta.mount);
     if (["掛軸","手卷"].includes(delta.mount)) {
       Object.assign(delta,{frame:"無框",frameWidth:0,glazing:"無罩"});
@@ -190,7 +212,7 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
     const step = gesture && previous?.gesture === gesture ? previous : {before:{}, after:{}, inherited:[], gesture};
     const local = overrides();
     for (const key of Object.keys(delta)) {
-      if (Object.is(delta[key],art[key]) || (delta[key] == null && art[key] == null)) {
+      if (!pin && (Object.is(delta[key],art[key]) || (delta[key] == null && art[key] == null))) {
         delete delta[key];
         continue;
       }
@@ -342,7 +364,7 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
   const cm = (parent, key, label, min, max, when) =>
     control(parent, key, label + "（公分）", {type:"number", min, max}, when);
   const color = (parent, key, label, when) => control(parent, key, label, {type:"color"}, when);
-  host.replaceChildren(title,heading,sizeReadout);
+  host.replaceChildren(title,mode,heading,sizeReadout);
   const quick=section();
   quick.classList.add("mount-quick-dimensions");
   cm(quick, "frameWidth", "框寬", 0, 50, "framed");

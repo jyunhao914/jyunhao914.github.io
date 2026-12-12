@@ -1,3 +1,4 @@
+import {resolveMount} from "./auto-mount.js?v=studio85";
 import {packCatalogue} from "../visitor-catalogue.js?v=focus75";
 import {prepareWallImages} from "./wall-images.js?v=focus75";
 import { mountFields, validateMount } from "../mount-fields.js?v=desk33";
@@ -189,7 +190,7 @@ export function exhibition(s, x) {
       "id title description start end playlist volume fade".split(" "),
     ),
     works: x.ids.map((id) =>
-      pick({ ...s.arts.find((a) => a.id === id), ...x.layout[id] }, workFields),
+      pick(resolveMount({ ...s.arts.find((a) => a.id === id), ...x.layout[id] }), workFields),
     ),
   };
 }

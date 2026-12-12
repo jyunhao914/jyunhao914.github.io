@@ -1,4 +1,4 @@
-import { paintWallMount } from "./mount-editor.js?v=mount83";
+import { paintWallMount } from "./mount-editor.js?v=studio85";
 import { mountSpec, mountKind } from "../mount-spec.js?v=mount83";
 import { mountFields } from "../mount-fields.js?v=desk33";
 

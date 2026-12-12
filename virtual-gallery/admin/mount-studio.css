@@ -42,3 +42,14 @@
 #mount-controls .mount-custom[open] {padding-bottom:9px}
 #mount-controls > .mount-section, #mount-controls > .mount-reference {margin-top:0}
 #mount-controls .mount-reference a {overflow-wrap:anywhere}
+
+#mount-controls .auto-mount {
+  display:grid;grid-template-columns:1fr 1fr;gap:2px;padding:3px;
+  border:1px solid #cedbdc;border-radius:9px;background:#f2f6f6;margin:2px 0 5px;
+}
+#mount-controls .auto-mount button {
+  border:0;min-height:44px;color:#254651;background:transparent;
+  border-radius:6px;font-weight:600;line-height:1.25;padding:6px 4px;
+}
+#mount-controls .auto-mount [aria-pressed=true] {background:#193e4e;color:#fff}
+#mount-controls .auto-mount small {grid-column:1/-1;color:#36545b;padding:6px 7px;font-size:.82rem;line-height:1.5}

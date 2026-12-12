@@ -7,7 +7,7 @@ import {mountFields} from "./mount-fields.js?v=desk33";
 import {mobileControls} from "./mobile-controls.js?v=stickspace20";
 import {elevationKeys,preferences} from "./visitor-controls.js?v=real82";
 import {floorWaypoints} from "./viewing-points.js?v=control79";
-import {roomSize} from "./room-size.js?v=mount83";
+import {roomSize} from "./room-size.js?v=studio85";
 import * as T from "./vendor/three.module.js";
 import {mountRenderer, disposeMount} from "./mount-render.js?v=mount83";
 import { architecture } from "./architecture.js?v=garden84";
@@ -492,12 +492,13 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     ray = new T.Raycaster(),
     drag,
     guide = -1;
-  let reading = null, tour=null;
-  const hanging=onMove ? [] : works.map((a,index)=>{
+  let reading = null, tour=null, detailBookmark=null;
+  function mountedBounds(a,index){
     const wall=a.wall || 0, angle=walls[wall];
     const bounds=wallBounds(a,new T.Vector3(Math.cos(angle),0,-Math.sin(angle)));
     return {index,wall,bounds,center:bounds.getCenter(new T.Vector2())};
-  });
+  }
+  const hanging=onMove ? [] : works.map(mountedBounds);
   const gaze=new T.Vector3();
   function facingWork(){
     cam.getWorldDirection(gaze);
@@ -544,7 +545,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   }
   function visitNeighbour(side,index){
     const next=neighbours(index)[side];
-    if(next>=0){endTour();changeWork(next);}
+    if(next>=0){endTour();switchWork(next);}
   }
   const waypoints=onMove || !works.length ? null : floorWaypoints(T,scene,works,groups,mounted,walls,halfWidth,halfDepth,hasBench);
   const benchForPoints=new T.Box3(new T.Vector3(-1.67,0,-1.78),new T.Vector3(1.67,.59,-.62));
@@ -620,6 +621,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     ray.setFromCamera(new T.Vector2(2*(point.x-rect.left)/rect.width-1,1-2*(point.y-rect.top)/rect.height),cam);
   }
   function zoomAnchor(point,rect) {
+    detailBookmark=null;
     if(reading && travel)takeOverApproach();
     travel=null;
     cam.updateMatrixWorld();
@@ -889,8 +891,10 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         onPick(work);
       }
       else if (drag.click.name==="museum-label") inspectLabel(drag.index);
-      else if (drag.gesture !== "pan") changeWork(works.indexOf(work), drag.u);
-      else details.choose(mounted.get(work.id));
+      else if (!toggleDetail(drag)) {
+        if (drag.gesture !== "pan") switchWork(drag.index, drag.u);
+        else details.choose(mounted.get(work.id));
+      }
     } else if (drag.obj) onMove(drag.obj.userData.a,drag.members ?? [drag.obj.userData.a]);
     else if (isTap && !onMove && !hit(e)) {
       const floorHit = ray.intersectObject(building.floor)[0];
@@ -910,6 +914,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   canvas.addEventListener("lostpointercapture",pointerCancelled,{signal});
   let travel = null;
   function adjustCamera() {
+    detailBookmark=null;
     if(tour){pauseTour(true);tour.reframe=true;}
     hideWaypoints();
     wheelZoom=null;
@@ -1050,8 +1055,9 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     curve.add(new T.LineCurve3(previous,end));
     return curve;
   }
-  function navigate(point, look = null) {
-    const end = new T.Vector3(
+  function navigate(point, look = null, savedRotation = null) {
+    // A bookmark is an already visited pose. Zoom can reach 25 cm from a wall.
+    const end = savedRotation ? point.clone() : new T.Vector3(
       T.MathUtils.clamp(point.x, -halfWidth + .4, halfWidth - .4),
       look ? point.y : cam.position.y,
       T.MathUtils.clamp(point.z, -halfDepth + .4, halfDepth - .4),
@@ -1071,7 +1077,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       duration: look
         ? Math.min(2800, Math.max(750, distance*250))
         : Math.max(450, distance*1550),
-      rotation: cam.quaternion.clone(),
+      rotation: cam.quaternion.clone(),savedRotation,
     };
   }
   function resetView() {
@@ -1248,12 +1254,12 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         ease = t * t * (3 - 2 * t);
       // Equal ratios of viewing distance feel like equal changes in magnification.
       const ratio = travel.readDistanceRatio ?? 1;
-      const pathFraction = ratio > 1.02 ? (ratio - Math.pow(ratio,1-ease))/(ratio-1) : ease;
+      const pathFraction = Math.abs(1-ratio)>.02 ? (ratio - Math.pow(ratio,1-ease))/(ratio-1) : ease;
       if (travel.curve.curves.length)
         cam.position.copy(travel.curve.getPoint(pathFraction));
       else cam.position.copy(travel.end);
       if (travel.look) {
-        const final = new T.Quaternion().setFromRotationMatrix(
+        const final = travel.savedRotation || new T.Quaternion().setFromRotationMatrix(
           new T.Matrix4().lookAt(cam.position, travel.look, cam.up),
         );
         cam.quaternion.slerpQuaternions(travel.rotation, final, ease);
@@ -1313,7 +1319,70 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     rulers?.draw();
   }
   renderer.setAnimationLoop(renderFrame);
-  function focus(i, animate = false) {
+  // Measure the projected mounted envelope, including a rotated frame or an
+  // asymmetric scroll. A single fill ratio works for both portrait and landscape.
+  function viewingFrame(i) {
+    const {bounds,wall,center}=hanging[i] ?? mountedBounds(works[i],i),angle=walls[wall];
+    const normal=new T.Vector3(Math.sin(angle),0,Math.cos(angle));
+    const {face,g}=mounted.get(works[i].id);
+    const at=new T.Vector3(center.x*Math.cos(angle),center.y,-center.x*Math.sin(angle))
+      .addScaledVector(normal,g.position.dot(normal)+face.position.z);
+    const size=bounds.getSize(new T.Vector2());
+    const fit=Math.max(size.x/Math.max(.1,cam.aspect),size.y)/(2*Math.tan(cam.fov*Math.PI/360));
+    const distance=cam.position.clone().sub(at).dot(normal);
+    return {at,normal,fit,fill:fit/Math.max(.01,distance)};
+  }
+  function switchWork(i,u) {
+    // Never carry magnification of a single stroke or label to another work.
+    const fill=!onMove && guide>=0 && guide!==i && !reading && !travel && !followsWall(works[guide])
+      ? T.MathUtils.clamp(viewingFrame(guide).fill,.70,.86) : undefined;
+    return changeWork(i,u,false,true,fill);
+  }
+  function viewingDepthRatio(i,end) {
+    const {at,normal}=viewingFrame(i);
+    const depth=eye=>Math.max(.01,eye.clone().sub(at).dot(normal));
+    return depth(cam.position)/depth(end);
+  }
+  function toggleDetail(tap) {
+    if(travel || tap.u==null || (!zoomed && !detailBookmark && !reading))return false;
+    const i=tap.index;
+    // Only react on the work itself. Include the visible sides when the
+    // actual edge has disappeared beyond the screen during magnification.
+    const rect=canvas.getBoundingClientRect(), x=(tap.startX-rect.left)/rect.width;
+    const side=x<.1 ? -1 : x>.9 ? 1 : tap.u<.15 ? -1 : tap.u>.85 ? 1 : 0;
+    if(!side)return false;
+    if(detailBookmark?.index===i && detailBookmark.side===side) {
+      const saved=detailBookmark;
+      const ratio=viewingDepthRatio(i,saved.eye);
+      selectWork(i,true);
+      zoomed=true;reading=saved.track;
+      if(reading)onRead(reading.limit ? (reading.x+reading.limit)/(2*reading.limit) : .5);
+      if(reducedMotion.matches){
+        cam.position.copy(saved.eye);cam.quaternion.copy(saved.rotation);
+        cam.updateMatrixWorld();
+      }else{
+        navigate(saved.eye,saved.aim,saved.rotation);
+        travel.readDistanceRatio=ratio;
+        travel.duration=ratio>4 ? 870 : 620;
+      }
+    }else{
+      if((!zoomed && !reading) || (reading && i!==guide) || viewingFrame(i).fill<.84)return false;
+      const eye=cam.position.clone(),rotation=cam.quaternion.clone();
+      const aim=eye.clone().add(cam.getWorldDirection(new T.Vector3()));
+      const track=reading;
+      changeWork(i,undefined,true);
+      if(travel){
+        travel.readDistanceRatio=viewingDepthRatio(i,travel.end);
+        travel.duration=Math.min(travel.duration,870);
+      }
+      if(followsWall(works[i]))onPick(null);
+      detailBookmark={index:i,side,eye,rotation,aim,track};
+      return true;
+    }
+    host.dispatchEvent(new Event("gallerymanualfocus"));
+    return true;
+  }
+  function focus(i, animate = false, fill) {
     const g = groups[i];
     if (!g) return;
     wheelZoom=null;zoomed=false;
@@ -1333,25 +1402,9 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       cam.lookAt(center); travel=null;
       return;
     }
-    const spec=mounted.get(works[i].id).mount.userData.spec;
-    const halfFov = T.MathUtils.degToRad(cam.fov / 2);
-    const distance = Math.min(
-      cam.far*.8,
-      Math.max(
-        0.85,
-        (spec.width*.57) /
-          (Math.tan(halfFov) * Math.max(0.1, cam.aspect)),
-        (spec.height*.6) /
-          Math.tan(halfFov),
-      ),
-    );
-    const center=framingCenter(g,spec);
-    const dest = center.clone()
-      .addScaledVector(
-        new T.Vector3(0, 0, 1).applyQuaternion(g.quaternion),
-        distance,
-      );
-    dest.y=center.y;
+    const {at:center,normal,fit}=viewingFrame(i);
+    const distance=Math.min(cam.far*.8,Math.max(.4,fit/(fill??.83)));
+    const dest=center.clone().addScaledVector(normal,distance);
     if (animate && !matchMedia("(prefers-reduced-motion: reduce)").matches)
       navigate(dest,center);
     else {
@@ -1361,6 +1414,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     }
   }
   function stopInspection() {
+    detailBookmark=null;
     if (guide >= 0 && !onMove) {
       reading = null;
       guide = -1;
@@ -1445,6 +1499,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     onRead(limit ? (reading.x+limit)/(2*limit) : .5);
   }
   function selectWork(i,loadDetail) {
+    detailBookmark=null;
     hideWaypoints();
     reading=null;
     const next=(i+works.length)%works.length;
@@ -1471,7 +1526,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     }else navigate(dest,point);
     host.dispatchEvent(new Event("gallerymanualfocus"));
   }
-  function changeWork(i,u,whole=false,animate=true) {
+  function changeWork(i,u,whole=false,animate=true,fill) {
     if (!works.length) return;
     const a=selectWork(i,true);
     if (!onMove && !whole && followsWall(a)) {
@@ -1480,7 +1535,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       const start=u!=null ? (u-.5)*a.width-midpoint : (spec.isHandscroll ? spec.width : a.width)/2;
       startReading(start,animate);
     }
-    else focus(guide,animate);
+    else focus(guide,animate,fill);
     if(!onMove && !tour)host.dispatchEvent(new Event("gallerymanualfocus"));
     return a;
   }
@@ -1603,13 +1658,13 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     },
     next(offset = 1) {
       endTour();
-      return changeWork(
+      return switchWork(
         guide < 0 ? (offset > 0 ? 0 : works.length - 1) : guide + offset,
       );
     },
     select(i) {
       endTour();
-      return changeWork(i);
+      return switchWork(i);
     },
     inspectMountEdge(id) {
       const entry=mounted.get(id);
