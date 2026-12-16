@@ -3,7 +3,7 @@ import {resolveMount} from "./auto-mount.js?v=frame86";
 import {packCatalogue} from "../visitor-catalogue.js?v=focus75";
 import {prepareWallImages} from "./wall-images.js?v=focus75";
 import { mountFields, validateMount } from "../mount-fields.js?v=frame86";
-import { blobId, describePublication, listChanges, readPages, requireCatalogue, samePublication } from "./publication.js?v=frame86";
+import { blobId, describePublication, listChanges, readPages, requireCatalogue, samePublication } from "./publication.js?v=actions88";
 
 const owner = "jyunhao914",
   privateRepo = "virtual-gallery-private",
@@ -290,7 +290,7 @@ export function publicationState(db, show, snapshot) {
   return describePublication(exhibition(db, show), show, snapshot, taipeiDate.format());
 }
 export function publicationChanges(db, show, snapshot) {
-  return listChanges(exhibition(db, show), snapshot.live);
+  return listChanges(exhibition(db, show), snapshot.live, true);
 }
 export async function versions() {
   return (
@@ -305,7 +305,7 @@ export async function versions() {
       c.sha.slice(0, 7),
   }));
 }
-export async function post(op, input, approvedSource) {
+export async function post(op, input, approvedSource, progress=()=>{}) {
   let body = structuredClone(input);
   if (op === "save") return save(body);
   if (op === "restore") {
@@ -313,6 +313,7 @@ export async function post(op, input, approvedSource) {
     old.rev = body.rev;
     return save(old);
   }
+  progress("正在核對私人草稿與公開版本。");
   let knownSha = stateSha;
   let latest = await file();
   if (latest.sha !== knownSha || latest.data.rev !== body.rev)
@@ -338,10 +339,13 @@ export async function post(op, input, approvedSource) {
     if (index < 0) items.unshift(projection);
     else if (projection) items[index] = projection;
     else items.splice(index, 1);
+    progress("正在準備公開展牆的預覽圖，可繼續佈展。");
     await prepareWallImages(items,previous);
+    const bytes=bytesFor(items,true);
+    progress("正在傳送公開清單（"+(bytes.length/1000000).toFixed(1)+" MB），可繼續佈展。");
     let sha;
     try {
-      sha = await write(publicRepo, publicPath, bytesFor(items,true), meta.sha,
+      sha = await write(publicRepo, publicPath, bytes, meta.sha,
         projection ? "Publish curated exhibition" : "Archive curated exhibition");
     } catch (error) {
       invalidatePublication();

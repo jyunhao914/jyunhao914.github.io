@@ -60,3 +60,27 @@
   .publication-bar details[open] {grid-row:3;grid-column:1/-1}
   .publication-bar [data-publication-detail] {grid-column:1/-1}
 }
+
+.pub-record [data-edit-work] {padding:0 3px;border:0;background:transparent;color:#124f66;text-decoration:underline;text-underline-offset:4px;text-align:left;overflow-wrap:anywhere}
+#show-roster {border-top:1px solid #cbd3ce;padding:12px 0 6px}
+.roster-header,.roster-actions,.roster-message {display:flex;align-items:center;gap:6px}
+.roster-header {justify-content:space-between}
+.roster-header h3 {font-size:1rem;margin:0}
+.roster-header button {background:#eaf3f3;color:#194655;border-color:#bdcfd1}
+.roster-list {list-style:none;padding:0;margin:8px 0 0}
+.roster-list li {display:grid;grid-template-columns:4rem minmax(0,1fr) auto;align-items:center;border-top:1px solid #e0e7e6;padding:9px 0;gap:10px}
+.roster-list select {box-sizing:border-box;min-height:44px;width:100%;min-width:0;padding:4px;color:#294953;font-variant-numeric:tabular-nums}
+.roster-list .roster-work {display:flex;align-items:center;gap:12px;min-width:0;text-align:left;color:#183d50;background:none;border:0;padding:3px;overflow-wrap:anywhere}
+.roster-list .roster-work:hover,.pub-record [data-edit-work]:hover {background:#ecf4f4}
+.roster-work .art-thumb {flex:none;width:44px;height:56px;object-fit:contain;background:#eef1ed;overflow:hidden}
+.roster-work small {display:block;color:#52646a;line-height:1.5;margin-top:3px}
+.roster-actions button {padding:6px 10px;font-size:.9rem}
+.roster-actions button:last-child {color:#874535;border-color:transparent}
+.roster-message:not(:empty) {background:#f1f6f3;padding:6px 10px;overflow-wrap:anywhere;margin-top:8px}
+.roster-message button {margin-left:auto;flex:none}
+@media(max-width:860px) {
+  .roster-list li {grid-template-columns:3.5rem minmax(0,1fr);gap:5px}
+  .roster-actions {grid-column:2}
+  .roster-actions button {flex:1;padding-inline:3px}
+  .roster-work .art-thumb {width:36px;height:48px}
+}

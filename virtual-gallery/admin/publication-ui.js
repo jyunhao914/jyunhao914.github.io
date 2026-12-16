@@ -66,17 +66,31 @@ export function createPublicationControls({host, show, onConfirm, onRefresh, onR
   const refresh = get("[data-act=refresh-publication]"), checked = get("time");
   const scope = get("[data-publication-scope]"), changes = get("[data-publication-changes]");
   let model, remedy, sending = false, disposed = false;
+  let renderedChanges;
   function paintDetails() {
     if (!details.open || !model) return;
     const range = [show.start,show.end].filter(Boolean);
     const period = range.length === 2 ? range.join(" 至 ") : show.start ? show.start + " 起" : show.end ? "至 " + show.end : "常設展";
     setText(scope, show.title + " · " + period);
     const items = model.getChanges && !["checking","unknown","live"].includes(model.state) ? model.getChanges() : [];
-    const rows = [...changes.children];
-    if (items.length !== rows.length || items.some((value,index) => value !== rows[index]?.textContent)) {
+    const signature=JSON.stringify(items);
+    if (signature!==renderedChanges) {
+      renderedChanges=signature;
       changes.replaceChildren(...items.map(value => {
         const item = document.createElement("li");
-        item.textContent = value;
+        if (typeof value==="string") item.textContent=value;
+        else {
+          item.append(value.label+" "+value.works.length+" 件　");
+          for(const work of value.works) {
+            const button=document.createElement("button");
+            button.type="button";
+            button.dataset.editWork=work.id;
+            button.textContent="《"+work.title+"》";
+            button.setAttribute("aria-label","調整掛位 "+work.title);
+            button.onclick=()=>onResolve("position",work.id);
+            item.append(button);
+          }
+        }
         return item;
       }));
     }
@@ -96,7 +110,8 @@ export function createPublicationControls({host, show, onConfirm, onRefresh, onR
     const verificationNeeded = state === "unknown" || (state === "error" && (model.operation === "end" || !model.canPublish && !block));
     bar.dataset.state = state;
     setText(status, publicationTitle(model));
-    setText(count, show.ids.length + " 件作品");
+    setText(count, state==="live" ? show.ids.length+" 件作品" :
+      "草稿 "+show.ids.length+" 件"+(model.liveCount!=null && state!=="unknown" ? " · 正式站 "+model.liveCount+" 件" : ""));
     remedy = verificationNeeded ? "refresh" : block?.key;
     resolve.hidden = !remedy;
     resolve.disabled = remedy === "refresh" && !model.canRefresh;
@@ -107,7 +122,9 @@ export function createPublicationControls({host, show, onConfirm, onRefresh, onR
     publish.setAttribute("aria-label", publish.textContent + "「" + show.title + "」");
     publish.title = "公開本展的 " + show.ids.length + " 件作品";
     const message = model.detail || block?.text ||
-      (state === "deploying" ? (model.draftChanged ? "正在更新公開版本。之後編輯的內容仍在草稿中。" : "正在更新公開展廳，可以繼續佈展。") :
+      (state === "checking" ? "正在核對公開版本，可先編輯或預覽。" :
+       state === "submitting" ? (model.savingDraft ? "正在儲存這次變更。" : model.operation==="end" ? "正在送出撤展要求。" : "正在處理作品並送至 GitHub，可繼續佈展。") :
+       state === "deploying" ? (model.draftChanged ? "正在更新公開版本。之後編輯的內容仍在草稿中。" : "正在更新公開展廳，可以繼續佈展。") :
        state === "withdrawing" ? "正在從公開展廳撤下。" : "");
     setText(note, message);
     note.hidden = !message;

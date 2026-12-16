@@ -30,9 +30,11 @@ export function requireCatalogue(data) {
 
 export async function readPages(previous, signal) {
   const url = new URL("../exhibitions.json", import.meta.url);
-  url.searchParams.set("verify", String(Date.now()));
+  // Revalidate a cached public catalogue on entry. Polls after a write
+  // use a fresh URL and an explicit validator for the last live file.
+  url.searchParams.set("verify", previous ? String(Date.now()) : "studio");
   const response = await fetch(url, {
-    cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal,
+    cache: previous ? "no-store" : "no-cache", credentials: "omit", referrerPolicy: "no-referrer", signal,
     headers: previous?.etag ? { "If-None-Match": previous.etag } : {},
   });
   if (response.status === 304 && previous) return previous;
@@ -63,13 +65,17 @@ export function describePublication(projected, show, snapshot, today) {
   return { state, hasSource, hasLive, draftChanged, scheduled, checkedAt };
 }
 
-export function listChanges(projected, live) {
+export function listChanges(projected, live, interactive=false) {
   const previous = live?.works ?? [];
   const old = new Map(previous.map(work => [work.id, work]));
   const next = new Set(projected.works.map(work => work.id));
   const changes = [];
   function describeWorks(label, works) {
     if (!works.length) return;
+    if (interactive && label !== "移除") {
+      changes.push({label, works:works.map(({id,title})=>({id,title}))});
+      return;
+    }
     const titles = works.slice(0, 3).map(work => "《" + work.title + "》").join("、");
     changes.push(label + " " + works.length + " 件　" + titles + (works.length > 3 ? " 等" : ""));
   }

@@ -1,4 +1,4 @@
-function preview(a, large) {
+export function preview(a, large) {
   const src = a.src?.startsWith("media/") ? "../" + a.src : a.src;
   let el;
   if (
@@ -8,6 +8,7 @@ function preview(a, large) {
   ) {
     el = document.createElement("img");
     el.loading = large ? "eager" : "lazy";
+    if(!large)el.decoding="async";
     el.alt = large ? a.title : "";
     el.src = src;
   } else if (src && ["影片", "動態"].includes(a.type)) {

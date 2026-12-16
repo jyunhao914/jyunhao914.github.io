@@ -1,4 +1,4 @@
-import { artworkList } from "./art-preview.js?v=wall24";
+import { artworkList } from "./art-preview.js?v=actions88";
 
 export const inventoryMarkup = `
   <div class="inventory-sources" role="group" aria-label="作品來源">

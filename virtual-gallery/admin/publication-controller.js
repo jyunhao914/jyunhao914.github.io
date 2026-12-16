@@ -1,5 +1,5 @@
-import {cachedPublication, readPublication, publicationState, publicationChanges} from "./storage.js?v=frame86";
-import {createPublicationControls, publicationTitle} from "./publication-ui.js?v=frame86";
+import {cachedPublication, readPublication, publicationState, publicationChanges} from "./storage.js?v=actions88";
+import {createPublicationControls, publicationTitle} from "./publication-ui.js?v=actions88";
 
 const pending = state => state === "deploying" || state === "withdrawing";
 const taipeiDate = new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Taipei"});
@@ -90,7 +90,12 @@ export function publicationController({database, revision, savingDraft, commit, 
     clearTimeout(pollTimer);
     paint();
     try {
-      await commit(op, next.show, approvedSource);
+      await commit(op, next.show, approvedSource, message=>{
+        if(active!==next)return;
+        next.message=message;
+        paint();
+      });
+      next.message="";
     } catch (error) {
       if (next !== active) return;
       if (error.publicUpdated) {
