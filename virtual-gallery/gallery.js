@@ -3,13 +3,13 @@ import {makeLabel,refreshLabel,placeLabels} from "./wall-label.js?v=real82";
 import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-camera.js?v=wide81";
 import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
 import {artworkDetails} from "./art-detail.js?v=focus75";
-import {mountFields} from "./mount-fields.js?v=desk33";
+import {mountFields} from "./mount-fields.js?v=frame86";
 import {mobileControls} from "./mobile-controls.js?v=stickspace20";
 import {elevationKeys,preferences} from "./visitor-controls.js?v=real82";
 import {floorWaypoints} from "./viewing-points.js?v=control79";
-import {roomSize} from "./room-size.js?v=studio85";
+import {roomSize} from "./room-size.js?v=frame86";
 import * as T from "./vendor/three.module.js";
-import {mountRenderer, disposeMount} from "./mount-render.js?v=mount83";
+import {mountRenderer, disposeMount} from "./mount-render.js?v=frame86";
 import { architecture } from "./architecture.js?v=garden84";
 import { createFloorReflection } from "./lobby-floor-reflection.js?v=real82";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
@@ -395,7 +395,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     rulers?.dirty();
   }
   function framingCenter(g,spec) {
-    return spec.isHandscroll || spec.isAlbum
+    return spec.isHandscroll || spec.isAlbum || spec.frameX || spec.frameY
       ? g.localToWorld(new T.Vector3((spec.left+spec.right)/2,(spec.top+spec.bottom)/2,spec.faceZ))
       : g.position.clone();
   }

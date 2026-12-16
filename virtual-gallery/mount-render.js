@@ -1,5 +1,5 @@
 import * as T from "./vendor/three.module.js";
-import {mountSpec,scrollBands,handscrollBands,albumPanels,mirrorBands,frameProfiles} from "./mount-spec.js?v=mount83";
+import {mountSpec,scrollBands,handscrollBands,albumPanels,mirrorBands,frameProfiles} from "./mount-spec.js?v=frame86";
 
 // Average colours sampled from the mounting textiles and wood, visible during the first draw.
 const mountColours={"ash":"#dadada", "brocade":"#e0e0e0", "brush":"#f1f1f1", "cotton":"#efefef", "floral-twill":"#e6e6e6", "linen":"#dedede", "mottled-paper":"#ede8d9", "oak":"#d8d8d8", "plain-silk":"#ededed", "teak":"#dbdbdb", "walnut":"#dadada"};
@@ -51,6 +51,26 @@ function mitredRing(outerW,outerH,width,depth,baseZ,profile,tile,floating=false)
         [along+(length-b[0]*width)/tile[0],next/tile[1]],[along+b[0]*width/tile[0],next/tile[1]]
       ],floating && i>=6 ? .21 : 1);
       across=next;
+    }
+  }
+  return shape.geometry();
+}
+// The bevel follows the actual opening. A zero-width side has no front or
+// cut edge, and neighbouring strips still meet the two corners exactly.
+function cutMat(s,tile,bevel) {
+  const shape=shapeBuffer(), base=s.backZ+.0002, top=s.faceZ+bevel;
+  const loop=(l,r,b,t,z)=>[[-s.w/2-l,-s.h/2-b,z],[s.w/2+r,-s.h/2-b,z],
+    [s.w/2+r,s.h/2+t,z],[-s.w/2-l,s.h/2+t,z]];
+  const outer=[s.matLeft,s.matRight,s.matBottom,s.matTop];
+  const rings=[loop(...outer,base),loop(...outer,top),
+    loop(...outer.map(x=>Math.min(x,bevel)),top),loop(0,0,0,0,s.faceZ),loop(0,0,0,0,base)];
+  for(let i=0;i<4;i++) {
+    if(![s.matBottom,s.matRight,s.matTop,s.matLeft][i])continue;
+    const j=(i+1)%4;
+    for(let k=1;k<rings.length;k++) {
+      const a=rings[k-1],b=rings[k];
+      const quad=[a[i],a[j],b[j],b[i]];
+      shape.quad(quad,quad.map(([x,y,z])=>[(x+(i%2?z:0))/tile[0],(y+(i%2?0:z))/tile[1]]));
     }
   }
   return shape.geometry();
@@ -142,8 +162,9 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     const edge=putMesh(g,"artwork-support",new T.BoxGeometry(s.w,s.h,s.paperThickness),
       new T.MeshStandardMaterial({color:0xc8bca6,roughness:.91}));
     edge.position.z=s.faceZ-s.paperThickness/2-.00008;
-    if(s.mat>0 && s.floatLift>0) {
-      const spread=Math.min(s.mat/5,.0017+s.floatLift*.42);
+    const margin=Math.max(s.matLeft,s.matRight,s.matTop,s.matBottom);
+    if(margin>0 && s.floatLift>0) {
+      const spread=Math.min(margin/5,.0017+s.floatLift*.42);
       const shadow=softShadow(g,"box-paper-shadow",s.w,s.h,spread,.36,
         s.boxFloorZ+Math.min(.0003,s.floatLift/2),Math.min(spread,s.floatLift*.24));
       shadow.renderOrder=1;
@@ -277,16 +298,21 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
           new T.MeshStandardMaterial({color:s.silkColor,roughness:.86}));
         base.position.z=z-.00015-skin/2;
       }
-    } else if(mat>0 && !s.isBox) {
+    } else if((s.matLeft || s.matRight || s.matTop || s.matBottom) && !s.isBox) {
       const kind=s.matMaterial==="亞麻" ? "linen" : "cotton";
       const material=new T.MeshStandardMaterial({...surface(kind,kind==="linen" ? .8 : .3),color:s.matColor,
         roughness:.96,vertexColors:true});
-      const bevel=Math.min(.0033,mat*.46),cut=1-bevel/mat;
-      const base=backZ+.0002, range=Math.max(.0004,faceZ-base+bevel);
-      putMesh(g,"matboard",mitredRing(w+2*mat,h+2*mat,mat,range,base,
-        [[0,0],[0,1],[cut,1],[1,Math.max(0,1-bevel/range)],[1,0]],period[kind]),material);
+      const margins=[s.matLeft,s.matRight,s.matTop,s.matBottom].filter(x=>x>0);
+      const bevel=Math.min(.0033,Math.min(...margins)*.46);
+      putMesh(g,"matboard",cutMat(s,period[kind],bevel),material);
     }
     if(f)frameRail(g,s);
+    if(s.frameX || s.frameY) {
+      for(const name of ["frame-rail","frame-glazing","box-backboard","box-liner"]) {
+        const part=g.getObjectByName(name);
+        if(part)part.position.set(s.frameX,s.frameY,part.position.z);
+      }
+    }
   }
   function frameRail(g,s){
     const {frameWidth:f,backZ,depth}=s;
@@ -526,8 +552,8 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     const wallZ=s.isBoard ? s.panelWallZ+.00018 : -.067;
     const shadow=softShadow(g,"mount-contact",w,h,spread,.33,wallZ-(a.z||0),spread*.21);
     shadow.userData.wallZ=wallZ;
-    if(s.isHandscroll || s.isAlbum)shadow.position.x+=(s.left+s.right)/2;
-    if(s.isAlbum)shadow.position.y+=(s.top+s.bottom)/2;
+    shadow.position.x+=(s.left+s.right)/2;
+    if(!openScroll)shadow.position.y+=(s.top+s.bottom)/2;
     if(openScroll)shadow.position.y+=(s.head+s.foot)/2;
     const cast=softShadow(g,"mount-cast",w,h,spread*.64,.4,wallZ);
     cast.userData.origin=shadow.position.clone();
@@ -542,7 +568,7 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     cast.position.copy(cast.userData.origin);
     cast.position.z=wallZ+.0016;
     const beam=Math.min(.16,lift/Math.max(.2,source.z-s.frontZ));
-    cast.position.x-=beam*source.x;
+    cast.position.x-=beam*(source.x-cast.userData.origin.x);
     cast.position.y-=beam*(source.y-cast.userData.origin.y);
     cast.scale.set(1+beam,1+beam,1);
     cast.material.uniforms.strength.value=Math.min(.43,(a.power||0)*.034)/(1+lift*1.6);

@@ -18,6 +18,7 @@ const mountColors = ["frameColor", "matColor", "silkColor", "accentColor", "thir
 const mountRanges = {
   boardThickness: [.001, .05], wallStandoff: [0, .12], acrylicThickness: [.001, .03],
   mirrorEnd: [0, .5],
+  matTop: [0, .5], matBottom: [0, .5], matLeft: [0, .5], matRight: [0, .5],
   headLength: [0, 3], tailLength: [0, 3],
   floatLift: [0, .2],
   topBorder: [0, 2], bottomBorder: [0, 2], rodDiameter: [.01, .2], surfaceSheen: [0, 1],

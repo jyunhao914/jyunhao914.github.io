@@ -1,5 +1,5 @@
 import {wing} from "./sections.js?v=studio85";
-import { mountSpec } from "./mount-spec.js?v=mount83";
+import { mountSpec } from "./mount-spec.js?v=frame86";
 
 export function roomSize(works) {
   const room=wing(works[0]?.room);

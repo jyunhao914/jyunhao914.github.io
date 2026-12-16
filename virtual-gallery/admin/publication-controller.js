@@ -1,10 +1,10 @@
-import {cachedPublication, readPublication, publicationState, publicationChanges} from "./storage.js?v=studio85";
-import {createPublicationControls, publicationTitle} from "./publication-ui.js?v=simple70";
+import {cachedPublication, readPublication, publicationState, publicationChanges} from "./storage.js?v=frame86";
+import {createPublicationControls, publicationTitle} from "./publication-ui.js?v=frame86";
 
 const pending = state => state === "deploying" || state === "withdrawing";
 const taipeiDate = new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Taipei"});
 
-export function publicationController({database, revision, commit, updateList, onResolve}) {
+export function publicationController({database, revision, savingDraft, commit, updateList, onResolve}) {
   const results = new WeakMap();
   let active, controls, editTimer, pollTimer;
 
@@ -27,7 +27,7 @@ export function publicationController({database, revision, commit, updateList, o
     const open = live && (!live.start || live.start <= today) && (!live.end || live.end >= today);
     const eligible = show.ids.length > 0 && (!show.start || show.start <= today) && (!show.end || show.end >= today);
     return {
-      ...info, state, operation:context?.operation, detail:context?.message || "",
+      ...info, state, savingDraft:state==="submitting" && savingDraft?.(), operation:context?.operation, detail:context?.message || "",
       sourceAtCheck:snapshot ? snapshot.source : context?.approvedSource,
       getChanges:() => snapshot ? publicationChanges(database(), show, snapshot) : [],
       liveCount:live?.works?.length ?? null, liveTitle:live?.title, liveStart:live?.start, liveEnd:live?.end,
@@ -94,7 +94,7 @@ export function publicationController({database, revision, commit, updateList, o
     } catch (error) {
       if (next !== active) return;
       if (error.publicUpdated) {
-        next.warning = error.message;
+        next.message = next.warning = error.message;
       } else if(error.publicUncertain) {
         next.uncertain = true;
         next.warning = "送出時未收到完整回應，請依正式站核對結果確認。";

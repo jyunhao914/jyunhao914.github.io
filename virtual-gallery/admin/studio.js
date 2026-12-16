@@ -1,15 +1,15 @@
-import {resolveMount} from "./auto-mount.js?v=studio85";
-import { exhibitionCheck } from "./exhibition-check.js?v=studio85";
-import { mountEditor, paintWallMount } from "./mount-editor.js?v=studio85";
-import { mountTemplates } from "./mount-templates.js?v=studio85";
+import {resolveMount} from "./auto-mount.js?v=frame86";
+import { exhibitionCheck } from "./exhibition-check.js?v=frame86";
+import { mountEditor, paintWallMount } from "./mount-editor.js?v=frame86";
+import { mountTemplates } from "./mount-templates.js?v=frame86";
 import { readDimensions } from "./dimensions.js";
-import * as wallTools from "./wall-tools.js?v=mount83";
-import {roomSize} from "../room-size.js?v=studio85";
+import * as wallTools from "./wall-tools.js?v=frame86";
+import {roomSize} from "../room-size.js?v=frame86";
 import { artworkList, artworkDetail } from "./art-preview.js?v=wall24";
 import { bindInventory, inventoryMarkup } from "./desk-inventory.js?v=studio85";
-import { addToExhibition } from "./inventory-placement.js?v=studio85";
-import { state, post, versions, exhibition } from "./storage.js?v=studio85";
-import { publicationController } from "./publication-controller.js?v=studio85";
+import { addToExhibition } from "./inventory-placement.js?v=frame86";
+import { state, post, versions, exhibition } from "./storage.js?v=frame86";
+import { publicationController } from "./publication-controller.js?v=frame86";
 const $ = (s) => document.querySelector(s),
   app = $("#app"),
   status = $("#status");
@@ -27,7 +27,7 @@ let db = await state(),
   search = "",
   filter = "",
   timer,
-  chain = Promise.resolve(),
+  saving, publishing,
   viewer,
   mode = "3D",
   wall = 0,
@@ -49,9 +49,9 @@ const show = () => db.shows.find((x) => x.id === sid),
           "'": "&#39;",
         })[c],
     );
-let saveMessage="草稿已儲存", saveFailed=false, publicationBusy=false;
+let saveMessage="草稿已儲存", saveFailed=false, saveConflict=false, publicationBusy=false;
 const publications = publicationController({
-  database:() => db, revision:() => generation, commit:commitPublication, onResolve:resolvePublication,
+  savingDraft:()=>dirty && !publishing, database:() => db, revision:() => generation, commit:commitPublication, onResolve:resolvePublication,
   updateList:(label,current) => {
     const end=app.querySelector('[data-act="end"]');
     if(end) {
@@ -67,7 +67,8 @@ const publications = publicationController({
     }
   }
 });
-function showSaveStatus(message,failed=false) {
+function showSaveStatus(message,failed=false,conflict=false) {
+  saveConflict=conflict;
   saveMessage=message;
   saveFailed=failed;
   status.textContent=message;
@@ -82,7 +83,8 @@ function paintSaveStatus() {
   }
   for(const button of document.querySelectorAll("[data-save-retry]")) {
     button.hidden=!saveFailed;
-    button.onclick=retrySave;
+    button.textContent=saveConflict ? "另開最新草稿" : "重試儲存";
+    button.onclick=saveConflict ? ()=>window.open(location.href,"_blank","noopener") : retrySave;
   }
 }
 function retrySave() {
@@ -90,26 +92,36 @@ function retrySave() {
 }
 function flush() {
   clearTimeout(timer);
-  chain=chain.catch(()=>{}).then(async()=>{
+  if(saving)return saving;
+  if(!dirty)return Promise.resolve();
+  // One writer, one pending generation. More input cannot queue retries of a failed PUT.
+  saving=Promise.resolve().then(async()=>{
+    if(publishing)await publishing.catch(()=>{});
     while(dirty) {
       const gen=generation;
       showSaveStatus("草稿儲存中…");
       try {
         db.rev=await post("save",db);
       } catch(e) {
-        showSaveStatus("草稿未儲存 · "+e.message,true);
+        const message=e.name==="TimeoutError" ? "連線逾時，請重試儲存。" :
+          e instanceof TypeError ? "尚未收到儲存確認，請檢查網路後重試。" : e.message;
+        showSaveStatus("草稿未儲存 · "+message,true,Boolean(e.conflict));
         throw e;
       }
-      if(gen===generation)dirty=false;
+      dirty=gen!==generation;
     }
-    if(saveMessage==="草稿儲存中…")showSaveStatus("草稿已儲存");
-  });
-  return chain;
+    showSaveStatus("草稿已儲存");
+  }).finally(()=>{saving=undefined;});
+  return saving;
 }
 function changed() {
   dirty=true;
   generation++;
-  showSaveStatus("草稿等待儲存");
+  if(saving || saveFailed) {
+    publications.changed();
+    return;
+  }
+  showSaveStatus(publishing ? "上架後會儲存新修改" : "草稿等待儲存");
   clearTimeout(timer);
   timer=setTimeout(retrySave,1200);
 }
@@ -172,21 +184,24 @@ export {flush as saveBeforeLogout};
 async function commitPublication(op, selected, approvedSource) {
   if(publicationBusy || show()!==selected) throw Error("展覽選取已變更，請重新核對。");
   publicationBusy=true;
-  const main=document.querySelector("main"), logout=$("#logout");
-  const approvedGeneration=generation;
-  main.inert=true;
+  const logout=$("#logout"), approvedGeneration=generation;
   logout.disabled=true;
   try {
-    chain=flush().then(async()=>{
-      if(approvedGeneration!==generation || dirty)throw Error("草稿內容已變更，請重新核對後發布。");
-      db.rev=await post(op,{id:selected.id,rev:db.rev},approvedSource);
+    await flush();
+    if(approvedGeneration!==generation || dirty || show()!==selected)
+      throw Error("草稿內容已變更，請重新核對後發布。");
+    // Publish the exact saved revision. Keep the editor usable. Later input is
+    // private and its save waits for the publication's status write.
+    publishing=post(op,{id:selected.id,rev:db.rev},approvedSource).then(rev=>{
+      db.rev=rev;
       selected.status=op==="end" ? "歷史典藏" : "已發布";
       generation++;
       if(!dirty)showSaveStatus("草稿已儲存");
     });
-    await chain;
+    publications.changed();
+    await publishing;
   } finally {
-    main.inert=false;
+    publishing=undefined;
     logout.disabled=false;
     publicationBusy=false;
   }
@@ -811,13 +826,17 @@ function layout(keepScene=false) {
   function addWork(chosen) {
     const work = db.arts.find(item => item.id === chosen);
     try {
-      if (!work || !addToExhibition(s, work, works, a)) return;
+      const anchor=a ?? (needsSelection && inventoryBrowser.preferred===chosen ? works[0] : null);
+      if (!work || !addToExhibition(s, work, works, anchor)) return;
     }catch(error){alert(error.message);return;}
+    if(needsSelection && chosen===inventoryBrowser.preferred)
+      deskTool=["mount","light","position"].includes(requestedTool) ? requestedTool : "mount";
     aid = chosen;
     unmatchedEntry = null;
     Object.assign(inventoryBrowser, { available: false, preferred: null, query: "" });
     changed();
     render();
+    if(deskTool!=="inventory")return;
     const row = $('#wall-list button[aria-current="true"]');
     row?.focus({preventScroll:true});
     row?.scrollIntoView({block:"nearest",inline:"nearest"});
@@ -902,6 +921,20 @@ function layout(keepScene=false) {
     });
   $("#sel").disabled=!works.length;
   if (!a) {
+    const waiting=needsSelection && db.arts.find(item=>item.id===inventoryBrowser.preferred);
+    if(waiting) {
+      const intro=document.createElement("div"), title=document.createElement("strong");
+      intro.className="pending-placement";
+      title.textContent=waiting.title;
+      const action=document.createElement("button");
+      action.type="button";
+      action.className="action";
+      action.textContent="加入本展並編輯";
+      action.onclick=()=>addWork(waiting.id);
+      intro.append(title,"作品已在私人作品庫，尚未加入這個展覽。",action);
+      $("#surface").replaceChildren(intro);
+      return;
+    }
     $("#surface").textContent = works.length ? "這件公開作品無法對應目前的草稿，請從清單選擇要編輯的作品。" : "從作品清單的「可加入本展」選擇第一件作品。";
     return;
   }
@@ -962,7 +995,7 @@ function layout(keepScene=false) {
         showDeskRulers();
       };
       let t = token;
-      import("../gallery.js?v=studio85")
+      import("../gallery.js?v=frame86")
         .then(({ gallery }) => {
           if (t !== token) return;
           viewer = gallery(
@@ -1313,6 +1346,7 @@ function backup() {
   });
   $("#import").onchange = async (e) => {
     try {
+      if(publicationBusy)throw Error("請等上架完成後再還原。");
       let f = e.target.files[0];
       if (!f || !confirm("以備份取代目前資料？目前版本會保留。")) return;
       let imported = JSON.parse(await f.text());
@@ -1325,6 +1359,7 @@ function backup() {
     }
   };
   action("restore", async () => {
+    if(publicationBusy)throw Error("請等上架完成後再還原。");
     if (!$("#versions").value || !confirm("還原選取的版本？")) return;
     await flush();
     await post("restore", {
@@ -1341,7 +1376,9 @@ if(requested) {
   let draft=db.shows.find(item=>item.id===requested);
   const workId=entry.get("work");
   let selected=draft?.ids.includes(workId) ? workId : draft?.publicWorkIds?.[workId];
-  if(!draft || (workId && !draft.ids.includes(selected))) {
+  const waiting=draft && workId && !draft.ids.includes(selected) && db.arts.some(a=>a.id===workId);
+  if(waiting)inventoryBrowser.preferred=workId;
+  else if(!draft || (workId && !draft.ids.includes(selected))) {
     const live=await (await fetch("../exhibitions.json",{cache:"no-store"})).json();
     const published=live.find(item=>item.id===requested);
     if(!draft && published) {

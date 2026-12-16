@@ -14,20 +14,21 @@ export function random() {
 }
 export async function broker(op, data = {}) {
   let r;
+  const signal=AbortSignal.timeout(30000);
   try {
     r = await fetch(
       service,
       op
         ? {
             method: "POST",
-            credentials: "omit",
+            credentials: "omit", signal,
             referrerPolicy: "no-referrer",
             headers: { "Content-Type": "text/plain;charset=UTF-8" },
             body: JSON.stringify({ op, ...data }),
           }
         : {
             cache: "no-store",
-            credentials: "omit",
+            credentials: "omit", signal,
             referrerPolicy: "no-referrer",
           },
     );
@@ -91,9 +92,9 @@ async function resume(ticket) {
     throw error;
   }
 }
-export async function accessToken() {
+export async function accessToken(force=false) {
   if(!active)throw Error("請重新登入 GitHub。");
-  if(Date.now()<active.until-30000)return active.token;
+  if(!force && Date.now()<active.until-30000)return active.token;
   if(!pending)pending=resume(active.ticket).finally(()=>{pending=null});
   return pending;
 }

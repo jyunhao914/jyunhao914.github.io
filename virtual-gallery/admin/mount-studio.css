@@ -53,3 +53,19 @@
 }
 #mount-controls .auto-mount [aria-pressed=true] {background:#193e4e;color:#fff}
 #mount-controls .auto-mount small {grid-column:1/-1;color:#36545b;padding:6px 7px;font-size:.82rem;line-height:1.5}
+
+#mount-controls .mount-insets {
+  background:#f3f6f6; border:1px solid #dce4e4; border-radius:7px;
+  margin:0 0 12px; padding:10px 12px 12px; align-items:baseline;
+}
+#mount-controls .mount-insets strong {font-size:.9rem;color:#17394b}
+#mount-controls .mount-insets small {text-align:right;font-size:.78rem;color:#496574}
+#mount-controls .mount-insets input {font-variant-numeric:tabular-nums;background:white}
+
+#surface .pending-placement {
+  display:grid;justify-items:start;align-content:center;gap:12px;
+  padding:clamp(14px,3vw,32px);background:#f5f6f3;color:#344b59;
+  line-height:1.6;overflow-wrap:anywhere;min-height:160px;box-sizing:border-box;
+}
+#surface .pending-placement strong {color:#17394b;font-size:1.05rem}
+#surface .pending-placement button {min-height:44px}

@@ -1,8 +1,9 @@
-import {resolveMount} from "./auto-mount.js?v=studio85";
+import {packDraft, expandDraft} from "./private-media.js?v=frame86";
+import {resolveMount} from "./auto-mount.js?v=frame86";
 import {packCatalogue} from "../visitor-catalogue.js?v=focus75";
 import {prepareWallImages} from "./wall-images.js?v=focus75";
-import { mountFields, validateMount } from "../mount-fields.js?v=desk33";
-import { describePublication, listChanges, readPages, requireCatalogue, samePublication } from "./publication.js?v=focus75";
+import { mountFields, validateMount } from "../mount-fields.js?v=frame86";
+import { blobId, describePublication, listChanges, readPages, requireCatalogue, samePublication } from "./publication.js?v=frame86";
 
 const owner = "jyunhao914",
   privateRepo = "virtual-gallery-private",
@@ -11,15 +12,17 @@ const privatePath = "studio.json",
   publicPath = "virtual-gallery/exhibitions.json";
 let tokenProvider, credential = "",
   stateSha = "",
-  loadedRevision;
+  loadedRevision, mediaRefs = new Map(), unconfirmed;
 const endpoint = (repo, path = "") => "/repos/" + owner + "/" + repo + path;
 async function apiResponse(
   path,
   { method = "GET", body, accept = "application/vnd.github+json", etag, signal } = {},
 ) {
   if(tokenProvider) credential=await tokenProvider();
+  const large=method==="PUT" ? body.content.length>1_500_000 : path.includes("/git/blobs/");
+  signal ??= AbortSignal.timeout(large ? 120000 : 30000);
   if (!credential) throw Error("請先登入 GitHub。");
-  let response = await fetch("https://api.github.com" + path, {
+  const send = () => fetch("https://api.github.com" + path, {
     method,
     redirect: "error",
     credentials: "omit",
@@ -34,6 +37,12 @@ async function apiResponse(
     },
     body: body ? JSON.stringify(body) : undefined,
   });
+  let response = await send();
+  if (response.status===401 && tokenProvider && !signal.aborted) {
+    // A refused request cannot have written anything. Refresh once, including on long uploads.
+    credential=await tokenProvider(true);
+    response=await send();
+  }
   if (!response.ok && !(etag && response.status === 304)) {
     let msg = {
       401: "憑證無效或已到期。",
@@ -78,12 +87,16 @@ function decode(value) {
   for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
   return JSON.parse(decoder.decode(bytes));
 }
-function encode(value, isCatalogue) {
+function bytesFor(value, isCatalogue) {
   let bytes = encoder.encode(isCatalogue ? packCatalogue(value) : JSON.stringify(value));
   if (isCatalogue && bytes.length > 85_000_000) bytes=encoder.encode(packCatalogue(value,true,false));
   if (isCatalogue && bytes.length > 85_000_000) bytes=encoder.encode(packCatalogue(value,false));
   if (bytes.length > 85_000_000)
     throw Error("資料超過 85 MB，請縮小影音或移除大型檔案。");
+  return bytes;
+}
+function encode(bytes) {
+  if(bytes.toBase64)return bytes.toBase64();
   let chunks = [];
   for (let i = 0; i < bytes.length; i += 24576)
     chunks.push(btoa(String.fromCharCode(...bytes.subarray(i, i + 24576))));
@@ -96,22 +109,25 @@ async function blobData(repo, meta, signal) {
   if (meta.encoding === "base64") return decode(meta.content);
   return api(endpoint(repo, "/git/blobs/" + meta.sha), { accept: "application/vnd.github.raw+json", signal });
 }
-async function file(repo, path, ref = "main") {
-  const meta = await api(contents(repo, path, ref), { accept: "application/vnd.github.object+json" });
-  return { data: await blobData(repo, meta), sha: meta.sha };
+const draftMeta = (ref="main") => api(contents(privateRepo, privatePath, ref), {accept:"application/vnd.github.object+json"});
+const expand = (raw,sha) => expandDraft(raw,sha,id=>blobData(privateRepo,{sha:id}),mediaRefs);
+async function file(ref) {
+  const meta=await draftMeta(ref);
+  return expand(await blobData(privateRepo,meta),meta.sha);
 }
-async function write(repo, path, data, sha, message) {
-  return (
-    await api(endpoint(repo, "/contents/" + path), {
-      method: "PUT",
-      body: { branch: "main", sha, message, content: encode(data, repo === publicRepo && path === publicPath) },
-    })
-  ).content.sha;
+async function write(repo, path, bytes, sha, message) {
+  const result = await api(endpoint(repo, "/contents/" + path), {
+    method:"PUT",body:{branch:"main",sha,message,content:encode(bytes)},
+  });
+  if (!result.content?.sha) throw Error("未收到 GitHub 的寫入確認。");
+  return result.content.sha;
 }
 export async function state() {
   await guard();
-  let result = await file(privateRepo, privatePath);
+  let result = await file();
   validate(result.data);
+  unconfirmed=undefined;
+  mediaRefs=result.refs;
   stateSha = result.sha;
   loadedRevision = result.data.rev;
   return result.data;
@@ -159,20 +175,48 @@ function validate(s) {
     Object.values(x.layout).forEach(validateMount);
   }
 }
+function draftConflict() {
+  return Object.assign(Error("私人庫已有其他版本。此頁保留修改，可另開新版核對。"),{status:409,conflict:true});
+}
+async function acceptDraft(raw,sha) {
+  const verified=await expand(raw,sha);
+  mediaRefs=verified.refs;
+  unconfirmed=undefined;
+  stateSha=sha;
+  loadedRevision=verified.data.rev;
+  return loadedRevision;
+}
 async function save(s) {
   validate(s);
-  if (s.rev !== loadedRevision) throw Error("版本已變更，請重新載入。");
-  let next = s.rev + 1;
+  if (s.rev !== loadedRevision) throw draftConflict();
   await guard();
-  stateSha = await write(
-    privateRepo,
-    privatePath,
-    { ...s, rev: next },
-    stateSha,
-    "Save gallery studio revision " + next,
-  );
-  loadedRevision = next;
-  return next;
+  const meta=await draftMeta();
+  if(meta.sha!==stateSha) {
+    // A previous PUT may have succeeded even though the response was lost.
+    if(unconfirmed?.sha!==meta.sha)throw draftConflict();
+    const unconfirmedData=unconfirmed.raw.draft ?? unconfirmed.raw;
+    const accepted=await acceptDraft(unconfirmed.raw,meta.sha);
+    if(samePublication({...s,rev:accepted},unconfirmedData))return accepted;
+  }
+  const next=loadedRevision+1;
+  const raw=packDraft({...s,rev:next},mediaRefs);
+  const bytes=bytesFor(raw,false);
+  const expected=await blobId(bytes);
+  let sha;
+  try {
+    sha=await write(privateRepo,privatePath,bytes,stateSha,"Save gallery studio revision "+next);
+  } catch(error) {
+    if(error.status && error.status!==409 && error.status<500)throw error;
+    unconfirmed={sha:expected,raw};
+    const observed=await draftMeta().catch(()=>null);
+    if(observed?.sha===expected)sha=expected;
+    else {
+      if(observed && observed.sha!==stateSha)throw draftConflict();
+      if(error.status===409)throw Error("GitHub 正在更新，請稍後重試儲存。");
+      throw error;
+    }
+  }
+  return acceptDraft(raw,sha);
 }
 const workFields = [
   ..."id title artist category type description src tiles source voice captions subtitle room wall x y z width height rotate kelvin power angle lx ly lz".split(" "),
@@ -265,12 +309,12 @@ export async function post(op, input, approvedSource) {
   let body = structuredClone(input);
   if (op === "save") return save(body);
   if (op === "restore") {
-    let old = (await file(privateRepo, privatePath, body.version)).data;
+    let old = (await file(body.version)).data;
     old.rev = body.rev;
     return save(old);
   }
   let knownSha = stateSha;
-  let latest = await file(privateRepo, privatePath);
+  let latest = await file();
   if (latest.sha !== knownSha || latest.data.rev !== body.rev)
     throw Error("草稿已由其他裝置更新，請重新登入。");
   let s = latest.data,
@@ -297,7 +341,7 @@ export async function post(op, input, approvedSource) {
     await prepareWallImages(items,previous);
     let sha;
     try {
-      sha = await write(publicRepo, publicPath, items, meta.sha,
+      sha = await write(publicRepo, publicPath, bytesFor(items,true), meta.sha,
         projection ? "Publish curated exhibition" : "Archive curated exhibition");
     } catch (error) {
       invalidatePublication();

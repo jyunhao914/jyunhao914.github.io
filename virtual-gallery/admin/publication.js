@@ -12,7 +12,7 @@ export function samePublication(left, right) {
 
 // GitHub identifies a Git blob by the hash of its exact byte representation.
 // This lets us reuse a verified Pages download for the repository copy as well.
-async function blobId(bytes) {
+export async function blobId(bytes) {
   const prefix = new TextEncoder().encode("blob " + bytes.byteLength + "\0");
   const input = new Uint8Array(prefix.length + bytes.byteLength);
   input.set(prefix);

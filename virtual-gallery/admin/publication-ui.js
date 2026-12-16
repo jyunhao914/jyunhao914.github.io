@@ -4,6 +4,7 @@ const labels = {
   withdrawing: "撤展中", error: "尚未完成上架", unknown: "暫時無法確認上架狀態",
 };
 export function publicationTitle(model) {
+  if(model.savingDraft)return "等待草稿儲存";
   if (model.operation === "end" && model.state === "submitting") return "撤展中";
   if (model.operation === "end" && model.state === "error") return "撤展未完成";
   if (model.state === "live" && model.scheduled) return model.scheduled === "future" ? "等待開展" : "展期已結束";

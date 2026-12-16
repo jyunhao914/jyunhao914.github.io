@@ -1,6 +1,6 @@
-import {recommendMount} from "./auto-mount.js?v=studio85";
-import { mountChoices } from "../mount-fields.js?v=desk33";
-import { mountSpec, mountKind, frameProfiles, scrollBands, handscrollBands, albumPanels, mirrorBands } from "../mount-spec.js?v=mount83";
+import {recommendMount} from "./auto-mount.js?v=frame86";
+import { mountChoices } from "../mount-fields.js?v=frame86";
+import { mountSpec, mountKind, frameProfiles, scrollBands, handscrollBands, albumPanels, mirrorBands } from "../mount-spec.js?v=frame86";
 
 const framePalettes = [
   ["胡桃與暖白", { frameColor: "#624532", matColor: "#f3ebd9" }],
@@ -74,6 +74,18 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
   const sizeText=(width,height)=>cmFormat.format(width*100)+" × "+cmFormat.format(height*100)+" 公分";
   // Truncate the physical ceiling to the same hundredth of a centimetre shown on screen.
   const availableLiftCm = spec => Math.floor((spec.maxLift + Number.EPSILON) * 10000) / 100;
+  const sides=["matTop","matBottom","matLeft","matRight"];
+  function linkedSides(spec,key) {
+    if(!spec.separateMat || (key!=="mat" && key!=="mirrorEnd"))return [];
+    if(!spec.isMirror)return key==="mat" ? sides : [];
+    const vertical=(key==="mat")===(spec.w>spec.h);
+    return vertical ? sides.slice(0,2) : sides.slice(2);
+  }
+  function displayValue(spec,key) {
+    const linked=linkedSides(spec,key);
+    if(!linked.length)return spec[key] ?? art[key];
+    return linked.every(k=>spec[k]===spec[linked[0]]) ? spec[linked[0]] : "";
+  }
   // Update the controls in place, including controls whose defaults depend on other fields.
   function refresh() {
     const spec = mountSpec(art);
@@ -99,7 +111,7 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
     const visibility = {
       scroll:isScroll, hand:isHand, textile, album, mirror, silk:textile || mirror, board,
       acrylic:spec.isAcrylic, trim:!board, extraSizes:isFramed || textile || mirror, finishable:isFramed || board,
-      picture:frameMount, framed:isFramed, card:frameMount && !mirror, materials:!album,
+      separateMat:spec.separateMat, picture:frameMount, framed:isFramed, card:frameMount && !mirror, materials:!album,
       paperColor:isHand || frameMount && !mirror,
       wood: isFramed && art.frame !== "金屬框", metal: isFramed && art.frame === "金屬框",
       box: isFramed && spec.profile === "立體盒框",
@@ -111,7 +123,7 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
       group.hidden = !visibility[group.dataset.mountWhen];
     host.querySelector('[data-mount-field="mat"]').parentElement.firstChild.textContent =
       (album ? "頁面留邊" : isHand || mirror && art.width>art.height ? "上下裱邊寬" :
-        isScroll || mirror ? "左右裱邊寬" : "卡紙寬") + "（公分）";
+        isScroll || mirror ? "左右裱邊寬" : isFramed ? "內襯四邊同寬" : "卡紙寬") + "（公分）";
     host.querySelector('[data-mount-field="mirrorEnd"]').parentElement.firstChild.textContent =
       (art.width>art.height ? "左右耳寬" : "上下天地寬") + "（公分）";
     host.querySelector('[data-mount-field="matColor"]').parentElement.firstChild.textContent =
@@ -141,12 +153,16 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
     }
     for (const input of host.querySelectorAll("[data-mount-field]")) {
       const key = input.dataset.mountField;
-      let value = spec[key] ?? art[key];
+      let value = displayValue(spec,key);
+      if(key==="mat" || key==="mirrorEnd") {
+        input.placeholder=value==="" ? "已分邊設定" : "";
+        input.required=value!=="";
+      }
       if (key === "mount") value = board ? art.mount : album ? "冊頁" : mirror ? "鏡片" : isHand ? "手卷" : isScroll ? "掛軸" : "畫框";
       if (key === "frame") value = art.frame || "木框";
       if (key === "finish") value = art.finish || "霧面";
       const factor=Number(input.dataset.factor) || (key==="surfaceSheen" ? 100 : 1);
-      if(factor!==1)value=+(value*factor).toFixed(2);
+      if(factor!==1 && value!=="")value=+(value*factor).toFixed(2);
       // Keep a partially entered decimal usable on touch keyboards.
       if (document.activeElement !== input || input.type !== "number") input.value = value;
       if (key === "surfaceSheen") host.querySelector("output").textContent = value + "%";
@@ -341,8 +357,10 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
       if (!input.value || !input.validity.valid) return;
       let value = input.value;
       if (input.dataset.factor || key==="surfaceSheen") value=Number(value)/Number(input.dataset.factor || 100);
-      if (art[key] === value) return;
+      const linked=linkedSides(mountSpec(art),key);
+      if (art[key] === value && !linked.some(side=>art[side]!=null)) return;
       const delta = { [key]: value };
+      for(const side of linked)delta[side]=null;
       if (key === "frame" && art.frame === "無框" && value !== "無框" && !(art.frameWidth > 0))
         delta.frameWidth = .04;
       if (key === "finish") delta.surfaceSheen = null;
@@ -355,8 +373,8 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
     input.addEventListener("input", update);
     input.addEventListener("change", update);
     if (input.type === "number") input.onblur = () => {
-      const value = mountSpec(art)[key];
-      input.value = +(value * Number(input.dataset.factor)).toFixed(2);
+      const value = displayValue(mountSpec(art),key);
+      input.value = value==="" ? "" : +(value * Number(input.dataset.factor)).toFixed(2);
     };
     return input;
   }
@@ -370,6 +388,13 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
   cm(quick, "frameWidth", "框寬", 0, 50, "framed");
   cm(quick, "mat", "裱邊寬", 0, 50,"trim");
   control(quick,"boardThickness","背板厚度（mm）",{type:"number",min:1,max:50,factor:1000},"board");
+  const inset=section(undefined,"separateMat");
+  inset.classList.add("mount-insets");
+  inset.append(elem("strong","框內留白"),elem("small","各邊獨立調整"));
+  for(const [index,label] of ["天（上）","地（下）","左","右"].entries()) {
+    const input=control(inset,sides[index],label+" cm",{type:"number",min:0,max:50});
+    input.title="畫心到框內緣的距離，0 至 50 公分";
+  }
   const custom=elem("details",undefined,"mount-custom");
   custom.append(elem("summary","自訂裝裱細節"));
   custom.open=openSections.has("自訂裝裱細節");
@@ -517,8 +542,9 @@ export function paintWallMount(button, art) {
     albumPanels(spec,cut);
   } else if (spec.isMirror) {
     const f=spec.frameWidth;
-    layer(spec.borderX+f,spec.borderX+f,spec.borderY+f,spec.borderY+f,spec.frameColor);
-    layer(spec.borderX,spec.borderX,spec.borderY,spec.borderY,spec.silkColor);
+    const {matLeft:l,matRight:r,matTop:t,matBottom:b}=spec;
+    layer(l+f,r+f,t+f,b+f,spec.frameColor);
+    layer(l,r,t,b,spec.silkColor);
     mirrorBands(spec,cut);
   } else if (spec.isHandscroll) {
     const base=spec.rects[0];
@@ -538,8 +564,9 @@ export function paintWallMount(button, art) {
     layer(m, m, rollerTop, rollerBottom, spec.silkColor);
   } else {
     const f = art.frame === "無框" ? 0 : spec.frameWidth;
-    layer(m+f, m+f, m+f, m+f, spec.frameColor);
-    layer(m, m, m, m, spec.matColor);
+    const {matLeft:l,matRight:r,matTop:t,matBottom:b}=spec;
+    layer(l+f,r+f,t+f,b+f,spec.frameColor);
+    layer(l,r,t,b,spec.matColor);
   }
   button.prepend(layers);
 }

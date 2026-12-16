@@ -75,7 +75,13 @@ export function mountSpec(a) {
     rect(1.44*coreRadius,handHeight,0,sheetRight)];
   const mirrorEnd=Math.min(.5,number(a.mirrorEnd,.12));
   const borderX=isMirror && w>h ? mirrorEnd : mat, borderY=isMirror && w<=h ? mirrorEnd : mat;
-  const innerW=w+2*borderX,innerH=h+2*borderY;
+  // Leave the image centre on the curator's coordinates. Only the surround moves.
+  const separateMat=!isAlbum && frame!=="無框";
+  const side=(value,fallback)=>separateMat ? number(value,fallback) : fallback;
+  const matLeft=side(a.matLeft,borderX),matRight=side(a.matRight,borderX);
+  const matTop=side(a.matTop,borderY),matBottom=side(a.matBottom,borderY);
+  const frameX=(matRight-matLeft)/2, frameY=(matTop-matBottom)/2;
+  const innerW=w+matLeft+matRight,innerH=h+matTop+matBottom;
   const albumStyle=select(a.albumStyle,["經摺裝","蝴蝶裝","推篷裝"]);
   const albumLeafColor=color(a.albumLeafColor,"#e5dcc4"), albumCoverColor=color(a.albumCoverColor,"#54635d");
   const leafW=w+mat*2,leafH=h+mat*2, gap=Math.min(.012,.018*Math.min(leafH,leafW)), lip=Math.min(.014,.024*Math.min(leafW,leafH));
@@ -99,7 +105,7 @@ export function mountSpec(a) {
     rect(scrollWidth,scrollHeight,(head+foot)/2),
     rect(scrollWidth,battenHeight,head),
     rect(scrollWidth+finialLength*2,rodDiameter,foot)
-  ] : [rect(innerW+2*frameWidth,innerH+2*frameWidth)];
+  ] : [rect(innerW+2*frameWidth,innerH+2*frameWidth,frameY,frameX)];
   const left=Math.min(...rects.map(r=>r.x-r.w/2)), right=Math.max(...rects.map(r=>r.x+r.w/2));
   const bottom=Math.min(...rects.map(r=>r.y-r.h/2)), top=Math.max(...rects.map(r=>r.y+r.h/2));
   const profile=select(a.profile,["平框","斜面框","階梯框","浮框","圓弧框","內凹框","立體盒框"]);
@@ -124,6 +130,7 @@ export function mountSpec(a) {
   const shade=matColor.slice(1).match(/../g).map(v=>Math.round(parseInt(v,16)*.84).toString(16).padStart(2,"0")).join("");
   const linerColor=color(a.linerColor,"#"+shade);
   return {w,h,rects,left,right,top,bottom,width:right-left,height:top-bottom,
+    separateMat,matLeft,matRight,matTop,matBottom,frameX,frameY,
     isBoard,isAcrylic,boardMaterial,boardEdgeColor,boardThickness,wallStandoff,acrylicThickness,panelWallZ,frontZ,
     isAlbum,isMirror,albumStyle,albumLeafColor,albumCoverColor,albumLeaves,albumCover,albumGap:gap,mirrorEnd,borderX,borderY,innerW,innerH,
     isHandscroll,handscrollStyle,headLength,tailLength,handHeight,handParts,divider,sheetLeft,sheetRight,coreRadius,endProjection,
@@ -222,10 +229,11 @@ export function albumPanels(s,cut) {
   else for(const leaf of leaves.slice(1))cut(s.albumCoverColor,Math.sign(leaf.x)*(p.w+gap)/2,0,gap,p.h,2,"hinge","cloth");
 }
 export function mirrorBands(s,cut) {
-  const {w,h,borderX:dx,borderY:dy,silkColor:color}=s;
+  const {w,h,silkColor:color,innerW,innerH,frameX,frameY}=s;
   // On a vertical work, long borders run alongside the image; on a horizontal work the end panels are ears.
   for(const side of [-1,1]) {
-    if(dx>0)cut(color,side*(w+dx)/2,0,dx,h+(w>h ? 2*dy : 0),1,w>h ? "ends" : "sides","silk");
-    if(dy>0)cut(color,0,side*(h+dy)/2,w+(w<=h ? 2*dx : 0),dy,1,w>h ? "sides" : "ends","silk");
+    const dx=side<0 ? s.matLeft : s.matRight, dy=side<0 ? s.matBottom : s.matTop;
+    if(dx>0)cut(color,side*(w+dx)/2,w>h ? frameY : 0,dx,w>h ? innerH : h,1,w>h ? "ends" : "sides","silk");
+    if(dy>0)cut(color,w<=h ? frameX : 0,side*(h+dy)/2,w<=h ? innerW : w,dy,1,w>h ? "sides" : "ends","silk");
   }
 }

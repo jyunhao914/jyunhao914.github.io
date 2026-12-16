@@ -1,7 +1,7 @@
-import {roomSize} from "../room-size.js?v=studio85";
-import {bounds} from "./wall-tools.js?v=mount83";
+import {roomSize} from "../room-size.js?v=frame86";
+import {bounds} from "./wall-tools.js?v=frame86";
 import {wing,sectionName,relatedSections} from "../sections.js?v=studio85";
-import {resolveMount} from "./auto-mount.js?v=studio85";
+import {resolveMount} from "./auto-mount.js?v=frame86";
 
 const perSection=10, corner=.36, spacing=.56;
 const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
