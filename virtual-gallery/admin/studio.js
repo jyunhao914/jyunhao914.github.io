@@ -1,3 +1,5 @@
+import {copyDraft,mergeDraft,resolveDraftConflicts} from "./draft-merge.js?v=sync89";
+import {samePublication} from "./publication.js?v=actions88";
 import {showRoster} from "./show-roster.js?v=actions88";
 import {resolveMount} from "./auto-mount.js?v=frame86";
 import { exhibitionCheck } from "./exhibition-check.js?v=frame86";
@@ -8,9 +10,9 @@ import * as wallTools from "./wall-tools.js?v=frame86";
 import {roomSize} from "../room-size.js?v=frame86";
 import { artworkList, artworkDetail } from "./art-preview.js?v=actions88";
 import { bindInventory, inventoryMarkup } from "./desk-inventory.js?v=actions88";
-import { addToExhibition, moveToRoom, roomChoices, defaultRoom } from "./inventory-placement.js?v=rooms87";
-import { state, post, versions, exhibition } from "./storage.js?v=actions88";
-import { publicationController } from "./publication-controller.js?v=actions88";
+import { addToExhibition, moveToRoom, roomChoices, defaultRoom } from "./inventory-placement.js?v=sync89";
+import { state, post, versions, exhibition, latestDraft, acceptVersion } from "./storage.js?v=sync89";
+import { publicationController } from "./publication-controller.js?v=sync89";
 const $ = (s) => document.querySelector(s),
   app = $("#app"),
   status = $("#status");
@@ -22,6 +24,7 @@ const workspaceViews = {
 };
 const requestedView = new URLSearchParams(location.search).get("view");
 let db = await state(),
+  baseline=copyDraft(db),
   tab = Object.keys(workspaceViews).find(name => workspaceViews[name] === requestedView) || "展覽管理",
   sid = db.shows.find(s => s.id === new URLSearchParams(location.search).get("show"))?.id ?? db.shows[0]?.id,
   aid = db.arts[0]?.id,
@@ -84,12 +87,49 @@ function paintSaveStatus() {
   }
   for(const button of document.querySelectorAll("[data-save-retry]")) {
     button.hidden=!saveFailed;
-    button.textContent=saveConflict ? "另開最新草稿" : "重試儲存";
-    button.onclick=saveConflict ? ()=>window.open(location.href,"_blank","noopener") : retrySave;
+    button.textContent=saveConflict ? "合併修改" : "重試儲存";
+    button.onclick=retrySave;
   }
 }
 function retrySave() {
   flush().catch(()=>{}); // flush displays the error and keeps the draft available.
+}
+// Only adopt the remote revision after its content has been merged. An edit
+// made during the fetch participates in the merge, not the earlier snapshot.
+async function reconcile() {
+  const latest=await latestDraft();
+  if(!latest)return false;
+  const start=generation;
+  let result=mergeDraft(baseline,db,latest.data);
+  if(result.conflicts.length) {
+    const answers=await resolveDraftConflicts(result.conflicts);
+    if(!answers || generation!==start)throw Object.assign(Error("請選擇要保留的修改。"),{conflict:true});
+    result=mergeDraft(baseline,db,latest.data,answers);
+  }
+  const merged=result.draft;
+  if(!merged.shows.every(s=>s.ids.every(id=>merged.arts.some(a=>a.id===id))))
+    throw Object.assign(Error("選取的作品已從另一頁刪除，請先從本展移出。"),{conflict:true});
+  const selected=show(),index=merged.shows.findIndex(s=>s.id===sid);
+  if(selected && index>=0){
+    for(const key of Object.keys(selected))if(!Object.hasOwn(merged.shows[index],key))delete selected[key];
+    merged.shows[index]=Object.assign(selected,merged.shows[index]);
+  }
+  acceptVersion(latest);
+  baseline=latest.data;
+  db=merged;
+  dirty=!samePublication(db,baseline);
+  generation++;
+  if(index<0)sid=db.shows[0]?.id;
+  if(!art())aid=db.arts[0]?.id;
+  if(tab==="佈展設定" && !show()?.ids.includes(aid)){
+    aid=show()?.ids[0];
+    unmatchedEntry=null;
+    inventoryBrowser.preferred=null;
+    inventoryBrowser.available=!aid;
+  }
+  render();
+  showSaveStatus(dirty?"正在儲存合併後的草稿…":"已同步最新草稿");
+  return true;
 }
 function flush() {
   clearTimeout(timer);
@@ -98,12 +138,21 @@ function flush() {
   // One writer, one pending generation. More input cannot queue retries of a failed PUT.
   saving=Promise.resolve().then(async()=>{
     if(publishing)await publishing.catch(()=>{});
+    let attempts=0;
     while(dirty) {
       const gen=generation;
       showSaveStatus("草稿儲存中…");
       try {
-        db.rev=await post("save",db);
+        const sent=copyDraft(db);
+        db.rev=sent.rev=await post("save",sent);
+        baseline=sent;
       } catch(e) {
+        if(e.conflict && ++attempts<=2){
+          try {
+            showSaveStatus("正在合併最新草稿…");
+            if(await reconcile())continue;
+          } catch(problem){e=problem;}
+        }
         const message=e.name==="TimeoutError" ? "連線逾時，請重試儲存。" :
           e instanceof TypeError ? "尚未收到儲存確認，請檢查網路後重試。" : e.message;
         showSaveStatus("草稿未儲存 · "+message,true,Boolean(e.conflict));
@@ -185,17 +234,23 @@ export {flush as saveBeforeLogout};
 async function commitPublication(op, selected, approvedSource, progress) {
   if(publicationBusy || show()!==selected) throw Error("展覽選取已變更，請重新核對。");
   publicationBusy=true;
-  const logout=$("#logout"), approvedGeneration=generation;
+  const logout=$("#logout"), approved=exhibition(db,selected);
   logout.disabled=true;
   try {
     await flush();
-    if(approvedGeneration!==generation || dirty || show()!==selected)
-      throw Error("草稿內容已變更，請重新核對後發布。");
+    if(!dirty && !saving) {
+      saving=reconcile().finally(()=>{saving=undefined;});
+      try{await saving;}finally{if(dirty && !saveFailed)retrySave();}
+    }
+    if(dirty || show()!==selected || !samePublication(approved,exhibition(db,selected)))
+      throw Object.assign(Error("已同步最新草稿，請核對後再上架。"),{draftUpdated:true});
     // Publish the exact saved revision. Keep the editor usable. Later input is
     // private and its save waits for the publication's status write.
     publishing=post(op,{id:selected.id,rev:db.rev},approvedSource,progress).then(rev=>{
       db.rev=rev;
       selected.status=op==="end" ? "歷史典藏" : "已發布";
+      baseline.rev=rev;
+      baseline.shows.find(s=>s.id===selected.id).status=selected.status;
       generation++;
       if(!dirty)showSaveStatus("草稿已儲存");
     });
@@ -229,7 +284,7 @@ const defaults = {
   voice: "",
   captions: "",
   subtitle: "",
-  room: "主展廳",
+  room: "",
   x: 0,
   y: 1.7,
   z: 0,
@@ -1372,6 +1427,7 @@ function layout(keepScene=false) {
 }
 async function refreshRestored() {
   db = await state();
+  baseline=copyDraft(db);
   sid = db.shows[0]?.id;
   aid = db.arts[0]?.id;
   dirty = false;

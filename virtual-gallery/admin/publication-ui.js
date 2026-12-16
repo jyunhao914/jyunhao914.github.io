@@ -1,7 +1,7 @@
 const labels = {
   checking: "讀取上架狀態中", draft: "私人草稿", archived: "已撤展",
   live: "已上架", changed: "有變更待上架", submitting: "上架中", deploying: "上架中",
-  withdrawing: "撤展中", error: "尚未完成上架", unknown: "暫時無法確認上架狀態",
+  withdrawing: "撤展中", error: "未送出", unknown: "暫時無法確認上架狀態",
 };
 export function publicationTitle(model) {
   if(model.savingDraft)return "等待草稿儲存";

@@ -125,12 +125,23 @@ async function write(repo, path, bytes, sha, message) {
 export async function state() {
   await guard();
   let result = await file();
+  acceptVersion(result);
+  return result.data;
+}
+export async function latestDraft(){
+  await guard();
+  const meta=await draftMeta();
+  if(meta.sha===stateSha)return null;
+  const result=await expand(await blobData(privateRepo,meta),meta.sha);
+  validate(result.data);
+  return result;
+}
+export function acceptVersion(result) {
   validate(result.data);
   unconfirmed=undefined;
   mediaRefs=result.refs;
   stateSha = result.sha;
   loadedRevision = result.data.rev;
-  return result.data;
 }
 function validate(s) {
   if (
@@ -176,7 +187,7 @@ function validate(s) {
   }
 }
 function draftConflict() {
-  return Object.assign(Error("私人庫已有其他版本。此頁保留修改，可另開新版核對。"),{status:409,conflict:true});
+  return Object.assign(Error("草稿有更新，請合併修改。"),{status:409,conflict:true});
 }
 async function acceptDraft(raw,sha) {
   const verified=await expand(raw,sha);
@@ -317,7 +328,7 @@ export async function post(op, input, approvedSource, progress=()=>{}) {
   let knownSha = stateSha;
   let latest = await file();
   if (latest.sha !== knownSha || latest.data.rev !== body.rev)
-    throw Error("草稿已由其他裝置更新，請重新登入。");
+    throw draftConflict();
   let s = latest.data,
     x = s.shows.find((a) => a.id === body.id);
   if (!x || !["publish", "end"].includes(op)) throw Error("找不到展覽。");

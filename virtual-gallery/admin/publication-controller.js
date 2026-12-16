@@ -1,5 +1,5 @@
-import {cachedPublication, readPublication, publicationState, publicationChanges} from "./storage.js?v=actions88";
-import {createPublicationControls, publicationTitle} from "./publication-ui.js?v=actions88";
+import {cachedPublication, readPublication, publicationState, publicationChanges} from "./storage.js?v=sync89";
+import {createPublicationControls, publicationTitle} from "./publication-ui.js?v=sync89";
 
 const pending = state => state === "deploying" || state === "withdrawing";
 const taipeiDate = new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Taipei"});
@@ -98,6 +98,13 @@ export function publicationController({database, revision, savingDraft, commit, 
       next.message="";
     } catch (error) {
       if (next !== active) return;
+      if(error.draftUpdated){
+        next.phase=null;
+        next.tracking=false;
+        next.message=model(next.show).state==="live" ? "" : error.message;
+        paint();
+        return;
+      }
       if (error.publicUpdated) {
         next.message = next.warning = error.message;
       } else if(error.publicUncertain) {

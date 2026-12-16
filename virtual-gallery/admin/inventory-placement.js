@@ -43,7 +43,10 @@ export function defaultRoom(show,works,fallback="主展廳") {
 }
 
 export function roomChoices(show,works) {
-  return [...new Set([defaultRoom(show,works),...works.map(a=>a.room),...standardRooms].filter(Boolean))];
+  const rooms=new Set([defaultRoom(show,works),...works.map(a=>a.room)].filter(Boolean));
+  // Do not offer an unused main room in the calligraphy exhibition.
+  for(const room of standardRooms)if(room!=="主展廳" || !rooms.has("書法展廳"))rooms.add(room);
+  return [...rooms];
 }
 
 // Prefer the occupied hanging run in the chosen room, irrespective of medium.
@@ -110,11 +113,11 @@ export function addToExhibition(show,art,works,anchor,requestedRoom) {
   const layout=show.layout??={};
   const previous=Object.hasOwn(layout,art.id) ? layout[art.id] : null;
   // Re-checking a removed work in exhibition management restores its saved hanging.
-  if(previous?.room && !requestedRoom) {
+  if(previous?.room && !requestedRoom && (previous.room!=="主展廳" || defaultRoom(show,works)!=="書法展廳")) {
     show.ids.push(art.id);
     return true;
   }
-  const room=requestedRoom || anchor?.room || defaultRoom(show,works,art.room);
+  const room=requestedRoom || anchor?.room || defaultRoom(show,works,art.room || "主展廳");
   const wall=anchor?.room===room ? anchor.wall : targetWall(works,room,art.wall);
   const work=resolveMount({...art,...previous,room,wall:wall??0,
     x:previous?.x??art.x??0,y:previous?.y??art.y??1.7});
