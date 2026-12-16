@@ -4,7 +4,7 @@ import {createPublicationControls, publicationTitle} from "./publication-ui.js?v
 const pending = state => state === "deploying" || state === "withdrawing";
 const taipeiDate = new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Taipei"});
 
-export function publicationController({database, revision, savingDraft, commit, updateList, onResolve}) {
+export function publicationController({database, revision, savingDraft, commit, refreshDraft, updateList, onResolve}) {
   const results = new WeakMap();
   let active, controls, editTimer, pollTimer;
 
@@ -75,6 +75,21 @@ export function publicationController({database, revision, savingDraft, commit, 
       if (context === active) paint();
     }
   }
+  async function refresh(){
+    const context=active;
+    if(!context || context.phase==="submitting" || context.reading)return;
+    try{
+      await refreshDraft(true);
+    }catch(error){
+      if(context===active){
+        context.phase="unknown";
+        context.message="草稿核對失敗，請重試。"+error.message;
+        paint();
+      }
+      return;
+    }
+    if(context===active)await check(context);
+  }
   async function submit(op = "publish", approvedSource) {
     const context = active;
     if (!context || context.phase === "submitting") return;
@@ -142,7 +157,7 @@ export function publicationController({database, revision, savingDraft, commit, 
       clearTimeout(pollTimer);
       active = {show, reading:false, tracking:false, phase:null, message:"", warning:"", delay:5000};
     }
-    controls = createPublicationControls({host, show, onConfirm:source => submit("publish", source), onRefresh:() => check(active), onResolve});
+    controls = createPublicationControls({host, show, onConfirm:source => submit("publish", source), onRefresh:refresh, onResolve});
     paint();
     if (switched) check(active);
   }

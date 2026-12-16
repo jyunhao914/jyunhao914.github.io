@@ -14,7 +14,7 @@ import { artworkList, artworkDetail } from "./art-preview.js?v=actions88";
 import { bindInventory, inventoryMarkup } from "./desk-inventory.js?v=collection90";
 import { addToExhibition, moveToRoom, roomChoices, defaultRoom } from "./inventory-placement.js?v=collection90";
 import { state, post, versions, exhibition, latestDraft, acceptVersion } from "./storage.js?v=collection90";
-import { publicationController } from "./publication-controller.js?v=collection90";
+import { publicationController } from "./publication-controller.js?v=refresh91";
 const $ = (s) => document.querySelector(s),
   app = $("#app"),
   status = $("#status");
@@ -58,7 +58,7 @@ const show = () => db.shows.find((x) => x.id === sid),
     );
 let saveMessage="草稿已儲存", saveFailed=false, saveConflict=false, publicationBusy=false;
 const publications = publicationController({
-  savingDraft:()=>dirty && !publishing, database:() => db, revision:() => generation, commit:commitPublication, onResolve:resolvePublication,
+  savingDraft:()=>dirty && !publishing, database:() => db, revision:() => generation, commit:commitPublication, refreshDraft, onResolve:resolvePublication,
   updateList:(label,current) => {
     const end=app.querySelector('[data-act="end"]');
     if(end) {
@@ -99,8 +99,8 @@ function retrySave() {
 }
 // Only adopt the remote revision after its content has been merged. An edit
 // made during the fetch participates in the merge, not the earlier snapshot.
-async function reconcile() {
-  const latest=await latestDraft();
+async function reconcile(snapshot) {
+  const latest=snapshot ?? await latestDraft();
   if(!latest)return false;
   const start=generation;
   let result=mergeDraft(baseline,db,latest.data);
@@ -133,6 +133,25 @@ async function reconcile() {
   render();
   showSaveStatus(dirty?"正在儲存合併後的草稿…":"已同步最新草稿");
   return true;
+}
+// A tab may have been in the background while the selection was changed
+// elsewhere. Never apply an out-of-date response over edits made in flight.
+let refreshRequest;
+async function refreshDraft(manual=false) {
+  if(publicationBusy || publishing || saving)return;
+  if(dirty){
+    if(manual)await flush();
+    return;
+  }
+  if(refreshRequest)return refreshRequest;
+  const start=generation, base=db, revision=db.rev;
+  refreshRequest=(async()=>{
+    const latest=await latestDraft();
+    if(!latest || dirty || saving || publishing || publicationBusy ||
+       base!==db || revision!==db.rev || start!==generation)return;
+    await reconcile(latest);
+  })().finally(()=>{refreshRequest=undefined;});
+  return refreshRequest;
 }
 function flush() {
   clearTimeout(timer);
@@ -331,6 +350,7 @@ function syncWorkspaceNav() {
   for (const button of nav.children) button.setAttribute("aria-current", String(button.textContent === tab));
   document.title = tab + "｜虛擬策展工作室";
   const route = new URL(location.href);
+  route.searchParams.set("v","refresh91");
   if (tab !== "佈展設定") {
     for (const key of ["layout", "work", "panel"]) route.searchParams.delete(key);
   }
@@ -1711,6 +1731,21 @@ if(requested) {
 }
 
 render();
+
+let refreshTimer;
+function resumeStudio(){
+  clearTimeout(refreshTimer);
+  if(document.hidden)return;
+  refreshTimer=setTimeout(()=>{
+    if(!document.hidden && !document.querySelector("dialog[open]"))
+      refreshDraft().catch(()=>{
+        if(!dirty && !publicationBusy)showSaveStatus("尚未核對最新草稿，送出前會再確認。");
+      });
+  },250);
+}
+window.addEventListener("focus",resumeStudio);
+document.addEventListener("visibilitychange",resumeStudio);
+window.addEventListener("pageshow",event=>{if(event.persisted)resumeStudio();});
 
 document.querySelector("#closePreview").onclick = () =>
   document.querySelector("#preview").close();
