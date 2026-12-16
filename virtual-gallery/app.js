@@ -1,7 +1,7 @@
 import {relatedSections,wing} from "./sections.js?v=studio85";
 import {lobbyPage} from "./lobby-page.js?v=garden84";
 import {visitorGuide} from "./visitor-controls.js?v=real82";
-import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=focus75";
+import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=sync92";
 
 const $ = (id) => document.getElementById(id),
   node = (tag, txt) => {
@@ -585,7 +585,26 @@ function showCatalogue(visible) {
 let lastRoute;
 let roomRequest;
 let publicDirectory;
-let directoryDate, dateTimer;
+let directoryDate, dateTimer, lastLobbyCheck=0, checkingLobby=false;
+function inLobby(){
+  return !privatePreview && !document.hidden && !$("hallEntrance").hidden &&
+    !incomingDoor && !roomRequest && !museumTrip && !$("hallEntrance").matches(".portal-approach,.portal-walking,.portal-outgoing");
+}
+async function syncLobby(force=false){
+  if(!publicDirectory || checkingLobby || !inLobby() || (!force && Date.now()-lastLobbyCheck<10000))return;
+  checkingLobby=true;
+  const previous=publicDirectory;
+  try{
+    const next=await fetchDirectory(undefined,true);
+    if(!inLobby() || previous!==publicDirectory)return;
+    lastLobbyCheck=Date.now();
+    if(!next.etag || next.etag!==previous.etag)installDirectory(next);
+  } catch { /* Keep the last confirmed sign during a temporary outage. */ }
+  finally{checkingLobby=false;}
+}
+setInterval(()=>syncLobby(true),30000);
+window.addEventListener("focus",()=>syncLobby());
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)syncLobby(true);});
 let collectionReady=false;
 const doors=[];
 let incomingDoor;
@@ -618,6 +637,7 @@ function showEntrance() {
   const zone=new URL(location.href).searchParams.get("entry")==="lobby" ? "lobby" : "grounds";
   lobby.open(doors,zone,exit,expanded);
   offerTourLaunch($("hallEntrance"),doors.length);
+  syncLobby();
 }
 function restorePageFocus(target,exit) {
   const focus=()=>{if(target.getClientRects().length)target.focus({preventScroll:true});};
@@ -672,7 +692,7 @@ async function applyRoute() {
   roomRequest=null;
   const params=new URLSearchParams(location.search);
   const catalogueAnchor=["#exhibits","#works"].includes(location.hash);
-  let show=catalogueAnchor ? shows.find(s=>s.id===current?.id) || shows[0] :
+  let show=catalogueAnchor ? shows.find(s=>s.id===current?.id) || shows.find(s=>!s.unlisted) :
     shows.find(s=>"#"+encodeURIComponent(s.id)===location.hash);
   if(!show || !valid(show)){
     if(location.hash && publicDirectory?.shows.some(s=>"#"+encodeURIComponent(s.id)===location.hash && !valid(s))){
@@ -737,14 +757,17 @@ function drawEntrance() {
   list.replaceChildren();
   doors.length=0;
   for(const show of shows) {
-    for(const [room,count] of roomsOf(show)) {
-      const name=room || show.title;
-      const subtitle=[show.title!==name ? show.title : "",count+" 件作品"].filter(Boolean).join(" · ");
+    if(show.unlisted)continue;
+    const sections=roomsOf(show);
+    if(sections.length){
+      const room=sections[0][0],name=show.title;
+      const count=sections.reduce((total,entry)=>total+entry[1],0);
+      const subtitle=count+" 件作品"+(sections.length>1?" · "+sections.length+" 個分區":"");
       doors.push({show,room,title:name,subtitle});
       const card=node("a"), caption=node("div");
       card.className="hall-door";card.dataset.show=show.id;card.dataset.room=room || "";
       card.href=visitUrl(show,room);
-      card.setAttribute("aria-label","進入"+name+(show.title===name ? "" : " · "+show.title));
+      card.setAttribute("aria-label","進入"+name);
       const doorIndex=doors.length-1;
       card.onclick=e=>linkAction(e,()=>{if(!lobby.choose(doorIndex))openRoom(show,room);});
       caption.className="hall-caption";
@@ -807,8 +830,8 @@ function collectionStatus(message, retry) {
 function bindShowControls() {
   const selected=shows.findIndex(show=>show.id===current?.id);
   for(const control of [$("shows"),$("visitShows")]) {
-    control.replaceChildren(...shows.map((s,i)=>new Option(s.title,i)));
-    if(selected>=0)control.selectedIndex=selected;
+    control.replaceChildren(...shows.flatMap((s,i)=>s.unlisted && i!==selected ? [] : [new Option(s.title,i)]));
+    if(selected>=0)control.value=String(selected);
     control.onchange=()=>{
       const show=shows[Number(control.value)], catalogue=control===$("shows");
       if(privatePreview)displayShow(show,null,null,catalogue);
@@ -817,6 +840,7 @@ function bindShowControls() {
   }
 }
 function installDirectory(catalogue) {
+  lastLobbyCheck=Date.now();
   publicDirectory=catalogue;
   directoryDate=today();
   clearTimeout(dateTimer);
@@ -916,13 +940,18 @@ document.addEventListener("fullscreenchange",()=>{
 function openTourRoom() {
   const stop=museumTrip?.rooms[museumTrip.index];
   const i=stop ? doors.findIndex(d=>d.show.id===stop.id && d.room===stop.room) : -1;
-  if(i<0){finishTourPresentation();return;}
+  if(i<0){
+    const entry=doors.find(d=>d.show.id===stop?.id);
+    if(entry)openRoom(entry.show,stop.room);
+    else finishTourPresentation();
+    return;
+  }
   if(!lobby.choose(i))openRoom(doors[i].show,doors[i].room);
 }
 $("museumTour").onclick=()=>{
   if(!doors.length)return;
   dismissLaunch();
-  museumTrip={rooms:doors.map(d=>({id:d.show.id,room:d.room})),index:0};
+  museumTrip={rooms:doors.flatMap(d=>roomsOf(d.show).map(([room])=>({id:d.show.id,room}))),index:0};
   tourFullscreen();
   const trip=museumTrip;
   if(!lobby.walkToFirstRoom(()=>{if(museumTrip===trip)openTourRoom();},finishTourPresentation))openTourRoom();

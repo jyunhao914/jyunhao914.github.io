@@ -1,7 +1,7 @@
 import {detailButton} from "./mount-detail.js?v=collection90";
-import {watchDisplay} from "./display-status.js?v=collection90";
+import {watchDisplay} from "./display-status.js?v=sync92";
 import {copyDraft,mergeDraft,resolveDraftConflicts} from "./draft-merge.js?v=sync89";
-import {samePublication} from "./publication.js?v=actions88";
+import {samePublication} from "./publication.js?v=sync92";
 import {showRoster} from "./show-roster.js?v=collection90";
 import {resolveMount} from "./auto-mount.js?v=frame86";
 import { exhibitionCheck } from "./exhibition-check.js?v=frame86";
@@ -13,8 +13,8 @@ import {roomSize} from "../room-size.js?v=frame86";
 import { artworkList, artworkDetail } from "./art-preview.js?v=actions88";
 import { bindInventory, inventoryMarkup } from "./desk-inventory.js?v=collection90";
 import { addToExhibition, moveToRoom, roomChoices, defaultRoom } from "./inventory-placement.js?v=collection90";
-import { state, post, versions, exhibition, latestDraft, acceptVersion } from "./storage.js?v=collection90";
-import { publicationController } from "./publication-controller.js?v=refresh91";
+import { state, post, versions, exhibition, latestDraft, acceptVersion } from "./storage.js?v=sync92";
+import { publicationController } from "./publication-controller.js?v=sync92";
 const $ = (s) => document.querySelector(s),
   app = $("#app"),
   status = $("#status");
@@ -350,7 +350,7 @@ function syncWorkspaceNav() {
   for (const button of nav.children) button.setAttribute("aria-current", String(button.textContent === tab));
   document.title = tab + "｜虛擬策展工作室";
   const route = new URL(location.href);
-  route.searchParams.set("v","refresh91");
+  route.searchParams.set("v","sync92");
   if (tab !== "佈展設定") {
     for (const key of ["layout", "work", "panel"]) route.searchParams.delete(key);
   }
@@ -837,7 +837,7 @@ function manage() {
     '<p class="catalog-meta"><span id="show-dates"></span> · <span id="show-count"></span></p>' +
     '<div class="catalog-actions">'+btn("layout","進入佈展")+btn("preview","參觀預覽") +
     '</div>' +
-    '<div id="publication-host"></div><section id="show-roster" aria-label="本展作品"></section></section>' +
+    '<div id="publication-host"></div><p class="catalog-meta">上架後，大廳會顯示一個展覽入口。要移除入口，請到「其他展務」選「撤下展覽」。</p><section id="show-roster" aria-label="本展作品"></section></section>' +
     '<details class="catalog-section" id="show-check"><summary>佈展檢查（選用） <small id="check-count"></small></summary>'+
     '<p id="check-progress"></p><ul id="check-list"></ul></details>'+
     '<details class="catalog-section" id="show-info"><summary>展覽資料與檔期</summary><div class="fields">' +

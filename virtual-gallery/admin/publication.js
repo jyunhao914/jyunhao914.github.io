@@ -1,4 +1,4 @@
-import {withoutDirectory} from "../visitor-catalogue.js?v=focus75";
+import {withoutDirectory} from "../visitor-catalogue.js?v=sync92";
 
 // JSON field order is immaterial. The order of works and playlist entries is public.
 export function samePublication(left, right) {

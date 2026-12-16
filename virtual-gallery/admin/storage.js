@@ -1,10 +1,11 @@
+import {indexPhotos,comparisonView,splitImages,commitImages} from "./public-images.js?v=sync92";
 import {classify} from "./collection.js?v=collection90";
 import {packDraft, expandDraft} from "./private-media.js?v=frame86";
 import {resolveMount} from "./auto-mount.js?v=frame86";
-import {packCatalogue} from "../visitor-catalogue.js?v=focus75";
-import {prepareWallImages} from "./wall-images.js?v=focus75";
+import {packCatalogue} from "../visitor-catalogue.js?v=sync92";
+import {prepareWallImages} from "./wall-images.js?v=sync92";
 import { mountFields, validateMount } from "../mount-fields.js?v=frame86";
-import { blobId, describePublication, listChanges, readPages, requireCatalogue, samePublication } from "./publication.js?v=actions88";
+import { blobId, describePublication, listChanges, readPages, requireCatalogue, samePublication } from "./publication.js?v=sync92";
 
 const owner = "jyunhao914",
   privateRepo = "virtual-gallery-private",
@@ -20,7 +21,7 @@ async function apiResponse(
   { method = "GET", body, accept = "application/vnd.github+json", etag, signal } = {},
 ) {
   if(tokenProvider) credential=await tokenProvider();
-  const large=method==="PUT" ? body.content.length>1_500_000 : path.includes("/git/blobs/");
+  const large=body?.content?.length>1_500_000 || path.includes("/git/blobs");
   signal ??= AbortSignal.timeout(large ? 120000 : 30000);
   if (!credential) throw Error("請先登入 GitHub。");
   const send = () => fetch("https://api.github.com" + path, {
@@ -111,7 +112,11 @@ async function blobData(repo, meta, signal) {
   return api(endpoint(repo, "/git/blobs/" + meta.sha), { accept: "application/vnd.github.raw+json", signal });
 }
 const draftMeta = (ref="main") => api(contents(privateRepo, privatePath, ref), {accept:"application/vnd.github.object+json"});
-const expand = (raw,sha) => expandDraft(raw,sha,id=>blobData(privateRepo,{sha:id}),mediaRefs);
+async function expand(raw,sha){
+  const result=await expandDraft(raw,sha,id=>blobData(privateRepo,{sha:id}),mediaRefs);
+  await indexPhotos(result.data.arts);
+  return result;
+}
 async function file(ref) {
   const meta=await draftMeta(ref);
   return expand(await blobData(privateRepo,meta),meta.sha);
@@ -318,10 +323,10 @@ export async function readPublication(id) {
 }
 const taipeiDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei" });
 export function publicationState(db, show, snapshot) {
-  return describePublication(exhibition(db, show), show, snapshot, taipeiDate.format());
+  return describePublication(comparisonView(exhibition(db, show)), show, {...snapshot,source:comparisonView(snapshot.source),live:comparisonView(snapshot.live)}, taipeiDate.format());
 }
 export function publicationChanges(db, show, snapshot) {
-  return listChanges(exhibition(db, show), snapshot.live, true);
+  return listChanges(comparisonView(exhibition(db, show)), comparisonView(snapshot.live), true);
 }
 export async function versions() {
   return (
@@ -363,7 +368,7 @@ export async function post(op, input, approvedSource, progress=()=>{}) {
   const previous = meta.sha === sourceFile?.sha ? sourceFile.data : requireCatalogue(await blobData(publicRepo, meta));
   const index = previous.findIndex(show => show.id === x.id);
   const projection = op === "publish" ? exhibition(s, x) : null;
-  if (!samePublication(previous[index] ?? null, projection)) {
+  if (!samePublication(comparisonView(previous[index] ?? null),comparisonView(projection))) {
     if (approvedSource !== undefined && !samePublication(previous[index] ?? null, approvedSource)) {
       throw Object.assign(Error("此展的公開版本已變更，請重新核對再送出。"), {reviewRequired:true});
     }
@@ -373,18 +378,24 @@ export async function post(op, input, approvedSource, progress=()=>{}) {
     else items.splice(index, 1);
     progress("正在準備公開展牆的預覽圖，可繼續佈展。");
     await prepareWallImages(items,previous);
-    const bytes=bytesFor(items,true);
+    const order=new Map(s.shows.map((show,i)=>[show.id,i]));
+    items.sort((a,b)=>(order.get(a.id)??Infinity)-(order.get(b.id)??Infinity));
+    const split=await splitImages(items,previous);
+    const bytes=bytesFor(split.items,true);
     progress("正在傳送公開清單（"+(bytes.length/1000000).toFixed(1)+" MB），可繼續佈展。");
     let sha;
     try {
-      sha = await write(publicRepo, publicPath, bytes, meta.sha,
-        projection ? "Publish curated exhibition" : "Archive curated exhibition");
+      const message=projection ? "Publish curated exhibition" : "Archive curated exhibition";
+      sha=split.add.size || split.remove.length ? await commitImages({
+        api:(path,options)=>api(endpoint(publicRepo,path),options),expected:meta.sha,
+        ...split,path:publicPath,content:encode(bytes),message,progress
+      }) : await write(publicRepo,publicPath,bytes,meta.sha,message);
     } catch (error) {
       invalidatePublication();
-      if (!error.status || error.status >= 500) error.publicUncertain = true;
+      if (!error.reviewRequired && (!error.status || error.status >= 500)) error.publicUncertain = true;
       throw error;
     }
-    sourceFile = { data: items, sha };
+    sourceFile = { data: split.items, sha };
   }
   invalidatePublication();
   const status = projection ? "已發布" : "歷史典藏";

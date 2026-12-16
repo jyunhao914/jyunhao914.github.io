@@ -124,7 +124,7 @@ export function packCatalogue(shows,includeWall=true,includeReading=true) {
   const records = shows.map(show=>packShow(show,includeWall,includeReading));
   const summary = shows.map((show,i)=>({
     id:show.id, title:show.title, start:show.start || "", end:show.end || "",
-    rooms:roomsOf(show), bytes:records[i].bytes,...(records[i].wall?{wall:records[i].wall}:{}),
+    ...(show.unlisted?{unlisted:true}:{}), rooms:roomsOf(show), bytes:records[i].bytes,...(records[i].wall?{wall:records[i].wall}:{}),
   }));
   return marker + JSON.stringify(summary) + "\n," + records[0].text.slice(1) +
     records.slice(1).map(record=>",\n"+record.text).join("") + "]";
@@ -158,12 +158,12 @@ function readFull(data) {
   if (!Array.isArray(data) || !data.every(s=>typeof s?.id==="string" && Array.isArray(s.works))) {
     throw Error("公開展覽格式異常");
   }
-  return {shows:withoutDirectory(data)};
+  return {shows:withoutDirectory(data).map(attachParts)};
 }
-function fetchFile(headers,timeout,signal) {
+function fetchFile(headers,timeout,signal,url=catalogueURL) {
   const deadline=AbortSignal.timeout?.(timeout);
   const active=signal && deadline && AbortSignal.any ? AbortSignal.any([signal,deadline]) : signal || deadline;
-  return fetch(catalogueURL,{headers, cache:"no-store", signal:active});
+  return fetch(url,{headers, cache:"no-store", signal:active});
 }
 async function fullCatalogue(signal) {
   const r=await fetchFile({},180000,signal);
@@ -175,13 +175,15 @@ function contentRange(r) {
   return m && m.slice(1).map(Number);
 }
 
-export async function fetchDirectory(signal) {
+export async function fetchDirectory(signal,refresh=false) {
+  const url=new URL(catalogueURL);
+  if(refresh)url.searchParams.set("lobby",String(Date.now()));
   // A typical directory including all five current halls fits in the first kilobyte.
   // Increase the read only for unusually large directories. A legacy publisher or
   // a host without Range support can always serve the standard full JSON file.
   try {
     for (let size=8192; size<=524288; size*=4) {
-      const r=await fetchFile({Range:"bytes=0-"+(size-1)},10000,signal);
+      const r=await fetchFile({Range:"bytes=0-"+(size-1)},10000,signal,url);
       if (r.status===200) return readFull(await r.json());
       if (r.status!==206) break;
       const bytes=new Uint8Array(await r.arrayBuffer()), range=contentRange(r);
@@ -191,7 +193,7 @@ export async function fetchDirectory(signal) {
       if (bytes.includes(10)) {
         const etag = r.headers.get("ETag");
         const directory = etag && !etag.startsWith("W/") && readDirectory(bytes,range[2],etag);
-        if (directory) return directory;
+        if (directory) return {...directory,url};
         break;
       }
     }
@@ -205,7 +207,7 @@ const fragmentSize=2*1024*1024;
 // If Pages switches builds mid-read, discard the fragments before reading the new catalogue.
 class CatalogueChanged extends Error {}
 async function showRange(directory,start,end,signal) {
-  const response=await fetchFile({Range:"bytes="+start+"-"+end,"If-Range":directory.etag},180000,signal);
+  const response=await fetchFile({Range:"bytes="+start+"-"+end,"If-Range":directory.etag},180000,signal,directory.url);
   if (response.status===200 || response.status===416) {
     await response.body?.cancel();
     throw new CatalogueChanged();
@@ -306,7 +308,7 @@ function attachOriginals(wall,directory,show,base) {
       return originalURL(await response.blob(),signal);
     }});
   }
-  return display;
+  return attachParts(display);
 }
 async function readShow(directory,show,signal,progress) {
   if (Array.isArray(show.works)) return show;
@@ -325,7 +327,7 @@ async function readShow(directory,show,signal,progress) {
   }
   const data=JSON.parse((show.first?"{":"")+text);
   if(data.id!==show.id || !Array.isArray(data.works)) throw new CatalogueChanged();
-  return data;
+  return attachParts(data);
 }
 export async function fetchShow(directory,show,signal,progress) {
   try {
@@ -337,4 +339,36 @@ export async function fetchShow(directory,show,signal,progress) {
     const fresh=await fetchDirectory(signal),next=fresh.shows.find(s=>s.id===show.id);
     return {directory:fresh,show:next && await readShow(fresh,next,signal,progress)};
   }
+}
+
+// The catalogue contains a wall preview. Only the focused work needs its
+// intermediate reading image and then its original, with bounded concurrency.
+function attachParts(show){
+  for(const work of show.works){
+    const info=work.galleryOriginal;
+    if(!info || work.loadOriginal)continue;
+    if(!/^[a-f0-9]{64}$/.test(info.key)||!Number.isInteger(info.parts)||info.parts<1||info.parts>128||
+        !["image/png","image/jpeg","image/webp"].includes(info.mime))throw Error("原圖索引錯誤");
+    if(validPreview(info.reading,800*1024))Object.defineProperty(work,"loadReading",{value:async()=>info.reading});
+    Object.defineProperty(work,"loadOriginal",{value:async(signal,progress)=>{
+      const chunks=new Array(info.parts);
+      let next=0,received=0;
+      async function fetchPart(){
+        while(next<chunks.length){
+          const index=next++;
+          const url=new URL("./media/published/"+info.key+"-"+index+".bin",catalogueURL);
+          const r=await fetch(url,{signal,credentials:"omit"});
+          if(!r.ok)throw Error("原圖讀取失敗");
+          chunks[index]=await r.blob();
+          received+=chunks[index].size;
+          progress?.(received,info.bytes);
+        }
+      }
+      await Promise.all(Array.from({length:Math.min(3,chunks.length)},fetchPart));
+      if(received!==info.bytes)throw Error("原圖不完整");
+      return originalURL(new Blob(chunks,{type:info.mime}),signal);
+    }});
+    delete work.galleryOriginal;
+  }
+  return show;
 }
