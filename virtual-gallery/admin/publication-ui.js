@@ -1,6 +1,6 @@
 const labels = {
   checking: "讀取上架狀態中", draft: "私人草稿", archived: "已撤展",
-  live: "已上架", changed: "有變更待上架", submitting: "上架中", deploying: "上架中",
+  live: "已上架", changed: "有變更待上架", submitting: "正在送出", deploying: "正式站更新中",
   withdrawing: "撤展中", error: "未送出", unknown: "暫時無法確認上架狀態",
 };
 export function publicationTitle(model) {
@@ -17,7 +17,7 @@ const checkedTime = new Intl.DateTimeFormat("zh-TW", {
 });
 
 function blocker(show) {
-  if (!show.ids.length) return {key:"works", text:"展覽還沒有作品。"};
+  if (!show.ids.length) return {key:"works", text:"請從典藏庫加入作品。"};
   if (show.start && show.end && show.start > show.end) return {key:"schedule", text:"結束日早於開展日。"};
   const today = taipeiDate.format(new Date());
   if (show.start && today < show.start) return {key:"schedule", text:"可在 " + show.start + " 開展當天上架。"};
@@ -123,6 +123,8 @@ export function createPublicationControls({host, show, onConfirm, onRefresh, onR
     publish.title = "公開本展的 " + show.ids.length + " 件作品";
     const message = model.detail || block?.text ||
       (state === "checking" ? "正在核對公開版本，可先編輯或預覽。" :
+       state === "changed" ? "上架後，這份草稿會取代目前的公開展覽。" :
+       state === "draft" ? "上架後，訪客就能看到本展選入的作品。" :
        state === "submitting" ? (model.savingDraft ? "正在儲存這次變更。" : model.operation==="end" ? "正在送出撤展要求。" : "正在處理作品並送至 GitHub，可繼續佈展。") :
        state === "deploying" ? (model.draftChanged ? "正在更新公開版本。之後編輯的內容仍在草稿中。" : "正在更新公開展廳，可以繼續佈展。") :
        state === "withdrawing" ? "正在從公開展廳撤下。" : "");

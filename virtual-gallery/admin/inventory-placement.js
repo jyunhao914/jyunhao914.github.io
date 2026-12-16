@@ -109,6 +109,7 @@ export function moveToRoom(show,works,id,room) {
 }
 
 export function addToExhibition(show,art,works,anchor,requestedRoom) {
+  if(art.libraryState==="editing")throw Error("請先完成入藏。");
   if(show.ids.includes(art.id))return false;
   const layout=show.layout??={};
   const previous=Object.hasOwn(layout,art.id) ? layout[art.id] : null;

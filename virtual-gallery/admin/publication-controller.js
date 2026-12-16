@@ -1,5 +1,5 @@
-import {cachedPublication, readPublication, publicationState, publicationChanges} from "./storage.js?v=sync89";
-import {createPublicationControls, publicationTitle} from "./publication-ui.js?v=sync89";
+import {cachedPublication, readPublication, publicationState, publicationChanges} from "./storage.js?v=collection90";
+import {createPublicationControls, publicationTitle} from "./publication-ui.js?v=collection90";
 
 const pending = state => state === "deploying" || state === "withdrawing";
 const taipeiDate = new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Taipei"});

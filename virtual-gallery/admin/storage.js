@@ -1,3 +1,4 @@
+import {classify} from "./collection.js?v=collection90";
 import {packDraft, expandDraft} from "./private-media.js?v=frame86";
 import {resolveMount} from "./auto-mount.js?v=frame86";
 import {packCatalogue} from "../visitor-catalogue.js?v=focus75";
@@ -173,6 +174,7 @@ function validate(s) {
     s.mountStyles.forEach(t => validateMount(t.settings));
   }
   s.arts.forEach(validateMount);
+  classify(s);
   let ids = new Set(s.arts.map((a) => a.id));
   for (let x of s.shows) {
     if (
@@ -239,6 +241,7 @@ function pick(obj, keys) {
   );
 }
 export function exhibition(s, x) {
+  if(x.ids.some(id=>s.arts.find(a=>a.id===id)?.libraryState==="editing"))throw Error("編輯中的作品無法上架。");
   return {
     ...pick(
       x,
@@ -250,8 +253,25 @@ export function exhibition(s, x) {
   };
 }
 let sourceFile, pagesFile, lastRead, reading, epoch = 0;
+let liveRead,liveAt=0;
+// Catalogue labels rely on Pages, independently of the private GitHub connection.
+export async function liveExhibitions(force=false) {
+  if(!force && pagesFile && Date.now()-liveAt<30000)return pagesFile.data;
+  const version=epoch,previous=pagesFile;
+  const request=liveRead ??= readPages(previous,AbortSignal.timeout(60000));
+  try{
+    const result=await request;
+    if(version!==epoch)return liveExhibitions(true);
+    if(pagesFile===previous){
+      pagesFile=result;
+      liveAt=Date.now();
+      if(previous!==result)lastRead=undefined;
+    }
+    return pagesFile.data;
+  }finally{if(liveRead===request)liveRead=undefined;}
+}
 function invalidatePublication() {
-  epoch++;
+  epoch++;liveRead=undefined;liveAt=0;
   lastRead = undefined;
   reading = undefined;
 }
@@ -290,7 +310,7 @@ export async function readPublication(id) {
     if (generation !== epoch) return readPublication(id);
     sourceFile = source;
     pagesFile = pages;
-    lastRead = checkedAt;
+    lastRead = liveAt = checkedAt;
     return cachedPublication(id);
   } finally {
     if (request === reading) reading = undefined;
@@ -327,6 +347,7 @@ export async function post(op, input, approvedSource, progress=()=>{}) {
   progress("正在核對私人草稿與公開版本。");
   let knownSha = stateSha;
   let latest = await file();
+  validate(latest.data);
   if (latest.sha !== knownSha || latest.data.rev !== body.rev)
     throw draftConflict();
   let s = latest.data,

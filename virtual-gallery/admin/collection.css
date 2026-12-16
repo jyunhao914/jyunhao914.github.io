@@ -1,0 +1,81 @@
+.library-guide {margin:0 0 18px;color:#47606a;line-height:1.65}
+.library-desk h1 small {font-size:.94rem;font-weight:500;color:#47606a}
+.work-title,.edit-actions {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.work-title>div {min-width:0}
+.work-title button,#desk-edit {white-space:nowrap;flex:none}
+#desk-edit {padding:6px 10px;min-height:40px;background:#e4efeb;color:#1c4850;border-color:#c4d5d1}
+.edit-steps {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:18px}
+.edit-steps button {border:0;background:#eff3f2;color:#405b64;padding:5px;font-weight:500}
+.edit-steps [aria-current=true] {color:#163f48;background:#e1eeea;box-shadow:inset 0 -3px #326864;font-weight:700}
+#work-body .fields {grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#work-body label {display:grid;gap:5px;min-width:0}
+#work-body :is(input,select,textarea) {width:100%;min-width:0;box-sizing:border-box}
+#work-body [data-key=description] {grid-column:1/-1}
+#work-body textarea {min-height:6rem}
+#work-body .media-source {margin-top:14px}
+#work-body #edit-note {color:#914622}
+.edit-actions {position:sticky;bottom:0;background:#fff;padding:12px 0;border-top:1px solid #dce3e1;z-index:5}
+.edit-actions [data-act=advance] {margin-left:auto;background:#194453;color:white;border-color:#194453;padding-inline:20px}
+.finish-mount {display:grid;grid-template-columns:minmax(0,1fr) minmax(18rem,1fr);gap:16px;align-items:start}
+.finish-mount #mount-controls {border:none;margin:0;min-width:0;padding:0}
+.finish-mount #mount-controls legend {font-weight:700;padding:0}
+.mounted-stage,.collected-preview {container-type:size;display:grid;place-items:center;position:relative;height:clamp(220px,47dvh,590px);border-radius:4px;background:radial-gradient(ellipse at 45% 0,#71756b,#2f3937);overflow:hidden}
+.mounted-stage {position:sticky;top:calc(var(--workspace-nav-height) + 6px);z-index:3;height:min(48dvh,410px)}
+.mount-drawing {position:relative;max-height:100%;transform:scale(.88);filter:drop-shadow(2px 5px 4px #1514128c)}
+.mount-paper {position:absolute}
+.mount-paper .plan-face {overflow:hidden;background:#f9f6ed;display:grid;place-items:center}
+.mount-paper .plan-face .art-large {width:100%;height:100%;max-height:none;object-fit:fill;position:absolute;inset:0;color:#193644;overflow-wrap:anywhere}
+.mounted-stage #stage {position:absolute;inset:0;height:100%;min-height:0;width:100%;z-index:1}
+.mounted-stage > button,.collected-preview > button {position:absolute;bottom:6px;right:6px;z-index:2;background:#182c31df;color:#fff;border:1px solid #ffffff70;font-size:.85rem}
+.mounted-stage .wall-readout,.mounted-stage .camera-keys {display:none!important}
+#show-roster .roster-actions {flex-wrap:wrap}
+@media(max-width:1020px){
+  .finish-mount {display:block}
+  .mounted-stage {height:30dvh;margin-bottom:14px;top:var(--workspace-nav-height)}
+}
+@media(max-width:740px){
+  #tabs:not(:empty){display:grid;grid-template-columns:3fr 3fr 4fr 4fr 5fr;gap:0}
+  #tabs button{font-size:clamp(.67rem,3.3vw,.9rem)!important;padding-inline:0;white-space:nowrap}
+  .library-desk .catalog-heading {margin:10px 0;gap:6px}
+  .library-desk .catalog-heading h1 {font-size:1.2rem}
+  .library-desk .catalog-actions {gap:5px}
+  .library-desk .catalog-actions>* {padding-inline:8px;font-size:.85rem}
+  .library-guide {font-size:.88rem;margin-bottom:10px}
+  .library-desk[data-detail=true] :is(.catalog-heading,.library-guide) {display:none}
+  .edit-steps button {font-size:.88rem}
+  .edit-actions {padding-bottom:max(10px,env(safe-area-inset-bottom))}
+  #work-body .fields {gap:8px}
+  #work-body label {font-size:.88rem}
+  #work-body input {font-size:16px}
+}
+
+#work-body .attributes {grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;min-width:0;border:0;padding:0;margin:0}
+.attributes legend {margin-bottom:7px}
+#work-body .attributes label {display:flex;align-items:center;min-height:40px;padding:0 10px;cursor:pointer;border:1px solid #c9d5d4;border-radius:6px}
+#work-body .attributes label:has(:checked){background:#e3eee9;border-color:#507b70}
+#work-body .attributes input {width:16px;height:16px;min-height:0;accent-color:#235853}
+.library-desk [data-display]{display:inline-block;margin-left:6px;background:#edf1f2;color:#425767;border-radius:5px;padding:3px 7px;font-size:.8rem!important;font-weight:600;white-space:nowrap}
+.library-desk [data-display="展出中"]{background:#d9efe4;color:#145741}
+.library-desk [data-display="已選入草稿"]{background:#f6ecd9;color:#7a4e1b}
+.library-desk [data-display="無法確認"]{background:#f9e9e4;color:#783f2a}
+#mount-summary {margin:14px 0;line-height:2}
+
+.mounted-stage > .mount-detail {left:6px;right:auto}
+.mounted-stage #stage ~ .mount-drawing {visibility:hidden}
+#desk-panel-mount > .mount-detail {width:100%;margin:0 0 8px;min-height:44px}
+.art-detail {height:100dvh;width:100vw;max-height:none;max-width:none;box-sizing:border-box;padding:0;border:0;background:#293032;color:#fff;overflow:hidden}
+.art-detail[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+.art-detail header {display:flex;gap:5px;align-items:center;padding:max(7px,env(safe-area-inset-top)) 10px 7px;flex-wrap:wrap;background:#152125}
+.art-detail strong {flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.art-detail output {color:#d6e2dd;margin-right:12px;font-variant-numeric:tabular-nums}
+.art-detail button {color:#f7faf9;background:#2c4045;min-width:42px;min-height:44px;border:1px solid #536569;padding:5px 10px}
+.art-detail .detail-port {position:relative;overflow:hidden;touch-action:none;user-select:none;cursor:grab;background:radial-gradient(ellipse at 50% 10%,#696d63,#212928)}
+.art-detail .detail-port:active {cursor:grabbing}
+.art-detail .detail-face {position:absolute;pointer-events:none}
+.art-detail img {position:absolute;display:block;inset:0;width:100%;height:100%;max-height:none;max-width:none}
+@media(max-width:680px){
+ .art-detail strong {display:none}
+ .art-detail output {width:100%;text-align:center}
+ .art-detail header {justify-content:center;padding-inline:3px;gap:3px}
+ .art-detail button {font-size:.85rem!important;padding:4px 6px}
+}

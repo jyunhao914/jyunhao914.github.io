@@ -1,15 +1,17 @@
+import {discipline,attributes,disciplines} from "./collection.js?v=collection90";
 import { artworkList } from "./art-preview.js?v=actions88";
 
 export const inventoryMarkup = `
   <div class="inventory-sources" role="group" aria-label="作品來源">
     <button type="button" id="inventory-shown" aria-controls="included-works">本展作品</button>
-    <button type="button" id="inventory-available" aria-controls="available-works">全部作品</button>
+    <button type="button" id="inventory-available" aria-controls="available-works">典藏庫</button>
   </div>
   <div id="included-works"><p id="wall-progress"></p><p id="wall-capacity"></p><div id="wall-list"></div></div>
   <div id="available-works" hidden>
     <label>目標展間<select id="inventory-room"></select></label>
-    <small>共用作品庫 · 不限類別。加入只影響本展，滿 10 件或牆面不足時自動分區。</small>
-    <label>搜尋作品庫<input id="available-query" type="search" placeholder="作品名、創作者、分類或展間"></label>
+    <small>不限類別。選件只加入本展草稿，上架後才會公開。</small>
+    <label>作品屬性<select id="available-discipline"><option value="">全部分類</option></select></label>
+    <label>搜尋典藏庫<input id="available-query" type="search" placeholder="作品名、創作者、分類或展間"></label>
     <div id="available-list"></div>
     <p id="available-empty" role="status" hidden></p>
   </div>`;
@@ -25,18 +27,22 @@ export function bindInventory(panel, library, show, browser, onAdd, onSourceChan
   if (preferred > 0) available.unshift(available.splice(preferred, 1)[0]);
   const shownButton = get("#inventory-shown"), availableButton = get("#inventory-available");
   shownButton.textContent = "本展作品（" + members.size + "）";
-  availableButton.textContent = "全部作品（" + available.length + "）";
+  availableButton.textContent = "典藏庫（" + available.length + "）";
   const query = get("#available-query"), list = get("#available-list");
+  const filter=get("#available-discipline");
+  for(const name of disciplines.filter(name=>available.some(a=>attributes(a).includes(name))))filter.add(new Option(name,name));
+  filter.value=browser.discipline || "";
+  filter.onchange=()=>{browser.discipline=filter.value;drawAvailable();};
   query.value = browser.query;
   function drawAvailable() {
     const term = browser.query.trim().toLocaleLowerCase();
     const matches = available.filter(work =>
-      [work.title, work.artist, work.category, work.type, members.get(work.id)?.room].join(" ").toLocaleLowerCase().includes(term)
+      (!filter.value || attributes(work).includes(filter.value)) && [work.title, work.artist, discipline(work), work.type, members.get(work.id)?.room].join(" ").toLocaleLowerCase().includes(term)
     );
     artworkList(list, matches, null, id=>onAdd(id,target.value), work => {
       const current=members.get(work.id);
       const location=current ? [current.room,wallNames[current.wall]].join(" · ") : "";
-      return [work.artist,work.type,work.category,location].filter(Boolean).join(" · ");
+      return [work.artist,discipline(work),location].filter(Boolean).join(" · ");
     });
     for (const [index, button] of Array.from(list.children).entries()) {
       button.removeAttribute("aria-current");
@@ -51,7 +57,7 @@ export function bindInventory(panel, library, show, browser, onAdd, onSourceChan
     const empty = get("#available-empty");
     empty.hidden = matches.length > 0;
     empty.textContent = matches.length ? "" : available.length ? "沒有符合搜尋的作品。" :
-      "請先到作品資料庫上傳或新增作品。";
+      "請先在編輯庫完成入藏。";
   }
   function switchSource(availableOpen) {
     browser.available = availableOpen;

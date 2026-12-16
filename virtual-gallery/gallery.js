@@ -354,8 +354,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     if(a.loadOriginal)face.userData.detailState="idle";
     const entry={mount,face,plaque,g,a,artworkReady,previewTexture:tex,strip:mountedSurfaceTarget(g,a,spec)};
     mounted.set(a.id,entry);
-    g.add(plaque);
-    targets.push(plaque);
+    if(!tools?.mountPreview){g.add(plaque);targets.push(plaque);}
     const light=new T.SpotLight(0xffffff, a.power, 12, a.angle*Math.PI/180, .85);
     entry.light=light;
     setLight(light,a);
@@ -980,7 +979,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     cam.rotation.y+=yaw;
     cam.rotation.x=T.MathUtils.clamp(cam.rotation.x+pitch,-1.2,1.2);
   }
-  const mobile = (!onMove || tools)
+  const mobile = (!onMove || tools) && !tools?.mountPreview
     ? mobileControls(host,turn,()=>Boolean(travel || guide>=0 || drag || multiTouch || wheelZoom)) : null;
   const shortcuts={KeyW:"前進",KeyS:"後退",KeyA:"左移",KeyD:"右移",
     KeyE:"升高",PageUp:"升高",KeyQ:"降低",PageDown:"降低",
@@ -1102,7 +1101,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     reset.textContent="回到預設";
     reset.setAttribute("aria-keyshortcuts","R");
     reset.style.cssText="position:absolute;right:8px;top:8px;z-index:2";
-    reset.onclick=resetView;
+    reset.onclick=tools?.mountPreview ? ()=>focus(0) : resetView;
     host.append(reset);
   }
   const arrowTapMs=180, arrowStep=.12/.9, arrowPrecision=.18/.9;
@@ -1156,6 +1155,14 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     wheelZoom=null;
     let w = host.clientWidth,
       h = host.clientHeight;
+    if(!w || !h)return;
+    if(onMove){
+      // Keep the studio sharp while stationary, even on a slow renderer.
+      // Bound the drawing buffer independently of the source texture size.
+      const budget=matchMedia("(pointer:coarse)").matches ? 2600000 : 4800000;
+      const ratio=Math.min(Math.max(1.5,devicePixelRatio),3,Math.sqrt(budget/(w*h)));
+      if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
+    }
     renderer.setSize(w, h, false);
     invalidateReflection();
     const previousAspect=cam.aspect;
@@ -1175,6 +1182,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       }
       return;
     }
+    if(tools?.mountPreview && !zoomed)focus(0);
     if(zoomed) {
       if(reading)syncReadingTrack(cam.position);
       if(fingers.size===2)beginPinch();
@@ -1206,7 +1214,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         const fps=1000*frames/elapsed;
         if(frameMeter)frameMeter.textContent=Math.round(fps)+" FPS";
         const goal=highRefresh?120:60;
-        if(fps<goal*.84 && renderer.getPixelRatio()>.9)
+        if(!onMove && fps<goal*.84 && renderer.getPixelRatio()>.9)
           renderer.setPixelRatio(Math.max(.9,renderer.getPixelRatio()-.15));
         elapsed=frames=fastFrames=0;
       }
@@ -1393,12 +1401,14 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       const angle=walls[art.wall], mid=(box.left+box.right)/2, center=g.position.clone();
       center.x+=(mid-art.x)*Math.cos(angle);
       center.z-=(mid-art.x)*Math.sin(angle);
-      center.y=box.top/2;
+      center.y=tools.mountPreview ? (box.top+box.bottom)/2 : box.top/2;
       const tan=Math.tan(T.MathUtils.degToRad(cam.fov/2));
       const aspect=host.clientWidth/Math.max(1,host.clientHeight);
-      const fit=Math.max((box.right-box.left+.85)/Math.max(.1,aspect),box.top+.65)/(2*tan);
+      const fit=tools.mountPreview
+        ? Math.max((box.right-box.left)/Math.max(.1,aspect),box.top-box.bottom)/(1.74*tan)+.08
+        : Math.max((box.right-box.left+.85)/Math.max(.1,aspect),box.top+.65)/(2*tan);
       const available=2*(art.wall%2 ? halfWidth : halfDepth)-.55-(art.z || 0);
-      cam.position.copy(center).addScaledVector(new T.Vector3(Math.sin(angle),0,Math.cos(angle)),Math.min(available,Math.max(2.4,fit)));
+      cam.position.copy(center).addScaledVector(new T.Vector3(Math.sin(angle),0,Math.cos(angle)),Math.min(available,Math.max(tools.mountPreview ? .18 :2.4,fit)));
       cam.lookAt(center); travel=null;
       return;
     }

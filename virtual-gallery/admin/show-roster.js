@@ -11,11 +11,11 @@ function button(label,description,click) {
 }
 
 // Only change this exhibition's member IDs. Keep the library and hanging data intact.
-export function showRoster(host,show,works,{open,add,refresh}) {
+export function showRoster(host,show,works,{open,add,edit,refresh}) {
   const header=document.createElement("div"),heading=document.createElement("h3");
   header.className="roster-header";
   heading.textContent="導覽順序";
-  header.append(heading,button("＋ 加入作品","從共用作品庫加入作品",add));
+  header.append(heading,button("＋ 從典藏庫選件","從典藏庫加入作品",add));
   const list=document.createElement("ol");
   list.className="roster-list";
   const message=document.createElement("div");
@@ -61,11 +61,11 @@ export function showRoster(host,show,works,{open,add,refresh}) {
       commit(work.id,-1);
       const notice=host.querySelector(".roster-message");
       const undo=button("復原","復原移出 "+work.title,()=>commit(work.id,index));
-      notice.append("《"+work.title+"》已移出本展，仍保留在作品庫。",undo);
+      notice.append("《"+work.title+"》已移出本展，仍保留在典藏庫。",undo);
       undo.focus({preventScroll:true});
       notice.scrollIntoView({block:"nearest"});
     });
-    actions.append(button("位置","位置 "+work.title,()=>open(work.id)),
+    actions.append(button("回編輯","回編輯 "+work.title,()=>edit(work.id)),button("位置","位置 "+work.title,()=>open(work.id)),
       button("裝裱","裝裱 "+work.title,()=>open(work.id,"mount")),remove);
     row.append(order,info,actions);
     list.append(row);
