@@ -6,8 +6,8 @@ import { readDimensions } from "./dimensions.js";
 import * as wallTools from "./wall-tools.js?v=frame86";
 import {roomSize} from "../room-size.js?v=frame86";
 import { artworkList, artworkDetail } from "./art-preview.js?v=wall24";
-import { bindInventory, inventoryMarkup } from "./desk-inventory.js?v=studio85";
-import { addToExhibition } from "./inventory-placement.js?v=frame86";
+import { bindInventory, inventoryMarkup } from "./desk-inventory.js?v=rooms87";
+import { addToExhibition, moveToRoom, roomChoices, defaultRoom } from "./inventory-placement.js?v=rooms87";
 import { state, post, versions, exhibition } from "./storage.js?v=frame86";
 import { publicationController } from "./publication-controller.js?v=frame86";
 const $ = (s) => document.querySelector(s),
@@ -392,18 +392,32 @@ function library() {
   updateHeading();refreshPreview();
   const mountDestination=$("#library-mount-destination");
   if(db.shows.length) {
-    mountDestination.innerHTML='<label>佈展展覽<select id="mount-show"></select></label>'+btn("library-mount","編輯裝裱");
+    mountDestination.innerHTML='<label>展覽<select id="mount-show"></select></label><label>實際展間<select id="mount-room"></select></label>'+btn("library-mount","編輯裝裱");
     const picker=$("#mount-show"), openMount=mountDestination.querySelector("button");
     picker.replaceChildren(...db.shows.map(item=>new Option(item.title,item.id)));
     picker.value=show()?.id || db.shows[0].id;
     const destination=()=>db.shows.find(item=>item.id===picker.value);
-    const updateMountAction=()=>{openMount.textContent=destination().ids.includes(a.id) ? "編輯裝裱" : "加入並裝裱";};
-    picker.onchange=updateMountAction;
-    updateMountAction();
+    const roomPicker=$("#mount-room");
+    function updateRooms(){
+      const target=destination(), members=membersFor(target);
+      const current=members.find(w=>w.id===a.id);
+      roomPicker.replaceChildren(...roomChoices(target,members).map(room=>new Option(room,room)));
+      roomPicker.value=current?.room || defaultRoom(target,members);
+      roomPicker.onchange=()=>{
+        openMount.textContent=!current ? "加入並裝裱" : current.room===roomPicker.value ? "編輯裝裱" :
+          current.groupId ? "整組移入並裝裱" : "移入並裝裱";
+      };
+      roomPicker.onchange();
+    }
+    picker.onchange=updateRooms;
+    updateRooms();
     openMount.onclick=()=>{
-      const target=destination();
-      const members=membersFor(target);
-      try{if(addToExhibition(target,a,members,null))changed();}catch(error){alert(error.message);return;}
+      const target=destination(), members=membersFor(target);
+      try{
+        const modified=target.ids.includes(a.id) ? moveToRoom(target,members,a.id,roomPicker.value) :
+          addToExhibition(target,a,members,null,roomPicker.value);
+        if(modified)changed();
+      }catch(error){alert(error.message);return;}
       sid=target.id; aid=a.id; unmatchedEntry=null;
       deskTool="mount"; tab="佈展設定";
       render();
@@ -823,18 +837,22 @@ function layout(keepScene=false) {
     '<div class="desk-tool-tabs" role="tablist" aria-label="佈展工具">'+toolButtons+'</div>'+
     '<div id="layout-inspector" role="region" aria-label="佈展工具內容" tabindex="-1"><section id="desk-panel-inventory" class="inventory" role="tabpanel" aria-labelledby="desk-tab-inventory" data-desk-panel="inventory">'+
     inventoryMarkup+'</section><div id="form"></div></div></div></div>';
-  function addWork(chosen) {
+  const wallNames=["北牆","西牆","南牆","東牆"];
+  function addWork(chosen,room) {
     const work = db.arts.find(item => item.id === chosen);
     try {
       const anchor=a ?? (needsSelection && inventoryBrowser.preferred===chosen ? works[0] : null);
-      if (!work || !addToExhibition(s, work, works, anchor)) return;
+      if(!work)return;
+      const existing=s.ids.includes(chosen);
+      const modified=existing ? moveToRoom(s,works,chosen,room) : addToExhibition(s,work,works,anchor,room);
+      if(modified)changed();
+      if(existing)deskTool="position";
     }catch(error){alert(error.message);return;}
     if(needsSelection && chosen===inventoryBrowser.preferred)
       deskTool=["mount","light","position"].includes(requestedTool) ? requestedTool : "mount";
     aid = chosen;
     unmatchedEntry = null;
     Object.assign(inventoryBrowser, { available: false, preferred: null, query: "" });
-    changed();
     render();
     if(deskTool!=="inventory")return;
     const row = $('#wall-list button[aria-current="true"]');
@@ -857,7 +875,8 @@ function layout(keepScene=false) {
     }
     for(const el of app.querySelectorAll("[data-desk-panel]"))el.hidden=el.dataset.deskPanel!==key;
     if(key==="inventory" && !inventoryBound) {
-      bindInventory($("#desk-panel-inventory"), db.arts, s, inventoryBrowser, addWork, writePanelRoute);
+      bindInventory($("#desk-panel-inventory"), db.arts, s, inventoryBrowser, addWork, writePanelRoute,
+        {works,rooms:roomChoices(s,works),room:a?.room || defaultRoom(s,works),wallNames});
       inventoryBound = true;
     }
     writePanelRoute();
@@ -883,6 +902,8 @@ function layout(keepScene=false) {
     el.onchange = () => fn(el.value);
   }
   picker($("#ex"), db.shows, sid, (v) => {
+    openAvailableOnEntry=deskTool==="inventory" && inventoryBrowser.available;
+    inventoryBrowser.preferred=null;
     sid = v;
     render();
   });
@@ -904,7 +925,6 @@ function layout(keepScene=false) {
   }
   const reviewed=works.filter(w=>w.reviewed).length;
   $("#wall-progress").textContent="掛位已確認 "+reviewed+" / "+works.length;
-  const wallNames=["北牆","西牆","南牆","東牆"];
   artworkList($("#wall-list"),works,aid,chosen=>{
     activateTool("position",true);
     selectWork(chosen);
@@ -930,12 +950,12 @@ function layout(keepScene=false) {
       action.type="button";
       action.className="action";
       action.textContent="加入本展並編輯";
-      action.onclick=()=>addWork(waiting.id);
+      action.onclick=()=>addWork(waiting.id,$("#inventory-room").value);
       intro.append(title,"作品已在私人作品庫，尚未加入這個展覽。",action);
       $("#surface").replaceChildren(intro);
       return;
     }
-    $("#surface").textContent = works.length ? "這件公開作品無法對應目前的草稿，請從清單選擇要編輯的作品。" : "從作品清單的「可加入本展」選擇第一件作品。";
+    $("#surface").textContent = works.length ? "這件公開作品無法對應目前的草稿，請從清單選擇要編輯的作品。" : "從作品清單的「全部作品」選擇第一件作品。";
     return;
   }
   room = a.room;
@@ -1105,12 +1125,13 @@ function layout(keepScene=false) {
   const picks=works.filter(w=>!group.includes(w));
   const wallSelector='<label data-key="wall">展牆<select>'+wallNames.map((name,i)=>'<option value="'+i+'" '+(a.wall===i?'selected':'')+'>'+name+'</option>').join("")+'</select></label>';
   const placement =
+    '<label class="placement-room">'+(group.length>1?"連屏所在展間（整組移動）":"所在展間")+'<select id="move-room"></select></label>'+
     '<div id="position-pad" role="group" aria-label="作品位置微調"><div class="pad-caption"><strong>位置微調</strong><span>每次 5 公分</span></div>'+
     '<div class="nudge-keys">'+btn("left","← 左移")+btn("right","右移 →")+btn("up","↑ 升高")+btn("down","↓ 降低")+'</div></div>'+
     '<div class="desk-primary-fields">'+cm("x","水平位置（公分）",-100,100)+cm("y","掛點高度（公分）",0,height)+'</div>'+
     btn("review",a.reviewed?"重新標記待確認":"確認此作掛位")+
     (mode==="3D"?advanced("measures","量測明細",'<output class="wall-readout" aria-label="展牆量測"></output>'):"")+
-    advanced("placement","展牆、尺寸與旋轉",'<div class="fields">'+field(a,"room","展廳名稱",null,"text","required")+wallSelector+
+    advanced("placement","展牆、尺寸與旋轉",'<div class="fields">'+wallSelector+
       n("z","離牆距離（公尺）",0,3)+n("rotate","旋轉（度）",-180,180)+n("width","展出寬度（公尺）",.05,100)+n("height","展出高度（公尺）",.05,4.4)+'</div>'+btn("actualSize","按原作尺寸展示（1:1）"))+
     (picks.length?advanced("swap","交換掛位",'<label>交換對象<select id="swap-target">'+picks.map(w=>'<option value="'+esc(w.id)+'">'+esc(w.title)+' · '+esc(w.room)+'</option>').join("")+'</select></label>'+btn("swap","互換位置")):"")+
     (same.length>1?advanced("group","連屏組合",'<div class="panel-members">'+same.filter(o=>!o.groupId || o.groupId===a.groupId || o.id===aid).map(o=>
@@ -1121,6 +1142,17 @@ function layout(keepScene=false) {
     advanced("light-position","燈具位置",'<div class="fields">'+n("lx","水平位置（公尺）",-4,4)+n("ly","相對掛點高度（公尺）",-2,4)+n("lz","距牆（公尺）",.1,6)+'</div>');
   const existingReadout=keepScene ? $(".wall-readout") : null;
   $("#form").innerHTML=panel("position",placement)+panel("mount",'<fieldset id="mount-controls"><legend>作品裝裱</legend></fieldset>')+panel("light",lighting);
+  const moveRoom=$("#move-room");
+  moveRoom.replaceChildren(...roomChoices(s,works).map(name=>new Option(name,name)),new Option("新增展間…",""));
+  moveRoom.value=a.room;
+  moveRoom.onchange=()=>{
+    const room=moveRoom.value || prompt("新增展間名稱")?.trim();
+    moveRoom.value=a.room;
+    if(!room)return;
+    try {
+      if(moveToRoom(s,works,a.id,room)){changed();render();}
+    } catch(error){alert(error.message);}
+  };
   if(existingReadout)$(".wall-readout")?.replaceWith(existingReadout);
   showDeskRulers();
   const mountHost=$("#mount-controls");
@@ -1231,8 +1263,8 @@ function layout(keepScene=false) {
       a[k]=old;
       shift(group,k==="x"?value-old:0,k==="y"?value-old:0);
       viewer?.updatePlacements(group);
-    } else if(k==="wall" || k==="room") {
-      if(k==="wall")a.wall=Number(a.wall);
+    } else if(k==="wall") {
+      a.wall=Number(a.wall);
       group.forEach(o=>patch(o.id,{[k]:a[k]}));
     } else {
       patch(a.id, { [k]: a[k] });

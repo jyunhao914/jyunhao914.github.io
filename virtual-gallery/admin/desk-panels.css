@@ -98,3 +98,15 @@
 @media(pointer:coarse) {
   #wall-preview .surface-tools button,#wall-preview .desk-view-modes button {min-height:44px}
 }
+
+#inventory-room, #move-room {width:100%;min-width:0;min-height:44px;text-overflow:ellipsis}
+#available-works > small {display:block;margin:6px 0 12px;color:#506572;line-height:1.5}
+#available-list button {gap:9px;width:100%;text-align:left}
+#available-list .art-thumb {flex:none}
+#available-list button > span:nth-child(2) {min-width:0;overflow-wrap:anywhere}
+#available-list button small {white-space:normal;line-height:1.45}
+#available-list .inventory-add {flex:none;padding:5px 8px;background:#e8f1f0;border-radius:4px}
+#desk-panel-position .placement-room {display:grid;gap:4px;margin-bottom:12px}
+@media(max-width:640px) {
+  #library-mount-destination label, #library-mount-destination button {flex-basis:100%}
+}

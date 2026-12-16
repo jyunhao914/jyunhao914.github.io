@@ -1,5 +1,5 @@
 import {roomSize} from "../room-size.js?v=frame86";
-import {bounds} from "./wall-tools.js?v=frame86";
+import {bounds,members as panels,envelope} from "./wall-tools.js?v=frame86";
 import {wing,sectionName,relatedSections} from "../sections.js?v=studio85";
 import {resolveMount} from "./auto-mount.js?v=frame86";
 
@@ -8,9 +8,8 @@ const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
 
 // Work in the mounted envelope, including frame, batten, roller and rotation.
 // A label and a small gap must fit too. Never move an earlier placement.
-function wallPosition(work,roomWorks,size) {
+function wallPosition(work,roomWorks,size,mount) {
   const half=(work.wall%2 ? size.depth : size.width)-corner;
-  const mount=bounds({...work,x:0,y:0});
   const top=(!size.theme || size.theme==="ink")?3.54:size.height-.31;
   const minY=.15-mount.bottom,maxY=top-mount.top;
   if(maxY<minY)return null;
@@ -34,7 +33,27 @@ function wallPosition(work,roomWorks,size) {
   return nearest===undefined?null:{x:+nearest.toFixed(5),y:+y.toFixed(5)};
 }
 
-function locate(work,works) {
+const namedRooms=new Map([["calligraphy","書法展廳"],["ink-hall","水墨畫展廳"],["handscroll","長卷展廳"]]);
+const standardRooms=["主展廳","書法展廳","水墨畫展廳","映像廳","長卷展廳"];
+export function defaultRoom(show,works,fallback="主展廳") {
+  const named=namedRooms.get(show.id) || standardRooms.find(name=>name===show.title);
+  const counts=new Map();
+  for(const a of works)if(a.room)counts.set(a.room,(counts.get(a.room)||0)+1);
+  return named || [...counts].sort((a,b)=>b[1]-a[1])[0]?.[0] || fallback;
+}
+
+export function roomChoices(show,works) {
+  return [...new Set([defaultRoom(show,works),...works.map(a=>a.room),...standardRooms].filter(Boolean))];
+}
+
+// Prefer the occupied hanging run in the chosen room, irrespective of medium.
+function targetWall(works,room,fallback) {
+  const counts=new Map();
+  for(const a of works)if(a.room===room)counts.set(a.wall,(counts.get(a.wall)||0)+1);
+  return [...counts].sort((a,b)=>b[1]-a[1])[0]?.[0] ?? fallback ?? 0;
+}
+
+function locate(work,works,group=[work],exact=false) {
   const sections=new Map();
   for(const other of works) {
     const name=other.room||"主展廳";
@@ -45,12 +64,13 @@ function locate(work,works) {
   const byNumber=relatedSections(sections.keys(),work.room);
   let next=1;
   while(sections.has(sectionName(work.room,next)))next++;
-  const choices=new Set([work.room,...byNumber,sectionName(work.room,next)]);
-  const artBox=bounds({...work,x:0,y:0});
+  const choices=new Set(exact ? [work.room] : [work.room,...byNumber,sectionName(work.room,next)]);
+  const local=group.map(w=>({...w,x:w.x-work.x,y:w.y-work.y}));
+  const artBox=envelope(local);
   const monumental=artBox.right-artBox.left>=10;
   for(const room of choices) {
     const members=sections.get(room)||[];
-    if(members.length>=perSection || (members.length && monumental))continue;
+    if(members.length+group.length>perSection || (members.length && monumental))continue;
     if(members.some(a=>a.width>=10))continue;
     // Use the west wall only where it is solid. Keep window openings clear.
     const base=roomSize([{...work,room,x:0},...members]);
@@ -59,26 +79,53 @@ function locate(work,works) {
     for(const wall of order) {
       if(wall===1&&!solid)continue;
       const candidate={...work,room,wall};
-      const size=roomSize([{...candidate,x:0},...members]);
+      const size=roomSize([...local.map(w=>({...w,room,wall,y:w.y+work.y})),...members]);
       if(members.length && (size.theme==="panorama")!==(roomSize(members).theme==="panorama"))continue;
-      const placement=wallPosition(candidate,members,size);
+      const placement=wallPosition(candidate,members,size,artBox);
       if(placement)return {room,wall,...placement};
     }
   }
-  throw Error("這件作品的裝裱超出可用展牆，請確認作品尺寸。");
+  throw Error(exact ? "這個展間沒有足夠的連續牆面，請選擇其他展間或新增分區。" : "這件作品的裝裱超出可用展牆，請確認作品尺寸。");
 }
 
-export function addToExhibition(show,art,works,anchor) {
+export function moveToRoom(show,works,id,room) {
+  const work=works.find(w=>w.id===id);
+  if(!work || !room?.trim())throw Error("請選擇作品和展間。");
+  room=room.trim();
+  if(work.room===room)return false;
+  const group=panels(works,work);
+  const others=works.filter(w=>!group.includes(w));
+  const target={...work,room,wall:targetWall(others,room,work.wall)};
+  const placed=locate(target,others,group,true);
+  show.layout??={};
+  for(const item of group) {
+    const placement={...placed,x:+(placed.x+item.x-work.x).toFixed(5),y:+(placed.y+item.y-work.y).toFixed(5),reviewed:false};
+    show.layout[item.id]={...show.layout[item.id],...placement};
+  }
+  return true;
+}
+
+export function addToExhibition(show,art,works,anchor,requestedRoom) {
   if(show.ids.includes(art.id))return false;
   const layout=show.layout??={};
-  if(!Object.hasOwn(layout,art.id)) {
-    const work=resolveMount({...art,room:anchor?.room || art.room || "主展廳",wall:anchor?.wall??art.wall??0,
-      x:art.x??0,y:art.y??1.7});
-    const placement=locate(work,works);
-    if(art.reviewed)placement.reviewed=false;
-    const override=Object.fromEntries(Object.entries(placement).filter(([key,value])=>value!==art[key]));
-    if(Object.keys(override).length)Object.defineProperty(layout,art.id,{value:override,enumerable:true,writable:true,configurable:true});
+  const previous=Object.hasOwn(layout,art.id) ? layout[art.id] : null;
+  // Re-checking a removed work in exhibition management restores its saved hanging.
+  if(previous?.room && !requestedRoom) {
+    show.ids.push(art.id);
+    return true;
   }
+  const room=requestedRoom || anchor?.room || defaultRoom(show,works,art.room);
+  const wall=anchor?.room===room ? anchor.wall : targetWall(works,room,art.wall);
+  const work=resolveMount({...art,...previous,room,wall:wall??0,
+    x:previous?.x??art.x??0,y:previous?.y??art.y??1.7});
+  const placement=locate(work,works);
+  const override={...previous,...placement};
+  if(art.reviewed || previous?.reviewed)override.reviewed=false;
+  if(previous?.groupId && (previous.room!==placement.room || previous.wall!==placement.wall))override.groupId=null;
+  // Keep explicit room choices independent of subsequent library edits.
+  for(const key of Object.keys(placement))if((key!=="room" || !requestedRoom) && override[key]===art[key])delete override[key];
+  if(Object.keys(override).length || previous)
+    Object.defineProperty(layout,art.id,{value:override,enumerable:true,writable:true,configurable:true});
   show.ids.push(art.id);
   return true;
 }

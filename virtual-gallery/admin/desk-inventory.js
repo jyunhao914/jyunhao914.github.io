@@ -3,47 +3,55 @@ import { artworkList } from "./art-preview.js?v=wall24";
 export const inventoryMarkup = `
   <div class="inventory-sources" role="group" aria-label="作品來源">
     <button type="button" id="inventory-shown" aria-controls="included-works">本展作品</button>
-    <button type="button" id="inventory-available" aria-controls="available-works">可加入本展</button>
+    <button type="button" id="inventory-available" aria-controls="available-works">全部作品</button>
   </div>
   <div id="included-works"><p id="wall-progress"></p><p id="wall-capacity"></p><div id="wall-list"></div></div>
   <div id="available-works" hidden>
-    <small>新增作品會先找空位，展牆放滿或本區達 10 件時自動分區。已調整的掛位會保留。</small>
-    <label>搜尋可加入的作品<input id="available-query" type="search" placeholder="作品名、創作者或分類"></label>
+    <label>目標展間<select id="inventory-room"></select></label>
+    <small>共用作品庫 · 不限類別。加入只影響本展，滿 10 件或牆面不足時自動分區。</small>
+    <label>搜尋作品庫<input id="available-query" type="search" placeholder="作品名、創作者、分類或展間"></label>
     <div id="available-list"></div>
     <p id="available-empty" role="status" hidden></p>
   </div>`;
 
-export function bindInventory(panel, library, show, browser, onAdd, onSourceChange) {
+export function bindInventory(panel, library, show, browser, onAdd, onSourceChange, {works,rooms,room,wallNames}) {
   const get = selector => panel.querySelector(selector);
-  const members = new Set(show.ids);
-  const available = library.filter(work => !members.has(work.id)).reverse();
+  const members = new Map(works.map(w=>[w.id,w]));
+  const target = get("#inventory-room");
+  target.replaceChildren(...rooms.map(name=>new Option(name,name)));
+  target.value = room;
+  const available = [...library].reverse().sort((a,b)=>Number(members.has(a.id))-Number(members.has(b.id)));
   const preferred = available.findIndex(work => work.id === browser.preferred);
   if (preferred > 0) available.unshift(available.splice(preferred, 1)[0]);
   const shownButton = get("#inventory-shown"), availableButton = get("#inventory-available");
   shownButton.textContent = "本展作品（" + members.size + "）";
-  availableButton.textContent = "可加入本展（" + available.length + "）";
+  availableButton.textContent = "全部作品（" + available.length + "）";
   const query = get("#available-query"), list = get("#available-list");
   query.value = browser.query;
   function drawAvailable() {
     const term = browser.query.trim().toLocaleLowerCase();
     const matches = available.filter(work =>
-      [work.title, work.artist, work.category].join(" ").toLocaleLowerCase().includes(term)
+      [work.title, work.artist, work.category, work.type, members.get(work.id)?.room].join(" ").toLocaleLowerCase().includes(term)
     );
-    artworkList(list, matches, null, onAdd, work =>
-      [work.artist, work.type, work.category].filter(Boolean).join(" · ")
-    );
+    artworkList(list, matches, null, id=>onAdd(id,target.value), work => {
+      const current=members.get(work.id);
+      const location=current ? [current.room,wallNames[current.wall]].join(" · ") : "";
+      return [work.artist,work.type,work.category,location].filter(Boolean).join(" · ");
+    });
     for (const [index, button] of Array.from(list.children).entries()) {
       button.removeAttribute("aria-current");
-      button.setAttribute("aria-label", "將《" + matches[index].title + "》加入本展");
+      const work=matches[index], current=members.get(work.id);
       const label = document.createElement("span");
       label.className = "inventory-add";
-      label.textContent = "加入";
+      label.textContent = !current ? "加入" : current.room===target.value ? "編輯" : current.groupId ? "整組移入" : "移入";
+      button.setAttribute("aria-label", !current ? "將《"+work.title+"》加入本展" :
+        label.textContent+"《"+work.title+"》 · "+target.value);
       button.append(label);
     }
     const empty = get("#available-empty");
     empty.hidden = matches.length > 0;
     empty.textContent = matches.length ? "" : available.length ? "沒有符合搜尋的作品。" :
-      library.length ? "作品庫中的作品都已加入本展。" : "請先到作品資料庫上傳或新增作品。";
+      "請先到作品資料庫上傳或新增作品。";
   }
   function switchSource(availableOpen) {
     browser.available = availableOpen;
@@ -56,6 +64,7 @@ export function bindInventory(panel, library, show, browser, onAdd, onSourceChan
   }
   shownButton.onclick = () => { switchSource(false); onSourceChange(); };
   availableButton.onclick = () => { switchSource(true); onSourceChange(); };
+  target.onchange = drawAvailable;
   query.oninput = () => { browser.query = query.value; drawAvailable(); };
   switchSource(browser.available);
 }
