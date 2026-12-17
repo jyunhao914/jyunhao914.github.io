@@ -1,8 +1,8 @@
-import {access} from "./cloud.js?v=lobby93";
+import {access} from "./cloud.js?v=turn94";
 import {lobbyId,wallByName,wallCaption} from "../lobby-walls.js?v=lobby93";
 import {lobbyIssues} from "./lobby-placement.js?v=lobby93";
 import {detailButton} from "./mount-detail.js?v=collection90";
-import {watchDisplay} from "./display-status.js?v=lobby93";
+import {watchDisplay} from "./display-status.js?v=turn94";
 import {copyDraft,mergeDraft,resolveDraftConflicts} from "./draft-merge.js?v=sync89";
 import {samePublication} from "./publication.js?v=sync92";
 import {showRoster} from "./show-roster.js?v=collection90";
@@ -16,8 +16,8 @@ import {roomSize} from "../room-size.js?v=frame86";
 import { artworkList, artworkDetail } from "./art-preview.js?v=actions88";
 import { bindInventory, inventoryMarkup } from "./desk-inventory.js?v=lobby93";
 import { addToExhibition, moveToRoom, roomChoices, defaultRoom } from "./inventory-placement.js?v=lobby93";
-import { state, post, versions, exhibition, latestDraft, acceptVersion } from "./storage.js?v=lobby93";
-import { publicationController } from "./publication-controller.js?v=lobby93";
+import { state, post, versions, exhibition, latestDraft, acceptVersion } from "./storage.js?v=turn94";
+import { publicationController } from "./publication-controller.js?v=turn94";
 const $ = (s) => document.querySelector(s),
   app = $("#app"),
   status = $("#status"), saveState=$("#save-state");
@@ -29,7 +29,12 @@ const workspaceViews = {
   "備份與版本": "backup",
 };
 const requestedView = new URLSearchParams(location.search).get("view");
-let db = await state(),
+let db = await state((message,done,total)=>{
+    const meter=$("#open-progress");
+    $("#open-note").textContent=message;
+    if(total){meter.max=total;meter.value=done;}
+    else meter.removeAttribute("value");
+  }),
   baseline=copyDraft(db),
   tab = Object.keys(workspaceViews).find(name => workspaceViews[name] === requestedView) || (new URLSearchParams(location.search).has("show") ? "展覽管理" : "編輯庫"),
   sid = db.shows.find(s => s.id === new URLSearchParams(location.search).get("show"))?.id ?? db.shows.find(s=>s.id==="calligraphy")?.id ?? db.shows[0]?.id,
@@ -362,7 +367,7 @@ function syncWorkspaceNav() {
   for (const button of nav.children) button.setAttribute("aria-current", String(button.textContent === tab));
   document.title = tab + "｜虛擬策展工作室";
   const route = new URL(location.href);
-  route.searchParams.set("v","lobby93");
+  route.searchParams.set("v","turn94");
   if (tab !== "佈展設定") {
     for (const key of ["layout", "work", "panel"]) route.searchParams.delete(key);
   }
@@ -451,7 +456,7 @@ function mountedPreview(host,a,allow3D=false){
       }
       toggle.disabled=true;
       try{
-        const {gallery}=await import("../gallery.js?v=collection90");
+        const {gallery}=await import("../gallery.js?v=turn94");
         if(!host.isConnected)return;
         const stage=document.createElement("div");
         stage.id="stage";host.prepend(stage);
@@ -1189,8 +1194,9 @@ function layout(keepScene=false) {
     '<div class="desk-view-modes" role="group" aria-label="展牆視圖">'+btn("3D","3D 實景")+btn("2D","2D 展牆")+'</div>'+
     (mode==="3D" && a ? '<button id="ruler-toggle" aria-pressed="true">隱藏尺標</button>' : '')+
     btn("preview","參觀預覽")+'</div><div id="surface"></div>'+
+    '<div class="desk-gesture"></div>'+
     '</section>'+
-    '<div class="desk-sidebar"><div class="desk-work-picker"><label for="sel">本展作品</label><select id="sel"></select><button id="desk-edit">編輯作品</button><button id="add-art">＋ 選件</button></div>'+
+    '<div class="desk-sidebar"><div class="desk-work-picker"><label for="sel">本展作品</label><select id="sel"></select><button id="desk-edit">編輯作品</button><button id="add-art">＋ 加作品</button></div>'+
     '<div class="desk-tool-tabs" role="tablist" aria-label="佈展工具">'+toolButtons+'</div>'+
     '<div id="layout-inspector" role="region" aria-label="佈展工具內容" tabindex="-1"><section id="desk-panel-inventory" class="inventory" role="tabpanel" aria-labelledby="desk-tab-inventory" data-desk-panel="inventory">'+
     inventoryMarkup+'</section><div id="form"></div></div></div></div>';
@@ -1208,7 +1214,7 @@ function layout(keepScene=false) {
     if(!bar){
       bar=document.createElement("div");bar.className="lobby-wall-info";
       $("#surface").before(bar);
-      bar.innerHTML='<label for="lobby-wall">預覽牆面</label><select id="lobby-wall"></select><small></small><strong role="status"></strong>';
+      bar.innerHTML='<label for="lobby-wall">查看牆面</label><select id="lobby-wall"></select><small></small><strong role="status"></strong>';
     }
     const selector=$("#lobby-wall");
     selector.replaceChildren(...roomChoices(s,works).map(name=>new Option(wallTitle(name)+" · "+works.filter(w=>w.room===name).length+" 件",name)));
@@ -1248,6 +1254,12 @@ function layout(keepScene=false) {
   function activateTool(key,resetScroll=false) {
     deskTool=key;
     $(".hanging-desk").dataset.tool=key;
+    const allowMove=key==="position" || key==="inventory";
+    const gestures=$(".desk-gesture");
+    gestures.textContent=mode==="3D"
+      ? "拖空牆轉身"+(a ? (allowMove?"　拖作品移動":"　點作品選取"):"")+"　"+(matchMedia("(pointer:coarse)").matches?"雙指":"滾輪")+"拉近拉遠"
+      : (allowMove && a?"拖作品調整掛位　":"")+"切回 3D 可轉身";
+    gestures.hidden=!a&&!isLobby;
     $("#layout-inspector").dataset.tool=key;
     $("#layout-inspector").dataset.work=aid || "";
     for(const el of app.querySelectorAll("[data-desk-tool]")) {
@@ -1348,7 +1360,7 @@ function layout(keepScene=false) {
       if(mode==="3D"){
         surface.innerHTML='<div id="stage"><span class="stage-loading">正在開啟大廳…</span></div>';
         const t=token;
-        import("./lobby-editor.js?v=lobby93").then(({gallery})=>{
+        import("./lobby-editor.js?v=turn94").then(({gallery})=>{
           if(t===token)viewer=gallery($("#stage"),[],null,null,null,{room:lobbyWall});
         }).catch(e=>{if(t===token){error(e);mode="2D";render();}});
       }else{
@@ -1419,7 +1431,7 @@ function layout(keepScene=false) {
         showDeskRulers();
       };
       let t = token;
-      import(isLobby?"./lobby-editor.js?v=lobby93":"../gallery.js?v=collection90")
+      import(isLobby?"./lobby-editor.js?v=turn94":"../gallery.js?v=turn94")
         .then(({ gallery }) => {
           if (t !== token) return;
           viewer = gallery(
@@ -1537,10 +1549,10 @@ function layout(keepScene=false) {
   const original=db.arts.find(item=>item.id===a.id);
   let percentage=a.width/original.width*100;
   const scaled=Math.abs(a.height/original.height*100-percentage)<.001;
-  $("#wall-preview").insertAdjacentHTML("beforeend",'<section class="display-size" aria-label="展牆作品尺寸"><label for="display-scale">展出比例</label>'+
+  $("#wall-preview").insertAdjacentHTML("beforeend",'<section class="display-size" aria-label="展牆作品尺寸"><label for="display-scale">作品縮放</label>'+
     btn("smaller","−")+'<input type="range" aria-label="等比例縮放牆上作品" id="size-slider" min="10" max="250" step="1" value="'+percentage+'">'+btn("larger","＋")+
     '<div><input type="number" min="0.1" max="10000" step="any" inputmode="decimal" id="display-scale" required placeholder="自訂" value="'+(scaled ? +percentage.toFixed(3):"")+'">%</div>'+
-    btn("actualSize","原作 1:1")+'<output id="scale-note" role="status">原作 '+cmText(original)+'　展出 '+cmText(a)+'</output></section>');
+    btn("actualSize","還原 1:1")+'<output id="scale-note" role="status">原作 '+cmText(original)+'　展出 '+cmText(a)+'</output></section>');
   function cmText(item){return +(item.width*100).toFixed(2)+" × "+ +(item.height*100).toFixed(2)+" cm";}
   const placement =
     '<label class="placement-room">'+(isLobby?(group.length>1?"移動整組至":"移動作品至"):(group.length>1?"連屏所在展間（整組移動）":"所在展間"))+'<select id="move-room"></select></label>'+

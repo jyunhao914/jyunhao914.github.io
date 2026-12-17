@@ -1,4 +1,4 @@
-import {access,cloud,cloudRead,cloudWrite,setOwner} from "./cloud.js?v=lobby93";
+import {access,cloud,cloudRead,cloudWrite,setOwner} from "./cloud.js?v=turn94";
 import {lobbyId} from "../lobby-walls.js?v=lobby93";
 import {lobbyIssues} from "./lobby-placement.js?v=lobby93";
 import {indexPhotos,comparisonView,splitImages,commitImages} from "./public-images.js?v=sync92";
@@ -122,18 +122,18 @@ async function expand(raw,sha){
   return result;
 }
 const pointer="virtual-gallery/drive-1";
-async function fromDrive(rev,version){
-  const result=await cloudRead(rev,version);
+async function fromDrive(rev,version,progress){
+  const result=await cloudRead(rev,version,progress);
   if(result){validate(result.data);await indexPhotos(result.data.arts);}
   return result;
 }
-async function file(ref) {
-  if(access.drive)return fromDrive(undefined,ref);
+async function file(ref,progress) {
+  if(access.drive)return fromDrive(undefined,ref,progress);
   const meta=await draftMeta(ref),raw=await blobData(privateRepo,meta);
   if(raw.format===pointer){
     if(stateSha && !access.drive)throw Error("儲存位置已切換至 Google 雲端硬碟，請重新開啟工作室。");
     access.drive=true;
-    return fromDrive();
+    return fromDrive(undefined,undefined,progress);
   }
   return expand(raw,meta.sha);
 }
@@ -165,9 +165,9 @@ export async function activateDrive(){
   }
   await cloud("activate",{rev:loadedRevision});
 }
-export async function state() {
+export async function state(progress) {
   if(access.owner)await guard();
-  let result = await file();
+  let result = await file(undefined,progress);
   acceptVersion(result);
   return result.data;
 }

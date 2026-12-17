@@ -733,6 +733,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     return true;
   }
   canvas.addEventListener("pointerdown",e=>{
+    if(e.button!==0)return;
     wheelZoom=null;
     if(e.pointerType==="touch") {
       if(drag && !fingers.has(drag.pointer))return;
@@ -848,6 +849,11 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       panTo(reading.x - 0.35 * dx * panWidth / canvas.clientWidth);
     } else if (drag.gesture === "look") {
       if (drag.dist > 5) { travel=null; stopInspection(); }
+      else return;
+      if(!drag.looking){
+        drag.looking=true;
+        dx=e.clientX-drag.startX;dy=e.clientY-drag.startY;
+      }
       const sensitivity=e.pointerType==="touch" && !onMove
         ? T.MathUtils.clamp(Math.PI*.68/Math.max(1,canvas.clientWidth),.003,.0065)
         : .003;
@@ -1098,10 +1104,10 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   if (onMove) {
     const reset=document.createElement("button");
     reset.type="button";
-    reset.textContent="回到預設";
+    reset.textContent="對準作品";
     reset.setAttribute("aria-keyshortcuts","R");
     reset.style.cssText="position:absolute;right:8px;top:8px;z-index:2";
-    reset.onclick=tools?.mountPreview ? ()=>focus(0) : resetView;
+    reset.onclick=()=>focus(editorSelection);
     host.append(reset);
   }
   const arrowTapMs=180, arrowStep=.12/.9, arrowPrecision=.18/.9;
@@ -1136,7 +1142,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     if(!e.repeat && !onMove)host.dispatchEvent(new Event("gallerynavigate"));
     if(code==="Space") { spaceHeld=true; return; }
     if(keys.has(code) || (code==="KeyR" && e.repeat)) return;
-    if(code==="KeyR"){resetView();return;}
+    if(code==="KeyR"){if(onMove)focus(editorSelection);else resetView();return;}
     keys.set(code,{start:performance.now(),moved:false,applied:0,action:actionFor(code),mixed:false});
   }
   window.addEventListener("keydown", key, {signal});

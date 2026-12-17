@@ -88,24 +88,51 @@ async function upload(url,title){
   const ref={$drive:id,sha,type};
   remember(url,ref);return ref;
 }
-async function transform(node,pack,title="工作室"){
+async function packFiles(node,title="工作室"){
   if(!node||typeof node!=="object")return;
   for(const [k,v] of Object.entries(node)){
-    if(pack&&typeof v==="string"&&/^data:[^,]+;base64,/.test(v))node[k]=await upload(v,node.title||title);
-    else if(!pack&&v?.$drive)node[k]=await load(v);
-    else await transform(v,pack,node.title||title);
+    if(typeof v==="string"&&/^data:[^,]+;base64,/.test(v))node[k]=await upload(v,node.title||title);
+    else await packFiles(v,node.title||title);
   }
 }
-export async function cloudRead(rev,version){
+export async function cloudRead(rev,version,progress){
+  progress?.("正在讀取 Google 雲端資料庫…");
   const {data}=await cloud("read",{rev,version});
   if(!data)return null;
-  await transform(data,false);
+  // Resolve each distinct original once. Limit in-flight base64 buffers on phones.
+  const files=new Map();
+  function collect(node){
+    if(!node || typeof node!=="object")return;
+    for(const [k,v] of Object.entries(node)){
+      if(!v?.$drive){collect(v);continue;}
+      const key=JSON.stringify([v.$drive,v.sha,v.type]);
+      if(!files.has(key))files.set(key,{ref:v,slots:[]});
+      files.get(key).slots.push({node,k});
+    }
+  }
+  collect(data);
+  const queue=files.values();
+  let done=0;
+  function report(){
+    if(files.size)progress?.("正在核對雲端原檔　"+done+" / "+files.size,done,files.size);
+  }
+  async function worker(){
+    for(const {ref,slots} of queue){
+      const url=await load(ref);
+      for(const {node,k} of slots)node[k]=url;
+      done++;report();
+    }
+  }
+  report();
+  const count=globalThis.matchMedia?.("(pointer:coarse)").matches?2:3;
+  await Promise.all(Array.from({length:Math.min(files.size,count)},worker));
+  progress?.("正在開啟工作室…");
   return {data,sha:"drive-"+data.rev,refs:new Map()};
 }
 export async function cloudWrite(input,rev){
   const data=structuredClone(input);
   data.rev=rev+1;
-  await transform(data,true);
+  await packFiles(data);
   const result=await cloud("save",{data,rev});
   if(result.rev!==data.rev)throw Error("雲端儲存結果待核對。");
   return result.rev;

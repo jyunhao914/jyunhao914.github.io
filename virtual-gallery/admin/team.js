@@ -1,5 +1,5 @@
-import {access,cloud} from "./cloud.js?v=lobby93";
-import {activateDrive} from "./storage.js?v=lobby93";
+import {access,cloud} from "./cloud.js?v=turn94";
+import {activateDrive} from "./storage.js?v=turn94";
 
 export function openTeam(flush){
   if(!access.owner)return;

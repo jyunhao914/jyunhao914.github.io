@@ -12,7 +12,7 @@ export function gallery(host,works,onPick,onMove,unused,tools){
   return {...viewer.editView,dispose:()=>viewer.dispose(true),setPaused:viewer.setPaused};
 
   function editor({canvas,camera,artwork,listen,invalidate}){
-    canvas.setAttribute("aria-label",wall.name+"，拖曳作品調整掛位，雙指或滾輪縮放");
+    canvas.setAttribute("aria-label",wall.name+"，拖空牆轉身，在位置面板拖作品調整掛位，雙指或滾輪縮放視角");
     canvas.removeAttribute("aria-keyshortcuts");
     const entries=artwork?.entries || [],ray=new T.Raycaster();
     const rulers=entries.length && tools.makeRulers(T,host,works,entries.map(e=>e.g),camera);
@@ -20,9 +20,19 @@ export function gallery(host,works,onPick,onMove,unused,tools){
     const normal=new T.Vector3(Math.sin(wall.yaw),0,Math.cos(wall.yaw));
     const pointers=new Map();
     let selected=0,drag,pinch;
+    // Turn around the viewer’s eye, independent of hanging coordinates.
+    function look(e){
+      const dx=e.clientX-drag.event.clientX,dy=e.clientY-drag.event.clientY;
+      if(!drag.moved && Math.hypot(dx,dy)<4)return;
+      const step=(e.pointerType==="touch" ? T.MathUtils.clamp(2.1/canvas.clientWidth,.003,.0065) : .0034)/Math.max(1,camera.zoom);
+      camera.rotation.y-=dx*step;
+      camera.rotation.x=T.MathUtils.clamp(camera.rotation.x-dy*step*.9,-1.13,1.13);
+      drag.event=e;drag.moved=true;
+      project();
+    }
     const toolsBar=document.createElement("div");
     toolsBar.className="lobby-angles";
-    for(const [text,action] of [["看整牆",()=>frame()],["正面",()=>frame(true)],["側看",()=>frame(true,true)]]){
+    for(const [text,action] of [["看整牆",()=>frame()],["對準作品",()=>frame(true)],["側看",()=>frame(true,true)]]){
       if(!works.length && text!=="看整牆")continue;
       const b=document.createElement("button");
       b.type="button";b.textContent=text;listen(b,"click",action);toolsBar.append(b);
@@ -63,7 +73,10 @@ export function gallery(host,works,onPick,onMove,unused,tools){
       camera.zoom=T.MathUtils.clamp(camera.zoom*factor,.75,9);
       project();
       const after=onPlane(point,.1);
-      if(before && after){camera.position.add(before.sub(after));project();}
+      // A wall behind the viewer, or almost edge-on, is not a safe zoom anchor.
+      if(before && after && before.distanceTo(camera.position)<wall.retreat*2){
+        camera.position.add(before.sub(after));project();
+      }
     }
     listen(canvas,"wheel",e=>{
       e.preventDefault();
@@ -81,6 +94,10 @@ export function gallery(host,works,onPick,onMove,unused,tools){
     function end(cancel=false){
       const d=drag; drag=null;
       if(!d)return;
+      if(!d.move){
+        if(!cancel && !d.moved && d.a)onPick(d.a);
+        return;
+      }
       if(cancel){d.move?.(0,0);sync();return;}
       if(d.moved)onMove(d.a,d.members);
       else onPick(d.a);
@@ -90,9 +107,8 @@ export function gallery(host,works,onPick,onMove,unused,tools){
       canvas.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId,e);
       if(pointers.size>1){end(true);pinch=pair();return;}
-      if(!artwork)return;
-      const hit=cast(e).intersectObjects(artwork.targets,false)[0];
-      if(!hit)return;
+      const hit=artwork && cast(e).intersectObjects(artwork.targets,false)[0];
+      if(!hit){drag={event:e};return;}
       selected=artwork.targets.indexOf(hit.object);
       const {a,mount}=entries[selected],depth=.07+(a.z||0)+mount.userData.spec.frontZ;
       const members=tools.members(works,a);
@@ -106,7 +122,9 @@ export function gallery(host,works,onPick,onMove,unused,tools){
       if(pointers.size>1){
         const next=pair();zoom(next,next.distance/pinch.distance,pinch);pinch=next;return;
       }
-      if(!drag?.move || !drag.start)return;
+      if(!drag)return;
+      if(!drag.move){look(e);return;}
+      if(!drag.start)return;
       if(!drag.moved && Math.hypot(e.clientX-drag.event.clientX,e.clientY-drag.event.clientY)<3)return;
       const p=onPlane(e,drag.depth);
       if(!p)return;

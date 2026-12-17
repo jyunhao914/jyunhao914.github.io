@@ -28,7 +28,7 @@ export function visitorGuide(getView,startTour) {
   const steps={
     grounds:["從戶外入館","點入口前的「進入大廳」，鏡頭會帶你沿步道走進室內。"],
     lobby:["在大廳選一個展廳","點導覽牌上的廳名入場，也可以從「展廳名錄」選擇。"],
-    room:["走到作品面前","點作品走近欣賞。輕點空牆可叫出觀賞點，右側「調整」可直接改變觀看角度。"],
+    room:["走到作品面前","點作品走近欣賞。輕點空牆可叫出觀賞點，右側「視角與速度」可直接改變觀看角度。"],
     catalogue:["從作品清單出發","選擇展覽，點「進入 3D 展廳」開始參觀。"]
   };
   let opener=null, refreshTimer, lastZone;
@@ -44,7 +44,7 @@ export function visitorGuide(getView,startTour) {
       lastZone=zone;
     }
     const eye=controller?.eyeLevel;
-    height.disabled=pitch.disabled=byId("quickLeft").disabled=byId("quickRight").disabled=byId("quickLevel").disabled=!eye;
+    height.disabled=pitch.disabled=byId("quickLevel").disabled=!eye;
     byId("quickRoomActions").hidden=zone!=="room";
     byId("quickPoints").disabled=!controller?.showWaypoints;
     byId("quickNext").disabled=!controller?.next;
@@ -106,12 +106,8 @@ export function visitorGuide(getView,startTour) {
     if(event.detail===0)byId("quickClose").focus({preventScroll:true});
   };
   byId("quickClose").onclick=()=>closeQuick(true);
-  for(const [id,degrees] of [["quickLeft",15],["quickRight",-15]]){
-    byId(id).onclick=()=>{
-      const view=getView().controller;
-      if(view)view.setViewAngles(view.eyeLevel.pitch,degrees);
-      sync();
-    };
+  for(const id of ["stage","lobbyStage"]){
+    byId(id).addEventListener("pointerdown",()=>closeQuick(),true);
   }
   byId("quickLevel").onclick=()=>{getView().controller?.setViewAngles(0);sync();};
   byId("quickPoints").onclick=()=>{

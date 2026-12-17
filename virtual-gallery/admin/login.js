@@ -1,16 +1,20 @@
-import {beginGoogle,googleLogin,driveLogout,access} from "./cloud.js?v=lobby93";
-import { login } from "./storage.js?v=lobby93";
+import {beginGoogle,googleLogin,driveLogout,access} from "./cloud.js?v=turn94";
+import { login } from "./storage.js?v=turn94";
 import { authorize, restore, signOut, accessToken, deviceSaveFailed, keys } from "./oauth.js?v=frame86";
 const $ = (id) => document.getElementById(id);
 let studio;
 async function show(value,provider) {
   if(access.owner)await login(value,provider);
   $("key").value = "";
-  studio=await import("./studio.js?v=lobby93");
+  $("status").textContent="已登入";
+  $("open-note").textContent="正在讀取私人作品庫…";
+  $("open-progress").hidden=false;
+  $("login").classList.add("loading");
+  studio=await import("./studio.js?v=turn94");
   $("login").hidden = true;
   if(access.owner){
     $("team").hidden=false;
-    $("team").onclick=async()=>{const {openTeam}=await import("./team.js?v=lobby93");openTeam(studio.saveBeforeLogout);};
+    $("team").onclick=async()=>{const {openTeam}=await import("./team.js?v=turn94");openTeam(studio.saveBeforeLogout);};
   }
   $("logout").hidden = false;
   $("status").textContent = deviceSaveFailed ? "已登入，瀏覽器未允許記住裝置。" : "草稿已儲存";
@@ -24,11 +28,18 @@ async function run(fn) {
       await driveLogout();
       Object.assign(access,{owner:true,library:true,layout:true,drive:false});
     }
+    if($("login").classList.contains("loading")){
+      $("login").classList.remove("loading");
+      $("open-progress").hidden=true;
+      $("open-note").textContent=e.message;
+      $("open-retry").hidden=false;
+    }
     $("status").textContent = e.message;
   } finally {
     $("google-account").disabled = $("account").disabled = $("signin").disabled = false;
   }
 }
+$("open-retry").onclick=()=>location.reload();
 $("google-account").onclick=()=>run(beginGoogle);
 $("account").onclick = () => run(()=>authorize($("remember-device").checked));
 $("signin").onclick = () => run(() => show($("key").value.trim()));

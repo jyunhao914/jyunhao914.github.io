@@ -372,7 +372,7 @@
   <link rel="stylesheet" href="../typography.css?v=hall34">
   <link rel="stylesheet" href="./mount-studio.css?v=frame86">
   <link rel="stylesheet" href="./collection.css?v=collection90">
-  <link rel="stylesheet" href="./workbench.css?v=lobby93">
+  <link rel="stylesheet" href="./workbench.css?v=turn94">
   <header class="studio-header">
     <strong class="studio-brand"><i class="studio-emblem" aria-hidden="true"></i>虛擬策展工作室</strong>
     <div id="save-state"><span id="status" role="status">正在開啟策展後台…</span><button data-save-retry hidden>重試儲存</button></div>
@@ -384,7 +384,9 @@
     <div id="login">
       <figure class="login-art"><figcaption>普明（雪窗）《風竹圖》局部</figcaption></figure>
       <div class="login-form"><h1>登入策展工作室</h1>
-      <p>管理私人作品、佈展與上架。</p>
+      <p id="open-note" role="status">擁有者使用 GitHub，受邀管理員使用 Google。</p>
+      <progress id="open-progress" aria-label="開啟工作室" hidden></progress>
+      <button id="open-retry" type="button" hidden>重新讀取工作室</button>
       <label class="remember-choice"><input id="remember-device" type="checkbox" checked>在這台裝置保留 GitHub 登入 30 天</label>
       <button id="account" class="action" disabled>使用 GitHub 帳號登入</button>
 
@@ -408,5 +410,5 @@
     <div class="preview-heading"><button id="closePreview">返回佈展</button><strong id="previewTitle"></strong></div>
     <iframe title="草稿預覽" allowfullscreen></iframe>
   </dialog>
-  <script type="module" src="./login.js?v=lobby93"></script>
+  <script type="module" src="./login.js?v=turn94"></script>
 </html>
