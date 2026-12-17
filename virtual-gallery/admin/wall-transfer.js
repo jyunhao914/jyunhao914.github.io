@@ -1,5 +1,5 @@
 import {lobbyWalls} from "../lobby-walls.js?v=lobby93";
-import {members, bounds, envelope} from "./wall-tools.js?v=walls95";
+import {members, bounds, envelope} from "./wall-tools.js?v=paper96";
 
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const overlaps=(a,b)=>a.left<b.right-.0001 && a.right>b.left+.0001 &&

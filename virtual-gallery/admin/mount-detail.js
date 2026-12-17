@@ -1,5 +1,5 @@
-import {paintWallMount} from "./mount-editor.js?v=walls95";
-import {bounds} from "./wall-tools.js?v=walls95";
+import {paintWallMount} from "./mount-editor.js?v=paper96";
+import {bounds} from "./wall-tools.js?v=paper96";
 
 // Draw the original image at layout size. No canvas resampling, preview JPEG
 // or enlarged WebGL screenshot. The frame uses the same units as the wall.

@@ -1,6 +1,6 @@
 import {recommendMount} from "./auto-mount.js?v=walls95";
 import { mountChoices } from "../mount-fields.js?v=walls95";
-import { mountSpec, mountKind, frameProfiles, scrollBands, handscrollBands, albumPanels, mirrorBands } from "../mount-spec.js?v=walls95";
+import { mountSpec, mountKind, frameProfiles, scrollBands, handscrollBands, albumPanels, mirrorBands } from "../mount-spec.js?v=paper96";
 
 const framePalettes = [
   ["胡桃與暖白", { frameColor: "#624532", matColor: "#f3ebd9" }],
@@ -610,12 +610,13 @@ export function paintWallMount(button, art) {
     cut(spec.rodColor,core.x,core.y,core.w,core.h);
     cut(spec.accentColor,cover.x,cover.y,cover.w,cover.h);
   } else if (spec.isScroll) {
-    layer(m, m, spec.topBorder, spec.bottomBorder, spec.silkColor);
+    const upper=spec.head-spec.h/2,lower=-spec.foot-spec.h/2;
+    layer(m, m, upper, lower, spec.silkColor);
     scrollBands(spec,cut);
     const cap = spec.battenHeight / 2;
-    layer(m, m, spec.topBorder + cap, -art.height - spec.topBorder + cap, spec.rodColor);
+    layer(m, m, upper + cap, -art.height - upper + cap, spec.rodColor);
     const rod = spec.rodDiameter;
-    const rollerTop = -art.height - spec.bottomBorder + rod / 2, rollerBottom = spec.bottomBorder + rod / 2;
+    const rollerTop = -art.height - lower + rod / 2, rollerBottom = lower + rod / 2;
     layer(m + spec.finialLength, m + spec.finialLength, rollerTop, rollerBottom, spec.rodColor);
     layer(m, m, rollerTop, rollerBottom, spec.silkColor);
   } else {

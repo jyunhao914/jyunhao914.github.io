@@ -38,7 +38,8 @@ export function mountKind(name) {
   return name==="框內掛軸" ? "掛軸" : name;
 }
 export function mountSpec(a) {
-  const w=number(a.width,1), h=number(a.height,1);
+  // Keep invalid legacy dimensions out of geometry and UV divisors.
+  const w=number(a.width,1)||1, h=number(a.height,1)||1;
   const isAcrylic=a.mount==="壓克力面裱", isBoard=isAcrylic || a.mount==="無框板裱";
   const isScroll=mountKind(a.mount) === "掛軸", isHandscroll=a.mount === "手卷";
   const frame=isBoard || isScroll || isHandscroll ? "無框" : select(a.frame,["木框","金屬框","無框"]);
@@ -51,12 +52,13 @@ export function mountSpec(a) {
   const isAlbum=a.mount==="冊頁", isMirror=a.mount==="鏡片";
   const frameWidth=!isScroll && !isHandscroll && !isAlbum && frame!=="無框" ? number(a.frameWidth,.06) : 0;
   const mat=isBoard ? 0 : number(a.mat,.07);
-  const depth=isBoard ? boardThickness+(isAcrylic ? acrylicThickness : 0) : isScroll ? number(a.rodDiameter,.054)+.002 : isHandscroll ? .05 : number(a.depth,.05);
+  const depth=isBoard ? boardThickness+(isAcrylic ? acrylicThickness : 0) : isScroll ? number(a.rodDiameter,.054)+.002 : isHandscroll ? .05 : Math.max(.001,number(a.depth,.05));
   const topBorder=number(a.topBorder,.29), bottomBorder=number(a.bottomBorder,.19);
   const rodDiameter=number(a.rodDiameter,.054);
-  const scrollWidth=w+mat*2, scrollHeight=h+topBorder+bottomBorder;
-  const head=h/2+topBorder, foot=-h/2-bottomBorder;
   const battenHeight=Math.min(.025,rodDiameter*.26);
+  // With no border the batten and roller meet the paper at their edges.
+  const head=h/2+Math.max(topBorder,battenHeight/2), foot=-h/2-Math.max(bottomBorder,rodDiameter/2);
+  const scrollWidth=w+mat*2, scrollHeight=head-foot;
   const finialLength=rodDiameter*(.05/.054);
   const rect=(w,h,y=0,x=0)=>({w,h,x,y});
   const handscrollStyle=select(a.handscrollStyle,["大鑲手卷","撞邊手卷","套邊手卷"]);
@@ -115,7 +117,8 @@ export function mountSpec(a) {
   const surfaceCover=select(a.surfaceCover,["原材","包膜"]), filmPattern=select(a.filmPattern,["素色","木紋","髮絲紋","織紋"]);
   const metalFinish=select(a.metalFinish,mountChoices.metalFinish);
   const railTexture=select(a.railTexture,mountChoices.railTexture);
-  const railScale=number(a.railScale,1),matScale=number(a.matScale,1);
+  const pitch=v=>Math.min(4,Math.max(.25,number(v,1)));
+  const railScale=pitch(a.railScale),matScale=pitch(a.matScale);
   const surfaceSheen=Math.min(1,number(a.surfaceSheen,a.finish==="亮面" ? .85 : .19));
   const matMaterial=select(a.matMaterial,mountChoices.matMaterial), silkPattern=select(a.silkPattern,["織錦","素絹","花綾","細麻"]);
   const rodMaterial=select(a.rodMaterial,["木軸","銅軸","漆軸"]);

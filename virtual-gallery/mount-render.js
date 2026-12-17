@@ -1,5 +1,5 @@
 import * as T from "./vendor/three.module.js";
-import {mountSpec,scrollBands,handscrollBands,albumPanels,mirrorBands,frameProfiles} from "./mount-spec.js?v=walls95";
+import {mountSpec,scrollBands,handscrollBands,albumPanels,mirrorBands,frameProfiles} from "./mount-spec.js?v=paper96";
 
 // Average colours sampled from the mounting textiles and wood, visible during the first draw.
 const mountColours={"ash":"#dadada", "brocade":"#e0e0e0", "brush":"#f1f1f1", "cotton":"#efefef", "floral-twill":"#e6e6e6", "linen":"#dedede", "mottled-paper":"#ede8d9", "oak":"#d8d8d8", "plain-silk":"#ededed", "teak":"#dbdbdb", "walnut":"#dadada"};
@@ -60,6 +60,46 @@ function openSupport(w,h,d){
   return geo;
 }
 
+function spacerInset(s){return Math.min(.018,s.w*.07,s.h*.07,s.floatLift);}
+
+// Verify each assembled mount once, before it reaches the GPU. New templates
+// and imported settings must also leave the picture opening clear. Retain
+// sides, backs, transparent glazing and the reveal under a raised box print.
+// The movable hanging rig is positioned separately, above the mount in align().
+function protectOpening(group,s){
+  const bounds=new T.Box3(),opening=new T.Box3(),tri=new T.Triangle();
+  const {a,b,c}=tri;
+  const eps=Math.max(1,s.w,s.h)*1e-6;
+  let removed=0;
+  for(const mesh of group.children){
+    if(!mesh.isMesh || mesh.material.transparent)continue;
+    const g=mesh.geometry, p=g.attributes.position, idx=g.index?.array;
+    const inset=eps+(mesh.name==="box-backboard" ? spacerInset(s) : 0);
+    opening.min.set(-s.w/2+inset,-s.h/2+inset,s.panelWallZ-eps);
+    opening.max.set(s.w/2-inset,s.h/2-inset,s.frontZ+eps);
+    mesh.updateMatrix();
+    if(!g.boundingBox)g.computeBoundingBox();
+    if(!bounds.copy(g.boundingBox).applyMatrix4(mesh.matrix).intersectsBox(opening))continue;
+    const count=idx?.length??p.count;
+    let keep;
+    for(let i=0;i<count;i+=3){
+      const u=idx?idx[i]:i,v=idx?idx[i+1]:i+1,w=idx?idx[i+2]:i+2;
+      a.fromBufferAttribute(p,u).applyMatrix4(mesh.matrix);
+      b.fromBufferAttribute(p,v).applyMatrix4(mesh.matrix);
+      c.fromBufferAttribute(p,w).applyMatrix4(mesh.matrix);
+      const area=(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+      const side=area>0 ? T.FrontSide : T.BackSide;
+      if(area && (mesh.material.side===side || mesh.material.side===T.DoubleSide) &&
+          opening.intersectsTriangle(tri)){
+        keep??=Array.from({length:i},(_,j)=>idx?idx[j]:j);
+        removed++;
+      }else if(keep)keep.push(u,v,w);
+    }
+    if(keep){g.setIndex(keep);g.clearGroups();}
+  }
+  return removed;
+}
+
 function putMesh(group,name,geometry,material) {
   const mesh=new T.Mesh(geometry,material);
   mesh.name=name;
@@ -72,7 +112,8 @@ function shapeBuffer() {
   return {
     quad(p,t,shade=1) {
       for(const i of [0,1,2,0,2,3]) {
-        pos.push(...p[i]); uv.push(...t[i]); colors.push(shade,shade,shade);
+        const tone=Array.isArray(shade)?shade[i]:shade;
+        pos.push(...p[i]); uv.push(...t[i]); colors.push(tone,tone,tone);
       }
     },
     geometry() {
@@ -113,8 +154,10 @@ function cutMat(s,tile,bevel) {
   const loop=(l,r,b,t,z)=>[[-s.w/2-l,-s.h/2-b,z],[s.w/2+r,-s.h/2-b,z],
     [s.w/2+r,s.h/2+t,z],[-s.w/2-l,s.h/2+t,z]];
   const outer=[s.matLeft,s.matRight,s.matBottom,s.matTop];
+  // Stop the inner cut at the paper. A return below the paper is hidden
+  // by its support and can bleed over a miniature when viewed far away.
   const rings=[loop(...outer,base),loop(...outer,top),
-    loop(...outer.map(x=>Math.min(x,bevel)),top),loop(0,0,0,0,s.faceZ),loop(0,0,0,0,base)];
+    loop(...outer.map(x=>Math.min(x,bevel)),top),loop(0,0,0,0,s.faceZ)];
   for(let i=0;i<4;i++) {
     if(![s.matBottom,s.matRight,s.matTop,s.matLeft][i])continue;
     const j=(i+1)%4;
@@ -132,6 +175,33 @@ function panel(w,h,z,tile) {
   for(let i=0;i<position.count;i++) uv.setXY(i,position.getX(i)/tile[0],position.getY(i)/tile[1]);
   g.translate(0,0,z);
   return g;
+}
+
+// Cut one sheet into disjoint rectangles. The picture owns the opening
+// even with zero/asymmetric margins. Decorative inlays replace cloth at
+// the same surface, so there is no second print-sized triangle behind it.
+function cutSheet(s,bounds,cuts,emit,step=Infinity) {
+  const [l,r,b,t]=bounds;
+  const regions=cuts.slice().reverse();
+  function axis(min,max,half,lo,hi) {
+    const stops=[min,max,-half,half,...cuts.flatMap(p=>[p[lo],p[hi]])];
+    if(Number.isFinite(step))for(let i=1;i*step<max-min;i++)stops.push(min+i*step);
+    return [...new Set(stops.filter(v=>v>=min && v<=max).map(Math.fround))].sort((a,b)=>a-b);
+  }
+  const xs=axis(l,r,s.w/2,"l","r"),ys=axis(b,t,s.h/2,"b","t");
+  for(let i=1;i<xs.length;i++)for(let j=1;j<ys.length;j++){
+    const x=(xs[i-1]+xs[i])/2,y=(ys[j-1]+ys[j])/2;
+    if(Math.abs(x)<s.w/2 && Math.abs(y)<s.h/2)continue;
+    const patch=regions.find(p=>x>p.l && x<p.r && y>p.b && y<p.t);
+    emit(patch,[[xs[i-1],ys[j-1]],[xs[i],ys[j-1]],[xs[i],ys[j]],[xs[i-1],ys[j]]]);
+  }
+}
+function openPanel(hole,rect,z,tile) {
+  const shape=shapeBuffer(),{x,y,w,h}=rect;
+  cutSheet(hole,[x-w/2,x+w/2,y-h/2,y+h/2],[],(_,points)=>{
+    shape.quad(points.map(([u,v])=>[u,v,z]),points.map(([u,v])=>[(u-x)/tile[0],(v-y)/tile[1]]));
+  });
+  return shape.geometry();
 }
 
 // Bring a join, the cut opening and a portion of the image into one shot.
@@ -221,14 +291,21 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
   }
   function boxInterior(g,s) {
     const width=s.innerW,height=s.innerH;
-    putMesh(g,"box-backboard",panel(width,height,s.boxFloorZ,matPitch(s.matMaterial,s.matScale)),matFinish(s.matMaterial,s.matColor));
+    // The riser occupies the opening. Retain the visible reveal underneath
+    // a floating sheet, but never put a second board behind flush paper.
+    const inset=spacerInset(s);
+    const blockW=s.w-2*inset,blockH=s.h-2*inset;
+    const floor=s.isMirror ? {x:0,y:0,w:s.w,h:s.h} : {x:s.frameX,y:s.frameY,w:width,h:height};
+    if(floor.w>blockW || floor.h>blockH){
+      putMesh(g,"box-backboard",openPanel({w:blockW,h:blockH},floor,s.boxFloorZ,matPitch(s.matMaterial,s.matScale)),
+        matFinish(s.matMaterial,s.matColor));
+    }
     // Ring normals on the interior face point into the cavity; offset the joints by 0.2 mm.
     const lining=.0002, returnDepth=s.glassZ-s.boxFloorZ;
     putMesh(g,"box-liner",mitredRing(width+2*lining,height+2*lining,lining,returnDepth,s.boxFloorZ,
       [[0,1],[1,1],[1,0]],matPitch(s.linerMaterial,s.matScale)),matFinish(s.linerMaterial,s.linerColor,true));
     if(s.floatLift>0) {
-      const inset=Math.min(.018,s.w*.07,s.h*.07);
-      const block=putMesh(g,"box-spacer",openSupport(s.w-2*inset,s.h-2*inset,s.floatLift),
+      const block=putMesh(g,"box-spacer",openSupport(blockW,blockH,s.floatLift),
         new T.MeshStandardMaterial({color:s.matColor,roughness:.96}));
       block.position.z=s.boxFloorZ+s.floatLift/2;
     }
@@ -295,7 +372,7 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     const t=s.boardThickness, metal=s.boardMaterial==="鋁複合板", ply=s.boardMaterial==="木質板";
     if(s.wallStandoff>0) {
       const inset=Math.min(.065,s.w*.16,s.h*.16);
-      const cleat=putMesh(g,"board-cleat",new T.BoxGeometry(s.w-2*inset,s.h-2*inset,s.wallStandoff),
+      const cleat=putMesh(g,"board-cleat",openSupport(s.w-2*inset,s.h-2*inset,s.wallStandoff),
         new T.MeshStandardMaterial({color:0x383b3a,metalness:.42,roughness:.74}));
       cleat.position.z=s.panelWallZ+s.wallStandoff/2;
     }
@@ -351,7 +428,7 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     }
     if(s.isMirror) {
       const kind=weaveMaps[s.silkPattern],pitch=period[kind], silk=cloth(kind,s.silkColor);
-      const z=s.isBox ? s.boxFloorZ+.00010 : faceZ-.0003;
+      const z=s.isBox ? s.boxFloorZ : faceZ;
       mirrorBands(s,(color,x,y,width,height,layer,part)=>{
         const geo=panel(width,height,z,pitch);
         const uv=geo.attributes.uv;
@@ -362,9 +439,9 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
       });
       if(!s.isBox && !f) {
         const skin=Math.min(.004,depth);
-        const base=putMesh(g,"mirror-support",new T.BoxGeometry(s.innerW,s.innerH,skin),
+        const base=putMesh(g,"mirror-support",openSupport(s.innerW,s.innerH,skin),
           new T.MeshStandardMaterial({color:s.silkColor,roughness:.86}));
-        base.position.z=z-.00015-skin/2;
+        base.position.z=z-skin/2;
       }
     } else if((s.matLeft || s.matRight || s.matTop || s.matBottom) && !s.isBox) {
       // Two separately cut bevels. The lower board sits inside the outer
@@ -387,7 +464,7 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     }
     if(f)frameRail(g,s);
     if(s.frameX || s.frameY) {
-      for(const name of ["frame-rail","frame-glazing","box-backboard","box-liner"]) {
+      for(const name of ["frame-rail","frame-glazing","box-liner"]) {
         const part=g.getObjectByName(name);
         if(part)part.position.set(s.frameX,s.frameY,part.position.z);
       }
@@ -424,46 +501,13 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
       frameProfiles[s.profile],tile,s.profile==="浮框"),m);
   }
   function scroll(g,s) {
-    const sw=s.scrollWidth, h=s.h, z=s.faceZ-.0013, top=s.head, foot=s.foot;
-    const kind=weaveMaps[s.silkPattern], tile=period[kind], silk=cloth(kind,s.silkColor);
-    // Only the outer turn-under and the batten pockets lift off the liner.
-    // The original picture remains planar, including all high-resolution tiles.
-    const backing=new T.PlaneGeometry(sw,s.scrollHeight,52,84);
-    const {position:clothPos,uv:clothUV}=backing.attributes;
-    const half=s.scrollHeight/2, tones=[];
-    for(let i=0;i<clothPos.count;i++) {
-      const x=clothPos.getX(i),y=clothPos.getY(i),edge=sw/2-Math.abs(x);
-      const seam=Math.exp(-edge/.011), fold=Math.exp(-(half-Math.abs(y))/.023);
-      const ripple=Math.sin(48*x+.72*Math.sin(y*4.7))+.4*Math.sin(x*102+y*3.2);
-      clothPos.setZ(i,z-.0019*seam+.00026*ripple*fold);
-      clothUV.setXY(i,(x+.043)/tile[0],(y+.142)/tile[1]);
-      const tone=1.-.21*seam-.24*fold+.015*ripple;
-      tones.push(tone,tone,tone);
+    const sw=s.scrollWidth, h=s.h, z=s.faceZ, top=s.head, foot=s.foot;
+    const kind=weaveMaps[s.silkPattern], tile=period[kind];
+    const cuts=[];
+    scrollBands(s,(color,x,y,w,h)=>cuts.push({color,l:x-w/2,r:x+w/2,b:y-h/2,t:y+h/2}));
+    function ribbon(l,r,b,t,tone){
+      if(r>l && t>b)cuts.push({l,r,b,t,tone,color:s.silkColor});
     }
-    backing.setAttribute("color",new T.Float32BufferAttribute(tones,3));
-    backing.computeVertexNormals();
-    silk.vertexColors=true;
-    const ground=putMesh(g,"scroll-silk",backing,silk);
-    ground.position.y=(top+foot)/2;
-    // Each brocade is sewn from flat cuts. Group patches of one dye into one draw call.
-    const strips=new Map();
-    function cut(color,x,y,w,h,layer=1) {
-      if(w<=0 || h<=0)return;
-      if(!strips.has(color))strips.set(color,shapeBuffer());
-      const l=x-w/2,r=x+w/2,b=y-h/2,t=y+h/2,depth=z+layer*.00023;
-      const corners=[[l,b],[r,b],[r,t],[l,t]];
-      strips.get(color).quad(corners.map(([x,y])=>[x,y,depth]),corners.map(([x,y])=>[(x+.103)/tile[0],(y+.083)/tile[1]]));
-    }
-    scrollBands(s,cut);
-    for(const [color,strip] of strips)putMesh(g,"scroll-bands",strip.geometry(),cloth(kind,color));
-    // Folded side hems and narrow silk joint around the painting. Use
-    // the same dye as the textile instead of changing a curator's colourway.
-    const seams=shapeBuffer();
-    const ribbon=(l,r,b,t,tone,dz=.00094)=>{
-      if(r<=l||t<=b)return;
-      seams.quad([[l,b,z+dz],[r,b,z+dz],[r,t,z+dz],[l,t,z+dz]],
-        [[0,0],[1,0],[1,1],[0,1]],tone);
-    };
     const selvedge=Math.min(.0045,s.mat*.33);
     for(const side of [-1,1]){
       const line=side*(sw/2-selvedge/2), lip=side*(s.w/2+selvedge*.5);
@@ -477,8 +521,28 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     ribbon(-sw/2,sw/2,h/2+inner,h/2+1.5*inner,.49);
     ribbon(-sw/2,sw/2,-h/2-inner,-h/2,1.15);
     ribbon(-sw/2,sw/2,-h/2-1.5*inner,-h/2-inner,.44);
-    const seamMaterial=new T.MeshStandardMaterial({vertexColors:true,color:s.silkColor,roughness:.6});
-    putMesh(g,"scroll-hems",seams.geometry(),seamMaterial);
+    const strips=new Map();
+    const step=Math.max(.018,sw/52,s.scrollHeight/84);
+    cutSheet(s,[-sw/2,sw/2,foot,top],cuts,(patch,points)=>{
+      const color=patch?.color||s.silkColor;
+      if(!strips.has(color))strips.set(color,shapeBuffer());
+      const tones=[],uv=[];
+      const corners=points.map(([x,y])=>{
+        const edge=sw/2-Math.abs(x),end=Math.min(top-y,y-foot);
+        const seam=Math.exp(-edge/.011),fold=Math.exp(-end/.023);
+        const ripple=Math.sin(48*x+.72*Math.sin(y*4.7))+.4*Math.sin(x*102+y*3.2);
+        const distance=Math.max(Math.abs(x)-s.w/2,Math.abs(y)-h/2,0);
+        const bend=Math.min(1,distance/.015);
+        tones.push((patch?.tone||1)*(1.-.21*seam-.24*fold+.015*ripple));
+        uv.push([(x+.043)/tile[0],(y+.142)/tile[1]]);
+        return [x,y,z+bend*(-.0019*seam+.00026*ripple*fold)];
+      });
+      strips.get(color).quad(corners,uv,tones);
+    },step);
+    for(const [color,strip] of strips){
+      const silk=cloth(kind,color);silk.vertexColors=true;
+      putMesh(g,color===s.silkColor?"scroll-silk":"scroll-bands",strip.geometry(),silk);
+    }
     const radius=s.rodDiameter/2;
     if(radius<=0)return;
     const copper=s.rodMaterial==="銅軸",lacquer=s.rodMaterial==="漆軸";
@@ -522,12 +586,15 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     }
   }
   function album(g,s) {
-    const coverStock=Math.min(.006,s.depth*.28), paperZ=s.faceZ-.0012, c=s.albumCover;
+    const coverStock=Math.min(.006,s.depth*.28), paperZ=s.faceZ, c=s.albumCover;
     const clothCover=cloth("linen",s.albumCoverColor), paper=new T.MeshStandardMaterial({
       ...surface("cotton",.29),color:s.albumLeafColor,roughness:.94,side:T.DoubleSide});
-    const binding=putMesh(g,"album-cover",new T.BoxGeometry(c.w,c.h,coverStock),clothCover);
+    const binding=putMesh(g,"album-cover",openSupport(c.w,c.h,coverStock),clothCover);
     binding.position.set(c.x,c.y,s.backZ+coverStock/2);
+    const leaf=s.albumLeaves[0];
+    putMesh(g,"album-cover-rim",openPanel(leaf,c,s.backZ+coverStock,period.linen),clothCover);
     const edges=paper.clone();
+    edges.side=T.FrontSide;
     paper.vertexColors=true;
     // Individual folded leaves leave fine, optically filtered horizontal lines in the exposed edge.
     edges.onBeforeCompile=shader=>{
@@ -539,9 +606,16 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
         diffuseColor.rgb*=1.-bookEdge*visibility*(.10+.085*cos(6.283185*line));`);
     };
     for(const p of s.albumLeaves) {
-      const blockBase=s.backZ+coverStock,blockHeight=Math.max(.0005,paperZ-blockBase-.0011);
-      const block=putMesh(g,"album-block",new T.BoxGeometry(p.w,p.h,blockHeight),edges);
+      const blockBase=s.backZ+coverStock,blockHeight=Math.max(.0005,paperZ-blockBase);
+      const block=putMesh(g,"album-block",openSupport(p.w,p.h,blockHeight),edges);
       block.position.set(p.x,p.y,blockBase+blockHeight/2);
+      if(p.kind==="art"){
+        if(s.mat>0){
+          const rim=openPanel(s,p,paperZ,period.cotton);
+          putMesh(g,"album-leaf",rim,paper);
+        }
+        continue;
+      }
       const geom=new T.PlaneGeometry(p.w,p.h,28,24);
       const {position,uv}=geom.attributes,tones=[];
       for(let i=0;i<position.count;i++) {
@@ -555,9 +629,8 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
           const t=s.albumStyle==="蝴蝶裝" ? x/p.w+.5 : y/p.h+.5;
           elevation=-Math.min(.003,s.depth*.08)*(1-t)**4+.006*Math.sin(Math.PI*t);
         }
-        const seamDistance=s.albumStyle==="經摺裝" ?
-          (p.kind==="wing" ? p.w/2+p.side*x : p.w/2-Math.abs(x)) :
-          s.albumStyle==="蝴蝶裝" ? p.w/2+(p.kind==="art" ? -x : x) : p.h/2+(p.kind==="art" ? -y : y);
+        const seamDistance=p.kind==="wing" ? p.w/2+p.side*x :
+          s.albumStyle==="蝴蝶裝" ? p.w/2+x : p.h/2+y;
         const tone=1-.23*Math.exp(-seamDistance/.021);
         tones.push(tone,tone,tone);
         position.setXYZ(i,p.x+x,p.y+y,paperZ+elevation);
@@ -578,18 +651,20 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     });
   }
   function handscroll(g,s) {
-    const kind=weaveMaps[s.silkPattern], tile=period[kind], z=s.faceZ-.002;
+    const kind=weaveMaps[s.silkPattern], tile=period[kind], z=s.faceZ;
     const grand=s.handscrollStyle==="大鑲手卷";
     const paper=(color)=>new T.MeshStandardMaterial({...surface("cotton",.32),roughness:.96,color});
-    const ground=putMesh(g,"handscroll-ground",panel(s.sheetRight-s.sheetLeft,s.handHeight,z,
-      grand ? tile : period.cotton),grand ? cloth(kind,s.silkColor) : paper(s.matColor));
-    ground.position.x=(s.sheetLeft+s.sheetRight)/2;
-    const patches=new Map();
+    const patches=new Map(),cuts=[];
     handscrollBands(s,(color,x,y,w,h,layer,part,material)=>{
+      cuts.push({l:x-w/2,r:x+w/2,b:y-h/2,t:y+h/2,layer,part,color,material});
+    });
+    cuts.sort((a,b)=>a.layer-b.layer);
+    const ground={part:"ground",color:grand?s.silkColor:s.matColor,material:grand?"silk":"cotton"};
+    cutSheet(s,[s.sheetLeft,s.sheetRight,-s.handHeight/2,s.handHeight/2],cuts,(patch,corners)=>{
+      const {part,color,material}=patch||ground;
       if(!patches.has(part))patches.set(part,{shape:shapeBuffer(),color,material});
       const pitch=part==="head" ? [.19,.19] : material==="silk" ? tile : period.cotton;
-      const l=x-w/2,r=x+w/2,b=y-h/2,t=y+h/2, corners=[[l,b],[r,b],[r,t],[l,t]];
-      patches.get(part).shape.quad(corners.map(([x,y])=>[x,y,z+.00023*layer]),
+      patches.get(part).shape.quad(corners.map(([x,y])=>[x,y,z]),
         corners.map(([x,y])=>[(x+.073)/pitch[0],(y+.102)/pitch[1]]));
     });
     for(const [name,p] of patches) {
@@ -615,12 +690,24 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     const border=spread*3;
     const material=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{
       size:{value:new T.Vector2(w,h)},border:{value:border},spread:{value:spread},strength:{value:strength}},
-      vertexShader:`varying vec2 p;void main(){p=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader:`varying vec2 p;uniform vec2 size;uniform float spread;uniform float border;uniform float strength;
-        void main(){vec2 q=abs(p*(size+2.*border))-size*.5;float d=length(max(q,0.))+min(max(q.x,q.y),0.);
+      vertexShader:`
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      varying vec2 p;
+      void main(){
+        p=uv-.5;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        #include <logdepthbuf_vertex>
+      }`,
+      fragmentShader:`
+      #include <logdepthbuf_pars_fragment>
+      varying vec2 p;uniform vec2 size;uniform float spread;uniform float border;uniform float strength;
+      void main(){
+        #include <logdepthbuf_fragment>
+        vec2 q=abs(p*(size+2.*border))-size*.5;float d=length(max(q,0.))+min(max(q.x,q.y),0.);
         float a=strength*(1.-smoothstep(-spread,spread*2.,d));gl_FragColor=vec4(.004,.003,.002,a);
         #include <colorspace_fragment>
-        }`});
+      }`});
     const shadow=putMesh(g,name,new T.PlaneGeometry(w+border*2,h+border*2),material);
     shadow.castShadow=shadow.receiveShadow=false;
     shadow.position.set(offset,-offset*1.7,z);
@@ -646,15 +733,18 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
   function align(group,a,ceiling,source) {
     const s=group.userData.spec,shadow=group.getObjectByName("mount-contact"),cast=group.getObjectByName("mount-cast");
     const wallZ=-.07-(a.z||0),lift=Math.max(0,s.frontZ-wallZ);
-    shadow.position.z=wallZ+.001;
+    // On a flush 1 mm panel, fixed offsets would project the shadow in
+    // front of the artwork. Keep both shadow planes inside the air gap.
+    const gap=Math.max(0,s.faceZ-wallZ);
+    shadow.position.z=wallZ+Math.min(.001,gap*.23);
     cast.position.copy(cast.userData.origin);
-    cast.position.z=wallZ+.0016;
+    cast.position.z=wallZ+Math.min(.0016,gap*.4);
     const beam=Math.min(.16,lift/Math.max(.2,source.z-s.frontZ));
     cast.position.x-=beam*(source.x-cast.userData.origin.x);
     cast.position.y-=beam*(source.y-cast.userData.origin.y);
     cast.scale.set(1+beam,1+beam,1);
     cast.material.uniforms.strength.value=Math.min(.43,(a.power||0)*.034)/(1+lift*1.6);
-    shadow.visible=cast.visible=lift>0 && lift<.35;
+    shadow.visible=cast.visible=gap>0 && lift<.35;
     const rig=group.getObjectByName("scroll-suspension");
     if(!rig)return;
     const rise=Math.min(.162,s.scrollWidth*.149,ceiling-a.y-s.head-.073);
@@ -679,6 +769,7 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     else if(s.isHandscroll)handscroll(group,s);
     else if(s.isScroll)scroll(group,s);
     else frame(group,s);
+    group.userData.clearedFaces=protectOpening(group,s);
     contact(group,s,a);
     return group;
   }

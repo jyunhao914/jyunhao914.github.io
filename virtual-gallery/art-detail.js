@@ -1,3 +1,4 @@
+import {readingSurface} from "./art-surface.js?v=paper96";
 import * as T from "./vendor/three.module.js";
 
 export function artworkDetails(host,renderer,invalidate,signal) {
@@ -25,7 +26,7 @@ export function artworkDetails(host,renderer,invalidate,signal) {
     item.controller?.abort();item.worker?.terminate();item.worker=null;
     if(item.overview&&item.entry.face.material.map===item.overview)useMap(item,item.reading||item.entry.previewTexture);
     item.overview?.dispose();item.overview=null;
-    if(item.region){item.region.removeFromParent();item.region.geometry.dispose();item.region.material.map?.dispose();item.region.material.dispose();item.region=null;}
+    item.region?.dispose();item.region=null;item.requested=null;
   }
   function release(item){
     if(item.entry.face.material.map===item.reading&&item.reading)useMap(item,item.entry.previewTexture);
@@ -58,16 +59,9 @@ export function artworkDetails(host,renderer,invalidate,signal) {
       useMap(item,item.overview);releaseReading(item);state(item,"ready");return;
     }
     if(data.type!=="region")return;
-    const {rect}=data,W=item.original.width,H=item.original.height;
-    if(!item.region){
-      item.region=new T.Mesh(new T.PlaneGeometry(1,1),face.material.clone());
-      item.region.name="artwork-original-region";face.add(item.region);
-    }else item.region.material.map.dispose();
-    const mesh=item.region,fw=face.geometry.parameters.width,fh=face.geometry.parameters.height;
-    mesh.position.set(((rect.x+rect.w/2)/W-.5)*fw,(.5-(rect.y+rect.h/2)/H)*fh,.0017);
-    mesh.scale.set(fw*rect.w/W,fh*rect.h/H,1);
-    mesh.material.map=mesh.material.emissiveMap=textureOf(data,mesh.name);
-    mesh.material.needsUpdate=true;mesh.userData.sourceRect=rect;mesh.visible=true;invalidate();
+    item.region?.dispose();
+    item.region=readingSurface(face,textureOf(data,"artwork-original-region"),data.rect,item.original);
+    invalidate();
   }
   async function loadReading(item){
     const controller=new AbortController();item.readingController=controller;
@@ -137,13 +131,13 @@ export function artworkDetails(host,renderer,invalidate,signal) {
     // Ink strokes benefit from oversampling before one overview texel spans a whole screen pixel.
     const hasMore=W>item.overview.image.width || H>item.overview.image.height;
     if(!hasMore || Math.max(cv.clientWidth*px/(item.overview.image.width*spanX),cv.clientHeight*px/(item.overview.image.height*spanY))<.59){
-      if(item.region)item.region.visible=false;
+      item.region?.show(false);
       return;
     }
     const x=Math.max(0,x0)*W,y=Math.max(0,y0)*H,endX=Math.min(1,x1)*W,endY=Math.min(1,y1)*H;
     const covers=rect=>rect && rect.x<=x+.5 && rect.y<=y+.5 && rect.x+rect.w>=endX-.5 && rect.y+rect.h>=endY-.5 &&
       Math.min(1,limit.region/Math.max(rect.w,rect.h))>=.80*Math.min(1,cv.clientWidth*px/(spanX*W),cv.clientHeight*px/(spanY*H));
-    if(covers(item.region?.userData.sourceRect)){item.region.visible=true;return;}
+    if(covers(item.region?.rect)){item.region.show(true);return;}
     if(covers(item.requested))return;
     const pad=.18,left=Math.max(0,Math.floor(x-(endX-x)*pad)),top=Math.max(0,Math.floor(y-(endY-y)*pad));
     const rect={x:left,y:top,w:Math.min(W,Math.ceil(endX+(endX-x)*pad))-left,h:Math.min(H,Math.ceil(endY+(endY-y)*pad))-top};

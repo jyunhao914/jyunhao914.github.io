@@ -1,6 +1,6 @@
 import {access,cloud,cloudRead,cloudWrite,setOwner} from "./cloud.js?v=turn94";
 import {lobbyId} from "../lobby-walls.js?v=lobby93";
-import {lobbyIssues} from "./lobby-placement.js?v=lobby93";
+import {lobbyIssues} from "./lobby-placement.js?v=paper96";
 import {indexPhotos,comparisonView,splitImages,commitImages} from "./public-images.js?v=sync92";
 import {classify} from "./collection.js?v=walls95";
 import {packDraft, expandDraft} from "./private-media.js?v=frame86";

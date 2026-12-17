@@ -1,21 +1,24 @@
+import {rollSurface} from "./art-surface.js?v=paper96";
 import {hangingSystem} from "./gallery-hanging.js?v=mount83";
-import {makeLabel,refreshLabel,placeLabels} from "./wall-label.js?v=real82";
+import {makeLabel,refreshLabel,placeLabels} from "./wall-label.js?v=paper96";
 import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-camera.js?v=wide81";
 import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
-import {artworkDetails} from "./art-detail.js?v=focus75";
+import {artworkDetails} from "./art-detail.js?v=paper96";
 import {mountFields} from "./mount-fields.js?v=walls95";
 import {mobileControls} from "./mobile-controls.js?v=stickspace20";
 import {elevationKeys,preferences} from "./visitor-controls.js?v=walls95";
 import {floorWaypoints} from "./viewing-points.js?v=control79";
-import {roomSize} from "./room-size.js?v=frame86";
+import {roomSize} from "./room-size.js?v=paper96";
 import * as T from "./vendor/three.module.js";
-import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=walls95";
+import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=paper96";
 import { architecture } from "./architecture.js?v=garden84";
 import { createFloorReflection } from "./lobby-floor-reflection.js?v=real82";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 export function gallery(host, works, onPick, onMove, onRead = () => {}, tools, portalEntry = false, reuseCanvas = false) {
-  const options={antialias:true};
+  // A long roll can open a 74 m gallery. Keep a 1 mm print distinct from
+  // the wall even at the opposite end without clipping close reading views.
+  const options={antialias:true,logarithmicDepthBuffer:true};
   const lease=reuseCanvas ? publicRenderer(T,host,options) : null;
   const renderer=lease?.renderer ?? new T.WebGLRenderer(options);
   const events=new AbortController();
@@ -260,7 +263,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     g.add(mount);
     const {w,h}=spec;
     const isStill=a.type==="圖片" && !a.src.startsWith("data:image/gif");
-    let tex,artworkReady;
+    let tex,artworkReady,roll;
     if (
       a.type === "影片" ||
       (a.type === "動態" &&
@@ -289,6 +292,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         face.material.color.setHex(0xffffff);
         face.material.map=face.material.emissiveMap=tex;
         face.material.needsUpdate=true;
+        roll?.refresh();
         markArtwork();
       }
       function loadedImage(image) {
@@ -332,21 +336,12 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       tile.colorSpace=T.SRGBColorSpace;
       tile.anisotropy=tex.anisotropy;
       textures.push(tile);
-      const section=new T.Mesh(new T.PlaneGeometry(a.width/count,a.height),face.material.clone());
-      section.name="artwork-tile";
-      section.userData.tile={index,count};
-      section.material.color.setHex(0xffffff);
-      section.material.map=section.material.emissiveMap=tile;
-      section.position.set(a.width*((index+.5)/count-.5),0,face.position.z+.001);
-      g.add(section);
-      return section;
+      roll??=rollSurface(face,count);
+      roll.fill(tile,index);
     }
     if (!a.loadOriginal && Array.isArray(a.tiles)) {
       a.tiles.forEach((url,index)=>{
-        const tile=artworkTexture(url,()=>{section.visible=true;});
-        const section=addSection(tile,index,a.tiles.length);
-        // Leave the roll overview visible until each higher-resolution tile is ready.
-        section.visible=false;
+        const tile=artworkTexture(url,()=>addSection(tile,index,a.tiles.length));
       });
     }
     const plaque=makeLabel(a,hangingOrder.indexOf(artIndex)+1,canvasFont,drawLines,textures);
@@ -1783,11 +1778,6 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       entry.strip=mountedSurfaceTarget(g,a,spec);
       face.position.z=spec.faceZ;
       face.scale.set(spec.w/face.geometry.parameters.width,spec.h/face.geometry.parameters.height,1);
-      for(const tile of g.children.filter(child=>child.name==="artwork-tile")) {
-        const {index,count}=tile.userData.tile;
-        tile.position.set(spec.w*((index+.5)/count-.5),0,spec.faceZ+.001);
-        tile.scale.set(spec.w/count/tile.geometry.parameters.width,spec.h/tile.geometry.parameters.height,1);
-      }
       refreshLabel(plaque,a,plaque.userData.number,canvasFont,drawLines);
       syncHanging(true);
       renderer.shadowMap.needsUpdate=true;

@@ -1,25 +1,25 @@
-import {wallTransfer} from "./wall-transfer.js?v=walls95";
-import {arrangeWall} from "./arrange-wall.js?v=walls95";
+import {wallTransfer} from "./wall-transfer.js?v=paper96";
+import {arrangeWall} from "./arrange-wall.js?v=paper96";
 import {access} from "./cloud.js?v=turn94";
 import {lobbyId,wallByName,wallCaption} from "../lobby-walls.js?v=lobby93";
-import {lobbyIssues} from "./lobby-placement.js?v=lobby93";
-import {detailButton} from "./mount-detail.js?v=walls95";
-import {watchDisplay} from "./display-status.js?v=walls95";
+import {lobbyIssues} from "./lobby-placement.js?v=paper96";
+import {detailButton} from "./mount-detail.js?v=paper96";
+import {watchDisplay} from "./display-status.js?v=paper96";
 import {copyDraft,mergeDraft,resolveDraftConflicts} from "./draft-merge.js?v=sync89";
 import {samePublication} from "./publication.js?v=sync92";
 import {showRoster} from "./show-roster.js?v=walls95";
 import {resolveMount} from "./auto-mount.js?v=walls95";
-import { exhibitionCheck } from "./exhibition-check.js?v=lobby93";
-import { mountEditor, paintWallMount } from "./mount-editor.js?v=walls95";
-import { mountTemplates } from "./mount-templates.js?v=walls95";
+import { exhibitionCheck } from "./exhibition-check.js?v=paper96";
+import { mountEditor, paintWallMount } from "./mount-editor.js?v=paper96";
+import { mountTemplates } from "./mount-templates.js?v=paper96";
 import {editCopy,collect,ready,attributes,discipline,disciplines} from "./collection.js?v=walls95";
-import * as wallTools from "./wall-tools.js?v=walls95";
-import {roomSize} from "../room-size.js?v=frame86";
+import * as wallTools from "./wall-tools.js?v=paper96";
+import {roomSize} from "../room-size.js?v=paper96";
 import { artworkList, artworkDetail } from "./art-preview.js?v=actions88";
 import { bindInventory, inventoryMarkup } from "./desk-inventory.js?v=walls95";
-import { addToExhibition, moveToRoom, roomChoices, defaultRoom } from "./inventory-placement.js?v=walls95";
-import { state, post, versions, exhibition, latestDraft, acceptVersion } from "./storage.js?v=walls95";
-import { publicationController } from "./publication-controller.js?v=walls95";
+import { addToExhibition, moveToRoom, roomChoices, defaultRoom } from "./inventory-placement.js?v=paper96";
+import { state, post, versions, exhibition, latestDraft, acceptVersion } from "./storage.js?v=paper96";
+import { publicationController } from "./publication-controller.js?v=paper96";
 const $ = (s) => document.querySelector(s),
   app = $("#app"),
   status = $("#status"), saveState=$("#save-state");
@@ -462,7 +462,7 @@ function mountedPreview(host,a,allow3D=false){
       }
       toggle.disabled=true;
       try{
-        const {gallery}=await import("../gallery.js?v=walls95");
+        const {gallery}=await import("../gallery.js?v=paper96");
         if(!host.isConnected)return;
         const stage=document.createElement("div");
         stage.id="stage";host.prepend(stage);
@@ -1400,7 +1400,7 @@ function layout(keepScene=false) {
       if(mode==="3D"){
         surface.innerHTML='<div id="stage"><span class="stage-loading">正在開啟大廳…</span></div>';
         const t=token;
-        import("./lobby-editor.js?v=walls95").then(({gallery})=>{
+        import("./lobby-editor.js?v=paper96").then(({gallery})=>{
           if(t===token)viewer=gallery($("#stage"),[],null,null,null,{room:lobbyWall});
         }).catch(e=>{if(t===token){error(e);mode="2D";render();}});
       }else{
@@ -1472,7 +1472,7 @@ function layout(keepScene=false) {
         showDeskRulers();
       };
       let t = token;
-      import(isLobby?"./lobby-editor.js?v=walls95":"../gallery.js?v=walls95")
+      import(isLobby?"./lobby-editor.js?v=paper96":"../gallery.js?v=paper96")
         .then(({ gallery }) => {
           if (t !== token) return;
           viewer = gallery(

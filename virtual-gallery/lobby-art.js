@@ -1,6 +1,6 @@
 import * as T from "./vendor/three.module.js";
-import {mountRenderer,disposeMount} from "./mount-render.js?v=walls95";
-import {makeLabel,placeLabels} from "./wall-label.js?v=real82";
+import {mountRenderer,disposeMount} from "./mount-render.js?v=paper96";
+import {makeLabel,placeLabels} from "./wall-label.js?v=paper96";
 import {wallByName,wallPoint} from "./lobby-walls.js?v=lobby93";
 
 const font=(size,weight)=>weight+" "+size+"px system-ui, sans-serif";

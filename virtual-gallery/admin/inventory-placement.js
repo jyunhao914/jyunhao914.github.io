@@ -1,9 +1,9 @@
-import {arrangeWall} from "./arrange-wall.js?v=walls95";
+import {arrangeWall} from "./arrange-wall.js?v=paper96";
 import {wallByName} from "../lobby-walls.js?v=lobby93";
 import {lobbyId,lobbyWalls} from "../lobby-walls.js?v=lobby93";
-import {lobbyPosition} from "./lobby-placement.js?v=lobby93";
-import {roomSize} from "../room-size.js?v=frame86";
-import {bounds,members as panels,envelope} from "./wall-tools.js?v=walls95";
+import {lobbyPosition} from "./lobby-placement.js?v=paper96";
+import {roomSize} from "../room-size.js?v=paper96";
+import {bounds,members as panels,envelope} from "./wall-tools.js?v=paper96";
 import {wing,sectionName,relatedSections} from "../sections.js?v=studio85";
 import {resolveMount} from "./auto-mount.js?v=walls95";
 

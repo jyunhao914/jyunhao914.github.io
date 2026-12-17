@@ -68,10 +68,17 @@ export function makeLabel(art,number,font,lines,textures) {
   edge.position.z=-.0032;
   const contact=new T.Mesh(new T.PlaneGeometry(width+.078,height+.078),new T.ShaderMaterial({
     transparent:true,depthWrite:false,
-    vertexShader:`varying vec2 xy;void main(){
+    vertexShader:`
+    #include <common>
+    #include <logdepthbuf_pars_vertex>
+    varying vec2 xy;void main(){
       xy=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      #include <logdepthbuf_vertex>
     }`,
-    fragmentShader:`varying vec2 xy;void main(){
+    fragmentShader:`
+    #include <logdepthbuf_pars_fragment>
+    varying vec2 xy;void main(){
+      #include <logdepthbuf_fragment>
       vec2 p=abs(xy)-vec2(.183,.0915);
       float d=length(max(p,0.))+min(max(p.x,p.y),0.);
       gl_FragColor=vec4(.009,.006,.003,.53*(1.-smoothstep(-.009,.026,d)));

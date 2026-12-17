@@ -1,4 +1,4 @@
-import {hangLobby} from "./lobby-art.js?v=walls95";
+import {hangLobby} from "./lobby-art.js?v=paper96";
 import {wallPoint} from "./lobby-walls.js?v=lobby93";
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";

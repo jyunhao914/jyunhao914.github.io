@@ -1,8 +1,8 @@
 import {lobbyId} from "../lobby-walls.js?v=lobby93";
-import {lobbyIssues} from "./lobby-placement.js?v=lobby93";
+import {lobbyIssues} from "./lobby-placement.js?v=paper96";
 import {resolveMount} from "./auto-mount.js?v=frame86";
-import { roomSize } from "../room-size.js?v=frame86";
-import { bounds } from "./wall-tools.js?v=lobby93";
+import { roomSize } from "../room-size.js?v=paper96";
+import { bounds } from "./wall-tools.js?v=paper96";
 
 const taipeiDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei" });
 const mediaTypes = new Set(["圖片", "動態", "影片", "語音"]);

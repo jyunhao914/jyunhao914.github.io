@@ -1,5 +1,5 @@
-import { paintWallMount } from "./mount-editor.js?v=walls95";
-import { mountSpec, mountKind } from "../mount-spec.js?v=walls95";
+import { paintWallMount } from "./mount-editor.js?v=paper96";
+import { mountSpec, mountKind } from "../mount-spec.js?v=paper96";
 import { mountFields } from "../mount-fields.js?v=walls95";
 
 // Explicit defaults replace any decoration inherited from the destination's library record.
