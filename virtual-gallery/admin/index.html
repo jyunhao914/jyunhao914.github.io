@@ -367,15 +367,17 @@
   </style>
   <link rel="stylesheet" href="./workspace.css?v=simple70">
   <link rel="stylesheet" href="./catalog-desk.css?v=desk33">
-  <link rel="stylesheet" href="./desk-panels.css?v=rooms87">
+  <link rel="stylesheet" href="./desk-panels.css?v=lobby93">
   <link rel="stylesheet" href="./publication.css?v=sync89">
   <link rel="stylesheet" href="../typography.css?v=hall34">
   <link rel="stylesheet" href="./mount-studio.css?v=frame86">
   <link rel="stylesheet" href="./collection.css?v=collection90">
+  <link rel="stylesheet" href="./workbench.css?v=lobby93">
   <header class="studio-header">
     <strong class="studio-brand"><i class="studio-emblem" aria-hidden="true"></i>虛擬策展工作室</strong>
-    <span id="status" role="status">正在開啟策展後台…</span><button data-save-retry hidden>重試儲存</button>
-    <a class="gallery-return" href="../?entry=grounds" target="_blank" rel="noopener">戶外入口</a>
+    <div id="save-state"><span id="status" role="status">正在開啟策展後台…</span><button data-save-retry hidden>重試儲存</button></div>
+    <a class="gallery-return" href="../?entry=lobby" target="_blank" rel="noopener">回到大廳</a>
+    <button id="team" hidden>管理員</button>
     <button id="logout" hidden>登出</button>
   </header>
   <main>
@@ -383,9 +385,10 @@
       <figure class="login-art"><figcaption>普明（雪窗）《風竹圖》局部</figcaption></figure>
       <div class="login-form"><h1>登入策展工作室</h1>
       <p>管理私人作品、佈展與上架。</p>
-      <label class="remember-choice"><input id="remember-device" type="checkbox" checked>在這台裝置保持登入 30 天</label>
+      <label class="remember-choice"><input id="remember-device" type="checkbox" checked>在這台裝置保留 GitHub 登入 30 天</label>
       <button id="account" class="action" disabled>使用 GitHub 帳號登入</button>
 
+      <button id="google-account" disabled>管理員使用 Google 帳號登入</button>
       <details>
         <summary>擁有者設定與備援登入</summary>
         <p><a href="./register.html">設定 GitHub 登入應用程式</a></p>
@@ -405,5 +408,5 @@
     <div class="preview-heading"><button id="closePreview">返回佈展</button><strong id="previewTitle"></strong></div>
     <iframe title="草稿預覽" allowfullscreen></iframe>
   </dialog>
-  <script type="module" src="./login.js?v=sync92"></script>
+  <script type="module" src="./login.js?v=lobby93"></script>
 </html>

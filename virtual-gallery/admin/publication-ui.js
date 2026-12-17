@@ -1,6 +1,6 @@
 const labels = {
-  checking: "讀取上架狀態中", draft: "私人草稿", archived: "已撤展",
-  live: "已上架", changed: "有變更待上架", submitting: "正在送出", deploying: "正式站更新中",
+  checking: "讀取上架狀態中", draft: "隱藏", archived: "已隱藏",
+  live: "已公開", changed: "公開待更新", submitting: "發布中", deploying: "正式站更新中",
   withdrawing: "撤展中", error: "未送出", unknown: "暫時無法確認上架狀態",
 };
 export function publicationTitle(model) {
@@ -29,7 +29,7 @@ function setText(node, text) {
   if (node.textContent !== text) node.textContent = text;
 }
 
-export function createPublicationControls({host, show, onConfirm, onRefresh, onResolve}) {
+export function createPublicationControls({host, show, onHide, onConfirm, onRefresh, onResolve}) {
   const bar = document.createElement("section");
   bar.className = "publication-bar";
   bar.dataset.publicationBar = "";
@@ -39,7 +39,7 @@ export function createPublicationControls({host, show, onConfirm, onRefresh, onR
       <div class="pub-state" role="status" aria-live="polite">
         <strong data-publication-label></strong><span data-publication-count></span>
       </div>
-      <div class="pub-actions">
+      <div class="pub-actions"><button type="button" data-act="hide-show" hidden>隱藏</button>
         <button type="button" class="pub-primary" data-act="publish" hidden></button>
         <button type="button" class="pub-primary" data-act="resolve-publication" hidden></button>
         <a class="pub-primary" data-act="view-live" target="_blank" rel="noopener noreferrer" hidden>參觀展覽</a>
@@ -47,7 +47,7 @@ export function createPublicationControls({host, show, onConfirm, onRefresh, onR
     </div>
     <p data-publication-detail hidden></p>
     <details data-publication-details>
-      <summary>上架詳情</summary>
+      <summary>詳情</summary>
       <div class="pub-record">
         <p data-publication-scope></p>
         <ul data-publication-changes></ul>
@@ -61,6 +61,8 @@ export function createPublicationControls({host, show, onConfirm, onRefresh, onR
   const get = attr => bar.querySelector(attr);
   const status = get("[data-publication-label]"), count = get("[data-publication-count]");
   const details = get("details"), note = get("[data-publication-detail]");
+  const conceal=get('[data-act="hide-show"]');
+  conceal.onclick=()=>{if(!conceal.disabled && confirm("隱藏《"+show.title+"》？將從公開網站撤下，保留私人作品及佈展。"))onHide();};
   const publish = get("[data-act=publish]"), resolve = get("[data-act=resolve-publication]");
   const visit = get("[data-act=view-live]"), previous = get("[data-act=view-previous]");
   const refresh = get("[data-act=refresh-publication]"), checked = get("time");
@@ -118,7 +120,9 @@ export function createPublicationControls({host, show, onConfirm, onRefresh, onR
     setText(resolve, remedy === "works" ? "加入作品" : remedy === "schedule" ? "調整展期" : "重新確認");
     publish.hidden = !ready || Boolean(remedy) || state === "error" && model.operation === "end";
     publish.disabled = publish.hidden || !model.canPublish || sending;
-    setText(publish, state === "error" ? "重新上架" : model.hasLive || model.hasSource ? "更新上架" : "上架展覽");
+    conceal.hidden=!(model.hasSource && model.canArchive);
+    conceal.disabled=sending || !model.canArchive;
+    setText(publish, state === "error" ? "重新上架" : model.hasLive || model.hasSource ? "發布更新" : "公開展覽");
     publish.setAttribute("aria-label", publish.textContent + "「" + show.title + "」");
     publish.title = "公開本展的 " + show.ids.length + " 件作品";
     const message = model.detail || block?.text ||
@@ -129,7 +133,8 @@ export function createPublicationControls({host, show, onConfirm, onRefresh, onR
        state === "deploying" ? (model.draftChanged ? "正在更新公開版本。之後編輯的內容仍在草稿中。" : "正在更新公開展廳，可以繼續佈展。") :
        state === "withdrawing" ? "正在從公開展廳撤下。" : "");
     setText(note, message);
-    note.hidden = !message;
+    note.hidden = !message || (!model.detail && !block && ["draft","changed","checking"].includes(state));
+    if(!block && state==="checking")note.hidden=true;
     visit.hidden = state !== "live" || !model.liveUrl;
     previous.hidden = !model.liveUrl || !visit.hidden;
     for (const link of [visit,previous]) {

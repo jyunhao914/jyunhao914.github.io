@@ -3,7 +3,7 @@ import {plantGarden} from "./forecourt.js?v=garden84";
 import {gardenWeather} from "./garden-weather.js?v=daylight71";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
 import {waterMaterial} from "./museum-water.js?v=garden84";
-import {buildFacade,pavilionProfile} from "./museum-glazing.js?v=garden84";
+import {buildFacade,pavilionProfile} from "./museum-glazing.js?v=lobby93";
 
 // Exterior and foyer share metres, the same sun and the same eye height.
 // +z runs from the open south door out to the garden walk.
@@ -133,7 +133,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
         roof=max(roof,porch);
         float floorMask=1.-smoothstep(.07,.53,p.y);
         vec2 leftFoot=max(abs(p.xz-vec2(-${w.toFixed(3)}-5.06,(-${w.toFixed(3)}-5.06)*.34-1.76))-vec2(.68,1.91),vec2(0.));
-        vec2 rightFoot=max(abs(p.xz-vec2(${w.toFixed(3)}+.70,(${w.toFixed(3)}+.70)*.34-1.76))-vec2(.87,1.91),vec2(0.));
+        vec2 rightFoot=max(abs(p.xz-vec2(${w.toFixed(3)}+.97,(${w.toFixed(3)}+.97)*.34-1.76))-vec2(.87,1.91),vec2(0.));
         float contact=mix(.56,1.,smoothstep(0.,.57,min(length(leftFoot),length(rightFoot))));
         float soffitShadow=(1.-smoothstep(5.38,5.87,abs(p.x)))*(1.-smoothstep(2.68,3.94,p.z))*step(p.y,3.7);
         reflectedLight.directDiffuse*=leafShade*(1.-roof*.81*floorMask)*(1.-.59*soffitShadow);
@@ -160,7 +160,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
         float guide=exp(-2.4*dot(lampDelta,lampDelta))*(1.-smoothstep(.11,.52,p.y));
         float pierWash=0.;
         for(int i=0;i<2;i++){
-          float px=i==0?- ${w.toFixed(3)}-5.06:${w.toFixed(3)}+.70;
+          float px=i==0?- ${w.toFixed(3)}-5.06:${w.toFixed(3)}+.97;
           float pz=.34*px-1.76+1.91;
           float cone=.17+.23*clamp(p.y,0.,4.8);
           pierWash+=exp(-pow((p.x-px)/cone,2.))*exp(-3.*abs(p.z-pz)-.32*max(0.,p.y));
@@ -255,7 +255,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
   }
   const bar=pavilionProfile(w),barriers=bollardFootprints;
   function barrier(x,z,width,depth){barriers.push({x,z,width,depth});}
-  for(const [x,width] of [[-w-5.06,1.36],[w+.70,1.74]]) {
+  for(const [x,width] of [[-w-5.06,1.36],[w+.97,1.74]]) {
     const z=bar.face(x)-2.40,h=bar.base(x)+.15;
     block(dark,x,h/2,z,width-.045,h,3.78);
     for(let k=0;k<6;k++)block(ashlar,x,(k+.5)*h/6,z,width,h/6-.011,3.82,.93+.12*rand());

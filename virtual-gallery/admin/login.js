@@ -1,25 +1,35 @@
-import { login } from "./storage.js?v=sync92";
+import {beginGoogle,googleLogin,driveLogout,access} from "./cloud.js?v=lobby93";
+import { login } from "./storage.js?v=lobby93";
 import { authorize, restore, signOut, accessToken, deviceSaveFailed, keys } from "./oauth.js?v=frame86";
 const $ = (id) => document.getElementById(id);
 let studio;
 async function show(value,provider) {
-  await login(value,provider);
+  if(access.owner)await login(value,provider);
   $("key").value = "";
-  studio=await import("./studio.js?v=sync92");
+  studio=await import("./studio.js?v=lobby93");
   $("login").hidden = true;
+  if(access.owner){
+    $("team").hidden=false;
+    $("team").onclick=async()=>{const {openTeam}=await import("./team.js?v=lobby93");openTeam(studio.saveBeforeLogout);};
+  }
   $("logout").hidden = false;
-  $("status").textContent = deviceSaveFailed ? "已登入，瀏覽器未允許記住裝置。" : "已連線至私人作品庫";
+  $("status").textContent = deviceSaveFailed ? "已登入，瀏覽器未允許記住裝置。" : "草稿已儲存";
 }
 async function run(fn) {
-  $("account").disabled = $("signin").disabled = true;
+  $("google-account").disabled = $("account").disabled = $("signin").disabled = true;
   try {
     await fn();
   } catch (e) {
+    if(!access.owner && !studio){
+      await driveLogout();
+      Object.assign(access,{owner:true,library:true,layout:true,drive:false});
+    }
     $("status").textContent = e.message;
   } finally {
-    $("account").disabled = $("signin").disabled = false;
+    $("google-account").disabled = $("account").disabled = $("signin").disabled = false;
   }
 }
+$("google-account").onclick=()=>run(beginGoogle);
 $("account").onclick = () => run(()=>authorize($("remember-device").checked));
 $("signin").onclick = () => run(() => show($("key").value.trim()));
 $("key").onkeydown = (e) => {
@@ -31,7 +41,7 @@ $("logout").onclick = () =>
     document.querySelector("main").inert=true;
     try {
       await studio.saveBeforeLogout();
-      try { await signOut(); }
+      try { await driveLogout();if(access.owner)await signOut(); }
       finally {
         channel?.postMessage("logout");
         location.reload();
@@ -50,6 +60,7 @@ if(channel)channel.onmessage=event=>{
 };
 run(async () => {
   $("status").textContent="正在確認登入狀態…";
+  if(await googleLogin()){await show();return;}
   const token = await restore();
   if (token) await show(token,accessToken);
   else $("status").textContent="尚未登入";

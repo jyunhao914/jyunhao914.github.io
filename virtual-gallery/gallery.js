@@ -5,7 +5,7 @@ import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
 import {artworkDetails} from "./art-detail.js?v=focus75";
 import {mountFields} from "./mount-fields.js?v=frame86";
 import {mobileControls} from "./mobile-controls.js?v=stickspace20";
-import {elevationKeys,preferences} from "./visitor-controls.js?v=real82";
+import {elevationKeys,preferences} from "./visitor-controls.js?v=lobby93";
 import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=frame86";
 import * as T from "./vendor/three.module.js";

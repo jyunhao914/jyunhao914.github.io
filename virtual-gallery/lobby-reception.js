@@ -1,7 +1,7 @@
 // All sizes are metres. The same two footprints are used to build the furniture,
 // its contact with the floor, and the clearance used by the first-person visitor.
 export const furnitureObstacles=Object.freeze([
-  {x:-3.23,z:-4.028,yaw:0,width:3.36,depth:.70,radius:.07},
+  {x:-3.23,z:-3.848,yaw:0,width:3.36,depth:.70,radius:.07},
   {x:4.99,z:.94,yaw:-Math.PI/2,width:2.52,depth:.57,radius:.044}
 ]);
 

@@ -5,7 +5,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1,viewport-fit=cover"
   /><title>美術館園區｜虛擬策展工作室</title
-  ><link rel="stylesheet" href="style.css?v=studio85" />
+  ><link rel="stylesheet" href="style.css?v=lobby93" />
   <link rel="stylesheet" href="typography.css?v=hall34">
   <header>
     <strong>虛擬策展工作室</strong>
@@ -76,7 +76,7 @@
       <button type="button" id="visitMenuShortcut" tabindex="-1" aria-controls="visitMenu">開啟展廳選單</button>
       <div class="museum-head">
         <button type="button" id="nextStop" aria-label="下一觀賞點" hidden>下一站</button>
-        <button id="homeView" title="回到本廳預設視角（R）" aria-keyshortcuts="R">回到預設</button>
+        <button id="homeView" title="返回室內大廳">回到大廳</button>
         <button id="expand">全螢幕</button
         ><button
           id="menuButton"
@@ -96,10 +96,6 @@
       <div id="visitMenu" role="region" aria-labelledby="visitTitle" hidden>
         <h1 id="visitTitle">展廳</h1>
         <p class="work-summary"><strong id="focusTitle"></strong><span id="originalStatus" hidden></span></p>
-        <div class="visit-options"><button type="button" data-visitor-guide data-adjust>操作與速度</button><button type="button" id="startRoomTour" title="全螢幕自動導覽" disabled>自動導覽</button></div>
-        <nav class="museum-route" aria-label="返回參觀路線">
-          <button type="button" id="backToEntrance">返回展場大廳</button><a id="backToGrounds" href="./?entry=grounds">戶外園區</a>
-        </nav>
         <label>切換展覽<select id="visitShows"></select></label>
         <label>展廳<select id="room"></select></label>
         <nav id="sectionNav" aria-label="展區切換" class="museum-route" hidden>
@@ -107,19 +103,22 @@
           <output id="sectionCount" aria-label="目前展區與總區數"></output>
           <button type="button" id="nextSection">下一區</button>
         </nav>
+        <div class="visit-options"><button type="button" id="startRoomTour" disabled>自動導覽</button><button id="leave">作品清單</button></div>
+        <details id="visitMore"><summary>更多操作</summary>
+        <div class="visit-options"><button type="button" data-visitor-guide data-adjust>操作與速度</button><button id="resetView" aria-keyshortcuts="R">重設視角</button></div>
+        <nav class="museum-route" aria-label="返回參觀路線">
+          <button type="button" id="backToEntrance">回到大廳</button><a id="backToGrounds" href="./?entry=grounds">戶外園區</a>
+        </nav>
         <div class="tour-tools work-picker">
           <button id="prev">上一件</button
           ><select id="tour" aria-label="選擇導覽作品"></select
           ><button id="next">下一件</button>
         </div>
-        <div class="tour-tools">
-          <button id="leave">展覽介紹與作品清單</button>
-        </div>
         <div class="touch-motion"><button type="button" id="gyroTurn" aria-pressed="false">陀螺儀轉向</button> <span id="gyroStatus" role="status"></span></div>
         <details class="gesture-guide">
           <summary>操作指引</summary>
           <p>自動導覽中，輕點畫面或按 Tab 可暫停、前往下一站或結束。拖曳畫面、推搖桿或按移動鍵可接手鏡頭。</p>
-          <p>輕點空白牆面或按 Tab 顯示控制項；再次輕點空牆即可收起。推左下角可使用搖桿。</p>
+          <p>移動滑鼠顯示搖桿與方向鍵，＋／− 可調整視點高度。輕點空牆或按 Tab 可切換完整控制項。推左下角可使用搖桿。</p>
           <p>點牆上的作品卡可走近閱讀，再點一次就回到整幅作品。</p>
           <p id="viewHelp">點作品走近觀賞，拖曳空牆環顧。</p>
           <p>E 或 Page Up 升高視點，Q 或 Page Down 降低。靠近作品後，在畫上往下拖可看上端，往上拖可看下端。「操作與速度」可設定視點高度以及鍵盤、搖桿各自的行走速度。</p>
@@ -142,7 +141,7 @@
         <details class="museum-office" id="visitOffice">
           <summary>館務資訊</summary>
           <a id="editLayout" href="admin/">進入策展後臺</a>
-        </details>
+        </details></details>
       </div>
       <div id="tourBar" aria-label="自動導覽播放控制" role="group" hidden>
         <output id="tourCount" aria-live="off"></output>
@@ -216,7 +215,7 @@
     <div id="directNavigation" role="group" aria-label="移動與相鄰作品" hidden>
       <button type="button" id="workLeft" aria-label="前往左側作品" hidden><span aria-hidden="true">‹</span><b>左側作品</b></button>
       <button type="button" id="workRight" aria-label="前往右側作品" hidden><b>右側作品</b><span aria-hidden="true">›</span></button>
-      <div class="step-controls"><button type="button" id="stepForward">前進</button><button type="button" id="stepBack">後退</button></div>
+      <div class="step-controls"><button type="button" id="turnWest" aria-label="左轉" title="左轉"><span aria-hidden="true">↶</span><b>左轉</b></button><button type="button" id="stepForward" aria-label="前進" title="前進"><span aria-hidden="true">↑</span><b>前進</b></button><button type="button" id="stepBack" aria-label="後退" title="後退"><span aria-hidden="true">↓</span><b>後退</b></button><button type="button" id="turnEast" aria-label="右轉" title="右轉"><span aria-hidden="true">↷</span><b>右轉</b></button><button type="button" id="raiseEye" aria-label="升高" title="升高"><span aria-hidden="true">＋</span><b>升高</b></button><button type="button" id="lowerEye" aria-label="降低" title="降低"><span aria-hidden="true">−</span><b>降低</b></button></div>
     </div>
   </div>
   <script>
@@ -286,5 +285,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=garden84"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=sync92"></script>
+  <script type="module" src="app.js?v=lobby93"></script>
 </html>

@@ -4,7 +4,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
   const panel=el("lobbyDirectoryPanel"), directory=el("lobbyDirectory"), message=el("lobbyMessage");
   const enter=el("lobbyEnterDoor"), expand=el("lobbyExpand"), home=el("lobbyHome"), retry=el("lobbyRetry");
   let scene, sceneEvents, generation=0, active=false, unavailable=false, fallbackFull=false, quietTimer, zone="grounds";
-  let rooms=[], directoryState="loading", pointer, crossing=false, waitTimer, blend, pendingEntry=false;
+  let works=[],previewWork,rooms=[], directoryState="loading", pointer, crossing=false, waitTimer, blend, pendingEntry=false;
   let hintTimer, reminded=false, arrivalRoute=null, lastBearing="";
   function arrivalHint(){
     if(!active || zone!=="lobby" || !scene || reminded || document.querySelector("dialog[open]"))return;
@@ -118,7 +118,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     el("entranceTitle").textContent=outside ? "美術館園區" : "展場大廳";
     stage.setAttribute("aria-label",outside ? "可步行的美術館園區" : "可步行的 3D 展場大廳");
     stage.querySelector("canvas")?.setAttribute("aria-label",outside ? "美術館園區" : "展場大廳");
-    el("lobbyHint").textContent=outside ? "拖曳環顧 · 沿石徑入館" : "點導覽牌上的廳名入場，拖曳空白處環顧";
+    el("lobbyHint").textContent=outside ? "拖曳環顧 · 沿石徑入館" : works.length ? "點作品靠近 · 拖曳空白處環顧" : "點導覽牌上的廳名入場，拖曳空白處環顧";
     el("lobbyGrounds").hidden=outside || unavailable;
     home.textContent=outside ? "回到園區起點" : "回到大廳起點";
     if(outside){clearTimeout(hintTimer);entrance.classList.remove("show-arrival-hint");}
@@ -176,13 +176,13 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     message.textContent=startZone==="lobby" ? "正在開啟展場大廳…" : "正在開啟戶外園區…";message.hidden=false;
     el("lobbyHint").hidden=true;
     try {
-      const {createLobby}=await import("./lobby.js?v=garden84");
+      const {createLobby}=await import("./lobby.js?v=lobby93");
       if(!active || version!==generation)return;
       const signs=rooms.map(({title,room,show})=>({title,room,showId:show.id}));
       scene=createLobby(stage,signs,index=>{
         if(active && !panel.open && rooms[index])enterRoom(rooms[index]);
       },{
-        startZone,directoryState,onZone:value=>{
+        startZone,directoryState,works,previewWork,onZone:value=>{
           if(zone!==value)recordZone(value);
           setZone(value);
         },onDirectory:showDirectory,onEntranceBearing:entranceBearing,
@@ -233,6 +233,10 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
       if(!scene){pendingEntry=true;return true;}
       if(scene.enterMuseum())return true;
       arrivalRoute=null;return false;
+    },
+    setWorks(next,selected){
+      works=next;previewWork=selected;
+      if(active)scene?.setWorks(next);
     },
     setRooms(doors,state="ready") {
       rooms=doors;directoryState=state;

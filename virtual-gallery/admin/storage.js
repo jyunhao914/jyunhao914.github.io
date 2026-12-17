@@ -1,3 +1,6 @@
+import {access,cloud,cloudRead,cloudWrite,setOwner} from "./cloud.js?v=lobby93";
+import {lobbyId} from "../lobby-walls.js?v=lobby93";
+import {lobbyIssues} from "./lobby-placement.js?v=lobby93";
 import {indexPhotos,comparisonView,splitImages,commitImages} from "./public-images.js?v=sync92";
 import {classify} from "./collection.js?v=collection90";
 import {packDraft, expandDraft} from "./private-media.js?v=frame86";
@@ -74,6 +77,7 @@ export async function login(value,provider) {
       throw Error("請使用策展帳號 jyunhao914。");
     await guard();
     let pub = await api(endpoint(publicRepo));
+    setOwner(()=>tokenProvider?tokenProvider():credential);
     if (!pub.permissions?.push) throw Error("缺少展廳發布權限。");
   } catch (e) {
     credential = "";
@@ -117,9 +121,21 @@ async function expand(raw,sha){
   await indexPhotos(result.data.arts);
   return result;
 }
+const pointer="virtual-gallery/drive-1";
+async function fromDrive(rev,version){
+  const result=await cloudRead(rev,version);
+  if(result){validate(result.data);await indexPhotos(result.data.arts);}
+  return result;
+}
 async function file(ref) {
-  const meta=await draftMeta(ref);
-  return expand(await blobData(privateRepo,meta),meta.sha);
+  if(access.drive)return fromDrive(undefined,ref);
+  const meta=await draftMeta(ref),raw=await blobData(privateRepo,meta);
+  if(raw.format===pointer){
+    if(stateSha && !access.drive)throw Error("儲存位置已切換至 Google 雲端硬碟，請重新開啟工作室。");
+    access.drive=true;
+    return fromDrive();
+  }
+  return expand(raw,meta.sha);
 }
 async function write(repo, path, bytes, sha, message) {
   const result = await api(endpoint(repo, "/contents/" + path), {
@@ -128,17 +144,41 @@ async function write(repo, path, bytes, sha, message) {
   if (!result.content?.sha) throw Error("未收到 GitHub 的寫入確認。");
   return result.content.sha;
 }
+export async function activateDrive(){
+  if(!access.owner)throw Error("只有擁有者能移轉。");
+  if(!access.drive){
+    await guard();
+    const source=await file();
+    if(source.sha!==stateSha || source.data.rev!==loadedRevision)throw draftConflict();
+    validate(source.data);
+    const target=await fromDrive();
+    if(!samePublication(source.data,target.data)){
+      if(target.data.rev>source.data.rev)throw Error("雲端有較新紀錄，已停止切換。");
+      const migrated=await cloudWrite(source.data,target.data.rev);
+      const verified=await fromDrive();
+      if(!samePublication({...source.data,rev:migrated},verified.data))throw Error("檔案核對失敗，未切換儲存位置。");
+    }
+    // This is also a compare-and-swap barrier against writes by an older tab.
+    await write(privateRepo,privatePath,bytesFor({format:pointer},false),source.sha,"Use private Drive storage for gallery studio");
+    access.drive=true;
+    acceptVersion(await fromDrive());
+  }
+  await cloud("activate",{rev:loadedRevision});
+}
 export async function state() {
-  await guard();
+  if(access.owner)await guard();
   let result = await file();
   acceptVersion(result);
   return result.data;
 }
 export async function latestDraft(){
+  if(access.drive)return fromDrive(loadedRevision);
   await guard();
   const meta=await draftMeta();
   if(meta.sha===stateSha)return null;
-  const result=await expand(await blobData(privateRepo,meta),meta.sha);
+  const raw=await blobData(privateRepo,meta);
+  if(raw.format===pointer)throw Error("已切換 Google 雲端硬碟，請重新開啟工作室。");
+  const result=await expand(raw,meta.sha);
   validate(result.data);
   return result;
 }
@@ -207,6 +247,12 @@ async function acceptDraft(raw,sha) {
 async function save(s) {
   validate(s);
   if (s.rev !== loadedRevision) throw draftConflict();
+  if(access.drive){
+    await indexPhotos(s.arts);
+    const rev=await cloudWrite(s,loadedRevision);
+    loadedRevision=rev;stateSha="drive-"+rev;
+    return rev;
+  }
   await guard();
   const meta=await draftMeta();
   if(meta.sha!==stateSha) {
@@ -281,6 +327,10 @@ function invalidatePublication() {
   reading = undefined;
 }
 async function loadPublication() {
+  if(!access.owner){
+    const pages=await readPages(pagesFile,AbortSignal.timeout(60000));
+    return {source:pages,pages,checkedAt:Date.now()};
+  }
   const previous = sourceFile;
   const signal = AbortSignal.timeout?.(120000);
   const [response, pages] = await Promise.all([
@@ -329,6 +379,7 @@ export function publicationChanges(db, show, snapshot) {
   return listChanges(comparisonView(exhibition(db, show)), comparisonView(snapshot.live), true);
 }
 export async function versions() {
+  if(access.drive)return (await cloud("versions")).entries;
   return (
     await api(
       endpoint(privateRepo, "/commits?sha=main&path=studio.json&per_page=100"),
@@ -344,6 +395,7 @@ export async function versions() {
 export async function post(op, input, approvedSource, progress=()=>{}) {
   let body = structuredClone(input);
   if (op === "save") return save(body);
+  if(!access.owner)throw Error("只有擁有者可以還原或發布展覽。");
   if (op === "restore") {
     let old = (await file(body.version)).data;
     old.rev = body.rev;
@@ -368,6 +420,10 @@ export async function post(op, input, approvedSource, progress=()=>{}) {
   const previous = meta.sha === sourceFile?.sha ? sourceFile.data : requireCatalogue(await blobData(publicRepo, meta));
   const index = previous.findIndex(show => show.id === x.id);
   const projection = op === "publish" ? exhibition(s, x) : null;
+  if(projection?.id===lobbyId){
+    const issue=lobbyIssues(projection.works)[0];
+    if(issue)throw Error(issue.text);
+  }
   if (!samePublication(comparisonView(previous[index] ?? null),comparisonView(projection))) {
     if (approvedSource !== undefined && !samePublication(previous[index] ?? null, approvedSource)) {
       throw Object.assign(Error("此展的公開版本已變更，請重新核對再送出。"), {reviewRequired:true});

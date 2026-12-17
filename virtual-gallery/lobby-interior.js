@@ -1,7 +1,7 @@
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
 import {buildSkylight} from "./lobby-skylight.js?v=garden84";
 import {mountPierLetters} from "./pier-lettering.js?v=real82";
-import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=real82";
+import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=lobby93";
 
 // One sampled centreline is shared by the masonry, the contact shadow, and walking.
 function partitionPlan(w,d,obstacles){

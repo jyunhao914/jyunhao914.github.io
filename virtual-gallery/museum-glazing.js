@@ -164,7 +164,8 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
   // It overlaps the occupied ground-floor wing and supports the rear of the gallery.
   const core=finish({color:0x46504d,roughness:.80});
   core.side=T.DoubleSide;
-  const cL=R-2.72,cR=R-.08,coreFace=-3.18,coreRear=-back+.05;
+  // Keep the core outside the finished east wall and the entrance pier.
+  const cL=w+.07,cR=R-.08,coreFace=-3.18,coreRear=-back+.05;
   for(const offset of [coreFace,coreRear]){
     strip(core,cL,cR,x=>[x,.0,face(x)+offset],x=>[x,roofAt(x,offset),face(x)+offset]);
     strip(black,cL,cR,x=>[x,low(x)-.012,face(x)+offset+.008],x=>[x,low(x)+.012,face(x)+offset+.008]);

@@ -1,0 +1,205 @@
+/* The work surface stays in place. Only lists and property panes scroll. */
+body.working {height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden;background:#eff3f3;--line:#d4dfe0;--ink:#163e50;--workspace-nav-height:0px}
+.working :is(header,main) *,#save-state {box-sizing:border-box}
+.working [hidden],.working #app [hidden] {display:none!important}
+.working>header.studio-header {width:100%;max-width:none;min-height:0;padding:0 16px;gap:14px;flex-wrap:nowrap;margin:0}
+.working>main {max-width:none;padding:0 14px 12px;min-height:0;margin:0;width:100%;height:100%}
+.working #tabs:not(:empty) {margin:0 auto 0 6px;position:static;background:white;display:flex;gap:6px;border:0;height:50px;overflow-x:auto}
+.working #tabs button {padding:0 12px;min-height:36px;font-size:14px!important;white-space:nowrap}
+.working header :is(a,#logout,button) {text-decoration:none;font-size:14px!important}
+.working header .studio-brand {font-size:16px!important}
+#save-state {display:flex;align-items:center;gap:5px;min-width:0}
+#save-state #status {max-width:none;margin:0;font-size:13px!important;line-height:1.45;color:#456665;overflow-wrap:anywhere}
+#save-state.warning #status {color:#a0371d}
+#save-state.warning {max-height:78px;overflow:auto;flex:1}
+.working #app {min-height:0;height:100%;min-width:0;overflow:auto;display:flex;flex-direction:column}
+.working #app :where(button,a,select,label,input,textarea,summary,span,strong,p,small,legend,output,h3,div) {font-size:14px!important}
+.working #app :is(h1,h2) {font-size:18px!important;line-height:1.35}
+.working #app :is(button,.pub-primary,.catalog-upload,select,input:not([type=checkbox],[type=radio],[type=range],[type=color])) {padding:5px 10px;min-height:38px}
+.working #app :is(button,a,summary):focus-visible {outline:2px solid #3f839e;outline-offset:-2px}
+.working #app button:not(:disabled):hover {filter:brightness(.95)}
+.working #app :is(.catalog-desk,.catalog-sidebar,.catalog-editor){display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
+.working #app :is(.catalog-desk,.catalog-columns,.hanging-desk,.art-overview){flex:1 1 0;min-height:0;min-width:0}
+.working #app .catalog-columns {display:grid;grid-template-columns:clamp(228px,23vw,344px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);align-items:stretch;gap:12px}
+.working #app .catalog-heading {justify-content:flex-start;gap:12px;margin:0;padding:7px 0;flex-wrap:nowrap;flex:none}
+.working #app .library-desk .catalog-actions {margin-left:auto}
+.working #app .catalog-sidebar {padding:12px}
+.working #app :is(#show-list,#art-list) {display:grid;min-height:0;height:auto;max-height:none;align-content:start;overflow:auto;grid-template-columns:1fr;gap:3px}
+.working #app .catalog-filters {grid-template-columns:1fr 1fr;gap:8px}
+.working #app .catalog-filters :is(label,select,input) {min-width:0;width:100%}
+.working #app :is(.library-guide,#switch-show,#show-select) {display:none}
+.working #app #publication-host {flex:none;min-width:0}
+.working #app .manage-desk #publication-host {flex:1}
+.working #app .publication-bar {margin:0;padding:7px 0;display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:0 12px;align-items:center;border:0}
+.working #app .manage-desk .publication-bar {padding:0}
+.working #app .publication-bar>label {grid-area:1/1;display:flex;align-items:center;white-space:nowrap;gap:10px;min-width:0;font-weight:600}
+.working #app #ex {width:clamp(145px,17vw,275px)}
+.working #app .pub-state {grid-area:1/2;align-items:center;align-self:center;gap:2px 14px;padding:0;min-height:0;display:flex}
+.working #app .manage-desk .pub-state {justify-content:flex-end}
+.working #app .pub-state strong {gap:6px}
+.working #app .pub-state span {padding:0;font-size:13px!important}
+.working #app .pub-actions {grid-area:1/4;max-width:none;gap:6px;white-space:nowrap}
+.working #app .publication-bar details {grid-area:1/3;line-height:1.4}
+.working #app .publication-bar summary {min-height:38px}
+.working #app .publication-bar details[open] {grid-area:2/1/3/-1;background:#fff;border-radius:6px;padding:0 12px;max-height:26dvh;overflow:auto}
+.working #app .publication-bar [data-publication-detail] {grid-area:3/1/4/-1;margin:3px 0;max-height:60px;overflow:auto}
+.working #app .manage-desk #form {background:#fff;border:1px solid var(--line);border-radius:8px;padding:0 14px}
+.working #app .show-overview {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:12px 0;border:none;gap:4px 8px}
+.working #app .show-overview :is(p,h2) {margin:0}
+.working #app .show-overview .catalog-actions {grid-area:1/2/3/3}
+.working #app [data-act=layout],.working #app #add-art {background:var(--ink);color:white;border-color:var(--ink)}
+.working #app :is(.show-mode,.finish-nav){display:grid;grid-template-columns:repeat(4,1fr);padding:0;background:#f3f6f6;flex:none}
+.working #app :is(.show-mode,.finish-nav) button{background:transparent;border:none;border-radius:0;padding:5px 3px;color:#48606c}
+.working #app :is(.show-mode,.finish-nav) [aria-pressed=true]{background:#e2eeed;color:#133f4c;box-shadow:inset 0 -2px #1f615f;font-weight:650}
+.working #app :is(.show-options,#show-roster,#show-check,#show-info) {overflow:auto;overscroll-behavior:contain;margin:0;min-height:0;border:0;padding:12px 3px}
+.working #app :is(#show-info,#show-check)>summary {display:none}
+.working #app .catalog-editor .art-overview {display:grid;grid-template-rows:auto minmax(0,1fr);padding:12px;gap:7px}
+.working #app .work-title :is(h2,p){margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.working #app #work-body {display:grid;min-height:0;min-width:0;grid-template-rows:auto minmax(0,1fr) auto auto}
+.working #app .collected-form #work-body {grid-template-rows:minmax(0,1fr) auto auto}
+.working #app .edit-steps{margin:0 0 8px}
+.working #app .edit-actions{position:static;margin:0;padding:8px 0 0;grid-row:4}
+.working #app #edit-note {margin:0;max-height:64px;overflow:auto}
+.working #app .edit-flow,.working #app .mount-options {overflow:auto;min-height:0;min-width:0;overscroll-behavior:contain}
+.working #app .finish-mount{height:100%;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(310px,1fr);gap:12px;align-items:stretch;grid-template-rows:minmax(0,1fr)}
+.working #app :is(.mounted-stage,.collected-preview) {position:relative;top:auto;height:auto;min-height:0;min-width:0;margin:0}
+.working #app #mount-summary {margin:6px 0;max-height:72px;overflow:auto}
+.working #app #mount-controls {min-width:0;width:100%;margin:0;padding:0;border:0}
+.working #app #mount-controls>legend {display:none}
+.working #app .finish-group {padding-top:8px;min-width:0}
+.working #app .finish-group>.mount-section {padding:6px 0;border:0;margin:0}
+.working #app .finish-group>details.mount-section[open]:not(.mount-reference)>summary {display:none}
+.working #app .finish-group .mount-grid {gap:9px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.working #app .finish-group :is(.mount-grid,.auto-mount,.mount-recipe-picker) {margin:0}
+.working #app .finish-group .mount-insets :is(strong,small){grid-column:span 1}
+.working #app .mount-size-readout {display:flex;flex-wrap:wrap;gap:4px 12px;margin:0 0 8px;padding:4px 0;border:none}
+.working #app .mount-size-readout span {font-size:12px!important}
+.working #app .mount-current {margin:0;padding:2px 0;background:none}
+.working #app .hanging-desk {height:auto;gap:10px;grid-template-columns:minmax(0,1fr) clamp(356px,33vw,520px);grid-template-rows:minmax(0,1fr)}
+.working #app .desk-sidebar {height:auto;min-height:0;grid-template-rows:auto auto minmax(0,1fr)}
+.working #app :is(#wall-preview,#surface,#layout-inspector) {min-height:0;max-height:none}
+.working #app #wall-preview {height:auto;position:static}
+.working #app #layout-inspector {overflow:auto;padding:10px;overscroll-behavior:contain}
+.working #app :is(.surface-tools,.desk-work-picker) {gap:6px;padding:6px 8px;flex-wrap:nowrap}
+.working #app .desk-work-picker label{display:none}
+.working #app .desk-work-picker :is(select,button){height:38px;white-space:nowrap}
+.working #app #desk-panel-position .placement-room {display:inline-grid;width:49%;margin:0 1% 8px 0}
+.working #app #desk-panel-position:not(:has([data-key=wall])) .placement-room {width:100%}
+.working #app #desk-panel-position .placement-room select{min-width:0;width:100%}
+.working #app .lobby-wall-info {padding:3px 8px;gap:5px}
+.working #app #sel {min-width:0;width:0}
+.working #app[data-view=backup]>* {flex:none}
+@media(max-width:1120px){
+ .working>header.studio-header {gap:6px;padding-inline:9px}
+ .working #tabs button{padding:0 6px}
+ .working #app .pub-state [data-publication-count]{display:none}
+ .working #app .catalog-heading{gap:7px}
+ .working #app .catalog-columns{grid-template-columns:216px minmax(0,1fr);gap:8px}
+}
+@media(max-width:950px){
+ .working>header.studio-header .studio-brand{display:none}
+ .working #app .finish-mount {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,40%) minmax(0,1fr);gap:8px}
+ .working #app .manage-desk .catalog-heading h1 {display:none}
+ .working #app .desk-work-picker button{padding-inline:6px}
+}
+@media(max-width:740px){
+ .working>header.studio-header{flex-wrap:wrap;gap:0 6px;justify-content:flex-end;padding:0 6px}
+ .working>header.studio-header :is(a,#logout){padding:0 4px;min-height:34px;font-size:13px!important}
+ .working #tabs:not(:empty) {order:10;display:grid;width:100%;grid-template-columns:repeat(2,3fr) repeat(2,4fr) 5fr;gap:0;margin:0;height:40px}
+ .working #tabs button {padding:0;font-size:clamp(12px,3.5vw,14px)!important}
+ .working>main {padding:0 6px max(6px,env(safe-area-inset-bottom))}
+ .working header #save-state {margin-right:auto;flex:1}
+ .working #app .catalog-heading{flex-wrap:wrap;gap:4px}
+ .working #app .catalog-columns{grid-template-columns:minmax(0,1fr)}
+ .working #app :is(.library-desk[data-detail=false] .catalog-editor,.library-desk[data-detail=true] .library-browser,.library-desk[data-detail=true] .catalog-heading,#show-browser) {display:none}
+ .working #app #show-select {display:block;width:40%;flex:1}
+ .working #app .manage-desk .catalog-heading h1 {display:block;font-size:14px!important}
+ .working #app .manage-desk .catalog-heading [data-act=new]{order:0}
+ .working #app .manage-desk #show-select{order:1}
+ .working #app .manage-desk #publication-host {order:2;flex-basis:100%}
+ .working #app .manage-desk .pub-state {justify-content:flex-start}
+ .working #app .manage-desk #form,.working #app .art-overview{padding:6px}
+ .working #app .publication-bar {gap:0 6px;padding:5px 0}
+ .working #app .publication-bar>label {font-size:0!important;gap:0}
+ .working #app #ex {width:clamp(78px,26vw,142px);padding-inline:4px}
+ .working #app .pub-state {display:grid;gap:1px}
+ .working #app :is(.pub-state strong,#save-state #status) {font-size:12px!important}
+ .working #app .pub-state strong::before {height:6px;width:6px}
+ .working #app .pub-actions {gap:4px;flex-wrap:wrap;max-width:145px}
+ .working #app .pub-actions :is(button,a),.working #app .publication-bar summary {font-size:13px!important;padding-inline:5px}
+ .working #app .publication-bar:has([data-act=hide-show]:not([hidden])) [data-act=view-live]{display:none}
+ .working #app .show-overview{padding:3px 0 8px;gap:2px}
+ .working #app .show-overview .catalog-actions {gap:4px}
+ .working #app .show-overview .catalog-actions button {padding-inline:7px}
+ .working #app .library-return {display:block;margin:5px 0}
+ .working #app .library-return button {padding:0 8px}
+ .working #app .catalog-editor .art-overview {padding:7px}
+ .working #app .work-title .catalog-meta {font-size:12px!important}
+ .working #app .work-title h2 {font-size:15px!important}
+ .working #app .work-title {min-width:0}
+ .working #app .hanging-desk {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,44fr) minmax(0,56fr);gap:5px}
+ .working #app :is(.surface-tools,.desk-work-picker) {gap:4px;padding:3px 5px}
+ .working #app .surface-tools button {font-size:13px!important;padding-inline:6px;white-space:nowrap}
+ .working #app .desk-tool-tabs button {min-height:40px}
+ .working #app #layout-inspector {padding:7px}
+ .working #app .lobby-wall-info small{display:none}
+ .working #app .lobby-wall-info select{height:36px}
+ .working #app .catalog-filters :is(input,select),.working #app #form :is(input,textarea) {font-size:16px!important}
+}
+@media(orientation:landscape) and (max-height:550px){
+ .working>header.studio-header{flex-wrap:nowrap}
+ .working #tabs:not(:empty){display:flex;order:0;width:auto;margin-right:auto;height:38px}
+ .working #app .hanging-desk {grid-template-columns:minmax(0,1fr) minmax(290px,42%);grid-template-rows:minmax(0,1fr)}
+ .working #app .surface-tools button {padding-inline:4px}
+ .working #app .finish-mount {grid-template-columns:minmax(0,1fr) 52%;grid-template-rows:minmax(0,1fr)}
+ .working #app .catalog-editor .art-overview{padding:5px}
+ .working #app .edit-steps,.working #app .edit-actions{padding:0;margin:0}
+ .working #app .work-title .catalog-meta {display:none}
+}
+
+
+#google-account{width:100%;margin-top:10px;min-height:46px}
+.working #team{white-space:nowrap;background:none;min-height:34px;padding:0 5px;border:0}
+.team-dialog{color:#173747;padding:20px;width:min(92vw,530px);border:0;border-radius:12px;max-height:88dvh;overflow:auto}
+.team-dialog::backdrop{background:#0a1c2bb0}
+.team-dialog [role=status]{color:#436263}
+.team-dialog h2{margin:0;font-size:20px!important}
+.team-dialog .team-head{display:flex;align-items:center;gap:6px;justify-content:space-between;flex-wrap:wrap}
+.team-dialog :is(form,.team-member){padding:14px 0;border-top:1px solid #c8d7dc}
+.team-dialog label{display:flex;align-items:center;gap:5px;margin:6px 0}
+.team-dialog input[type=email]{flex:1;min-width:0}
+.team-dialog input[type=checkbox]{width:18px;height:18px}
+.team-member strong{overflow-wrap:anywhere}
+.team-dialog p,.team-dialog label,.team-dialog button{font-size:14px!important;line-height:1.5}
+.team-dialog button{padding:6px 9px}
+.no-library #app :is([data-act="edit-work"],[data-act="create"],#desk-edit,[data-act=to-library],.roster-actions button:first-child),.no-layout #app #library-mount-destination,
+.guest-admin #app :is([data-act=publish],[data-act=end],[data-act=hide-show]){display:none!important}
+.guest-admin #tabs:not(:empty){display:flex}
+@media(max-width:1020px){.working .studio-header .studio-brand{display:none}}
+@media(max-width:740px){.working #team{font-size:13px!important;min-height:32px}.working header #save-state #status{font-size:12px!important}.working #app .manage-desk .catalog-heading h1{margin-right:0}}
+
+.no-library #app #mount-controls .finish-nav button:last-child{display:none}
+.no-library #app #mount-controls .finish-nav{grid-template-columns:repeat(3,1fr)}
+.working #app[data-view=backup] .backup-desk{overflow:visible}
+.working #tabs:not(:empty){scrollbar-width:thin}
+@media(max-width:420px){.working #app .pub-state strong{font-size:11px!important}}
+#wall-preview .display-size{display:grid;grid-template-columns:auto auto minmax(40px,1fr) auto auto auto;align-items:center;gap:3px 9px;padding:6px 12px 5px;flex:none;border-top:1px solid var(--line)}
+#wall-preview .display-size input[type=range]{width:100%;margin:0;min-width:0;accent-color:#246065;cursor:ew-resize;touch-action:pan-y}
+.working #app #wall-preview .display-size button{min-width:38px;padding:2px 8px;white-space:nowrap;background:#f4f8f8}
+#wall-preview .display-size div{display:flex;align-items:center;gap:4px}
+.working #app #display-scale{max-width:76px;padding:3px 4px;font-variant-numeric:tabular-nums;text-align:center;appearance:textfield}
+#display-scale::-webkit-inner-spin-button{appearance:none}
+.working #app #scale-note{grid-column:1/-1;color:#435f6d;font-variant-numeric:tabular-nums;text-align:center;font-size:13px!important}
+@media(max-width:740px),(max-height:550px){
+ .hanging-desk:not([data-tool=position]) #wall-preview .display-size{display:none}
+ #wall-preview .display-size{padding:3px 5px;gap:2px 4px}
+ .working #app #wall-preview .display-size :is(button,label){font-size:13px!important;padding-inline:5px}
+ .working #app #display-scale{width:54px}
+ .working #app #scale-note{font-size:12px!important}
+}
+@media(max-width:740px) and (min-height:552px){.working #app .hanging-desk:has(.display-size)[data-tool=position]{grid-template-rows:minmax(0,51fr) minmax(0,49fr)}}
+/* The wall is a drawing to scale. UI button target sizes must not distort it. */
+.working #app #surface:has(.wall){container-type:size}
+.working #app #surface .wall{min-height:0;flex:none;width:min(100cqw,calc(max(1px,100cqh - 36px) * var(--wall-ratio)));max-width:100%}
+.working #app #surface .wall button.piece{min-width:0;min-height:0;padding:0;margin:0;appearance:none}
+.working #app #surface:has(.wall) p {margin:4px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}

@@ -1,5 +1,6 @@
-import {cachedPublication, readPublication, publicationState, publicationChanges} from "./storage.js?v=sync92";
-import {createPublicationControls, publicationTitle} from "./publication-ui.js?v=collection90";
+import {lobbyId} from "../lobby-walls.js?v=lobby93";
+import {cachedPublication, readPublication, publicationState, publicationChanges} from "./storage.js?v=lobby93";
+import {createPublicationControls, publicationTitle} from "./publication-ui.js?v=lobby93";
 
 const pending = state => state === "deploying" || state === "withdrawing";
 const taipeiDate = new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Taipei"});
@@ -31,7 +32,7 @@ export function publicationController({database, revision, savingDraft, commit, 
       sourceAtCheck:snapshot ? snapshot.source : context?.approvedSource,
       getChanges:() => snapshot ? publicationChanges(database(), show, snapshot) : [],
       liveCount:live?.works?.length ?? null, liveTitle:live?.title, liveStart:live?.start, liveEnd:live?.end,
-      liveUrl:open ? "../#" + encodeURIComponent(show.id) : null,
+      liveUrl:open ? (show.id===lobbyId?"../?entry=lobby":"../#" + encodeURIComponent(show.id)) : null,
       canPublish:Boolean(snapshot && eligible && !context?.uncertain && ["draft","changed","archived","error"].includes(state)),
       canArchive:Boolean(snapshot && !context?.uncertain && ["draft","changed","live","error"].includes(state)),
       canRefresh:!context?.reading && state !== "submitting"
@@ -157,7 +158,7 @@ export function publicationController({database, revision, savingDraft, commit, 
       clearTimeout(pollTimer);
       active = {show, reading:false, tracking:false, phase:null, message:"", warning:"", delay:5000};
     }
-    controls = createPublicationControls({host, show, onConfirm:source => submit("publish", source), onRefresh:refresh, onResolve});
+    controls = createPublicationControls({host, show, onHide:()=>submit('end'), onConfirm:source => submit("publish", source), onRefresh:refresh, onResolve});
     paint();
     if (switched) check(active);
   }

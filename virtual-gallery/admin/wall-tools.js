@@ -38,14 +38,14 @@ export function units(wall) {
   return Array.from(groups.values()).sort((a,b)=>envelope(a).left-envelope(b).left);
 }
 
-export function movement(works,half,height) {
+export function movement(works,half,height,floor=0) {
   const origins=works.map(art=>({art,x:art.x,y:art.y})),box=envelope(works);
   function limit(value,min,max) {
     return min>max ? 0 : Math.max(min,Math.min(max,value));
   }
   return (dx,dy)=>{
     dx=dx===0 ? 0 : limit(dx,-half-box.left,half-box.right);
-    dy=dy===0 ? 0 : limit(dy,-box.bottom,height-box.top);
+    dy=dy===0 ? 0 : limit(dy,floor-box.bottom,height-box.top);
     for(const {art,x,y} of origins) { art.x=x+dx; art.y=y+dy; }
   };
 }
@@ -99,7 +99,7 @@ export function makeRulers(T,host,works,groups,cam) {
       report.textContent=metrics.map(m=>m.text).join('　·　');
     }
     dirty=false; width=w; height=h; cameraMatrix.copy(cam.matrixWorld); projection.copy(cam.projectionMatrix);
-    const normal=(a.wall===3?-1:a.wall)*Math.PI/2, co=Math.cos(normal),si=Math.sin(normal);
+    const normal=groups[index].userData.wallYaw ?? (a.wall===3?-1:a.wall)*Math.PI/2, co=Math.cos(normal),si=Math.sin(normal);
     const g=groups[index];
     function project([x,y]) {
       point.set(g.position.x+(x-a.x)*co+si*front,y,g.position.z-(x-a.x)*si+co*front).project(cam);

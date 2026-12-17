@@ -1,23 +1,26 @@
+import {access} from "./cloud.js?v=lobby93";
+import {lobbyId,wallByName,wallCaption} from "../lobby-walls.js?v=lobby93";
+import {lobbyIssues} from "./lobby-placement.js?v=lobby93";
 import {detailButton} from "./mount-detail.js?v=collection90";
-import {watchDisplay} from "./display-status.js?v=sync92";
+import {watchDisplay} from "./display-status.js?v=lobby93";
 import {copyDraft,mergeDraft,resolveDraftConflicts} from "./draft-merge.js?v=sync89";
 import {samePublication} from "./publication.js?v=sync92";
 import {showRoster} from "./show-roster.js?v=collection90";
 import {resolveMount} from "./auto-mount.js?v=frame86";
-import { exhibitionCheck } from "./exhibition-check.js?v=frame86";
-import { mountEditor, paintWallMount } from "./mount-editor.js?v=frame86";
+import { exhibitionCheck } from "./exhibition-check.js?v=lobby93";
+import { mountEditor, paintWallMount } from "./mount-editor.js?v=lobby93";
 import { mountTemplates } from "./mount-templates.js?v=frame86";
 import {editCopy,collect,ready,attributes,discipline,disciplines} from "./collection.js?v=collection90";
-import * as wallTools from "./wall-tools.js?v=frame86";
+import * as wallTools from "./wall-tools.js?v=lobby93";
 import {roomSize} from "../room-size.js?v=frame86";
 import { artworkList, artworkDetail } from "./art-preview.js?v=actions88";
-import { bindInventory, inventoryMarkup } from "./desk-inventory.js?v=collection90";
-import { addToExhibition, moveToRoom, roomChoices, defaultRoom } from "./inventory-placement.js?v=collection90";
-import { state, post, versions, exhibition, latestDraft, acceptVersion } from "./storage.js?v=sync92";
-import { publicationController } from "./publication-controller.js?v=sync92";
+import { bindInventory, inventoryMarkup } from "./desk-inventory.js?v=lobby93";
+import { addToExhibition, moveToRoom, roomChoices, defaultRoom } from "./inventory-placement.js?v=lobby93";
+import { state, post, versions, exhibition, latestDraft, acceptVersion } from "./storage.js?v=lobby93";
+import { publicationController } from "./publication-controller.js?v=lobby93";
 const $ = (s) => document.querySelector(s),
   app = $("#app"),
-  status = $("#status");
+  status = $("#status"), saveState=$("#save-state");
 const workspaceViews = {
   "編輯庫": "library",
   "典藏庫": "collection",
@@ -62,6 +65,7 @@ const publications = publicationController({
   updateList:(label,current) => {
     const end=app.querySelector('[data-act="end"]');
     if(end) {
+      end.hidden=Boolean(current.hasSource || current.hasLive || !current.canArchive);
       end.disabled=!current.canArchive;
       end.textContent=current.hasLive || current.hasSource ? "撤下展覽" : "封存展覽";
     }
@@ -83,11 +87,7 @@ function showSaveStatus(message,failed=false,conflict=false) {
   publications.changed();
 }
 function paintSaveStatus() {
-  const label=$("#wall-save-status");
-  if(label) {
-    label.textContent=saveMessage;
-    label.parentElement.hidden=!saveFailed;
-  }
+  saveState.classList.toggle("warning",saveFailed);
   for(const button of document.querySelectorAll("[data-save-retry]")) {
     button.hidden=!saveFailed;
     button.textContent=saveConflict ? "合併修改" : "重試儲存";
@@ -325,8 +325,20 @@ const defaults = {
   lz: 2,
 };
 function syncWorkspaceNav() {
+  document.body.classList.toggle("no-library",!access.library);
+  document.body.classList.toggle("no-layout",!access.layout);
+  document.body.classList.toggle("guest-admin",!access.owner);
   const nav = $("#tabs");
+  document.body.classList.add("working");
+  app.dataset.view=workspaceViews[tab];
   if (!nav.childElementCount) {
+    $(".studio-brand").after(nav);
+    if(!access.owner){
+      delete workspaceViews["備份與版本"];
+      if(!access.library)delete workspaceViews["編輯庫"];
+      if(!access.layout){delete workspaceViews["展覽管理"];delete workspaceViews["佈展設定"];}
+      if(!workspaceViews[tab]){tab=access.layout?"展覽管理":"典藏庫";app.dataset.view=workspaceViews[tab];}
+    }
     for (const name of Object.keys(workspaceViews)) {
       const button = document.createElement("button");
       button.type = "button";
@@ -350,7 +362,7 @@ function syncWorkspaceNav() {
   for (const button of nav.children) button.setAttribute("aria-current", String(button.textContent === tab));
   document.title = tab + "｜虛擬策展工作室";
   const route = new URL(location.href);
-  route.searchParams.set("v","sync92");
+  route.searchParams.set("v","lobby93");
   if (tab !== "佈展設定") {
     for (const key of ["layout", "work", "panel"]) route.searchParams.delete(key);
   }
@@ -362,13 +374,15 @@ function syncWorkspaceNav() {
 }
 let displayWatch;
 function render() {
+  if(!access.owner && $("#tabs").childElementCount && !workspaceViews[tab])tab="典藏庫";
   displayWatch?.dispose();displayWatch=null;
-  const inspector=$("#layout-inspector"), deskWasOpen=Boolean(inspector);
-  const previousScroll=inspector && inspector.dataset.show===sid ? inspector.scrollTop : 0;
-  const openTools=inspector ? Array.from(inspector.querySelectorAll("[data-desk-advanced][open]"),el=>el.dataset.deskAdvanced) : [];
+  const inspector=$("#layout-inspector");
+  const previousScroll=inspector && inspector.dataset.show===sid && inspector.dataset.tool===deskTool && inspector.dataset.work===aid ? inspector.scrollTop : 0;
+  const openTools=inspector && inspector.dataset.show===sid ? Array.from(inspector.querySelectorAll("[data-desk-advanced][open]"),el=>el.dataset.deskAdvanced) : [];
   token++;
   viewer?.dispose();
   viewer = null;
+  $(".gallery-return").before(saveState);
   syncWorkspaceNav();
   if (tab === "編輯庫" || tab === "典藏庫") library();
   else if (tab === "展覽管理") manage();
@@ -382,16 +396,20 @@ function render() {
         const group=panel.querySelector('[data-desk-advanced="'+key+'"]');
         if(group)group.open=true;
       }
-      const compactLandscape=matchMedia("(orientation:landscape) and (max-height:550px)").matches;
-      if(!deskWasOpen && (compactLandscape || matchMedia("(max-width:740px)").matches)) {
-        requestAnimationFrame(()=>{
-          if(panel.isConnected)$(".desk-heading").scrollIntoView({block:"start"});
-        });
-      }
     }
   }
   else backup();
-  publications.mount($("#publication-host"), show());
+  const host=$("#publication-host");
+  publications.mount(host,show());
+  if(host && $(".pub-state")){
+    $(".pub-state").prepend(saveState);
+    const subject=$(".desk-heading label");
+    if(subject){
+      host.querySelector(".publication-bar").prepend(subject);
+      $(".desk-heading").remove();
+    }
+  }
+  paintSaveStatus();
   paintCheckReturn();
 }
 // Size the face from the same mount envelope as the exhibition, including
@@ -460,6 +478,7 @@ const collection=()=>db.arts.filter(a=>a.libraryState==="collected");
 const steps=["作品圖","基本資料","裝裱"];
 const cm=m=>Number((m*100).toFixed(3));
 function editWork(workId,origin,step=1) {
+  if(!access.library){alert('此帳號沒有作品編輯權限。');return;}
   const a=editCopy(db,workId,origin,id());
   aid=a.id;
   a.editStep=step;
@@ -487,7 +506,7 @@ function library() {
     (archive ? btn("refresh-display","核對展出狀態")+btn("create","前往編輯庫") :
     '<label class="catalog-upload">上傳作品<input id="batch" type="file" multiple accept="image/*,video/*,audio/*" aria-label="上傳作品（可多選）"></label>'+
     btn("new","新增文字作品"))+'</div></div>'+
-    '<p class="library-guide">'+(archive?"已完成裝裱。加入展廳後，在該展按「上架展覽」或「更新上架」才會公開。":"上傳作品 → 填寫基本資料 → 裝裱 → 完成入藏。編輯中的內容只有你看得到。")+'</p>'+
+    '<p class="library-guide">'+(archive?"已完成裝裱。加入展廳後，在該展按「公開展覽」或「發布更新」才會公開。":"上傳作品 → 填寫基本資料 → 裝裱 → 完成入藏。編輯中的內容不會公開。")+'</p>'+
     '<div class="catalog-columns"><div class="catalog-sidebar library-browser">'+
     '<div class="catalog-filters"><label>搜尋作品<input id="query" type="search"></label><label>分類<select id="filter"><option value="">全部分類</option>'+
     options(disciplines.filter(name=>items.some(w=>attributes(w).includes(name))),filter)+'</select></label></div>'+
@@ -547,6 +566,7 @@ function library() {
   };
   if(!a) {$("#form").hidden=true;return;}
   const form=$("#form");
+  form.classList.add(archive?"collected-form":"editing-form");
   form.innerHTML='<div class="library-return">'+btn("back-library","返回作品清單")+'</div>'+
     '<section class="art-overview"><div class="work-title"><div><h2 id="art-heading" tabindex="-1"></h2><p class="catalog-meta" id="art-summary"></p></div>'+
     (archive ? btn("edit-work","回編輯") : "")+'</div><div id="work-body"></div></section>';
@@ -557,6 +577,7 @@ function library() {
   });
   function updateHeading() {
     $("#art-heading").textContent=a.title;
+    $("#art-heading").title=a.title;
     $("#art-summary").textContent=[a.artist,discipline(a),a.type,a.width&&a.height?cm(a.width)+" × "+cm(a.height)+" 公分":"",a.editOf?"修訂中，原件仍保留在典藏庫":""].filter(Boolean).join(" · ");
   }
   updateHeading();
@@ -579,7 +600,7 @@ function library() {
       if(!entry)return;
       for(const s of entry.active){
         const link=document.createElement("a");
-        link.href="../#"+encodeURIComponent(s.id);link.target="_blank";link.rel="noopener";
+        link.href=s.id===lobbyId?"../?entry=lobby":"../#"+encodeURIComponent(s.id);link.target="_blank";link.rel="noopener";
         link.textContent=s.title;
         summary.append("　",link);
       }
@@ -591,35 +612,22 @@ function library() {
     displayWatch=watchDisplay(desk,db,result=>{display=result;draw();});
     action("refresh-display",async()=>{display=undefined;draw();await displayWatch.refresh();});
     const mountDestination=$("#library-mount-destination");
-    if(!db.shows.length){
-      mountDestination.innerHTML=btn("create-show","前往建立展覽");
-      action("create-show",()=>{tab="展覽管理";render();});
-      return;
-    }
-    mountDestination.innerHTML='<label>展覽<select id="mount-show"></select></label><label>實際展間<select id="mount-room"></select></label>'+btn("library-mount","加入展廳");
+    mountDestination.innerHTML='<label>展覽<select id="mount-show"></select></label>'+btn("library-mount","加入展廳");
     const picker=$("#mount-show"), openMount=mountDestination.querySelector("button");
-    picker.replaceChildren(...db.shows.map(item=>new Option(item.title,item.id)));
-    picker.value=shows.length && !show()?.ids.includes(a.id) ? db.shows.find(s=>s.ids.includes(a.id)).id : show()?.id || db.shows[0].id;
-    const destination=()=>db.shows.find(item=>item.id===picker.value);
-    const roomPicker=$("#mount-room");
-    function updateRooms(){
-      const target=destination(), members=membersFor(target);
-      const current=members.find(w=>w.id===a.id);
-      roomPicker.replaceChildren(...roomChoices(target,members).map(room=>new Option(room,room)));
-      roomPicker.value=current?.room || defaultRoom(target,members);
-      roomPicker.onchange=()=>{
-        openMount.textContent=!current ? "加入展廳" : current.room===roomPicker.value ? "前往佈展" :
-          current.groupId ? "整組移入" : "移入展間";
-      };
-      roomPicker.onchange();
+    picker.replaceChildren(...destinations().map(item=>new Option(item.title,item.id)));
+    picker.value=shows.length && !show()?.ids.includes(a.id) ? db.shows.find(s=>s.ids.includes(a.id)).id : show()?.id || lobbyId;
+    const destination=()=>picker.value===lobbyId?lobbyDraft():db.shows.find(item=>item.id===picker.value);
+    function updateAction(){
+      const target=db.shows.find(item=>item.id===picker.value);
+      openMount.textContent=target?.ids.includes(a.id) ? "前往佈展" :
+        picker.value===lobbyId ? "掛到大廳" : "加入展廳";
     }
-    picker.onchange=updateRooms;
-    updateRooms();
+    picker.onchange=updateAction;
+    updateAction();
     openMount.onclick=()=>{
-      const target=destination(), members=membersFor(target);
+      const target=destination();
       try{
-        const modified=target.ids.includes(a.id) ? moveToRoom(target,members,a.id,roomPicker.value) :
-          addToExhibition(target,a,members,null,roomPicker.value);
+        const modified=addToExhibition(target,a,membersFor(target));
         if(modified)changed();
       }catch(error){alert(error.message);return;}
       sid=target.id;
@@ -643,6 +651,14 @@ function library() {
     '<p id="edit-note" role="status"></p><div class="edit-actions">'+
     (step ? btn("prev","上一步"):"")+btn("advance",step===2?a.editOf?"更新入藏":"完成入藏":"下一步 · "+steps[step+1])+'</div>';
   body.insertAdjacentHTML("afterend",'<details class="catalog-section"><summary>移除草稿</summary>'+btn("delete",a.editOf?"放棄本次修訂":"刪除編輯草稿")+'</details>');
+  const flow=document.createElement("div");
+  flow.className="edit-flow";
+  const stepsBar=body.querySelector(".edit-steps");
+  while(stepsBar.nextElementSibling && stepsBar.nextElementSibling.id!=="edit-note")flow.append(stepsBar.nextElementSibling);
+  stepsBar.after(flow);
+  const removal=body.nextElementSibling;
+  if(step===2)flow.querySelector("#mount-controls").after(removal);
+  else flow.append(removal);
   const note=$("#edit-note");
   function go(to){
     if(to>step) {
@@ -662,10 +678,10 @@ function library() {
   action("advance",async()=>{
     if(step!==2)return go(step+1);
     for(const field of body.querySelectorAll("#mount-controls input:invalid"))if(!field.closest("[hidden]") && !field.reportValidity())return;
-    const origin=a.editShow, result=collect(db,a);
+    const origin=a.editShow, result=collect(access.layout ? db : {...db,shows:[]},a);
     aid=result.id;search=filter="";libraryDetailOpen=true;tab="典藏庫";
     changed();
-    if(origin && db.shows.some(s=>s.id===origin && s.ids.includes(aid))){
+    if(access.layout && origin && db.shows.some(s=>s.id===origin && s.ids.includes(aid))){
       sid=origin;openPlacement(aid);
     }else render();
     await flush();
@@ -688,6 +704,9 @@ function library() {
   if(step===0)artworkDetail($("#art-preview"),a);
   if(step===2){
     const stage=$(".mounted-stage");
+    const tools=document.createElement("div");tools.className="mount-options";
+    stage.after(tools);
+    tools.append($("#mount-controls"),removal);
     const paint=mountedPreview(stage,a,true);
     const view={...resolveMount(a)};
     mountEditor($("#mount-controls"),view,(delta,inherited=[])=>{
@@ -739,7 +758,7 @@ function paintCheckReturn() {
     tab="展覽管理";
     openReviewShow=sid;
     render();
-    const summary=$("#show-check summary");
+    const summary=$(".show-mode button:nth-child(3)");
     summary.focus({preventScroll:true});summary.scrollIntoView({block:"nearest"});
   };
   app.prepend(back);
@@ -776,16 +795,29 @@ function resolvePublication(kind,workId) {
     $("#desk-panel-inventory")?.scrollIntoView({block:"nearest"});
   } else if (kind === "schedule") {
     if (tab !== "展覽管理") { tab="展覽管理"; render(); }
+    $(".show-mode button:nth-child(2)").click();
     const panel=$("#show-info");
     panel.open=true;
     const key=show().start && show().start > new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Taipei"}).format() ? "start" : "end";
     panel.querySelector('[data-key="'+key+'"] input').focus();
   }
 }
+function lobbyDraft(){
+  let item=db.shows.find(s=>s.id===lobbyId);
+  if(!item){
+    item={id:lobbyId,title:"大廳",description:"",status:"草稿",ids:[],layout:{},start:"",end:"",playlist:[],volume:.5,fade:2};
+    db.shows.push(item);
+  }
+  return item;
+}
+const destinations=()=>db.shows.some(s=>s.id===lobbyId)?db.shows:[...db.shows,{id:lobbyId,title:"大廳",ids:[]}];
+const wallTitle=name=>wallCaption(wallByName.get(name));
+let lobbyWall="";
 function manage() {
+  if(!db.shows.length)sid=lobbyDraft().id;
   const s = show();
-  app.innerHTML = '<section class="catalog-desk"><div class="catalog-heading"><h1>展覽管理</h1>' +
-    btn("new","建立展覽") + '</div><div class="catalog-columns"><div class="catalog-sidebar" id="show-browser">' +
+  app.innerHTML = '<section class="catalog-desk manage-desk"><div class="catalog-heading"><h1>展覽管理</h1>' +
+    btn("new","＋ 建立展覽") + '</div><div class="catalog-columns"><div class="catalog-sidebar" id="show-browser">' +
     '<button id="switch-show" aria-controls="show-list" aria-expanded="false">切換展覽</button><h2>展覽清單</h2>' +
     '<aside id="show-list" aria-label="展覽清單"></aside></div><div id="form" class="catalog-editor"></div></div></section>';
   const selectShow = (next) => {
@@ -795,19 +827,21 @@ function manage() {
       if(matchMedia("(max-width:700px)").matches)$("#switch-show").focus();
       return;
     }
+    if(next===lobbyId)lobbyDraft();
     sid = next;
     render();
     $("#show-title")?.focus({preventScroll:true});
   };
   function listShows() {
     const covers = new Map(db.arts.map(a => [a.id, a]));
-    const cards = db.shows.map(ex => {
+    const catalogue=destinations();
+    const cards = catalogue.map(ex => {
       const first = ex.ids.map(i => covers.get(i)).find(a => a?.src);
-      return { ...first, id:ex.id, title:ex.title, description:first?.description || "展" };
+      return { ...first, id:ex.id, title:ex.title, description:first?.description || (ex.id===lobbyId?"廳":"展") };
     });
     artworkList($("#show-list"), cards, sid, selectShow);
     $("#show-list").querySelectorAll("small").forEach((label,i) => {
-      const ex = db.shows[i];
+      const ex = catalogue[i];
       label.dataset.publicationShow = ex.id;
       label.textContent = ex.ids.length + " 件作品";
     });
@@ -824,7 +858,7 @@ function manage() {
       ids:[], layout:{}, playlist:[], volume:.5, fade:2});
     changed();
     render();
-    $("#show-info").open = true;
+    $(".show-mode button:nth-child(2)").click();
     const input = $('#show-info [data-key="title"] input');
     input.select();
   });
@@ -837,7 +871,7 @@ function manage() {
     '<p class="catalog-meta"><span id="show-dates"></span> · <span id="show-count"></span></p>' +
     '<div class="catalog-actions">'+btn("layout","進入佈展")+btn("preview","參觀預覽") +
     '</div>' +
-    '<div id="publication-host"></div><p class="catalog-meta">上架後，大廳會顯示一個展覽入口。要移除入口，請到「其他展務」選「撤下展覽」。</p><section id="show-roster" aria-label="本展作品"></section></section>' +
+    '<div id="publication-host"></div><p class="catalog-meta">公開後會顯示在大廳導覽牌。隱藏會撤下公開內容，保留作品及佈展設定。</p><section id="show-roster" aria-label="本展作品"></section></section>' +
     '<details class="catalog-section" id="show-check"><summary>佈展檢查（選用） <small id="check-count"></small></summary>'+
     '<p id="check-progress"></p><ul id="check-list"></ul></details>'+
     '<details class="catalog-section" id="show-info"><summary>展覽資料與檔期</summary><div class="fields">' +
@@ -850,7 +884,46 @@ function manage() {
     num(s,"volume","音量（0–1）",0,1)+num(s,"fade","淡入淡出秒數",0,30)+
     '<label>依序加入曲目<input type="file" id="tracks" multiple accept="audio/*"></label></div><ol id="tracksList"></ol></details>'+
     '<details class="catalog-section"><summary>其他展務</summary><div class="catalog-actions">'+btn("copy","複製展覽")+
-    btn("end","撤下展覽")+'</div></details>';
+    btn("end","封存草稿")+'</div></details>';
+  if(s.id===lobbyId){
+    $("#show-music").hidden=true;
+    $('#show-info [data-key="title"] input').readOnly=true;
+    $('[data-act="copy"]').hidden=true;
+    $("#publication-host").nextElementSibling.textContent="公開後作品直接掛在大廳，導覽牌不會多一個大廳入口。";
+  }
+  const heading=$(".manage-desk .catalog-heading");
+  const switcher=document.createElement("select");
+  switcher.id="show-select";switcher.setAttribute("aria-label","切換展覽");
+  switcher.replaceChildren(...destinations().map(o=>new Option(o.title,o.id)));
+  switcher.value=s.id;switcher.onchange=()=>selectShow(switcher.value);
+  heading.querySelector("h1").after(switcher);
+  heading.append($("#publication-host"));
+  const roster=$("#show-roster");
+  const overview=$(".show-overview");
+  const info=overview.querySelector(".catalog-actions").nextElementSibling;
+  info.remove();
+  const host=$("#form");
+  const options=document.createElement("div");
+  options.className="show-options";
+  const bar=document.createElement("div");
+  bar.className="show-mode";
+  const sections=[["作品",roster],["資料與檔期",$("#show-info")],["佈展檢查",$("#show-check")],["展務",options]];
+  options.append(info,...Array.from(host.querySelectorAll(":scope > details")).filter(el=>!["show-info","show-check"].includes(el.id)));
+  host.append(bar,...sections.map(([,el])=>el));
+  function showSection(index){
+    sections.forEach(([,el],i)=>{
+      el.hidden=i!==index;
+      if(el.tagName==="DETAILS")el.open=i===index;
+      if(i===index)el.scrollTop=0;
+      bar.children[i].setAttribute("aria-pressed",String(index===i));
+    });
+  }
+  for(const [i,[label,el]] of sections.entries()){
+    const button=document.createElement("button");button.textContent=label;
+    button.onclick=()=>showSection(i);bar.append(button);
+    if(el.tagName==="DETAILS")el.addEventListener("toggle",()=>{if(el.open && el.hidden)showSection(i);});
+  }
+  showSection(openReviewShow===s.id?2:0);
   const checkPanel=$("#show-check");
   checkPanel.open=openReviewShow===s.id;
   checkPanel.ontoggle=()=>{
@@ -859,6 +932,7 @@ function manage() {
   function openIssue(issue) {
     if(issue.kind==="schedule" || issue.kind==="members") {
       const panel=$(issue.kind==="schedule"?"#show-info":"#show-members");
+      showSection(issue.kind==="schedule"?1:3);
       panel.open=true;
       const date=issue.field==="end" ? "end" : "start";
       const target=panel.querySelector(issue.kind==="schedule" ? '[data-key="'+date+'"] input' : 'input,button') || panel.querySelector("summary");
@@ -916,6 +990,7 @@ function manage() {
   refreshRoster();
   function updateOverview() {
     updateCheck();
+    switcher.selectedOptions[0].textContent=s.title;
     $("#show-title").textContent = s.title;
     $("#show-dates").textContent = s.start && s.end ? s.start+" 至 "+s.end :
       s.start ? s.start+" 起" : s.end ? "至 "+s.end : "常設展";
@@ -980,7 +1055,7 @@ function manage() {
     clone.id=sid=id(); clone.title+=" 副本"; clone.status="草稿";
     db.shows.push(clone);
     changed();render();
-    $("#show-info").open=true;
+    $(".show-mode button:nth-child(2)").click();
     $('#show-info [data-key="title"] input').select();
   });
   function listTracks() {
@@ -1056,7 +1131,7 @@ matchMedia("(orientation:landscape) and (max-height:550px)").addEventListener("c
 function showDeskRulers() {
   const button=$("#ruler-toggle"), readout=$(".wall-readout");
   if(!button || !readout)return;
-  const visible=rulerPreference ?? (deskTool==="position");
+  const visible=rulerPreference ?? (deskTool==="position" && !(sid===lobbyId && matchMedia("(max-width:740px)").matches));
   $(".hanging-desk").dataset.rulers=visible ? "on" : "off";
   readout.hidden=!visible;
   const details=readout.closest("details");
@@ -1070,12 +1145,18 @@ function membersFor(s) {
   return s.ids.map(id=>resolveMount({...library.get(id),...s.layout?.[id]}));
 }
 function layout(keepScene=false) {
+  if(!db.shows.length)sid=lobbyDraft().id;
   let s = show();
   if (!s) {
     app.innerHTML = "<h1>佈展設定</h1><p>請先建立展覽，再從典藏庫選件。</p>" + btn("manage", "前往展覽管理");
     action("manage", () => { tab = "展覽管理"; render(); });
     return;
   }
+  const isLobby=s.id===lobbyId;
+  const sizeFor=items=>{
+    const w=isLobby && wallByName.get(items[0]?.room);
+    return w?{width:w.width/2,depth:w.width/2,height:w.top,theme:"lobby",bottom:w.bottom}:roomSize(items);
+  };
   let works = membersFor(s);
   if (inventoryBrowser.exhibition !== sid) {
     inventoryBrowser.exhibition = sid;
@@ -1084,7 +1165,7 @@ function layout(keepScene=false) {
     openAvailableOnEntry = false;
   }
   const needsSelection=unmatchedEntry===s.id && !aid;
-  if (!needsSelection && !works.some((a) => a.id === aid)) aid = works[0]?.id;
+  if (!needsSelection && !(isLobby && !aid && lobbyWall) && !works.some((a) => a.id === aid)) aid = works[0]?.id;
   const route=new URL(location.href);
   route.searchParams.set("layout",sid);
   route.searchParams.delete("view");
@@ -1095,6 +1176,7 @@ function layout(keepScene=false) {
   } else if(!needsSelection) route.searchParams.delete("work");
   if(route.href!==location.href)history.replaceState(null,"",route);
   let a = works.find((work) => work.id === aid);
+  if(isLobby)lobbyWall=a?.room || lobbyWall || defaultRoom(s,works);
   if(!a)deskTool="inventory";
   const inspectorBefore=$("#layout-inspector"), activeBefore=document.activeElement;
   const advancedBefore=keepScene ? Array.from(inspectorBefore.querySelectorAll("[data-desk-advanced][open]"),el=>el.dataset.deskAdvanced) : [];
@@ -1102,17 +1184,40 @@ function layout(keepScene=false) {
   const toolButtons=Object.entries(deskTools).map(([key,label])=>
     '<button type="button" role="tab" id="'+(key==="mount"?"jump-mount":"desk-tab-"+key)+'" data-desk-tool="'+key+'" aria-controls="desk-panel-'+key+'">'+label+'</button>').join("");
   if(!keepScene) app.innerHTML =
-    '<div class="desk-heading"><h1>佈展設定</h1><label>展覽<select id="ex"></select></label></div><div id="publication-host"></div>'+
+    '<div class="desk-heading"><label>展覽<select id="ex"></select></label></div><div id="publication-host"></div>'+
     '<div class="hanging-desk"><section id="wall-preview" aria-label="即時展牆預覽"><div class="surface-tools">'+
     '<div class="desk-view-modes" role="group" aria-label="展牆視圖">'+btn("3D","3D 實景")+btn("2D","2D 展牆")+'</div>'+
     (mode==="3D" && a ? '<button id="ruler-toggle" aria-pressed="true">隱藏尺標</button>' : '')+
     btn("preview","參觀預覽")+'</div><div id="surface"></div>'+
-    '<div class="wall-save" hidden><span role="status" id="wall-save-status"></span><button id="wall-save-retry" data-save-retry hidden>重試儲存</button></div></section>'+
-    '<div class="desk-sidebar"><div class="desk-work-picker"><label for="sel">本展作品</label><select id="sel"></select><button id="desk-edit">回編輯</button></div>'+
+    '</section>'+
+    '<div class="desk-sidebar"><div class="desk-work-picker"><label for="sel">本展作品</label><select id="sel"></select><button id="desk-edit">編輯作品</button><button id="add-art">＋ 選件</button></div>'+
     '<div class="desk-tool-tabs" role="tablist" aria-label="佈展工具">'+toolButtons+'</div>'+
     '<div id="layout-inspector" role="region" aria-label="佈展工具內容" tabindex="-1"><section id="desk-panel-inventory" class="inventory" role="tabpanel" aria-labelledby="desk-tab-inventory" data-desk-panel="inventory">'+
     inventoryMarkup+'</section><div id="form"></div></div></div></div>';
   const wallNames=["北牆","西牆","南牆","東牆"];
+  function changeWall(name){
+    if(name===lobbyWall)return;
+    lobbyWall=name;aid=works.find(w=>w.room===name)?.id;
+    unmatchedEntry=null;
+    if(!aid){deskTool="inventory";inventoryBrowser.available=true;}
+    render();
+  }
+  if(isLobby){
+    $(".hanging-desk").classList.add("lobby-desk");
+    let bar=$(".lobby-wall-info");
+    if(!bar){
+      bar=document.createElement("div");bar.className="lobby-wall-info";
+      $("#surface").before(bar);
+      bar.innerHTML='<label for="lobby-wall">預覽牆面</label><select id="lobby-wall"></select><small></small><strong role="status"></strong>';
+    }
+    const selector=$("#lobby-wall");
+    selector.replaceChildren(...roomChoices(s,works).map(name=>new Option(wallTitle(name)+" · "+works.filter(w=>w.room===name).length+" 件",name)));
+    selector.value=lobbyWall;
+    selector.onchange=()=>changeWall(selector.value);
+    const physical=wallByName.get(lobbyWall);
+    bar.querySelector("small").textContent="離地 "+Math.round(physical.bottom*100)+"–"+Math.round(physical.top*100)+" cm"+(physical.bottom===.16?" · 可掛至座椅後方":"");
+    bar.querySelector("strong").textContent=lobbyIssues(works.filter(w=>w.room===lobbyWall))[0]?.text || "";
+  }
   function addWork(chosen,room) {
     const work = collection().find(item => item.id === chosen);
     try {
@@ -1121,7 +1226,7 @@ function layout(keepScene=false) {
       const existing=s.ids.includes(chosen);
       const modified=existing ? moveToRoom(s,works,chosen,room) : addToExhibition(s,work,works,anchor,room);
       if(modified)changed();
-      if(existing)deskTool="position";
+      deskTool="position";
     }catch(error){alert(error.message);return;}
     if(needsSelection && chosen===inventoryBrowser.preferred)
       deskTool=["mount","light","position"].includes(requestedTool) ? requestedTool : "mount";
@@ -1142,6 +1247,9 @@ function layout(keepScene=false) {
   }
   function activateTool(key,resetScroll=false) {
     deskTool=key;
+    $(".hanging-desk").dataset.tool=key;
+    $("#layout-inspector").dataset.tool=key;
+    $("#layout-inspector").dataset.work=aid || "";
     for(const el of app.querySelectorAll("[data-desk-tool]")) {
       const current=el.dataset.deskTool===key;
       el.setAttribute("aria-selected",String(current));
@@ -1151,7 +1259,7 @@ function layout(keepScene=false) {
     for(const el of app.querySelectorAll("[data-desk-panel]"))el.hidden=el.dataset.deskPanel!==key;
     if(key==="inventory" && !inventoryBound) {
       bindInventory($("#desk-panel-inventory"), collection(), s, inventoryBrowser, addWork, writePanelRoute,
-        {works,rooms:roomChoices(s,works),room:a?.room || defaultRoom(s,works),wallNames});
+        {works,rooms:roomChoices(s,works),room:isLobby?lobbyWall:a?.room || defaultRoom(s,works),wallNames,caption:isLobby?wallTitle:null,onWall:isLobby?changeWall:null});
       inventoryBound = true;
     }
     writePanelRoute();
@@ -1176,7 +1284,8 @@ function layout(keepScene=false) {
     el.value = current;
     el.onchange = () => fn(el.value);
   }
-  picker($("#ex"), db.shows, sid, (v) => {
+  picker($("#ex"), destinations(), sid, (v) => {
+    if(v===lobbyId){aid=lobbyDraft().ids[0];lobbyWall="";unmatchedEntry=null;}
     openAvailableOnEntry=deskTool==="inventory" && inventoryBrowser.available;
     inventoryBrowser.preferred=null;
     sid = v;
@@ -1186,16 +1295,17 @@ function layout(keepScene=false) {
     unmatchedEntry=null;
     const next=works.find(w=>w.id===chosen);
     aid=chosen;
-    if(viewer && next?.room===a?.room) {
+    if(viewer && next && next.room===a?.room) {
       viewer.focus(works.filter(w=>w.room===next.room).indexOf(next));
       layout(true);
     } else render();
   }
   picker($("#sel"), works, aid, selectWork);
+  $("#add-art").onclick=()=>resolvePublication("works");
   $("#desk-edit").disabled=!a;
   $("#desk-edit").onclick=()=>editWork(a.id,s);
-  if(needsSelection) {
-    const placeholder=new Option("請選擇作品","",false,true);
+  if(needsSelection || (isLobby && !a)) {
+    const placeholder=new Option(needsSelection?"請選擇作品":"此牆尚無作品","",false,true);
     placeholder.disabled=true;
     $("#sel").prepend(placeholder);
     $("#sel").value="";
@@ -1217,6 +1327,7 @@ function layout(keepScene=false) {
       render();
     });
   $("#sel").disabled=!works.length;
+  $("#wall-preview .display-size")?.remove();
   if (!a) {
     const waiting=needsSelection && collection().find(item=>item.id===inventoryBrowser.preferred);
     if(waiting) {
@@ -1230,6 +1341,21 @@ function layout(keepScene=false) {
       action.onclick=()=>addWork(waiting.id,$("#inventory-room").value);
       intro.append(title,"作品已在典藏庫，尚未加入這個展覽。",action);
       $("#surface").replaceChildren(intro);
+      return;
+    }
+    if(isLobby && !needsSelection){
+      const surface=$("#surface"), w=wallByName.get(lobbyWall);
+      if(mode==="3D"){
+        surface.innerHTML='<div id="stage"><span class="stage-loading">正在開啟大廳…</span></div>';
+        const t=token;
+        import("./lobby-editor.js?v=lobby93").then(({gallery})=>{
+          if(t===token)viewer=gallery($("#stage"),[],null,null,null,{room:lobbyWall});
+        }).catch(e=>{if(t===token){error(e);mode="2D";render();}});
+      }else{
+        surface.innerHTML='<p>從典藏庫加入作品</p><div class="wall lobby-empty"></div>';
+        $(".wall").style.aspectRatio=w.width+"/"+w.top;
+        $(".wall").style.setProperty("--wall-ratio",w.width/w.top);
+      }
       return;
     }
     $("#surface").textContent = works.length ? "這件公開作品無法對應目前的草稿，請從清單選擇要編輯的作品。" : "從作品清單的「典藏庫」選擇第一件作品。";
@@ -1253,9 +1379,9 @@ function layout(keepScene=false) {
     }
     changed();
   }
-  let dimensions=roomSize(nearby);
+  let dimensions=sizeFor(nearby);
   function describeRoom() {
-    $("#wall-capacity").textContent=room+" · "+nearby.length+" 件 · 展間 "+(dimensions.width*2).toFixed(1)+" × "+(dimensions.depth*2).toFixed(1)+" 公尺";
+    $("#wall-capacity").textContent=isLobby ? wallTitle(room)+" · "+nearby.length+" 件" : room+" · "+nearby.length+" 件 · 展間 "+(dimensions.width*2).toFixed(1)+" × "+(dimensions.depth*2).toFixed(1)+" 公尺";
   }
   describeRoom();
   let span=2*dimensions[wall%2 ? "depth" : "width"], height=dimensions.height;
@@ -1273,7 +1399,7 @@ function layout(keepScene=false) {
     for (const o of list)patch(o.id,{x:+o.x.toFixed(5),y:+o.y.toFixed(5)});
   }
   function shift(list,dx,dy) {
-    wallTools.movement(list,span/2,height)(dx,dy);
+    wallTools.movement(list,span/2,height,dimensions.bottom)(dx,dy);
     savePositions(list);
   }
   function refreshPlacement() {
@@ -1293,7 +1419,7 @@ function layout(keepScene=false) {
         showDeskRulers();
       };
       let t = token;
-      import("../gallery.js?v=collection90")
+      import(isLobby?"./lobby-editor.js?v=lobby93":"../gallery.js?v=collection90")
         .then(({ gallery }) => {
           if (t !== token) return;
           viewer = gallery(
@@ -1331,7 +1457,7 @@ function layout(keepScene=false) {
       ["北牆", "西牆", "南牆", "東牆"][wall] +
       '　·　拖曳作品調整掛點</p><div class="wall"></div>';
     let w = $(".wall"),
-      span = 2 * roomSize(nearby)[wall % 2 ? "depth" : "width"];
+      span = 2 * sizeFor(nearby)[wall % 2 ? "depth" : "width"];
     w.style.aspectRatio=span+"/"+height;
     w.style.setProperty("--wall-ratio",span/height);
     const pieces=new Map();
@@ -1372,7 +1498,7 @@ function layout(keepScene=false) {
         if(!canDrag())return;
         b.setPointerCapture(e.pointerId);
         const list=wallTools.members(same,o);
-        d={x:e.clientX,y:e.clientY,list,move:wallTools.movement(list,span/2,height)};
+        d={x:e.clientX,y:e.clientY,list,move:wallTools.movement(list,span/2,height,dimensions.bottom)};
       };
       b.onpointermove = (e) => {
         if (!d) return;
@@ -1407,16 +1533,24 @@ function layout(keepScene=false) {
   const panel=(key,contents)=>'<section data-desk-panel="'+key+'" id="desk-panel-'+key+'" role="tabpanel" aria-labelledby="'+(key==="mount"?"jump-mount":"desk-tab-"+key)+'" '+(key===deskTool?'':'hidden')+'>'+contents+'</section>';
   const advanced=(key,label,contents)=>'<details class="desk-advanced" data-desk-advanced="'+key+'" '+(advancedBefore.includes(key)?'open':'')+'><summary>'+label+'</summary><div>'+contents+'</div></details>';
   const picks=works.filter(w=>!group.includes(w));
-  const wallSelector='<label data-key="wall">展牆<select>'+wallNames.map((name,i)=>'<option value="'+i+'" '+(a.wall===i?'selected':'')+'>'+name+'</option>').join("")+'</select></label>';
+  const wallSelector=isLobby?"":'<label data-key="wall">展牆<select>'+wallNames.map((name,i)=>'<option value="'+i+'" '+(a.wall===i?'selected':'')+'>'+name+'</option>').join("")+'</select></label>';
+  const original=db.arts.find(item=>item.id===a.id);
+  let percentage=a.width/original.width*100;
+  const scaled=Math.abs(a.height/original.height*100-percentage)<.001;
+  $("#wall-preview").insertAdjacentHTML("beforeend",'<section class="display-size" aria-label="展牆作品尺寸"><label for="display-scale">展出比例</label>'+
+    btn("smaller","−")+'<input type="range" aria-label="等比例縮放牆上作品" id="size-slider" min="10" max="250" step="1" value="'+percentage+'">'+btn("larger","＋")+
+    '<div><input type="number" min="0.1" max="10000" step="any" inputmode="decimal" id="display-scale" required placeholder="自訂" value="'+(scaled ? +percentage.toFixed(3):"")+'">%</div>'+
+    btn("actualSize","原作 1:1")+'<output id="scale-note" role="status">原作 '+cmText(original)+'　展出 '+cmText(a)+'</output></section>');
+  function cmText(item){return +(item.width*100).toFixed(2)+" × "+ +(item.height*100).toFixed(2)+" cm";}
   const placement =
-    '<label class="placement-room">'+(group.length>1?"連屏所在展間（整組移動）":"所在展間")+'<select id="move-room"></select></label>'+
+    '<label class="placement-room">'+(isLobby?(group.length>1?"移動整組至":"移動作品至"):(group.length>1?"連屏所在展間（整組移動）":"所在展間"))+'<select id="move-room"></select></label>'+
     '<div id="position-pad" role="group" aria-label="作品位置微調"><div class="pad-caption"><strong>位置微調</strong><span>每次 5 公分</span></div>'+
     '<div class="nudge-keys">'+btn("left","← 左移")+btn("right","右移 →")+btn("up","↑ 升高")+btn("down","↓ 降低")+'</div></div>'+
     '<div class="desk-primary-fields">'+cm("x","水平位置（公分）",-100,100)+cm("y","掛點高度（公分）",0,height)+'</div>'+
-    btn("review",a.reviewed?"重新標記待確認":"確認此作掛位")+
+    (isLobby?btn("unhang","移出大廳"):"")+btn("review",a.reviewed?"重新標記待確認":"確認此作掛位")+
     (mode==="3D"?advanced("measures","量測明細",'<output class="wall-readout" aria-label="展牆量測"></output>'):"")+
-    advanced("placement","展牆、尺寸與旋轉",'<div class="fields">'+wallSelector+
-      n("z","離牆距離（公尺）",0,3)+n("rotate","旋轉（度）",-180,180)+n("width","展出寬度（公尺）",.05,100)+n("height","展出高度（公尺）",.05,4.4)+'</div>'+btn("actualSize","按原作尺寸展示（1:1）"))+
+    advanced("placement","離牆距離與旋轉",'<div class="fields">'+wallSelector+
+      n("z","離牆距離（公尺）",0,isLobby ? .12 : 3)+n("rotate","旋轉（度）",-180,180)+'</div>')+
     (picks.length?advanced("swap","交換掛位",'<label>交換對象<select id="swap-target">'+picks.map(w=>'<option value="'+esc(w.id)+'">'+esc(w.title)+' · '+esc(w.room)+'</option>').join("")+'</select></label>'+btn("swap","互換位置")):"")+
     (same.length>1?advanced("group","連屏組合",'<div class="panel-members">'+same.filter(o=>!o.groupId || o.groupId===a.groupId || o.id===aid).map(o=>
       '<label><input type="checkbox" data-panel="'+esc(o.id)+'" '+(group.includes(o)?'checked ':'')+(o.id===aid?'disabled':'')+'>'+esc(o.title)+'</label>').join("")+'</div><div class="bar">'+btn("group","儲存連屏組合")+(group.length>1?btn("ungroup","解散連屏")+'<label>屏間淨距（公分）<input id="panel-gap" type="number" min="0" step="any"></label>'+btn("spacePanels","套用屏間距"):"")+'</div>'):"")+
@@ -1426,8 +1560,15 @@ function layout(keepScene=false) {
     advanced("light-position","燈具位置",'<div class="fields">'+n("lx","水平位置（公尺）",-4,4)+n("ly","相對掛點高度（公尺）",-2,4)+n("lz","距牆（公尺）",.1,6)+'</div>');
   const existingReadout=keepScene ? $(".wall-readout") : null;
   $("#form").innerHTML=panel("position",placement)+panel("mount",'<fieldset id="mount-controls"><legend>作品裝裱</legend></fieldset>')+panel("light",lighting);
+  action("unhang",()=>{
+    if(!confirm("將《"+a.title+"》移出大廳草稿？典藏原件和其他展廳不受影響。"))return;
+    s.ids=s.ids.filter(id=>id!==a.id);
+    aid=s.ids.find(id=>s.layout[id]?.room===lobbyWall);
+    inventoryBrowser.available=!aid;
+    changed();render();
+  });
   const moveRoom=$("#move-room");
-  moveRoom.replaceChildren(...roomChoices(s,works).map(name=>new Option(name,name)),new Option("新增展間…",""));
+  moveRoom.replaceChildren(...roomChoices(s,works).map(name=>new Option(isLobby?wallTitle(name):name,name)),...(isLobby?[]:[new Option("新增展間…","")]));
   moveRoom.value=a.room;
   moveRoom.onchange=()=>{
     const room=moveRoom.value || prompt("新增展間名稱")?.trim();
@@ -1438,6 +1579,11 @@ function layout(keepScene=false) {
     } catch(error){alert(error.message);}
   };
   if(existingReadout)$(".wall-readout")?.replaceWith(existingReadout);
+  if(!isLobby){
+    const wallPicker=$('[data-key="wall"]');
+    $(".placement-room").after(wallPicker);
+    wallPicker.classList.add("placement-room");
+  }
   showDeskRulers();
   const mountHost=$("#mount-controls");
   const mountViews=document.createElement("div");
@@ -1454,9 +1600,12 @@ function layout(keepScene=false) {
   action("mountFront",()=>viewer?.focus(nearby.indexOf(a)));
   updateMountViews();
   let mountFrame=0;
-  mountEditor(mountHost,a,(delta,inherited=[])=>{
+  const refreshMount=mountEditor(mountHost,a,(delta,inherited=[])=>{
     patch(a.id,delta);
     for(const key of inherited)delete s.layout[a.id][key];
+    refreshWall();
+  },(host,apply)=>mountTemplates(host,()=>a,apply,db,changed),{exhibit:s,overrides:()=>s.layout[a.id] || {}});
+  function refreshWall(){
     updateMountViews();
     // Input can fire repeatedly while moving the system colour picker or sheen slider.
     // Save every accepted value above and update the existing scene once per frame.
@@ -1465,7 +1614,8 @@ function layout(keepScene=false) {
     mountFrame=requestAnimationFrame(()=>{
       mountFrame=0;
       if(sceneToken!==token)return;
-      const required=roomSize(nearby), axis=wall%2 ? "depth" : "width";
+      if(isLobby)$(".lobby-wall-info strong").textContent=lobbyIssues(nearby)[0]?.text || "";
+      const required=sizeFor(nearby), axis=wall%2 ? "depth" : "width";
       if(required.height!==dimensions.height || required.theme!==dimensions.theme ||
           required.width!==dimensions.width || required.depth!==dimensions.depth) {
         dimensions=required;
@@ -1481,7 +1631,7 @@ function layout(keepScene=false) {
       } else if(viewer)viewer.updateMount(a.id,a);
       else if(mode==="2D") {
         const piece=Array.from(document.querySelectorAll(".piece")).find(el=>el.dataset.workId===a.id);
-        if(piece)paintWallMount(piece,a);
+        if(piece){piece.style.width=100*a.width/span+"%";piece.style.height=100*a.height/height+"%";paintWallMount(piece,a);}
       }
       const gap=$("#gap");
       if(gap && aid===a.id)gap.value=rowSize().currentGap;
@@ -1492,7 +1642,7 @@ function layout(keepScene=false) {
         panelGap.value=Math.max(0,Math.round(1000*(env.right-env.left-width)/(group.length-1))/10);
       }
     });
-  },(host,apply)=>mountTemplates(host,()=>a,apply,db,changed),{exhibit:s,overrides:()=>s.layout[a.id] || {}});
+  }
   action("review",()=>{patch(a.id,{reviewed:!a.reviewed});layout(true);});
   action("swap",()=>{
     const target=works.find(w=>w.id===$("#swap-target").value);
@@ -1504,9 +1654,10 @@ function layout(keepScene=false) {
     }
     const moves=[...transfer(group,here,there,target),...transfer(other,there,here,a)];
     const after=works.map(w=>moves.find(m=>m.id===w.id) ?? w);
+    if(isLobby && lobbyIssues(after).length)throw Error("互換後會超出牆面或與其他作品重疊。");
     for(const w of moves) {
-      const size=roomSize(after.filter(o=>o.room===w.room)), half=w.wall%2?size.depth:size.width, b=wallTools.bounds(w);
-      if(w.z<-.00001 || w.z>3.00001 || b.left< -half-.00001 || b.right>half+.00001 || b.bottom<-.00001 || b.top>size.height+.00001)
+      const size=sizeFor(after.filter(o=>o.room===w.room)), half=w.wall%2?size.depth:size.width, b=wallTools.bounds(w);
+      if(w.z<-.00001 || w.z>3.00001 || b.left< -half-.00001 || b.right>half+.00001 || b.bottom<(size.bottom||0)-.00001 || b.top>size.height+.00001)
         throw Error("互換後會超出展牆，請先調整掛位或選擇其他作品。");
     }
     moves.forEach(({id,x,y,z,room,wall})=>patch(id,{x:+x.toFixed(5),y:+y.toFixed(5),z:+z.toFixed(5),room,wall}));
@@ -1581,11 +1732,41 @@ function layout(keepScene=false) {
     const input=$("#gap");
     if(input.value.trim() && input.reportValidity())spaceRow(Number(input.value)/100);
   });
-  action("actualSize",()=>{
-    const placement=s.layout[a.id];
-    if(placement){delete placement.width;delete placement.height;patch(a.id,{reviewed:false});}
-    render();
-  });
+  const scale=$("#display-scale"),slider=$("#size-slider");
+  function applyScale(value){
+    if(!Number.isFinite(value) || value<.1 || value>10000){
+      scale.value=+percentage.toFixed(3);
+      $("#scale-note").textContent="請輸入有效比例。展出尺寸維持 "+cmText(a)+"。";
+      return;
+    }
+    const width=+(original.width*value/100).toFixed(6),height=+(original.height*value/100).toFixed(6);
+    const next={...a,width,height};
+    const warning=isLobby && lobbyIssues([...works.filter(w=>w.id!==a.id),next]).find(issue=>issue.workId===a.id);
+    if(value!==100 && (width<.01 || height<.01 || width>100 || height>4.4 || warning)){
+      $("#scale-note").textContent=warning?.text || "寬高至少 1 公分，寬度最多 100 公尺，高度最多 4.4 公尺。未套用此比例。";
+      scale.value=+percentage.toFixed(3);slider.value=percentage;return;
+    }
+    if(value===100){
+      const placement=s.layout[a.id];
+      if(placement){delete placement.width;delete placement.height;patch(a.id,{reviewed:false});}
+    }else patch(a.id,{width,height});
+    percentage=value;
+    slider.value=value;
+    scale.value=+value.toFixed(3);
+    Object.assign(a,resolveMount({...a,width,height}));
+    $("#scale-note").textContent="原作 "+cmText(original)+"　展出 "+cmText(a);
+    refreshMount();
+    refreshWall();
+  }
+  slider.oninput=()=>applyScale(slider.valueAsNumber);
+  scale.onchange=()=>applyScale(scale.valueAsNumber);
+  scale.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();scale.blur();}};
+  for(const [key,delta] of [["smaller",-10],["larger",10]]){
+    const b=$('[data-act="'+key+'"]');
+    b.setAttribute("aria-label",delta<0?"縮小十個百分點":"放大十個百分點");
+    action(key,()=>applyScale(Math.max(.1,Math.round(percentage*1000)/1000+delta)));
+  }
+  action("actualSize",()=>applyScale(100));
   action("align", () => {
     const center=a.y;
     ordered.filter(list=>!list.includes(a)).forEach(list=>{
@@ -1628,7 +1809,7 @@ async function refreshRestored() {
 }
 function backup() {
   app.innerHTML='<section class="catalog-desk backup-desk"><div class="catalog-heading"><h1>備份與版本</h1></div>'+
-    '<section class="backup-card"><h2>匯出工作室</h2><p>下載作品原檔、展覽與私人佈展設定，保存至裝置或 Google Drive。</p>'+
+    '<section class="backup-card"><h2>匯出工作室</h2><p>'+(access.drive?"資料庫與上傳原檔儲存在 Google 雲端硬碟。備份包含編輯庫、典藏庫和佈展資料。":"儲存位置為 GitHub 私人儲存庫。可在「管理員」核對並切換至 Google 雲端硬碟。")+'</p>'+
     btn("export","下載完整備份")+'</section>'+
     '<details class="catalog-section" id="restore-file-panel"><summary>從備份檔還原</summary><p>選擇完整工作室備份，確認後取代目前資料。</p>'+
     '<label>選擇備份檔<input id="import" type="file" accept=".json"></label></details>'+
@@ -1689,7 +1870,8 @@ function backup() {
 // A published work can have a different ID in an imported private draft.
 let unmatchedEntry=null;
 const entry=new URLSearchParams(location.search), requested=entry.get("layout");
-if(requested) {
+if(access.layout && (requested===lobbyId || entry.get("show")===lobbyId))sid=lobbyDraft().id;
+if(requested && access.layout) {
   let draft=db.shows.find(item=>item.id===requested);
   const key=entry.get("work");
   const workId=db.arts.some(w=>w.id===key && w.libraryState==="editing") && !draft?.publicWorkIds?.[key] ? null : key;
@@ -1699,7 +1881,7 @@ if(requested) {
   else if(!draft || (workId && !draft.ids.includes(selected))) {
     const live=await (await fetch("../exhibitions.json",{cache:"no-store"})).json();
     const published=live.find(item=>item.id===requested);
-    if(!draft && published) {
+    if(!draft && published && access.owner) {
       const {works,_galleryDirectory,_galleryWall,_galleryReading,...metadata}=published;
       draft={...metadata,status:"草稿",ids:[],layout:{},publicWorkIds:{}};
       for(const work of works) {

@@ -17,6 +17,7 @@ export function directNavigation(getView,walkSpeed) {
   }
   function hide(){
     if(docked)return;
+    document.body.classList.remove("cursor-walking");
     clearTimeout(timer);cancelPress();nav.hidden=true;
   }
   function hint(){
@@ -42,17 +43,23 @@ export function directNavigation(getView,walkSpeed) {
       getView().controller?.visitNeighbour?.(side);hint();
     };
   }
-  for(const [id,sign] of [["stepForward",1],["stepBack",-1]]){
+  for(const [id,sign,kind] of [["stepForward",1],["stepBack",-1],["turnWest",1,"turn"],["turnEast",-1,"turn"],["raiseEye",1,"height"],["lowerEye",-1,"height"]]){
     const button=byId(id);
     let suppressClickUntil=-Infinity;
-    function step(view,amount){view?.stepView?.(sign*amount);}
+    function step(view,amount){
+      const eye=view?.eyeLevel;
+      if(!kind)return view?.stepView?.(sign*amount);
+      if(!eye)return;
+      if(kind==="turn")view.setViewAngles(eye.pitch,sign*amount*54);
+      else view.setEyeLevel(Math.max(eye.min,Math.min(eye.max,eye.value+sign*amount*.62)));
+    }
     function tick(now){
       if(!press || press.button!==button)return;
       if(press.view!==getView().controller || document.hidden){cancelPress();return;}
       const held=now-press.start-160;
       if(held>=0){
         const dt=Math.max(0,Math.min(.045,(now-press.last)/1000));
-        step(press.view,dt*.95*walkSpeed()*(.45+.55*Math.min(1,held/220)));
+        step(press.view,dt*.95*(kind?1:walkSpeed())*(.45+.55*Math.min(1,held/220)));
         press.held=true;press.last=now;
       }
       frame=requestAnimationFrame(tick);
@@ -69,7 +76,7 @@ export function directNavigation(getView,walkSpeed) {
     };
     function release(e){
       if(press?.id!==e.pointerId || press.button!==button)return;
-      if(e.type==="pointerup" && !press.held)step(press.view,.16*Math.min(2,walkSpeed()));
+      if(e.type==="pointerup" && !press.held)step(press.view,.16*(kind?1:Math.min(2,walkSpeed())));
       suppressClickUntil=performance.now()+500;
       cancelPress();hint();
     }
@@ -77,7 +84,7 @@ export function directNavigation(getView,walkSpeed) {
     button.onclick=e=>{
       const fromPointer=e.detail!==0 && performance.now()<=suppressClickUntil;
       suppressClickUntil=-Infinity;
-      if(!fromPointer){step(getView().controller,.16*Math.min(2,walkSpeed()));hint();}
+      if(!fromPointer){step(getView().controller,.16*(kind?1:Math.min(2,walkSpeed())));hint();}
     };
   }
   const stage=byId("stage"),lobby=byId("lobbyStage");
@@ -89,7 +96,19 @@ export function directNavigation(getView,walkSpeed) {
     surface.addEventListener("wheel",hide,{passive:true});
   }
   nav.addEventListener("focusout",()=>{if(!docked && !nav.hidden)hint();});
-  window.addEventListener("blur",cancelPress);
+  let queued=false;
+  window.addEventListener("pointermove",e=>{
+    if(e.pointerType!=="mouse" || e.buttons || queued || press || docked || quick.hidden ||
+       document.querySelector("dialog[open],#visitMenu:not([hidden])"))return;
+    queued=true;
+    requestAnimationFrame(()=>{
+      queued=false;
+      if(docked || press || quick.hidden || getView().controller?.touring)return;
+      document.body.classList.add("cursor-walking");
+      hint();
+    });
+  },{passive:true});
+  window.addEventListener("blur",()=>{cancelPress();hide();});
   document.addEventListener("visibilitychange",()=>{if(document.hidden)cancelPress();});
   return {dock,hide,sync};
 }

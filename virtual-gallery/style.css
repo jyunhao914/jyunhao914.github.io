@@ -860,3 +860,29 @@ header nav a[aria-current="page"] {box-shadow:inset 0 -2px #26445a;font-weight:6
   #visitMenu .work-picker button {padding-inline:5px}
   #visitMenu .museum-route button {padding-inline:2px}
 }
+
+body.cursor-walking #visit.controls-idle .walk-pad,body.cursor-walking #hallEntrance.lobby-quiet:not(.portal-walking) .walk-pad {opacity:.9}
+#visitMenu :is(.visit-options,.museum-route) {display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+#visitMenu #visitMore>summary {padding:12px 0;cursor:pointer;border-top:1px solid #ffffff30}
+#visitMenu #visitMore[open]>summary {margin-bottom:5px}
+#visitMenu #visitTitle {margin:0 0 8px}
+#visitMenu:has(#visitShows:not(:disabled)) #visitTitle {font-weight:600}
+#visitMenu label:has(#visitShows) {font-size:0!important}
+#visitMenu .work-summary:has(#focusTitle:empty) {display:none}
+#quickControls>#directNavigation .step-controls {gap:0;padding:0 3px;bottom:max(20px,env(safe-area-inset-bottom));backdrop-filter:blur(12px)}
+#quickControls>#directNavigation .step-controls button {padding:0;border-radius:50%}
+#quickControls>#directNavigation .step-controls button:hover {background:#f7fffe30}
+#quickControls>#directNavigation .step-controls b,#quickNavSlot .step-controls span {display:none}
+#quickControls>#directNavigation .step-controls span {font-size:20px!important;line-height:1}
+#quickNavSlot .step-controls {grid-template-columns:repeat(3,1fr)}
+@media(max-width:530px) {
+  #quickControls>#directNavigation .step-controls {display:grid;grid-template-columns:repeat(3,44px);bottom:max(10px,env(safe-area-inset-bottom))}
+}
+@media(max-width:359px){#quickControls>#directNavigation .step-controls {left:53%}}
+
+#visitMenu:not(.one-exhibit) #visitTitle{display:none}
+#visitMenu label:has(#visitShows){margin-top:0}
+@media(max-width:530px){
+  #turnWest{grid-area:1/1} #turnEast{grid-area:1/3} #stepForward{grid-area:1/2}
+  #stepBack{grid-area:2/2} #raiseEye{grid-area:2/1} #lowerEye{grid-area:2/3}
+}

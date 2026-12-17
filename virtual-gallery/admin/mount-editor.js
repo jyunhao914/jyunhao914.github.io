@@ -395,14 +395,6 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
     const input=control(inset,sides[index],label+" cm",{type:"number",min:0,max:50});
     input.title="畫心到框內緣的距離，0 至 50 公分";
   }
-  const custom=elem("details",undefined,"mount-custom");
-  custom.append(elem("summary","自訂裝裱細節"));
-  custom.open=openSections.has("自訂裝裱細節");
-  custom.ontoggle=()=>{
-    if (!custom.isConnected) return;
-    if (custom.open) openSections.add("自訂裝裱細節");
-    else openSections.delete("自訂裝裱細節");
-  };
   const form = section();
   select(form, "mount", "裝裱方式", ["畫框", "掛軸", "手卷", "冊頁", "鏡片", "無框板裱", "壓克力面裱"]);
   select(form, "frame", "框材", ["木框", "金屬框", "無框"], "picture");
@@ -490,10 +482,7 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
   proportion.dataset.mountWhen="scroll";
   proportion.onclick=()=>apply({bottomBorder:+(mountSpec(art).topBorder * 2 / 3).toFixed(4)});
   specs.after(proportion);
-  // Only controls relevant to the selected mount are exposed inside the disclosure.
-  const extraSections = [...host.children];
-  custom.append(...extraSections.slice(extraSections.indexOf(form.parentElement)));
-  host.append(custom);
+  const samples=[...host.querySelectorAll(".mount-samples")].map(grid=>grid.parentElement);
   const templates = elem("div", undefined, "mount-section");
   host.append(templates);
   refreshRecipes = addTemplates(templates, apply);
@@ -507,7 +496,38 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
       host.append(references);
     }
   }
+  const nav=elem("div",undefined,"finish-nav");
+  const grouped=[
+    ["樣式",[mode,form.parentElement,...samples,recipes]],
+    ["尺寸",[quick.parentElement,inset.parentElement,specs.parentElement]],
+    ["材質配色",[boards.parentElement,material.parentElement,colors.parentElement]],
+    ["常用",[templates,host.querySelector(".mount-reference")]]
+  ];
+  host.replaceChildren(...(title?[title]:[]),heading,sizeReadout,nav);
+  const sections=grouped.map(([name,items],index)=>{
+    const tab=elem("button",name),panel=elem("section",undefined,"finish-group");
+    tab.type="button";
+    tab.onclick=()=>selectPanel(index);
+    nav.append(tab);
+    panel.append(...items.filter(Boolean));
+    for(const el of panel.querySelectorAll(":scope > details.mount-section:not(.mount-reference)")){
+      el.open=true;
+      el.querySelector("summary").tabIndex=-1;
+    }
+    host.append(panel);
+    return {tab,panel};
+  });
+  function selectPanel(active){
+    sections.forEach(({tab,panel},i)=>{
+      tab.setAttribute("aria-pressed",String(active===i));
+      panel.hidden=i!==active;
+    });
+    const scroll=host.closest(".mount-options,#layout-inspector");
+    if(scroll)scroll.scrollTop=0;
+  }
+  selectPanel(0);
   refresh();
+  return refresh;
 }
 
 // The plan uses the same physical dimensions as the 3D mount. Layers are

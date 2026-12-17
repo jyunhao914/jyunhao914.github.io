@@ -1,6 +1,7 @@
+import {lobbyId} from "./lobby-walls.js?v=lobby93";
 import {relatedSections,wing} from "./sections.js?v=studio85";
-import {lobbyPage} from "./lobby-page.js?v=garden84";
-import {visitorGuide} from "./visitor-controls.js?v=real82";
+import {lobbyPage} from "./lobby-page.js?v=lobby93";
+import {visitorGuide} from "./visitor-controls.js?v=lobby93";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=sync92";
 
 const $ = (id) => document.getElementById(id),
@@ -139,6 +140,10 @@ function draw() {
       (r) => new Option(r, r),
     ),
   );
+  $("room").closest("label").hidden=$("room").length<=1;
+  $("homeView").hidden=privatePreview;
+  $("visitShows").closest("label").hidden=privatePreview || $("visitShows").length<=1;
+  $("visitMenu").classList.toggle("one-exhibit",$("visitShows").closest("label").hidden);
   musicIndex = 0;
   track();
   $("vol").value = current.volume ?? 0.5;
@@ -337,7 +342,8 @@ for (const [name, step] of [
 $("tour").onchange = () => {
   if ($("tour").value !== "") viewer?.select(Number($("tour").value));
 };
-$("homeView").onclick = () => viewer?.home();
+$("homeView").onclick = () => {if(!privatePreview)go(entranceUrl(true));};
+$("resetView").onclick = () => {menu(false);viewer?.home();};
 $("nextStop").onclick=()=>{viewer?.next();quietNavigation();};
 $("stage").addEventListener("viewreset", () => {
   showFocus(null);
@@ -467,7 +473,7 @@ function showFocus(a) {
 }
 function menu(open) {
   const changed = $("visitMenu").hidden === open;
-  if(changed)$("visitOffice").open=false;
+  if(changed){$("visitOffice").open=false;$("visitMore").open=false;}
   $("visitMenu").hidden = !open;
   if(open){viewer?.pauseTour(true);revealControls();}
   else if(changed)quietNavigation();
@@ -477,7 +483,7 @@ function menu(open) {
 $("menuButton").onclick = () => menu($("visitMenu").hidden);
 $("visitMenuShortcut").onclick=()=>{
   menu(true);
-  $("backToEntrance").focus({preventScroll:true});
+  $("visitMore").querySelector("summary").focus({preventScroll:true});
 };
 $("tour").addEventListener("change", () => menu(false));
 function syncExpand() {
@@ -608,11 +614,12 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden)syncLobby(
 let collectionReady=false;
 const doors=[];
 let incomingDoor;
-function loadRoomRenderer() {return import("./gallery.js?v=frame86");}
+function loadRoomRenderer() {return import("./gallery.js?v=lobby93");}
 const lobby=lobbyPage(door=>{
   incomingDoor=door;
   openRoom(door.show,door.room);
 },()=>{loadRoomRenderer().catch(()=>{});},zone=>{
+  if(privatePreview)return;
   // Record an actual crossing without rebuilding the scene under the moving visitor.
   const url=entranceUrl(zone==="lobby");
   if(url.href!==location.href)history.pushState(null,"",url);
@@ -839,6 +846,22 @@ function bindShowControls() {
     };
   }
 }
+let lobbyLoad;
+function loadLobbyWorks(catalogue){
+  lobbyLoad?.abort();
+  const row=catalogue.shows.find(s=>s.id===lobbyId && valid(s));
+  if(!row){lobby.setWorks([]);return;}
+  const request=lobbyLoad=new AbortController();
+  fetchShow(catalogue,row,request.signal).then(({show,directory})=>{
+    if(request.signal.aborted || catalogue!==publicDirectory)return;
+    if(directory){installDirectory(directory);return;}
+    lobby.setWorks(show && valid(show)?show.works:[]);
+  }).catch(()=>{
+    if(!request.signal.aborted)setTimeout(()=>{
+      if(!request.signal.aborted && catalogue===publicDirectory)loadLobbyWorks(catalogue);
+    },15000);
+  });
+}
 function installDirectory(catalogue) {
   lastLobbyCheck=Date.now();
   publicDirectory=catalogue;
@@ -846,7 +869,8 @@ function installDirectory(catalogue) {
   clearTimeout(dateTimer);
   const midnight=Date.parse(directoryDate+"T00:00:00+08:00")+86400000;
   dateTimer=setTimeout(refreshDates,Math.max(1,midnight-Date.now()+50));
-  shows=catalogue.shows.filter(s=>valid(s) && roomsOf(s).length);
+  loadLobbyWorks(catalogue);
+  shows=catalogue.shows.filter(s=>s.id!==lobbyId && valid(s) && roomsOf(s).length);
   collectionReady=true;
   $("collection-status")?.remove();
   $("backToEntrance").parentElement.hidden=$("entranceLink").hidden=privatePreview;
@@ -866,6 +890,19 @@ async function openCollection() {
   try {
     if(privatePreview){
       const local=await loadExhibitions();
+      if(local[0]?.id===lobbyId){
+        collectionReady=true;
+        leave();showCatalogue(false);
+        $("collection-status")?.remove();
+        $("hallStatus").textContent="正在預覽大廳草稿";
+        $("museumTour").disabled=true;
+        $("lobbyDirectory").hidden=true;
+        lobby.setWorks(local[0].works,previewWork);
+        $("hallEntrance").hidden=false;
+        lobby.open([],"lobby");
+        lobby.setRooms([]);
+        return;
+      }
       // Draft previews also include exhibitions outside their public dates.
       shows=local.filter(show=>show.works?.length);
       collectionReady=true;

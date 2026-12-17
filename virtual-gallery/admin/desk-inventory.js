@@ -16,11 +16,15 @@ export const inventoryMarkup = `
     <p id="available-empty" role="status" hidden></p>
   </div>`;
 
-export function bindInventory(panel, library, show, browser, onAdd, onSourceChange, {works,rooms,room,wallNames}) {
+export function bindInventory(panel, library, show, browser, onAdd, onSourceChange, {works,rooms,room,wallNames,caption,onWall}) {
   const get = selector => panel.querySelector(selector);
   const members = new Map(works.map(w=>[w.id,w]));
   const target = get("#inventory-room");
-  target.replaceChildren(...rooms.map(name=>new Option(name,name)));
+  target.replaceChildren(...rooms.map(name=>new Option(caption?.(name) || name,name)));
+  if(onWall){
+    target.parentElement.firstChild.textContent="目標牆面";
+    get("#available-works small").textContent="尺寸為可掛寬 × 高。迎賓木牆、東側長椅牆可低掛，座椅會遮住下緣。";
+  }
   target.value = room;
   const available = [...library].reverse().sort((a,b)=>Number(members.has(a.id))-Number(members.has(b.id)));
   const preferred = available.findIndex(work => work.id === browser.preferred);
@@ -70,7 +74,7 @@ export function bindInventory(panel, library, show, browser, onAdd, onSourceChan
   }
   shownButton.onclick = () => { switchSource(false); onSourceChange(); };
   availableButton.onclick = () => { switchSource(true); onSourceChange(); };
-  target.onchange = drawAvailable;
+  target.onchange = ()=>{drawAvailable();onWall?.(target.value);};
   query.oninput = () => { browser.query = query.value; drawAvailable(); };
   switchSource(browser.available);
 }

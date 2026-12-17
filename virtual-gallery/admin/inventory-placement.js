@@ -1,5 +1,7 @@
+import {lobbyId,lobbyWalls} from "../lobby-walls.js?v=lobby93";
+import {lobbyPosition} from "./lobby-placement.js?v=lobby93";
 import {roomSize} from "../room-size.js?v=frame86";
-import {bounds,members as panels,envelope} from "./wall-tools.js?v=frame86";
+import {bounds,members as panels,envelope} from "./wall-tools.js?v=lobby93";
 import {wing,sectionName,relatedSections} from "../sections.js?v=studio85";
 import {resolveMount} from "./auto-mount.js?v=frame86";
 
@@ -36,6 +38,7 @@ function wallPosition(work,roomWorks,size,mount) {
 const namedRooms=new Map([["calligraphy","書法展廳"],["ink-hall","水墨畫展廳"],["handscroll","長卷展廳"]]);
 const standardRooms=["主展廳","書法展廳","水墨畫展廳","映像廳","長卷展廳"];
 export function defaultRoom(show,works,fallback="主展廳") {
+  if(show.id===lobbyId)return lobbyWalls[0].name;
   const named=namedRooms.get(show.id) || standardRooms.find(name=>name===show.title);
   const counts=new Map();
   for(const a of works)if(a.room)counts.set(a.room,(counts.get(a.room)||0)+1);
@@ -43,6 +46,7 @@ export function defaultRoom(show,works,fallback="主展廳") {
 }
 
 export function roomChoices(show,works) {
+  if(show.id===lobbyId)return lobbyWalls.map(w=>w.name);
   const rooms=new Set([defaultRoom(show,works),...works.map(a=>a.room)].filter(Boolean));
   // Do not offer an unused main room in the calligraphy exhibition.
   for(const room of standardRooms)if(room!=="主展廳" || !rooms.has("書法展廳"))rooms.add(room);
@@ -99,7 +103,7 @@ export function moveToRoom(show,works,id,room) {
   const group=panels(works,work);
   const others=works.filter(w=>!group.includes(w));
   const target={...work,room,wall:targetWall(others,room,work.wall)};
-  const placed=locate(target,others,group,true);
+  const placed=show.id===lobbyId ? lobbyPosition(target,others,group) : locate(target,others,group,true);
   show.layout??={};
   for(const item of group) {
     const placement={...placed,x:+(placed.x+item.x-work.x).toFixed(5),y:+(placed.y+item.y-work.y).toFixed(5),reviewed:false};
@@ -114,7 +118,7 @@ export function addToExhibition(show,art,works,anchor,requestedRoom) {
   const layout=show.layout??={};
   const previous=Object.hasOwn(layout,art.id) ? layout[art.id] : null;
   // Re-checking a removed work in exhibition management restores its saved hanging.
-  if(previous?.room && !requestedRoom && (previous.room!=="主展廳" || defaultRoom(show,works)!=="書法展廳")) {
+  if(show.id!==lobbyId && previous?.room && !requestedRoom && (previous.room!=="主展廳" || defaultRoom(show,works)!=="書法展廳")) {
     show.ids.push(art.id);
     return true;
   }
@@ -122,12 +126,12 @@ export function addToExhibition(show,art,works,anchor,requestedRoom) {
   const wall=anchor?.room===room ? anchor.wall : targetWall(works,room,art.wall);
   const work=resolveMount({...art,...previous,room,wall:wall??0,
     x:previous?.x??art.x??0,y:previous?.y??art.y??1.7});
-  const placement=locate(work,works);
+  const placement=show.id===lobbyId ? {...lobbyPosition(work,works,[work],!requestedRoom),z:0,groupId:null} : locate(work,works);
   const override={...previous,...placement};
   if(art.reviewed || previous?.reviewed)override.reviewed=false;
   if(previous?.groupId && (previous.room!==placement.room || previous.wall!==placement.wall))override.groupId=null;
   // Keep explicit room choices independent of subsequent library edits.
-  for(const key of Object.keys(placement))if((key!=="room" || !requestedRoom) && override[key]===art[key])delete override[key];
+  if(show.id!==lobbyId)for(const key of Object.keys(placement))if((key!=="room" || !requestedRoom) && override[key]===art[key])delete override[key];
   if(Object.keys(override).length || previous)
     Object.defineProperty(layout,art.id,{value:override,enumerable:true,writable:true,configurable:true});
   show.ids.push(art.id);
