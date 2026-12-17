@@ -44,6 +44,25 @@ try{
       paths++;
     }
     const host=document.querySelector("main"),sleep=ms=>new Promise(ok=>setTimeout(ok,ms));
+    // Opening, toggling captions and closing a roll must not cause an
+    // undelivered ResizeObserver notification, even when the image is cached.
+    const {openReader}=await import("./reading-room.js?v=museum99");
+    const css=document.createElement("link");css.rel="stylesheet";css.href="./museum.css?v=museum98";
+    await new Promise((resolve,reject)=>{css.onload=resolve;css.onerror=reject;document.head.append(css);});
+    const roll={...a,width:12,height:1,mount:"手卷",src:"./media/handscroll/overview.webp"};
+    const lifetime=new AbortController();
+    for(let n=0;n<2;n++){
+      const reader=openReader(host,[roll],roll,lifetime.signal);
+      await reader.querySelector("img").decode();
+      await sleep(170);
+      const play=reader.querySelector(".roll-tools button");
+      test(play.offsetWidth && !play.disabled,"missing scroll controls");
+      play.click();reader.querySelector("[data-tool=text]").click();
+      await sleep(180);
+      test(play.textContent==="暫停","interrupted scroll");
+      reader.close();await sleep(75);
+    }
+    lifetime.abort();
     const fixture=part=>gallery(host,[{...a,space:part}],()=>{});
     for(const name of Object.keys(presets)){
       const c=fixture({...space,...scheme(name)});

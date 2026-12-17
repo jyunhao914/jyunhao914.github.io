@@ -70,9 +70,20 @@ export function openReader(host,works,initial,disposeSignal,original=()=>null){
       range=Math.max(0,width-w);
       Object.assign(paper.style,{width:width+"px",height:height+"px",top:(h-height)/2+"px"});
       setScroll(fraction*range);
-      if(!comparison)tools.hidden=range<1;
+      if(!comparison){
+        // Toolbar visibility must not depend on the height left by the toolbar.
+        tools.hidden=!roll;
+        play.disabled=range<1;
+        if(playing && play.disabled)stop();
+      }
     }
-    const resize=new ResizeObserver(fit);resize.observe(canvas);img.onload=fit;
+    // WebKit reports a resize cycle when a callback resizes its own container.
+    // Measure once on the next frame, after the caption and controls have settled.
+    let layout=0;
+    function scheduleFit(){
+      if(!layout && !signal.aborted)layout=requestAnimationFrame(()=>{layout=0;fit();});
+    }
+    const resize=new ResizeObserver(scheduleFit);resize.observe(canvas);img.onload=scheduleFit;
     img.onerror=()=>{loading.textContent="圖片無法讀取";};
     if(a.loadOriginal){
       loading.textContent="載入原圖中";
@@ -118,7 +129,7 @@ export function openReader(host,works,initial,disposeSignal,original=()=>null){
     };
     canvas.onpointerleave=canvas.onpointerup=canvas.onpointercancel=()=>{grab=null;circle.hidden=true;};
     return {canvas,get range(){return range;},get left(){return left;},setScroll,caption(v){aside.hidden=!v;},
-      remove(){controller.abort();resize.disconnect();node.remove();}};
+      remove(){controller.abort();resize.disconnect();cancelAnimationFrame(layout);node.remove();}};
   }
   function render(){
     stop();panels.forEach(p=>p.remove());panels=[];status.textContent="";tools.hidden=true;

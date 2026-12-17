@@ -1,5 +1,5 @@
 import {plan} from "./space-model.js?v=museum98";
-import {openReader} from "./reading-room.js?v=museum98";
+import {openReader} from "./reading-room.js?v=museum99";
 import {ambience} from "./soundscape.js?v=museum98";
 const by=id=>document.getElementById(id);
 const key="museum.visit.v1";
