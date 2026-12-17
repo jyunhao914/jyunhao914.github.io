@@ -1,6 +1,7 @@
-import {parkTrees,parkBirds} from "./park-life.js?v=garden84";
-import {plantGarden} from "./forecourt.js?v=garden84";
-import {gardenWeather} from "./garden-weather.js?v=daylight71";
+import {gardenDoors} from "./entrance-doors.js?v=museum98";
+import {parkTrees,parkBirds} from "./park-life.js?v=museum98";
+import {plantGarden} from "./forecourt.js?v=museum98";
+import {gardenWeather} from "./garden-weather.js?v=museum98";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
 import {waterMaterial} from "./museum-water.js?v=garden84";
 import {buildFacade,pavilionProfile} from "./museum-glazing.js?v=lobby93";
@@ -63,6 +64,9 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
   }
   // Fixed sunlight through the real tree crown and a much cooler pool of light under
   // the portico. World-space sampling keeps shadows anchored while walking.
+  // Surface retention lags the weather sample, including after the last shower.
+  const moisture={value:0};
+  let targetMoisture=0,wetTime;
   function shade(m) {
     m.onBeforeCompile=s=>{
       s.uniforms.gardenSurroundings={value:surroundings};
@@ -165,19 +169,26 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
           float cone=.17+.23*clamp(p.y,0.,4.8);
           pierWash+=exp(-pow((p.x-px)/cone,2.))*exp(-3.*abs(p.z-pz)-.32*max(0.,p.y));
         }
-        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.57,.29)*(guide*.76+pierWash*.88)*gardenNight;
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.57,.29)*(guide*.85+pierWash*1.12)*gardenNight;
+        float uplight=exp(-abs(abs(p.x)-5.03)*3.-abs(p.z-3.29)*1.65-.58*abs(p.y));
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.63,.36)*uplight*gardenNight*1.45;
         float apron=exp(-.13*abs(p.x)*abs(p.x)-.30*abs(p.z-.32));
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.57,.27)*apron*gardenNight*.92;
 
       `);
       if(wetStone){
+        s.uniforms.parkMoisture=moisture;
+        s.fragmentShader="uniform float parkMoisture;\n"+s.fragmentShader;
         s.fragmentShader=s.fragmentShader.replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
           vec3 faceNormal=normalize(cross(dFdx(groundPoint),dFdy(groundPoint)));
-          roughnessFactor=mix(roughnessFactor,.22,gardenWeather.y*smoothstep(.67,1.,abs(faceNormal.y)));
+          roughnessFactor=mix(roughnessFactor,.22,parkMoisture*smoothstep(.67,1.,abs(faceNormal.y)));
         `);
         s.fragmentShader=s.fragmentShader.replace("#include <opaque_fragment>",`
           vec3 wn=inverseTransformDirection(normal,viewMatrix);
-          float wet=gardenWeather.y*smoothstep(.68,.97,wn.y)*smoothstep(-.25,.85,p.z-.34*p.x);
+          float basin=.43*sin(p.x*2.1+p.z*.77)+.26*cos(3.6*p.z-p.x)+.16*sin(9.3*p.x-1.45*p.z)+.15*cos(12.*p.z+4.*p.x);
+          float pools=smoothstep(.75-parkMoisture,.94-parkMoisture,basin);
+          float uncovered=smoothstep(3.42,4.28,p.z)+smoothstep(5.4,6.2,abs(p.x));
+          float wet=parkMoisture*(.28+.72*pools)*min(1.,uncovered)*smoothstep(.68,.97,wn.y)*smoothstep(-.25,.85,p.z-.34*p.x);
           if(wet>.01){
             vec3 eye=normalize(cameraPosition-groundPoint),r=reflect(-eye,wn);
             vec2 l=mat2(-.407,-.913,.913,-.407)*r.xz;
@@ -295,6 +306,12 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
       block(lampLens,x,3.607,z,.062,.004,.062);
     }
   }
+  for(const side of [-1,1]){
+    block(bronze,side*5.04,3.566,1.79,.082,.142,3.5);
+    block(bronze,side*4.958,3.476,3.31,.153,.046,.31);
+    block(lampLens,side*4.978,.022,3.34,.106,.012,.152);
+  }
+  const entrance=gardenDoors(T,root,materials,surroundings);
   // Paired slab walls frame the recess. The porch and threshold are level.
   for(const side of [-1,1]){
     const x=side*5.29;
@@ -354,12 +371,19 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
       return dx*dx+dz*dz<radius*radius;
     });
   }
-  return {hits:[hit],canWalk,precipitation,birds,setDaylight(sample){
+  return {hits:[hit],canWalk,precipitation,birds,frame(position,now,reduced){
+    const delta=Math.min(120,Math.max(0,(now-(wetTime??now))/1000));wetTime=now;
+    const dry=targetMoisture<moisture.value;
+    moisture.value+=(targetMoisture-moisture.value)*(1-Math.exp(-delta/(dry?52:3.2)));
+    return entrance.frame(position,d,now,reduced);
+  },setDaylight(sample){
+    targetMoisture=Math.min(1,(sample.rain||0)*1.23);
+    if(wetTime==null)moisture.value=targetMoisture;
     birds.update(sample);
     lampLens.emissiveIntensity=.48+2.46*sample.night;
     precipitation.update(sample);
   },dispose(){
-    precipitation.dispose();
+    entrance.dispose();precipitation.dispose();
     disposed=true;root.removeFromParent();root.traverse(object=>object.geometry?.dispose());
     for(const m of materials)m.dispose();for(const t of textures)t.dispose();
   }};

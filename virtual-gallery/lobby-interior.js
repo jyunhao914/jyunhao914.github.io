@@ -1,7 +1,7 @@
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
-import {buildSkylight} from "./lobby-skylight.js?v=garden84";
+import {buildSkylight} from "./lobby-skylight.js?v=museum98";
 import {mountPierLetters} from "./pier-lettering.js?v=real82";
-import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=lobby93";
+import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=museum98";
 
 // One sampled centreline is shared by the masonry, the contact shadow, and walking.
 function partitionPlan(w,d,obstacles){
@@ -716,6 +716,11 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   box(world,ceilingFinish,.136,.15,.42,doorX-.33,nearHead+.075,doorZ-.21);
   ceilingBay(doorLeft,doorRight,firstTurn.z+.22,secondTurn.z+.25,nearHead,doorX+.18);
   ceilingBay(farLeft,farRight,secondTurn.z+.25,vestibuleBack,farHead,3.82);
+  const backlight=standard({color:0xd5ac7a,emissive:0xeec896,emissiveIntensity:1.1,roughness:.6});
+  // Reveal the direction of the second turn without a graphic on the wall.
+  box(world,backlight,.023,farHead-.33,.022,returnRight+.006,farHead/2,returnZ-.123,"indirect-end-light");
+  for(const [z,x] of [[firstTurn.z,firstTurn.left],[secondTurn.z,secondTurn.left]])
+    box(world,backlight,.018,2.45,.065,x+.007,1.31,z-.09,"passage-reveal-light");
   const lensGeometry=new T.CylinderGeometry(.038,.038,.009,20);
   const canGeometry=new T.CylinderGeometry(.053,.050,.052,18);
   // Coherent patches of luminance under real recessed fixtures guide the eye
@@ -725,7 +730,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     {x:doorX-.33,z:exterior-4.03,h:nearHead,power:27,aim:[doorRight-.49,.82,-4.62]},
     {x:doorX-.33,z:exterior-6.00,h:nearHead,power:23,aim:[doorLeft+.92,.03,-6.68]},
     {x:doorX+.18,z:exterior-8.10,h:nearHead,power:31,aim:[doorX+.37,.13,-8.85]},
-    {x:3.82,z:exterior-10.43,h:farHead,power:40,aim:[4.63,.25,-11.57]}
+    {x:3.82,z:exterior-10.43,h:farHead,power:49,aim:[4.63,.25,-11.57]}
   ];
   for(const [i,f] of fixtures.entries()){
     const housing=new T.Mesh(i===0?canGeometry:canGeometry.clone(),jambFinish);
@@ -907,7 +912,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
 
   // The garden canopy opens into the hall across a flush, 4.8 m wide stone walk.
   // The two glazed side lights meet the same structural fascia. Nothing is built
-  // around this passage, and there is no separate lintel or door leaf.
+  // around the telescoping leaves built on the garden side of the sill.
   const openHalf=2.40,glassOuter=w-.36,sill=.10,gardenHeadHeight=3.64,southPlate=H+.045;
   box(southWall,wallStone,2*w,southPlate-gardenHeadHeight,.30,0,(southPlate+gardenHeadHeight)/2,-.15);
   for(const side of [-1,1]){
@@ -1018,7 +1023,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     signs.forEach(({title,action},n)=>{
       const isHeader=n===0,i=n-1,y=isHeader?headerY:rowY(i);
       const face=new T.MeshStandardMaterial({color:isHeader?0xe7c486:0xf6eddb,emissive:isHeader?0x392812:0x363531,normalScale:new T.Vector2(.09,.09),
-        roughness:.52,metalness:.27,envMapIntensity:.31});
+        roughness:.63,metalness:.31,envMapIntensity:.24});
       signMaterials.push(face);
       bindWhenReady(face,"normalMap",brushed);bindWhenReady(face,"envMap",reflectedDaylight);
       const ordinal=action?.startsWith("sign:")?String(n).padStart(2,"0"):"";
@@ -1047,7 +1052,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   const adjustSeating=buildSeating(T,root,{texture,materials,stoneMap,stoneNormal});
   function setDaylight(sample){
     adjustSeating(sample.night);
-    lamp.intensity=3.1+3.6*sample.night;
+    lamp.intensity=3.35+3.1*sample.night;
     sky.color.setHex(sample.ambient);
     sky.groundColor.setHex(0xbfb098);
     sky.intensity=.18+1.46*sample.ambientPower;

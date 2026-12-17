@@ -1,12 +1,13 @@
-import {hangLobby} from "./lobby-art.js?v=paper96";
+import {hangLobby} from "./lobby-art.js?v=museum98";
 import {wallPoint} from "./lobby-walls.js?v=lobby93";
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=lobby35";
 import {elevationKeys,preferences} from "./visitor-controls.js?v=walls95";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=lobby93";
-import {createFloorReflection} from "./lobby-floor-reflection.js?v=real82";
-import { buildLobby } from "./lobby-interior.js?v=lobby93";
+import {footsteps} from "./soundscape.js?v=museum98";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=museum98";
+import {createFloorReflection} from "./lobby-floor-reflection.js?v=museum98";
+import { buildLobby } from "./lobby-interior.js?v=museum98";
 
 import {gardenLighting} from "./garden-lighting.js?v=garden84";
 import {museumPassage,passageGaze,receptionView} from "./entrance-walk.js?v=entry73";
@@ -330,6 +331,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if (disposed || paused) { frame = 0; return; }
     const still=reducedMotion.matches;
     daylight.frame(now,still);
+    if(grounds.frame(camera.position,now,still))dirty=true;
     const flying=grounds.birds.frame(still);
     const raining=grounds.precipitation.frame(daylight.uniforms.parkWind.value.w*1000);
     const animated=!still && host.clientWidth>0;
@@ -356,6 +358,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       artwork?.frame(camera);
       editView?.draw();
       floorReflection?.render(camera,visibleSpace.intersectsObject(interior.reflectionFloor),now);
+      if(!editView)footsteps(camera.position,zone,mainDoor.z);
       renderer.render(scene,camera);
       if(openingFrame && (skyReady || interior.panorama.userData.loadFailed || approach || drag?.moved || keys.size || joy?.lengthSq() || zone==="lobby")){
         openingFrame=false;

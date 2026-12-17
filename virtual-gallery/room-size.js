@@ -50,5 +50,20 @@ export function roomSize(works) {
     if(boundMount && highest>height)height=highest+.18;
   }
   if(panorama)height=Math.max(5.8,height);
+  const design=works[0]?.space;
+  if(design){
+    // A curator may reduce an empty run but never trim a mounted work.
+    let w=2,d=2,h=2.8;
+    for(const a of works){
+      const spec=mountSpec(a),theta=(a.rotate||0)*Math.PI/180,c=Math.cos(theta),s=Math.sin(theta);
+      for(const r of spec.rects){
+        const reach=Math.abs(a.x+r.x*c-r.y*s)+(Math.abs(c)*r.w+Math.abs(s)*r.h)/2+.36;
+        if(a.wall%2)d=Math.max(d,reach);else w=Math.max(w,reach);
+        h=Math.max(h,a.y+r.x*s+r.y*c+(Math.abs(s)*r.w+Math.abs(c)*r.h)/2+.32);
+      }
+    }
+    return {theme:panorama?"panorama":"main",width:Math.max(w,design.width/2,panorama?width:0),
+      depth:Math.max(d,design.depth/2,panorama?depth:0),height:Math.max(h,design.height)};
+  }
   return {theme:panorama ? "panorama" : theme,width,depth,height};
 }

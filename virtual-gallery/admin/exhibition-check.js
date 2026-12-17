@@ -1,9 +1,10 @@
 import {lobbyId} from "../lobby-walls.js?v=lobby93";
 import {lobbyIssues} from "./lobby-placement.js?v=paper96";
 import {resolveMount} from "./auto-mount.js?v=frame86";
-import { roomSize } from "../room-size.js?v=paper96";
+import { roomSize } from "../room-size.js?v=museum98";
 import { bounds } from "./wall-tools.js?v=paper96";
 
+import {spaceWarnings} from "../space-model.js?v=museum98";
 const taipeiDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei" });
 const mediaTypes = new Set(["圖片", "動態", "影片", "語音"]);
 const sized = work => [work.width, work.height].every(value => Number.isFinite(value) && value > 0);
@@ -32,11 +33,12 @@ export function exhibitionCheck(db, show) {
       continue;
     }
     const work = resolveMount({ ...original, ...show.layout?.[workId] });
+    if(show.spaces?.[work.room])work.space=show.spaces[work.room];
     if (work.reviewed) reviewed++;
     const title = "〈" + (work.title || "未命名作品") + "〉";
     if (!sized(original)) issues.push({ kind: "art", workId, field: Number.isFinite(original.width) && original.width > 0 ? "height" : "width", text: title + "需要填寫有效的原作寬高。" });
     if (mediaTypes.has(work.type) && !work.src?.trim()) {
-      issues.push({ kind: "art", workId, field: "src", text: title + "尚未加入作品媒體。" });
+      issues.push({ kind: "art", workId, field: "src", preflight:true, text: title + "尚未加入作品媒體。" });
     }
     if (!sized(work) || !Number.isFinite(work.x) || !Number.isFinite(work.y) ||
         !Number.isInteger(work.wall) || work.wall < 0 || work.wall > 3) {
@@ -50,7 +52,17 @@ export function exhibitionCheck(db, show) {
   for (const works of rooms.values()) {
     if(show.id===lobbyId){issues.push(...lobbyIssues(works));continue;}
     const room = roomSize(works);
-    for (const work of works) {
+    const boxes=works.map(bounds);
+    for(const text of spaceWarnings(room,works[0].space,works))
+      issues.push({kind:"position",label:"調整空間",workId:works[0].id,text,preflight:true});
+    for (const [i,work] of works.entries()) {
+      const b=boxes[i];
+      const overlap=works.find((other,j)=>j<i && other.wall===work.wall &&
+        Math.min(b.right,boxes[j].right)-Math.max(b.left,boxes[j].left)>.002 &&
+        Math.min(b.top,boxes[j].top)-Math.max(b.bottom,boxes[j].bottom)>.002);
+      if(overlap)issues.push({kind:"position",workId:work.id,text:"〈"+work.title+"〉與〈"+overlap.title+"〉的裝裱範圍重疊。",preflight:true});
+      if(work.power<=0 || work.power>95 || work.angle<5)
+        issues.push({kind:"position",label:"調整燈光",workId:work.id,text:"〈"+work.title+"〉請確認燈光亮度及角度。",preflight:true});
       const box = bounds(work);
       const half = work.wall % 2 ? room.depth : room.width;
       const tolerance = .001;
@@ -58,7 +70,7 @@ export function exhibitionCheck(db, show) {
       const title = "〈" + work.title + "〉";
       if (overhang > tolerance) {
         issues.push({ kind: "position", workId: work.id,
-          text: title + "的裝裱超出展牆約 " + Number((overhang * 100).toFixed(1)) + " 公分。" });
+          preflight:true, text: title + "的裝裱超出展牆約 " + Number((overhang * 100).toFixed(1)) + " 公分。" });
       } else if (!work.reviewed) {
         issues.push({ kind: "review", workId: work.id, text: title + "的掛位尚待確認。" });
       }

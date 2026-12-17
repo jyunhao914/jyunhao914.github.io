@@ -16,7 +16,7 @@ try {
   await page.goto(url);
   const results=await page.evaluate(async ()=>{
     const T=await import('./vendor/three.module.js');
-    const {mountRenderer,disposeMount}=await import('./mount-render.js?v=paper96');
+    const {mountRenderer,disposeMount}=await import('./mount-render.js?v=museum98');
     const {mountChoices}=await import('./mount-fields.js');
     const shows=await (await fetch('./exhibitions.json',{cache:'no-store'})).json();
     const works=shows.flatMap(s=>s.works);
@@ -207,7 +207,7 @@ try {
 
     // Materials must cover the entire sheet exactly once, including
     // incomplete tile sets, edge crops and an edit to display size.
-    const {readingSurface,rollSurface}=await import('./art-surface.js?v=paper96');
+    const {readingSurface,rollSurface}=await import('./art-surface.js?v=museum98');
     function checkSurface(face){
       face.updateMatrixWorld(true);
       const hits=new T.Raycaster();

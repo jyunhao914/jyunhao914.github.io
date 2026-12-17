@@ -37,7 +37,7 @@ export function parkTrees(T,root,materials,daylight,rand,barrier){
   }
   const bark=new T.Color(0x655442),twigs=new T.Color(0x685237);
   const fixed=[0,0,0,0];
-  function tree(x,z,k,phase){
+  function tree(x,z,k,phase,willow=false){
     const base=new V(x,-.24,z),trunk=new V(x-.19*k,1.77*k,z+.06);
     const fork=new V(x+.01,3.25*k,z-.08);
     limb(base,trunk,.42*k,.27*k,bark,fixed,fixed,19);
@@ -57,18 +57,18 @@ export function parkTrees(T,root,materials,daylight,rand,barrier){
         const f=.34+n*.128,at=mix(elbow,end,f);
         const rootJoint=[.16+.39*f,az,0,0];
         const shoot=at.clone().addScaledVector(turn,(n%2?-1:1)*k*(.53+rand())).addScaledVector(direction,.24+.58*rand());
-        shoot.y+=k*(rand()*1.51-.24);
+        shoot.y+=k*(rand()*1.51-(willow?1.58:.24));
         const bend=[.84,az,0,0];
         limb(at,shoot,.034*k,.012*k,twigs,rootJoint,bend,5);
-        const leafTone=new T.Color(0x849543).lerp(new T.Color(0x344923),rand()*.94)
+        const leafTone=new T.Color(willow?0x9da85b:0x849543).lerp(new T.Color(0x344923),rand()*.94)
           .multiplyScalar(.54+high*.6+rand()*.35);
         for(let m=0;m<5;m++){
           const u=.34+m*.165,tip=mix(at,shoot,u),angle=m*2.4+az+rand()*.52;
           const node=tip.clone().addScaledVector(new V(Math.cos(angle),rand()-.25,Math.sin(angle)),k*(.28+rand()*.53));
           const twig=[rootJoint[0]+(.84-rootJoint[0])*u,az,0,0],bud=[1,az,0,0];
           limb(tip,node,.011*k,.0035*k,twigs,twig,bud,4);
-          for(let l=0;l<16;l++){
-            const v=.17+.83*l/15;
+          for(let l=0;l<(willow?9:16);l++){
+            const v=.17+.83*l/(willow?8:15);
             blade(mix(tip,node,v),angle+l*2.39,Math.min(1.16,k*1.11),leafTone,[twig[0]+(1-twig[0])*v,az]);
           }
         }
@@ -77,6 +77,7 @@ export function parkTrees(T,root,materials,daylight,rand,barrier){
   }
   tree(11.05,8.85,1.04,.23);
   tree(-11.42,9.36,.98,1.15);
+  tree(-10.15,15.64,.71,2.84,true);
   // One draw for all trunks and one for all leaves. No texture cards or
   // alpha sorting; sunlit foliage stays sharp against a moving sky.
   for(const data of [wood,leaves]){
@@ -94,7 +95,7 @@ export function parkTrees(T,root,materials,daylight,rand,barrier){
         #include <begin_vertex>
         float t=parkWind.w,run=dot(position.xz,parkWind.xy);
         float swing=sin(t*1.97-.74*run+hinge.y*.25)+.48*sin(t*2.96-1.1*position.y+.61*hinge.y);
-        float flex=hinge.x*parkWind.z;
+        float flex=hinge.x*parkWind.z*(.88+.21*sin(.71*t+run*.37));
         transformed.xz+=parkWind.xy*(.105*flex*swing+.013*hinge.w*flex*sin(7.31*t+hinge.z));
         transformed.y+=flex*(.026*swing+.038*hinge.w*sin(t*6.24+hinge.z+run*.34));
       `);

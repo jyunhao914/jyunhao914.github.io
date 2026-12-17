@@ -326,7 +326,7 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     // A thin dielectric surface on the glazing rebate. Fresnel rises as the viewer walks past.
     const glass=new T.MeshPhysicalMaterial({color:0xe6e9e9,metalness:.43,roughness:anti ? .21 : .068,
       clearcoat:1,clearcoatRoughness:anti ? .16 : .04,envMapIntensity:anti ? .84 : 1.32,
-      transparent:true,opacity:anti ? .033 : .063,depthWrite:false});
+      transparent:true,opacity:anti ? .022 : .052,depthWrite:false});
     // The nearby windows have appreciable parallax. Trace the reflected
     // ray to the actual bays, sharing the wall's daylight and court geometry.
     glass.customProgramCacheKey=()=>westWindow?"glazing-west":"glazing-room";
@@ -367,6 +367,16 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     const cover=putMesh(g,"frame-glazing",panel(s.innerW,s.innerH,s.glassZ,[1,1]),glass);
     cover.renderOrder=2; cover.castShadow=cover.receiveShadow=false;
     cover.raycast=()=>{};
+    // Polished edge in the rebate, no second surface across the artwork.
+    const thickness=Math.min(.003,Math.max(0,(s.glassZ-s.faceZ)*.65));
+    if(thickness>.0002){
+      const edge=new T.MeshStandardMaterial({color:0x94afa4,metalness:.18,roughness:.17,transparent:true,opacity:.38,depthWrite:false});
+      for(const sign of [-1,1])for(const horizontal of [true,false]){
+        const strip=putMesh(g,"glazing-edge",new T.BoxGeometry(horizontal?s.innerW:.0007,horizontal?.0007:s.innerH,thickness),edge);
+        strip.position.set(horizontal?0:sign*s.innerW/2,horizontal?sign*s.innerH/2:0,s.glassZ-thickness/2);
+        strip.castShadow=false;strip.raycast=()=>{};
+      }
+    }
   }
   function board(g,s) {
     const t=s.boardThickness, metal=s.boardMaterial==="鋁複合板", ply=s.boardMaterial==="木質板";
@@ -487,7 +497,7 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
       metalness:film ? (kind==="brush" ? .58 : .02) : metal ? .88 : .025,
       clearcoat:film ? .54+.42*gloss : metal ? .06 : .15+.47*gloss,
       clearcoatRoughness:.64-.58*gloss,
-      envMapIntensity:metal && !film ? 1.65 : 1.05});
+      anisotropy:kind==="brush" ? .45 : 0,envMapIntensity:metal && !film ? 1.72 : 1.05});
     // Cut the rail on a true mitre. Accentuate the grain below the finish
     // without colouring a solid wrap, and keep the inside rebate in shade.
     m.customProgramCacheKey=()=>"rail-"+String(kind);

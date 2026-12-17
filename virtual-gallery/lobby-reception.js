@@ -92,9 +92,11 @@ export function buildSeating(T,root,{texture,materials,stoneMap,stoneNormal}){
   slab(seat,diffuser,0,.257,0,3.09,.012,.51,.034,.002);
   slab(seat,walnut,0,.269,0,3.36,.094,.70,.071,.007);
   slab(seat,brass,0,.363,0,3.316,.007,.66,.056,.001);
+  const welt=finish({color:0x514739,roughness:.81});
   const linen=finish({color:0x887d68,map:pad.map,roughness:.93});
   for(const x of [-1.094,0,1.094]){
     slab(seat,linen,x,.37,.018,1.08,.087,.614,.048,.016);
+    block(seat,welt,x,.408,.324,1.003,.004,.004);
     const rest=slab(seat,linen,x,.441,-.272,1.079,.298,.110,.035,.012);
     rest.rotation.x=-.115;
   }
@@ -141,6 +143,8 @@ export function buildSeating(T,root,{texture,materials,stoneMap,stoneNormal}){
   }
   slab(bench,ash,0,.334,0,2.52,.081,.57,.051);
   for(const x of [-.817,0,.817])slab(bench,pad,x,.416,.002,.805,.046,.525,.060,.008);
+  for(const x of [-.817,0,.817])block(bench,welt,x,.437,.264,.708,.004,.004);
+  slab(bench,diffuser,0,.328,0,2.35,.006,.412,.027,.001);
   batchJoinery(bench);
   // Concealed cove light continues across the two seating bays at night.
   const coveFill={value:0};

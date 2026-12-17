@@ -126,7 +126,12 @@ export function buildSkylight(T,root,{rim,mouth,soffitY,halfWidth,northWall,sout
         // Internal and external interfaces share the Fresnel return. Absorption
         // increases with optical path length; the laminate edge stays blue-green.
         float f=.04+.96*pow(1.-incidence,5.);
-        float reflectance=2.*f/(1.+f);
+        float reflectance=min(.97,2.*f/(1.+f)+.032);
+        vec2 cell=paneUv*baySize*58.;
+        vec2 bead=fract(cell)-.5;
+        float id=fract(sin(dot(floor(cell),vec2(31.11,8.33)))*174.72);
+        float rain=step(.80,id)*gardenWeather.y*(1.-smoothstep(.05,.26,length(bead)));
+        reflectance+=rain*.16*(1.-reflectance);
         vec2 border=min(paneUv,1.-paneUv)*baySize;
         float spacer=(1.-smoothstep(.009,.020,min(border.x,border.y)));
         vec3 transmission=exp(-vec3(.130,.054,.069)*(1.+.52*(1.-incidence)+2.3*spacer));

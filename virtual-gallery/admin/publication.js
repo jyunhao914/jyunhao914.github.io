@@ -88,6 +88,7 @@ export function listChanges(projected, live, interactive=false) {
   if (retained.some((work, i) => work.id !== oldOrder[i]?.id)) changes.push("作品順序已調整");
 
   const metadata = [];
+  if(!samePublication(projected.spaces,live.spaces))metadata.push("空間設計");
   if (live.title !== projected.title) metadata.push("展覽名稱");
   if (live.description !== projected.description) metadata.push("策展說明");
   if (live.start !== projected.start || live.end !== projected.end) metadata.push("展期");

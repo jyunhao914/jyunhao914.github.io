@@ -57,7 +57,13 @@ export function tourFraming(entry,camera,nextCenter,roll,confine){
     if(exit && nextCenter && !roll)target.addScaledVector(along,side*Math.min(.35,spec.width*.12));
     return pose(target,wide,side*Math.min(wide*.27,Math.max(.64,spec.width*.50)),eyeHeight);
   }
-  return {entry,arrival:context(false),departure:context(true),study,rollFieldHeight,whole:pose(mountCenter,studyDepth)};
+  const whole=pose(mountCenter,studyDepth),view=a.guide?.view;
+  if(view){
+    whole.eye.set(view.x,1.6,view.z);confine(whole.eye);
+    whole.depth=Math.max(.18,whole.eye.clone().sub(center).dot(normal));
+  }
+  function detail(u,v){return pose(point(u,v),Math.max(.65,studyDepth*.68));}
+  return {entry,arrival:context(false),departure:context(true),study,detail,rollFieldHeight,whole};
 }
 
 // Each move has a deliberate destination and a separate time to look at it.
@@ -72,7 +78,17 @@ export function artworkSequence(frame,reduced,makePath){
     legs.push({from,to,start:total,move:duration,end:total+duration+dwell,kind,path});
     total+=duration+dwell;from=to;
   }
-  if(plan.kind==="writing"){
+  const guide=entry.a.guide,points=guide?.points || [],dir=guide?.direction;
+  add(frame.whole,2.5,guide?.seconds||3,"whole");
+  if(dir==="只看全幅" || reduced){
+    // Respect a fixed full view and the system reduced-motion preference.
+  }else if(points.length){
+    for(const pt of points)add(frame.detail(pt.u,pt.v),2.6,2,"study");
+  }else if(dir && dir!=="自動"){
+    const x=dir==="從右向左"?.78:.22,vertical=dir==="由上而下";
+    add(frame.study(vertical?.5:x,vertical?.18:.5),2,1,"read-start");
+    add(frame.study(vertical?.5:1-x,vertical?.82:.5),4.8,1.6,"study");
+  }else if(plan.kind==="writing"){
     const lines=plan.lines.length>1 ? [plan.lines[0],plan.lines.at(-1)] : plan.lines;
     for(const line of lines){
       add(frame.study(line.u,line.top),2.7,1.25,"read-start");
@@ -86,6 +102,7 @@ export function artworkSequence(frame,reduced,makePath){
     const mediaDuration=entry.previewTexture.image?.duration;
     add(frame.whole,2.1,Number.isFinite(mediaDuration)?clamp(mediaDuration,6,18):7,"whole");
   }
+  if(from!==frame.whole)add(frame.whole,1.9,1.5,"whole");
   add(frame.departure,2.35,.75,"departure");
   return {legs,total};
 }

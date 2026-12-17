@@ -1,25 +1,25 @@
 import {wallTransfer} from "./wall-transfer.js?v=paper96";
-import {arrangeWall} from "./arrange-wall.js?v=paper96";
+import {arrangeWall} from "./arrange-wall.js?v=museum98";
 import {access} from "./cloud.js?v=turn94";
 import {lobbyId,wallByName,wallCaption} from "../lobby-walls.js?v=lobby93";
 import {lobbyIssues} from "./lobby-placement.js?v=paper96";
 import {detailButton} from "./mount-detail.js?v=undo97";
-import {watchDisplay} from "./display-status.js?v=paper96";
-import {copyDraft,mergeDraft,resolveDraftConflicts} from "./draft-merge.js?v=sync89";
-import {samePublication} from "./publication.js?v=sync92";
+import {watchDisplay} from "./display-status.js?v=museum98";
+import {copyDraft,mergeDraft,resolveDraftConflicts} from "./draft-merge.js?v=museum98";
+import {samePublication} from "./publication.js?v=museum98";
 import {showRoster} from "./show-roster.js?v=walls95";
 import {resolveMount} from "./auto-mount.js?v=walls95";
-import { exhibitionCheck } from "./exhibition-check.js?v=paper96";
+import { exhibitionCheck } from "./exhibition-check.js?v=museum98";
 import { mountEditor, mountShortcut, paintWallMount } from "./mount-editor.js?v=undo97";
 import { mountTemplates } from "./mount-templates.js?v=undo97";
 import {editCopy,collect,ready,attributes,discipline,disciplines} from "./collection.js?v=walls95";
 import * as wallTools from "./wall-tools.js?v=paper96";
-import {roomSize} from "../room-size.js?v=paper96";
+import {roomSize} from "../room-size.js?v=museum98";
 import { artworkList, artworkDetail } from "./art-preview.js?v=actions88";
 import { bindInventory, inventoryMarkup } from "./desk-inventory.js?v=walls95";
-import { addToExhibition, moveToRoom, roomChoices, defaultRoom } from "./inventory-placement.js?v=paper96";
-import { state, post, versions, exhibition, latestDraft, acceptVersion } from "./storage.js?v=paper96";
-import { publicationController } from "./publication-controller.js?v=paper96";
+import { addToExhibition, moveToRoom, roomChoices, defaultRoom } from "./inventory-placement.js?v=museum98";
+import { state, post, versions, exhibition, latestDraft, acceptVersion } from "./storage.js?v=museum98";
+import { publicationController } from "./publication-controller.js?v=museum98";
 const $ = (s) => document.querySelector(s),
   app = $("#app"),
   status = $("#status"), saveState=$("#save-state");
@@ -267,6 +267,10 @@ function action(k, fn) {
 export {flush as saveBeforeLogout};
 async function commitPublication(op, selected, approvedSource, progress) {
   if(publicationBusy || show()!==selected) throw Error("展覽選取已變更，請重新核對。");
+  if(op!=="end"){
+    const checks=exhibitionCheck(db,selected).issues.filter(i=>i.preflight);
+    if(checks.length && !confirm("上架前檢查發現 "+checks.length+" 項提醒\n"+checks.slice(0,4).map(i=>i.text).join("\n")+"\n仍要繼續上架嗎？"))throw Error("已保留草稿，請調整後再上架。");
+  }
   publicationBusy=true;
   const logout=$("#logout"), approved=exhibition(db,selected);
   logout.disabled=true;
@@ -463,7 +467,7 @@ function mountedPreview(host,a,allow3D=false){
       }
       toggle.disabled=true;
       try{
-        const {gallery}=await import("../gallery.js?v=paper96");
+        const {gallery}=await import("../gallery.js?v=museum98");
         if(!host.isConnected)return;
         const stage=document.createElement("div");
         stage.id="stage";host.prepend(stage);
@@ -1157,7 +1161,11 @@ function showDeskRulers() {
 
 function membersFor(s) {
   const library=new Map(db.arts.map(art=>[art.id,art]));
-  return s.ids.map(id=>resolveMount({...library.get(id),...s.layout?.[id]}));
+  return s.ids.map(id=>{
+    const work=resolveMount({...library.get(id),...s.layout?.[id]});
+    if(s.spaces?.[work.room])work.space=s.spaces[work.room];
+    return work;
+  });
 }
 // Reflow is opt-in per exhibition for the current editing session. Never run it
 // on load, on publication, or in response to a camera gesture.
@@ -1233,7 +1241,7 @@ function layout(keepScene=false) {
     '<div class="hanging-desk"><section id="wall-preview" aria-label="即時展牆預覽"><div class="surface-tools">'+
     '<div class="desk-view-modes" role="group" aria-label="展牆視圖">'+btn("3D","3D 實景")+btn("2D","2D 展牆")+'</div>'+
     (mode==="3D" && a ? '<button id="ruler-toggle" aria-pressed="true">隱藏尺標</button>' : '')+
-    btn("preview","參觀預覽")+'</div><div id="surface"></div>'+
+    (!isLobby?btn("space","空間設計"):"")+btn("preview","參觀預覽")+'</div><div id="surface"></div>'+
     '<div class="desk-gesture"></div>'+
     '</section>'+
     '<div class="desk-sidebar"><div class="desk-work-picker"><label for="sel">本展作品</label><select id="sel"></select><button id="desk-edit">編輯作品</button><button id="add-art">＋ 加作品</button></div>'+
@@ -1370,6 +1378,13 @@ function layout(keepScene=false) {
     selectWork(chosen);
     $("#desk-tab-position")?.focus({preventScroll:true});
   },w=>[w.room,wallNames[w.wall],w.groupId?"連屏":"",w.reviewed?"掛位已確認":"待確認"].filter(Boolean).join(" · "));
+  if(!isLobby){
+    $('[data-act="space"]').disabled=!a;
+    action("space",async()=>{
+      const {editSpace}=await import("./design-editor.js?v=museum98");
+      if(show()===s && a)editSpace(s,works.filter(w=>w.room===a.room),a,()=>{changed();render();});
+    });
+  }
   action("preview",()=>previewShow(s,a));
   $('[data-act="preview"]').disabled = !works.length;
   for(const m of ["2D","3D"])app.querySelector('[data-act="'+m+'"]').setAttribute("aria-current",String(m===mode));
@@ -1401,7 +1416,7 @@ function layout(keepScene=false) {
       if(mode==="3D"){
         surface.innerHTML='<div id="stage"><span class="stage-loading">正在開啟大廳…</span></div>';
         const t=token;
-        import("./lobby-editor.js?v=paper96").then(({gallery})=>{
+        import("./lobby-editor.js?v=museum98").then(({gallery})=>{
           if(t===token)viewer=gallery($("#stage"),[],null,null,null,{room:lobbyWall});
         }).catch(e=>{if(t===token){error(e);mode="2D";render();}});
       }else{
@@ -1473,7 +1488,7 @@ function layout(keepScene=false) {
         showDeskRulers();
       };
       let t = token;
-      import(isLobby?"./lobby-editor.js?v=paper96":"../gallery.js?v=paper96")
+      import(isLobby?"./lobby-editor.js?v=museum98":"../gallery.js?v=museum98")
         .then(({ gallery }) => {
           if (t !== token) return;
           viewer = gallery(

@@ -40,6 +40,7 @@ export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
       transformed.xz*=clamp(-axis.z*.63,1.,4.6);
     `);
   };
+  const shade=pool("picture-wire-penumbra",bar,{color:0x1c1916,transparent:true,opacity:.12,depthWrite:false},wires);
   const ferrule=pool("picture-gripper",cylinder,steel,wires);
   const hook=pool("picture-hook",bar,brass,wires);
   const lamp=pool("gallery-light-head",cylinder,dark,n);
@@ -90,6 +91,7 @@ export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
     const base=Math.min(high-.005,y+.012);
     put(socket,wall,x,railY-.019,.025,.031,.032,.031);
     put(cable,wall,x,(base+high)/2,.026,.0024,high-base,.0024);
+    put(shade,wall,x+.006,(base+high)/2-.012,.0018,.008,high-base,.0008);
     put(ferrule,wall,x,y+.012,.026,.010,.024,.010);
     put(hook,wall,x,y,(z+.026)/2,.011,.009,Math.max(.01,Math.abs(z-.026)+.006));
   }

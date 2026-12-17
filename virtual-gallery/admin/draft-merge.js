@@ -1,4 +1,4 @@
-import {samePublication as equal} from "./publication.js?v=actions88";
+import {samePublication as equal} from "./publication.js?v=museum98";
 
 // Take a snapshot without serializing multi-megabyte image strings again.
 const record=v=>v && typeof v==="object" && !Array.isArray(v);
@@ -9,7 +9,7 @@ export function copyDraft(value) {
 }
 
 const locationKeys=["room","wall","x","y","groupId"];
-const fields={title:"名稱",artist:"作者",src:"作品檔案",description:"說明",category:"分類",
+const fields={spaces:"空間設計",items:"展廳設施",guide:"導覽路線",points:"作品註記",transcript:"釋文",title:"名稱",artist:"作者",src:"作品檔案",description:"說明",category:"分類",
   power:"燈光亮度",kelvin:"色溫",ids:"選件與順序",start:"開展日期",end:"結束日期",
   width:"寬度",height:"高度",mount:"裝裱",frame:"畫框",playlist:"播放清單",position:"掛位"};
 const selectPosition=v=>Object.fromEntries(locationKeys.filter(k=>Object.hasOwn(v,k)).map(k=>[k,v[k]]));
@@ -39,7 +39,7 @@ export function mergeDraft(base,local,remote,choices=[]) {
         resolve(before.get(id),left.get(id),right.get(id),"entry",
           (left.get(id)??right.get(id)).title,arts.get(id))).filter(Boolean);
     }
-    if(key!=="position" && record(l) && record(r) && (record(b) || (b===undefined && (key==="layout"||key==="placement")))){
+    if(key!=="position" && record(l) && record(r) && (record(b) || (b===undefined && (key==="spaces"||key==="layout"||key==="placement")))){
       b=b||{};
       const result=[],keys=new Set([...Object.keys(l),...Object.keys(r)]);
       if(key==="placement" || (key==="entry" && art)){

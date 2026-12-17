@@ -21,7 +21,7 @@ function loadScanPreview(){
 
 // The atlas contains diffuse interreflection from the garden window and roof apertures.
 // UV sets are independent: scanned textures tile in metres, irradiance spans the whole room.
-export function architecture(scene, box, renderer, theme = "", halfWidth = 6, halfDepth = 7, roomHeight, invalidate) {
+export function architecture(scene, box, renderer, theme = "", halfWidth = 6, halfDepth = 7, roomHeight, invalidate, design) {
   // Front, rear, window and opposite wall share a plaster finish.
   const palettes = {
     calligraphy: [0x4b504b, 0x49453f, 0x474b45, 0x656d62],
@@ -127,10 +127,11 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     const theater = theme === "projection";
     const height = roomHeight ?? (study ? 3.9 : theater ? 3.35 : 5.8);
     const w = halfWidth, l = halfDepth;
-    const tones = colors || (theater ? [0x3d414b, 0x3c343f, 0x34413e, 0x3d414a] :
+    const tones = design ? Array(4).fill(design.tint) : colors || (theater ? [0x3d414b, 0x3c343f, 0x34413e, 0x3d414a] :
       [0x424a50, 0x47423f, 0x394641, 0x46404a]);
     const gardenDetail=study ? texture("study-garden-detail.webp",true,1,1,"study-garden-preview.webp") : null;
-    const plaster = {...surface("plaster", 1, 1), roughness: .91, normalScale: new T.Vector2(.13,.13)};
+    const finish=({"木飾面":"wood","石材":"stone"})[design?.wall] || "plaster";
+    const plaster = {...surface(finish, 1, 1), roughness: design ? design.rough/100 : .91, normalScale: new T.Vector2(.13,.13)};
     const wood = surface("wood", 1, 1);
     // Use metres for the scan coordinates on each face, including narrow returns.
     function facing(mesh, period) {
@@ -143,7 +144,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       return mesh;
     }
     const floor = facing(box(scene, w*2, .14, l*2, study ? 0xb4aca1 : theater ? 0x7e8083 : 0xb9b6b0, 0, -.07, 0,
-      {...surface(study ? "boards" : "stone", 1, 1), roughness: study ? .54 : .56,
+      {...surface(study || design?.floor==="木地板" ? "boards" : "stone", 1, 1), roughness: design? .89-design.reflection*.005 : study ? .54 : .56,
         normalScale: new T.Vector2(.15,.15)}), study ? 1.7 : 1.5);
     const lightBays=Math.max(1,Math.round(l*2/2.95));
     const bayPitch=l*2/lightBays;
@@ -154,7 +155,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       ...(study ? [] : [box(scene, .12, height, l*2, tones[2], -w, height/2, 0, plaster)]),
       box(scene, .12, height, l*2, tones[3], w, height/2, 0, plaster),
     ];
-    walls.forEach(wall => facing(wall,1.08));
+    walls.forEach(wall => facing(wall,design?.period||1.08));
     if (study) {
       walls.push(studyWindows(scene, texture, gardenDetail, plaster, wood, tones[2], w, l, height, lightBays, bayPitch, openingWidth,daylight,uniformHeader,outside,climate));
     }
@@ -169,7 +170,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     const apertureZ=theater ? l*.64 : 0;
     const halfPaneX=theater ? .23 : Math.min(.62,.09*w);
     const halfPaneZ=theater ? Math.min(.82,l*.19) : Math.min(7,l*.67);
-    if(study) roof(-w,w,-l,l);
+    if(study || (design && design.ceiling!=="天窗")) roof(-w,w,-l,l);
     else {
       const x0=apertureX-halfPaneX,x1=apertureX+halfPaneX;
       const z0=apertureZ-halfPaneZ,z1=apertureZ+halfPaneZ;
@@ -213,6 +214,17 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
           float corner=${horizontal ? "max(edge.x,edge.y)" : "abs(worldNormal.x)>.5?edge.y:edge.x"};
           reflectedLight.indirectDiffuse *= (.60 + .40*smoothstep(0.,.49,join)) *
             (.79+.21*smoothstep(0.,.63,corner));
+          float bounce=exp(-max(0.,roomPoint.y)*1.14)*(1.-abs(worldNormal.y));
+          reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.96,.76,.54)*(.115*bounce+.025);
+          float grainVariation=.017*sin(roomPoint.x*1.81+roomPoint.z*.71)+.013*cos(roomPoint.z*2.45+roomPoint.y*1.38);
+          reflectedLight.indirectDiffuse*=1.+grainVariation;
+          ${mesh===floor && design?.floor==="地磚" ? `
+            vec2 jointMargin=abs(fract(roomPoint.xz/.88+.5)-.5)*.88;
+            float jointDist=min(jointMargin.x,jointMargin.y);
+            float aaJoint=max(.0001,fwidth(jointDist));
+            float grout=(1.-smoothstep(.001,.003+aaJoint,jointDist))*min(1.,.004/aaJoint);
+            reflectedLight.indirectDiffuse*=1.-grout*.45;
+            reflectedLight.directDiffuse*=1.-grout*.40;` : ""}
           reflectedLight.indirectSpecular*=.53+.47*smoothstep(0.,.60,join);
           ${study ? `float windowBounce=0.;
             for(int bay=0;bay<${lightBays};bay++){
@@ -276,7 +288,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
             float panePitch=${(2*halfPaneZ/Math.ceil(2*halfPaneZ/1.6)).toFixed(4)};
             float rail=abs(mod(localPane.y+${halfPaneZ.toFixed(3)}+panePitch*.5,panePitch)-panePitch*.5);
             opening*=.62+.38*smoothstep(.012,penumbra+.02,rail);
-            reflectedLight.indirectDiffuse+=diffuseColor.rgb*(vec3(1.,.93,.87)*wash*.44+
+            reflectedLight.indirectDiffuse+=diffuseColor.rgb*(vec3(1.,.93,.87)*wash*${design?(design.wash/150).toFixed(3):".44"}+
               sunRGB*sunLevel*opening*max(0.,dot(worldNormal,sunDir))*1.8);
           `}
           `);
@@ -308,14 +320,15 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
         box(scene,.047,.038,l*2-.4,0x242328,side*(w-.054),.154,0,skirting);
         box(scene,.023,.012,l*2-.46,0x947b63,side*(w-.071),.154,0,aisleLight);
       }
-    } else {
+    } else if(!design || design.ceiling==="軌道" || design.ceiling==="天窗"){
       for (const x of [-w*.55,0,w*.55]){
         box(scene,.32,.048,l*2-.44,0x393632,x,height-.080,0,skirting);
         for(let z=-l+lampPitch/2;z<l;z+=lampPitch)
           box(scene,.18,.019,lampPitch-.54,0xe1d9ca,x,height-.109,z,diffuser);
       }
     }
-    scene.add(new T.HemisphereLight(0xf0efe8,0xa1a1a2,theater ? 1.04 : study ? .92 : .85));
+    const warmth=design ? new T.Color(0xffc086).lerp(new T.Color(0xddecff),(design.kelvin-2500)/4500) : 0xf0efe8;
+    scene.add(new T.HemisphereLight(warmth,0xb5a998,design?design.ambient*.009:theater ? 1.04 : study ? .92 : .85));
     const key = new T.DirectionalLight(0xffeed9,study ? .38 : .92);
     key.position.set(-w+.22, height-.32, l*.45);
     // The overhead fill represents reflected room light. A directional
@@ -323,8 +336,16 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     scene.add(key);
     function updateDaylight(light) {
       updateEnvironment(light);
+      if(design){
+        daylight.sunLevel.value*=design.ceiling==="天窗"?design.daylight/100:0;
+        daylight.skyLevel.value*=design.daylight/100;
+      }
       key.color.setHex(light.ambient).lerp(new T.Color(0xffeed9),theater ? .90 : .69);
       key.intensity=study ? .21+.20*light.ambientPower : theater ? .75+.16*light.ambientPower : .57+.39*light.ambientPower;
+      if(design){
+        key.color.lerp(warmth,.55);
+        key.intensity=(.48*design.ambient+.38*design.daylight*light.ambientPower)/100;
+      }
       // Through the end of the day a closed screening room retains its neutral wall wash.
     }
     const westWindow=study ? {

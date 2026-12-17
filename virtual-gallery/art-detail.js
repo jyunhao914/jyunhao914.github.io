@@ -1,8 +1,18 @@
-import {readingSurface} from "./art-surface.js?v=paper96";
+import {readingSurface} from "./art-surface.js?v=museum98";
 import * as T from "./vendor/three.module.js";
 
 export function artworkDetails(host,renderer,invalidate,signal) {
-  let current=null;
+  let current=null,pending=null;
+  // Only one small preview is speculative. Transfer its request and object URL
+  // to the new work on arrival, and release it if the route changes.
+  function prepare(work){
+    if(pending?.work===work)return;
+    pending?.controller.abort();pending=null;
+    if(!work?.loadReading || navigator.connection?.saveData)return;
+    const controller=new AbortController();
+    pending={work,controller,url:Promise.resolve().then(()=>work.loadReading(controller.signal)).catch(()=>null)};
+  }
+  signal.addEventListener("abort",()=>prepare(null),{once:true});
   const ray=new T.Raycaster(),normal=new T.Vector3(),hit=new T.Vector3(),plane=new T.Plane();
   const small=matchMedia("(pointer:coarse), (max-width:700px)").matches;
   const max=renderer.capabilities.maxTextureSize;
@@ -23,7 +33,7 @@ export function artworkDetails(host,renderer,invalidate,signal) {
     item.entry.face.userData.readingReady=false;
   }
   function releaseOriginal(item){
-    item.controller?.abort();item.worker?.terminate();item.worker=null;
+    item.url=null;item.controller?.abort();item.worker?.terminate();item.worker=null;
     if(item.overview&&item.entry.face.material.map===item.overview)useMap(item,item.reading||item.entry.previewTexture);
     item.overview?.dispose();item.overview=null;
     item.region?.dispose();item.region=null;item.requested=null;
@@ -64,11 +74,14 @@ export function artworkDetails(host,renderer,invalidate,signal) {
     invalidate();
   }
   async function loadReading(item){
-    const controller=new AbortController();item.readingController=controller;
+    const buffered=pending?.work===item.entry.a?pending:null;
+    if(buffered)pending=null;
+    const controller=buffered?.controller||new AbortController();item.readingController=controller;
     const image=new Image();image.decoding="async";image.crossOrigin="anonymous";
     controller.signal.addEventListener("abort",()=>image.removeAttribute("src"),{once:true});
     try{
-      const url=await item.entry.a.loadReading(controller.signal);
+      const url=await (buffered?.url || item.entry.a.loadReading(controller.signal));
+      if(!url)return;
       if(controller.signal.aborted)return;
       image.src=url;await image.decode();
       if(current!==item || controller.signal.aborted || item.overview)return;
@@ -106,7 +119,7 @@ export function artworkDetails(host,renderer,invalidate,signal) {
           state(item,"loading",typeof loaded==="object"?loaded.loaded:loaded,typeof loaded==="object"?loaded.total:total);
       });
       if(current!==item || controller.signal.aborted)return;
-      state(item,"decoding");
+      item.url=url;state(item,"decoding");
       const worker=new Worker(new URL("./art-detail-worker.js?v=focus75",import.meta.url),{type:"module"});
       item.worker=worker;worker.onmessage=e=>receive(item,e.data);worker.onerror=()=>fail(item);
       worker.postMessage({type:"open",url,limit});
@@ -144,5 +157,5 @@ export function artworkDetails(host,renderer,invalidate,signal) {
     if(item.requested && ['x','y','w','h'].every(k=>item.requested[k]===rect[k]))return;
     item.requested=rect;item.worker.postMessage({type:"region",rect});
   }
-  return {choose,clear,update,get active(){return current?.entry;}};
+  return {choose,clear,update,prepare,original:a=>current?.entry.a===a?current.url:null,get active(){return current?.entry;}};
 }

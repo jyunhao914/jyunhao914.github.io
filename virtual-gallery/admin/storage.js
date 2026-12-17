@@ -1,3 +1,4 @@
+import {validateSpaces} from "../space-model.js?v=museum98";
 import {access,cloud,cloudRead,cloudWrite,setOwner} from "./cloud.js?v=turn94";
 import {lobbyId} from "../lobby-walls.js?v=lobby93";
 import {lobbyIssues} from "./lobby-placement.js?v=paper96";
@@ -8,7 +9,7 @@ import {resolveMount} from "./auto-mount.js?v=walls95";
 import {packCatalogue} from "../visitor-catalogue.js?v=sync92";
 import {prepareWallImages} from "./wall-images.js?v=sync92";
 import { mountFields, validateMount } from "../mount-fields.js?v=walls95";
-import { blobId, describePublication, listChanges, readPages, requireCatalogue, samePublication } from "./publication.js?v=sync92";
+import { blobId, describePublication, listChanges, readPages, requireCatalogue, samePublication } from "./publication.js?v=museum98";
 
 const owner = "jyunhao914",
   privateRepo = "virtual-gallery-private",
@@ -230,6 +231,7 @@ function validate(s) {
       (x.start && x.end && x.start > x.end)
     )
       throw Error("請檢查展覽作品、播放清單與檔期。");
+    validateSpaces(x);
     Object.values(x.layout).forEach(validateMount);
   }
 }
@@ -283,7 +285,7 @@ async function save(s) {
   return acceptDraft(raw,sha);
 }
 const workFields = [
-  ..."id title artist category type description src tiles source voice captions subtitle room wall x y z width height rotate kelvin power angle lx ly lz".split(" "),
+  ..."id title artist category type description src tiles source voice captions subtitle guide room wall x y z width height rotate kelvin power angle lx ly lz".split(" "),
   ...mountFields,
 ];
 function pick(obj, keys) {
@@ -296,7 +298,7 @@ export function exhibition(s, x) {
   return {
     ...pick(
       x,
-      "id title description start end playlist volume fade".split(" "),
+      "id title description start end playlist volume fade spaces".split(" "),
     ),
     works: x.ids.map((id) =>
       pick(resolveMount({ ...s.arts.find((a) => a.id === id), ...x.layout[id] }), workFields),

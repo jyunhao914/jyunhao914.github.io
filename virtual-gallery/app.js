@@ -1,6 +1,7 @@
+import {experience} from "./experience.js?v=museum98";
 import {lobbyId} from "./lobby-walls.js?v=lobby93";
 import {relatedSections,wing} from "./sections.js?v=studio85";
-import {lobbyPage} from "./lobby-page.js?v=paper96";
+import {lobbyPage} from "./lobby-page.js?v=museum98";
 import {visitorGuide} from "./visitor-controls.js?v=walls95";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=sync92";
 
@@ -233,6 +234,7 @@ async function enter(workId,throughDoor=false) {
   syncExpand();
   const roomName = $("room").value;
   const roomWorks = current.works.filter((a) => a.room === roomName);
+  if(current.spaces?.[roomName])for(const work of roomWorks)work.space=current.spaces[roomName];
   $("visitTitle").textContent = roomName || current.title;
   const related=relatedSections(current.works.map(a=>a.room),roomName);
   const position=related.indexOf(roomName);
@@ -271,12 +273,13 @@ async function enter(workId,throughDoor=false) {
         }, undefined, throughDoor, !privatePreview,
       );
     if (n === seq && viewer) {
-      $("startRoomTour").disabled=!roomWorks.length;
+      $("startRoomTour").disabled=!roomWorks.some(a=>a.guide?.include!==false);
       $("nextStop").hidden=roomWorks.length<2;
       if(target && invitedUrl!==location.href)viewer.select(roomWorks.indexOf(target));
       const canvas=$("stage").querySelector("canvas");
       viewerEvents=new AbortController();
       const {signal}=viewerEvents;
+      bindExperience(viewer,current,roomWorks,signal);
       let notice;
       canvas.addEventListener("webglcontextlost",()=>{
         if(n===seq && !notice) {
@@ -475,7 +478,7 @@ function menu(open) {
   const changed = $("visitMenu").hidden === open;
   if(changed){$("visitOffice").open=false;$("visitMore").open=false;}
   $("visitMenu").hidden = !open;
-  if(open){viewer?.pauseTour(true);revealControls();}
+  if(open){$("backPosition").disabled=!viewer?.canBack;viewer?.pauseTour(true);revealControls();}
   else if(changed)quietNavigation();
   if(!open && !$("visit").hidden) $("stage").querySelector("canvas")?.focus({preventScroll:true});
   $("menuButton").setAttribute("aria-expanded", String(open));
@@ -521,6 +524,8 @@ document.addEventListener("keydown", (e) => {
 });
 const embeddedPreview = location.search === "?studio-preview" && parent !== window;
 const privatePreview = embeddedPreview || location.pathname.startsWith("/preview/");
+const bindExperience=experience(()=>viewer,()=>shows,openRoom,menu,privatePreview);
+visit.addEventListener("showhud",()=>{if(!viewer?.touring)revealControls();});
 if(privatePreview || new URLSearchParams(location.search).has("studio-preview")){
   document.querySelectorAll(".museum-office").forEach(office=>office.hidden=true);
 }else if(location.pathname.startsWith("/public/")){
@@ -614,7 +619,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden)syncLobby(
 let collectionReady=false;
 const doors=[];
 let incomingDoor;
-function loadRoomRenderer() {return import("./gallery.js?v=paper96");}
+function loadRoomRenderer() {return import("./gallery.js?v=museum98");}
 const lobby=lobbyPage(door=>{
   incomingDoor=door;
   openRoom(door.show,door.room);

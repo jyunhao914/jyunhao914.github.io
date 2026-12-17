@@ -1,18 +1,21 @@
-import {rollSurface} from "./art-surface.js?v=paper96";
-import {hangingSystem} from "./gallery-hanging.js?v=mount83";
+import {footsteps} from "./soundscape.js?v=museum98";
+import {circulation} from "./space-model.js?v=museum98";
+import {furnishing} from "./space-scene.js?v=museum98";
+import {rollSurface} from "./art-surface.js?v=museum98";
+import {hangingSystem} from "./gallery-hanging.js?v=museum98";
 import {makeLabel,refreshLabel,placeLabels} from "./wall-label.js?v=paper96";
-import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-camera.js?v=wide81";
+import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-camera.js?v=museum98";
 import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
-import {artworkDetails} from "./art-detail.js?v=paper96";
+import {artworkDetails} from "./art-detail.js?v=museum98";
 import {mountFields} from "./mount-fields.js?v=walls95";
 import {mobileControls} from "./mobile-controls.js?v=stickspace20";
 import {elevationKeys,preferences} from "./visitor-controls.js?v=walls95";
 import {floorWaypoints} from "./viewing-points.js?v=control79";
-import {roomSize} from "./room-size.js?v=paper96";
+import {roomSize} from "./room-size.js?v=museum98";
 import * as T from "./vendor/three.module.js";
-import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=paper96";
-import { architecture } from "./architecture.js?v=garden84";
-import { createFloorReflection } from "./lobby-floor-reflection.js?v=real82";
+import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=museum98";
+import { architecture } from "./architecture.js?v=museum98";
+import { createFloorReflection } from "./lobby-floor-reflection.js?v=museum98";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 export function gallery(host, works, onPick, onMove, onRead = () => {}, tools, portalEntry = false, reuseCanvas = false) {
@@ -72,7 +75,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
   renderer.shadowMap.type = T.PCFShadowMap;
-  const {theme,width:halfWidth,depth:halfDepth,height:roomHeight}=roomSize(works);
+  const size=roomSize(works),design=works[0]?.space;
+  const {theme,width:halfWidth,depth:halfDepth,height:roomHeight}=size;
   let reflectionDirty=true;
   const invalidateReflection=()=>{reflectionDirty=true;};
   const details=artworkDetails(host,renderer,invalidateReflection,signal);
@@ -84,7 +88,17 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   const building = architecture(scene, box, renderer, theme, halfWidth, halfDepth, roomHeight,()=>{
     invalidateReflection();
     queueProbe?.();
-  });
+  },design);
+  const fixtures=design?.items||[];
+  furnishing(scene,box,design,roomHeight,halfWidth,halfDepth);
+  const walking=circulation(size,fixtures);
+  const obstacles=scene.children.filter(o=>o.name.startsWith("fixture-"))
+    .flatMap(group=>group.children.filter(m=>m.isMesh && m.position.y>.005));
+  function visibleHit(objects,caster=ray){
+    const target=caster.intersectObjects(objects,false)[0];
+    if(target && obstacles.length && caster.intersectObjects(obstacles,false)[0]?.distance<target.distance)return;
+    return target;
+  }
   signal.addEventListener("abort",()=>building.dispose?.(),{once:true});
   const mounts=mountRenderer(renderer,invalidateReflection,building.westWindow), mounted=new Map();
   const stopDaylight = subscribeDaylight(light => {
@@ -93,7 +107,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     if(light.weather)host.dataset.weather=light.weather;
     scene.background.setHex(light.sky);
     ambientFill.color.setHex(light.ambient).lerp(new T.Color(0xfffaf3), .69);
-    ambientFill.intensity=.34 + .31*light.ambientPower;
+    ambientFill.intensity=(.34 + .31*light.ambientPower)*(design?design.ambient/100:1);
     building.updateDaylight(light);
     const atmosphere=[light.phase,light.season,light.weather].join("/");
     if(lastAtmosphere && atmosphere!==lastAtmosphere)queueProbe?.();
@@ -105,7 +119,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   signal.addEventListener("abort",stopDaylight,{once:true});
   const floorFinish=theme==="calligraphy" ? 1.42 : theme==="projection" ? 1.39 : 1.55;
   const floorReflection=createFloorReflection(T,renderer,scene,building.floor,undefined,{
-    strength:floorFinish,name:"gallery-floor-reflection",maxSize:520,edgeFade:.27,
+    strength:design?design.reflection*.018:floorFinish,name:"gallery-floor-reflection",maxSize:520,edgeFade:.27,
   });
   const reflectedPosition=new T.Vector3(Infinity,Infinity,Infinity),reflectedRotation=new T.Quaternion();
   let lastReflection=-Infinity;
@@ -326,6 +340,20 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         emissiveIntensity: 0.045,
       }),
     );
+    if(isStill){
+      face.material.customProgramCacheKey=()=>"museum-paper";
+      face.material.onBeforeCompile=shader=>{
+        shader.uniforms.paperSize={value:new T.Vector2(w,h)};
+        shader.fragmentShader="uniform vec2 paperSize;\n"+shader.fragmentShader.replace("#include <map_fragment>",`
+          #include <map_fragment>
+          #ifdef USE_MAP
+            vec2 paperUV=vMapUv*paperSize*840.;
+            float visibility=1.-smoothstep(.55,1.65,length(fwidth(paperUV)));
+            float grain=fract(52.982*fract(dot(floor(paperUV),vec2(.06711,.00584))))-.5;
+            diffuseColor.rgb*=1.+.023*visibility*grain;
+          #endif`);
+      };
+    }
     face.name="artwork-face";
     face.position.z=spec.faceZ;
     face.userData.a = a;
@@ -452,6 +480,11 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   function setEntrance() {
     if (!onMove || !groups.length) {
       publicEntrance();
+      if(design?.entry){
+        const {x,z,yaw}=design.entry,rad=yaw*Math.PI/180;
+        station.set(x,1.60,z);walking.free(station);
+        entranceLook.copy(station).add(new T.Vector3(-Math.sin(rad),0,-Math.cos(rad)));
+      }else if(fixtures.length)walking.free(station);
       return;
     }
     const a=works[0], g=groups[0], aspect=host.clientWidth/Math.max(1,host.clientHeight);
@@ -567,7 +600,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   const hintMatrix=new T.Matrix4(),hintPosition=new T.Vector3(),hintRay=new T.Ray();
   function waypointHit(e){
     if(!waypoints || !waypoints.marks.visible || waypoints.marks.material.opacity<.03)return;
-    const hit=ray.intersectObject(waypoints.marks,false)[0];
+    const hit=visibleHit([waypoints.marks]);
     if(hit && (!hasBench || !ray.ray.intersectBox(benchForPoints,occlusionPoint) ||
        occlusionPoint.distanceTo(ray.ray.origin)>hit.distance))return hit.instanceId;
     if(e.pointerType!=="touch")return;
@@ -580,6 +613,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       hintRay.direction.subVectors(hintPosition,cam.position).normalize();
       if(hasBench && hintRay.intersectBox(benchForPoints,occlusionPoint) &&
         occlusionPoint.distanceToSquared(cam.position)<hintPosition.distanceToSquared(cam.position))continue;
+      if(fixtures.length && !walking.clear(cam.position,hintPosition))continue;
       hintPosition.project(cam);
       if(hintPosition.z< -1 || hintPosition.z>1 || Math.abs(hintPosition.x)>1 || Math.abs(hintPosition.y)>1)continue;
       const dx=rect.left+(1+hintPosition.x)*rect.width/2-e.clientX,dy=rect.top+(1-hintPosition.y)*rect.height/2-e.clientY;
@@ -597,7 +631,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       ),
       cam,
     );
-    return ray.intersectObjects(targets)[0]?.object;
+    return visibleHit(targets)?.object;
   }
   const fingers=new Map();
   let pinch=null, wheelZoom=null, multiTouch=false, zoomed=false, editorSelection=0;
@@ -629,7 +663,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     cam.updateMatrixWorld();
     screenRay(point,rect);
     const forward=cam.getWorldDirection(new T.Vector3());
-    const aimed=ray.intersectObjects(targets,false)[0];
+    const aimed=visibleHit(targets);
     const entry=reading&&guide>=0?mounted.get(works[guide].id):mounted.get(aimed?.object.userData.a?.id);
     let anchor;
     if(reading) {
@@ -670,6 +704,14 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       fractionInside(eye.y,destination.y,.18,building.height-.18),
       fractionInside(eye.z,destination.z,-halfDepth+.25,halfDepth-.25));
     destination.lerpVectors(eye,destination,fraction);
+    if(fixtures.length && !walking.clear(eye,destination)){
+      let lo=0,hi=1;
+      for(let i=0;i<16;i++){
+        const t=(lo+hi)/2;
+        if(walking.clear(eye,sightEnd.lerpVectors(eye,destination,t)))lo=t;else hi=t;
+      }
+      destination.lerpVectors(eye,destination,lo);
+    }
     if(hasBench && !blocked(eye.x,eye.z)) {
       const length=destination.distanceTo(eye);
       if(length>0) {
@@ -685,6 +727,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     // The anchor remains on the same screen ray while the eye moves in 3D.
     const depth=T.MathUtils.clamp(distance,.18,cam.far*.8);
     const destination=ray.ray.direction.clone().multiplyScalar(-depth/ray.ray.direction.dot(view.forward)).add(view.anchor);
+    if(!zoomed)remember();
     constrainSightline(cam.position,destination);
     zoomed=true;
     cam.position.copy(destination);
@@ -922,7 +965,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     else if (isTap && !onMove && !hit(e)) {
       const floorHit = ray.intersectObject(building.floor)[0];
       if (floorHit && !tour) {
-        stopInspection();
+        remember();stopInspection();
         navigate(floorHit.point);
       } else if(e.button===0 && e.timeStamp-drag.started<600) {
         host.dispatchEvent(new Event("galleryblanktap",{cancelable:true}));
@@ -980,7 +1023,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       return;
     }
     if (reading && (action==="左移" || action==="右移")) {
-      if (travel) { travel=null; placeOnTrack(); }
+      if(travel)takeOverApproach();
       panTo(reading.x+(action==="左移"?-1:1)*reading.fieldWidth*.35*dt);
       return;
     }
@@ -990,7 +1033,9 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     const forward=Number(action==="前進")-Number(action==="後退");
     const side=Number(action==="右移")-Number(action==="左移");
     if (forward || side) {
-      const distance=dt*.9*speed,steps=Math.max(1,Math.ceil(distance/.12)),step=distance/steps;
+      const edge=Math.min(halfWidth-Math.abs(cam.position.x),halfDepth-Math.abs(cam.position.z));
+      const factor=!onMove && forward>0 ? T.MathUtils.smoothstep(edge,.45,1.65)*.54+.46 : 1;
+      const distance=dt*.9*speed*factor,steps=Math.max(1,Math.ceil(distance/.12)),step=distance/steps;
       for(let i=0;i<steps;i++)move(cam.position.x+step*(side*Math.cos(yaw)-forward*Math.sin(yaw)),
            cam.position.z-step*(side*Math.sin(yaw)+forward*Math.cos(yaw)));
     } else {
@@ -1011,7 +1056,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   const turning={ArrowUp:"抬頭",ArrowDown:"低頭",ArrowLeft:"左轉",ArrowRight:"右轉"};
   const actionFor=code=>(spaceHeld && turning[code]) || shortcuts[code];
   function blocked(x, z) {
-    return hasBench && Math.abs(x) < 1.67 && z > -1.78 && z < -0.62;
+    return walking.blocked(x,z) || hasBench && Math.abs(x) < 1.67 && z > -1.78 && z < -0.62;
   }
   let walked=false,nextDetailCheck=0;
   const inspectRay=new T.Raycaster(),nearAim=new T.Vector2();
@@ -1040,12 +1085,24 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     eye.y=T.MathUtils.clamp(eye.y,.18,building.height-.18);
     eye.z=T.MathUtils.clamp(eye.z,-halfDepth+.4,halfDepth-.4);
     if(!blocked(eye.x,eye.z))return;
+    if(fixtures.length){walking.free(eye);return;}
     const dx=1.79-Math.abs(eye.x),back=eye.z+1.91,front=-.49-eye.z;
     if(dx<Math.min(front,back))eye.x=eye.x<0 ? -1.79 : 1.79;
     else eye.z=front<back ? -.49 : -1.91;
   }
   // For a rectangular bench the shortest unobstructed path uses at most two corners.
   function benchDetour(start,end) {
+    if(fixtures.length){
+      const points=walking.route(start,end);
+      if(!points)return false;
+      if(points.length===1)return null;
+      const curve=new T.CurvePath();let prev=start;
+      points.forEach(({x,z},i)=>{
+        const to=new T.Vector3(x,T.MathUtils.lerp(start.y,end.y,(i+1)/points.length),z);
+        curve.add(new T.LineCurve3(prev,to));prev=to;
+      });
+      return curve;
+    }
     if(!hasBench || start.equals(end))return null;
     const ray=new T.Ray(),intersection=new T.Vector3();
     function clear(a,b) {
@@ -1078,6 +1135,12 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     curve.add(new T.LineCurve3(previous,end));
     return curve;
   }
+  function routeBlocked(){
+    travel=null;marker.visible=false;
+    if(tour)endTour();
+    stopInspection();
+    host.dispatchEvent(new Event("routeblocked"));
+  }
   function navigate(point, look = null, savedRotation = null) {
     // A bookmark is an already visited pose. Zoom can reach 25 cm from a wall.
     const end = savedRotation ? point.clone() : new T.Vector3(
@@ -1085,10 +1148,13 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       look ? point.y : cam.position.y,
       T.MathUtils.clamp(point.z, -halfDepth + .4, halfDepth - .4),
     );
+    if(fixtures.length && blocked(end.x,end.z) && !walking.free(end))return routeBlocked();
     if (blocked(end.x, end.z)) end.z = cam.position.z > -1.2 ? -0.54 : -1.86;
     marker.position.set(end.x, 0.014, end.z);
     marker.visible = !look;
-    const start=cam.position.clone(),curve=benchDetour(start,end) || new T.CurvePath();
+    const start=cam.position.clone(),path=benchDetour(start,end);
+    if(path===false)return routeBlocked();
+    const curve=path || new T.CurvePath();
     if(!curve.curves.length && start.distanceToSquared(end)>1e-6)curve.add(new T.LineCurve3(start,end));
     // At the viewing position a second click may only need to turn the camera.
     const distance=curve.curves.length ? curve.getLength() : 0;
@@ -1099,11 +1165,12 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       started: performance.now(),
       duration: look
         ? Math.min(2800, Math.max(750, distance*250))
-        : Math.max(450, distance*1550),
+        : Math.max(420, Math.min(5600,distance*630/preferences.keyboard)),
       rotation: cam.quaternion.clone(),savedRotation,
     };
   }
   function resetView() {
+    remember();
     hideWaypoints();
     endTour();
     walked=false;details.clear();
@@ -1221,7 +1288,9 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
           const fraction=reading.limit ? reading.x/reading.limit : 0;
           tour.frame=makeTourFrame();
           startTourRoll(0,false);
+          if(!tour)return;
           panTo(fraction*reading.limit);
+          if(!tour)return;
           tour.elapsed=1.1+progress*rollDuration();tour.last=null;
         }else if(tour.state==="paused")tour.reframe=true;
         else visitTourStop(tour.stop);
@@ -1246,6 +1315,9 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   ro.observe(host);
   const frameMeter=document.getElementById("frameMeter");
   let elapsed=0, frames=0, fastFrames=0, highRefresh=false;
+  let quality="自動",lastAdjust=-Infinity,stillSince=0,budget=1.65;
+  const compact=matchMedia("(pointer:coarse)").matches;
+  const lastPose=new T.Vector3(),lastRotation=new T.Quaternion();
   let last = performance.now();
   function renderFrame(now) {
     if(disposed)return;
@@ -1260,8 +1332,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         const fps=1000*frames/elapsed;
         if(frameMeter)frameMeter.textContent=Math.round(fps)+" FPS";
         const goal=highRefresh?120:60;
-        if(!onMove && fps<goal*.84 && renderer.getPixelRatio()>.9)
-          renderer.setPixelRatio(Math.max(.9,renderer.getPixelRatio()-.15));
+        if(!onMove)budget=T.MathUtils.clamp(budget+(fps<goal*.72?-.14:fps>goal*.93?.07:0),.85,1.75);
         elapsed=frames=fastFrames=0;
       }
     } else {elapsed=frames=fastFrames=0;}
@@ -1349,7 +1420,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         inspectRay.far=1.9;
         for(const x of [0,-.34,.34]){
           inspectRay.setFromCamera(nearAim.set(x,0),cam);
-          const hit=inspectRay.intersectObjects(targets,false)[0];
+          const hit=visibleHit(targets,inspectRay);
           if(hit?.object.userData.picture){nearby=mounted.get(hit.object.userData.a.id);break;}
         }
         details.choose(nearby,false);
@@ -1364,6 +1435,18 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       lastReflection=now;
       reflectionDirty=false;
     }
+    if(!onMove){
+      if(!cam.position.equals(lastPose)||!cam.quaternion.equals(lastRotation)){
+        stillSince=now;lastPose.copy(cam.position);lastRotation.copy(cam.quaternion);
+      }
+      const cap=quality==="高畫質"?2:quality==="省電"?1:quality==="平衡"?1.4:compact?1.3:1.75;
+      const moving=now-stillSince<430;
+      const ratio=Math.min(devicePixelRatio,cap,moving && quality!=="高畫質"?Math.min(budget,cap*.82):cap);
+      if(now-lastAdjust>650 && Math.abs(ratio-renderer.getPixelRatio())>.065){
+        renderer.setPixelRatio(ratio);lastAdjust=now;invalidateReflection();
+      }
+    }
+    if(!onMove)footsteps(cam.position,"room");
     paintWaypoints(now);
     renderer.render(scene, cam);
     if(surfaceReady && arrivalArtworkReady && markDrawn && !renderer.getContext().isContextLost()) {
@@ -1416,6 +1499,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         cam.updateMatrixWorld();
       }else{
         navigate(saved.eye,saved.aim,saved.rotation);
+        if(!travel)return false;
         travel.readDistanceRatio=ratio;
         travel.duration=ratio>4 ? 870 : 620;
       }
@@ -1466,6 +1550,10 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     const {at:center,normal,fit}=viewingFrame(i);
     const distance=Math.min(cam.far*.8,Math.max(.4,fit/(fill??.83)));
     const dest=center.clone().addScaledVector(normal,distance);
+    const custom=works[i].guide?.view;
+    if(custom && walking.inside(custom.x,custom.z))dest.set(custom.x,1.60,custom.z);
+    keepTourEyeInside(dest);
+    if(fixtures.length && !walking.route(cam.position,dest))return routeBlocked();
     if (animate && !matchMedia("(prefers-reduced-motion: reduce)").matches)
       navigate(dest,center);
     else {
@@ -1504,9 +1592,11 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     const at=faceCenter.clone().addScaledVector(axis,x);
     const dest=origin.clone().addScaledVector(axis,x);
     const orientation=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(dest,at,cam.up));
+    if(fixtures.length && !walking.route(cam.position,dest))return routeBlocked();
     reading={x,axis,normal,faceCenter,origin,orientation,fieldWidth,closeFieldWidth:fieldWidth,limit,rollWidth,centerOffset};
     if (animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       navigate(dest,at);
+      if(!travel)return;
       travel.readStart=x;
       travel.readDistanceRatio=cam.position.distanceTo(at)/distance;
     } else {
@@ -1555,7 +1645,10 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       const a=(-halfWall+.25-center)/projection,b=(halfWall-.25-center)/projection;
       min=Math.max(min,Math.min(a,b)); max=Math.min(max,Math.max(a,b));
     }
-    reading.x=T.MathUtils.clamp(value,min,max);
+    const next=T.MathUtils.clamp(value,min,max);
+    if(fixtures.length && !walking.clear(travel?.end||cam.position,reading.origin.clone().addScaledVector(reading.axis,next)))
+      return routeBlocked();
+    reading.x=next;
     if (!travel) placeOnTrack();
     onRead(limit ? (reading.x+limit)/(2*limit) : .5);
   }
@@ -1571,7 +1664,27 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     if(!onMove)onPick(a);
     return a;
   }
+  const history=[];
+  function pose(){
+    return {x:cam.position.x,y:cam.position.y,z:cam.position.z,yaw:T.MathUtils.radToDeg(cam.rotation.y),
+      rotation:cam.quaternion.toArray(),fov:cam.fov,work:works[guide]?.id};
+  }
+  function remember(){
+    if(!onMove&&!tour){history.push(pose());if(history.length>30)history.shift();}
+  }
+  function restore(p){
+    if(!p||![p.x,p.y,p.z,p.fov,...(p.rotation||[])].every(Number.isFinite) || p.rotation?.length!==4 ||
+        Math.abs(p.x)>halfWidth-.10||Math.abs(p.z)>halfDepth-.10||blocked(p.x,p.z))return false;
+    endTour();blur();wheelZoom=travel=null;zoomed=false;stopInspection();details.clear();
+    cam.position.set(p.x,T.MathUtils.clamp(p.y,.18,roomHeight-.18),p.z);
+    cam.quaternion.fromArray(p.rotation).normalize();cam.fov=T.MathUtils.clamp(p.fov,15,100);
+    cam.updateProjectionMatrix();cam.updateMatrixWorld(true);
+    const index=works.findIndex(a=>a.id===p.work);
+    if(index>=0)selectWork(index,true);
+    return true;
+  }
   function inspectLabel(i) {
+    remember();
     const {plaque}=mounted.get(works[i].id);
     const point=plaque.getWorldPosition(new T.Vector3());
     const normal=plaque.getWorldDirection(new T.Vector3());
@@ -1582,6 +1695,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     if(cam.position.distanceTo(dest)<.10 && guide===i)return changeWork(i);
     wheelZoom=null;reading=null;zoomed=false;
     selectWork(i,false);
+    if(fixtures.length && !walking.route(cam.position,dest))return routeBlocked();
     if(reducedMotion.matches){
       travel=null;cam.position.copy(dest);cam.lookAt(point);
     }else navigate(dest,point);
@@ -1589,6 +1703,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   }
   function changeWork(i,u,whole=false,animate=true,fill) {
     if (!works.length) return;
+    remember();
     const a=selectWork(i,true);
     if (!onMove && !whole && followsWall(a)) {
       const spec=mounted.get(a.id).mount.userData.spec;
@@ -1600,16 +1715,16 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     if(!onMove && !tour)host.dispatchEvent(new Event("gallerymanualfocus"));
     return a;
   }
-  function reportTour(state,position=tour?.stop) {
-    host.dispatchEvent(new CustomEvent("gallerytour",{detail:{state,index:guide,position,count:works.length}}));
+  function reportTour(state,position=tour?.stop,count=tour?.order.length??works.length) {
+    host.dispatchEvent(new CustomEvent("gallerytour",{detail:{state,index:guide,position,count}}));
   }
   function endTour(completed=false) {
     if(!tour)return;
-    const position=tour.stop;
-    tour=null;
+    const position=tour.stop,count=tour.order.length;
+    tour=null;details.prepare(null);
     if(travel && reading)syncReadingTrack(cam.position);
     travel=null;
-    reportTour(completed ? "finished" : "off",position);
+    reportTour(completed ? "finished" : "off",position,count);
   }
   function makeTourFrame(){
     const next=groups[tour.order[tour.stop+1]];
@@ -1617,6 +1732,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   }
   function reachTourPose(pose){
     wheelZoom=null;
+    if(fixtures.length && !walking.route(cam.position,pose.eye))return routeBlocked();
     if(!reducedMotion.matches && tour.state==="playing")navigate(pose.eye,pose.aim);
     else {travel=null;cam.position.copy(pose.eye);cam.lookAt(pose.aim);}
   }
@@ -1626,19 +1742,23 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     tour.rollClock=0;tour.reframe=false;
     const art=selectWork(tour.order[position],false);
     tour.roll=0;
-    if(followsWall(art) && stillArtwork(art)){
+    if(followsWall(art) && stillArtwork(art) && art.guide?.direction!=="只看全幅"){
       const traditional=/手卷|長卷|書法|水墨|書畫/.test([art.mount,art.category,art.room].join(" "));
-      tour.roll=traditional ? 1 : -1;
+      tour.roll=art.guide?.direction==="從右向左"?1:art.guide?.direction==="從左向右"?-1:traditional ? 1 : -1;
     }
     tour.frame=makeTourFrame();
     reachTourPose(tour.frame.arrival);
-    reportTour(tour.state);
+    if(tour)reportTour(tour.state);
   }
   function startTour(firstWork) {
     if(onMove || !works.length)return;
     blur();
     const start=firstWork==null ? guide : works.findIndex(a=>a.id===firstWork);
-    tour={state:"playing",order:exhibitionOrder(works,start)};
+    remember();
+    const rank=i=>works[i].guide?.order||Infinity;
+    const order=exhibitionOrder(works,start).filter(i=>works[i].guide?.include!==false).sort((a,b)=>rank(a)-rank(b));
+    if(!order.length){reportTour("finished",0,0);return;}
+    tour={state:"playing",order};
     visitTourStop(0);
   }
   function pauseTour(paused) {
@@ -1667,12 +1787,16 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   }
   function advanceTour(now) {
     if(!tour || tour.state!=="playing" || travel || document.hidden)return;
-    if(tour.last!=null)tour.elapsed+=Math.min(.25,Math.max(0,(now-tour.last)/1000));
+    const config=works[guide]?.guide;
+    const lastLeg=tour.sequence?.legs.find(leg=>tour.elapsed<leg.end);
+    const moving=tour.phase==="roll" || (lastLeg && tour.elapsed<lastLeg.start+lastLeg.move);
+    if(tour.last!=null)tour.elapsed+=Math.min(.25,Math.max(0,(now-tour.last)/1000))*(moving?(config?.speed||1):1);
     tour.last=now;
     if(tour.phase==="arrival"){
-      if(tour.elapsed<2.6)return;
+      if(tour.elapsed<(tour.roll?(config?.seconds||3):1.65))return;
       const entry=mounted.get(works[guide].id);
       details.choose(entry);
+      details.prepare(works[tour.order[tour.stop+1]]);
       tour.elapsed=0;tour.last=null;
       if(tour.roll){
         tour.phase="roll";
@@ -1680,6 +1804,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       }else{
         tour.phase="view";
         tour.sequence=artworkSequence(tour.frame,reducedMotion.matches,benchDetour);
+        if(tour.sequence.legs.some(leg=>leg.path===false))return routeBlocked();
       }
       return;
     }
@@ -1693,6 +1818,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       tour.rollClock=clock;
       const progress=reducedMotion.matches?Math.floor(clock*2)/2:glide(clock);
       panTo(tour.roll*reading.limit*(1-2*progress));
+      if(!tour)return;
       if(t>=1.1+duration+(reducedMotion.matches?2.5:1.4)){
         tour.phase="departure";tour.elapsed=0;tour.last=null;reading=null;
         reachTourPose(tour.frame.departure);
@@ -1708,6 +1834,16 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     ready,
     get touring(){return Boolean(tour);},
     neighbours,visitNeighbour,stepView,
+    size,pose,facingWork,original:details.original,fixtures:hasBench?[{kind:"長椅",x:0,z:-1.2,w:2.8,d:.62,angle:0}]:fixtures,
+    get canBack(){return history.length>0;},
+    back(){return restore(history.pop());},
+    resume(p){remember();return restore(p);},
+    walkTo(p){
+      if(!walking.inside(p.x,p.z) || blocked(p.x,p.z) || !walking.route(cam.position,p))return false;
+      endTour();remember();stopInspection();navigate(new T.Vector3(p.x,cam.position.y,p.z));return true;
+    },
+    freeWalk(){endTour();stopInspection();wheelZoom=travel=null;details.clear();canvas.focus({preventScroll:true});},
+    setQuality(mode){quality=mode;lastAdjust=-Infinity;},
     get eyeLevel(){return {value:cam.position.y,min:.18,max:building.height-.18,pitch:T.MathUtils.radToDeg(cam.rotation.x),pitchLimit:69};},
     setEyeLevel,setViewAngles,startTour,pauseTour,endTour,showWaypoints,hideWaypoints,
     nextTourStop(){if(tour)visitTourStop(tour.stop+1);},
@@ -1755,7 +1891,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         cam.lookAt(at);
       } else {
         navigate(eye,at);
-        travel.duration=Math.min(travel.duration,650);
+        if(travel)travel.duration=Math.min(travel.duration,650);
       }
     },
     updateMount(id,next) {
@@ -1824,6 +1960,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       clearTimeout(artworkTimer);
       markDrawn?.();
       waypoints?.dispose();
+      scene.traverse(o=>{if(o.parent?.name.startsWith("fixture-"))o.material?.map?.dispose();});
       rigging.dispose();
       mounts.dispose();
       building.textures.forEach((t) => t.dispose());

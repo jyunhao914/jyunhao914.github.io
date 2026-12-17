@@ -31,7 +31,7 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
           float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
           // Combine prefiltered reflection levels instead of ghosting five
           // sharp duplicates of the directory, lettering and spotlights.
-          float lod=clamp(.32+roughnessFactor*3.8+facing*.55,.65,3.45);
+          float lod=clamp(.37+roughnessFactor*4.1+facing*.45+min(.63,floorImage.w*.037),.75,4.1);
           vec2 blur=reflectionPixel*exp2(lod)*vec2(.52,.93);
           vec3 nWorldFloor=inverseTransformDirection(normal,viewMatrix);
           projected+=clamp(nWorldFloor.xz,vec2(-.16),vec2(.16))*blur*2.;
@@ -41,7 +41,7 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
           float fresnel=(.048+.52*pow(1.-facing,4.))*(1.-.42*roughnessFactor)*reflectionStrength;
           vec2 edge=min(floorPoint-floorEdgeBounds.xy,floorEdgeBounds.zw-floorPoint);
           float contact=floorEdgeFade>0. ? smoothstep(.035,floorEdgeFade,min(edge.x,edge.y)) : 1.;
-          outgoingLight=mix(outgoingLight,field,fresnel*contact);
+          outgoingLight=mix(outgoingLight,field,min(.76,fresnel*contact));
         }
         #include <opaque_fragment>`);
   };

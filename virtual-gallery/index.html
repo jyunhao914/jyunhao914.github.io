@@ -6,6 +6,7 @@
     content="width=device-width,initial-scale=1,viewport-fit=cover"
   /><title>美術館園區｜虛擬策展工作室</title
   ><link rel="stylesheet" href="style.css?v=walls95" />
+  <link rel="stylesheet" href="museum.css?v=museum98">
   <link rel="stylesheet" href="typography.css?v=hall34">
   <header>
     <strong>虛擬策展工作室</strong>
@@ -39,6 +40,7 @@
       <dialog id="lobbyDirectoryPanel" aria-labelledby="directoryTitle">
         <div class="entrance-heading"><h2 id="directoryTitle">展廳名錄</h2><button type="button" id="lobbyDirectoryClose" autofocus>返回大廳</button></div>
         <div class="visit-options"><button type="button" data-visitor-guide data-adjust>操作指引與速度</button><button type="button" id="museumTour" disabled>全館自動導覽</button></div>
+        <button id="resumeVisit" hidden></button>
         <p id="hallStatus" role="status">正在讀取展廳名錄…</p>
         <button type="button" id="reloadDirectory" hidden>重試名錄</button>
         <nav id="hallList" aria-label="開放展廳"></nav>
@@ -93,6 +95,10 @@
         <button id="overview">看全卷</button>
       </div>
       </div>
+      <section id="museumMap" aria-label="展廳平面圖" hidden>
+        <div>點圖前往 · 橘點為目前位置<button id="closeMap">收起</button></div>
+        <canvas width="600" height="480"></canvas><output role="status"></output>
+      </section>
       <div id="visitMenu" role="region" aria-labelledby="visitTitle" hidden>
         <h1 id="visitTitle">展廳</h1>
         <p class="menu-hint">拖空牆轉身　點作品靠近</p>
@@ -105,6 +111,10 @@
           <button type="button" id="nextSection">下一區</button>
         </nav>
         <div class="visit-options"><button type="button" id="startRoomTour" disabled>自動導覽</button><button id="leave">作品清單</button></div>
+        <div class="study-actions">
+          <button id="studyArt">作品欣賞</button><button id="freeWalk">自由行走</button>
+          <button id="showMap">平面圖</button><button id="backPosition">回上一視角</button>
+        </div>
         <details id="visitMore"><summary>選擇作品與其他操作</summary>
         <div class="visit-options"><button type="button" data-visitor-guide>操作說明</button><button id="resetView" aria-keyshortcuts="R">重設視角</button></div>
         <nav class="museum-route" aria-label="返回參觀路線">
@@ -209,6 +219,12 @@
       <div class="quick-actions" id="quickRoomActions" hidden>
         <button type="button" id="quickPoints">顯示觀賞點</button><button type="button" id="quickNext">下一觀賞點</button>
       </div>
+      <details><summary>畫質、音效與慣用手</summary><div class="experience">
+        <label>展廳畫質 <select id="quality"><option>自動</option><option>高畫質</option><option>平衡</option><option>省電</option></select></label>
+        <label><input type="checkbox" id="ambience">環境音</label>
+        <label><input type="checkbox" id="hand">右手搖桿</label>
+        <label><input type="checkbox" id="rememberVisit">記住參觀位置</label>
+      </div></details>
       <div id="quickNavSlot"></div>
     </section>
     <div id="directNavigation" role="group" aria-label="移動與相鄰作品" hidden>
@@ -250,7 +266,7 @@
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=paper96";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=museum98";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -294,5 +310,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=garden84"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=paper96"></script>
+  <script type="module" src="app.js?v=museum98"></script>
 </html>
