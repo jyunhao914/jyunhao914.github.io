@@ -74,7 +74,21 @@ body.working {height:100vh;height:100dvh;display:grid;grid-template-rows:auto mi
 .working #app .finish-group .mount-insets :is(strong,small){grid-column:span 1}
 .working #app .mount-size-readout {display:flex;flex-wrap:wrap;gap:4px 12px;margin:0 0 8px;padding:4px 0;border:none}
 .working #app .mount-size-readout span {font-size:12px!important}
-.working #app .mount-current {margin:0;padding:2px 0;background:none}
+.working #app .mount-current {position:sticky;top:0;z-index:3;margin:0;padding:3px 0;background:white;box-shadow:0 -10px white,0 1px var(--line)}
+.working #app .mount-current strong {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.working #app .mount-history {display:flex;gap:4px;flex:none}
+.working #app .mount-history button {
+  display:inline-flex;align-items:center;gap:4px;padding:4px 8px;min-height:36px;
+  color:var(--ink);background:#f2f7f7;border:1px solid #b9cdd1;border-radius:6px;text-decoration:none;
+}
+.working #app .mount-history button:disabled {color:#798a91;opacity:1;background:white;border-color:#e1e7e8;cursor:default}
+.working #app .mount-history button:enabled:active {background:#d6e9e9}
+.working #app [data-mount-redo] svg {transform:scaleX(-1)}
+.working #app #mount-controls :is(button,select,input,summary) {scroll-margin-top:48px}
+@media(pointer:coarse){
+ .working #app .mount-history button {min-height:44px}
+ .working #app #mount-controls :is(button,select,input,summary) {scroll-margin-top:56px}
+}
 .working #app .hanging-desk {height:auto;gap:10px;grid-template-columns:minmax(0,1fr) clamp(356px,33vw,520px);grid-template-rows:minmax(0,1fr)}
 .working #app .desk-sidebar {height:auto;min-height:0;grid-template-rows:auto auto minmax(0,1fr)}
 .working #app :is(#wall-preview,#surface,#layout-inspector) {min-height:0;max-height:none}

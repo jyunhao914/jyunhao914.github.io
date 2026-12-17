@@ -1,5 +1,6 @@
-import {recommendMount} from "./auto-mount.js?v=walls95";
-import { mountChoices } from "../mount-fields.js?v=walls95";
+import {mountHistory} from "./mount-history.js?v=undo97";
+import {recommendMount,resolveMount} from "./auto-mount.js?v=walls95";
+import { mountChoices, mountFields } from "../mount-fields.js?v=walls95";
 import { mountSpec, mountKind, frameProfiles, scrollBands, handscrollBands, albumPanels, mirrorBands } from "../mount-spec.js?v=paper96";
 
 const framePalettes = [
@@ -35,17 +36,41 @@ function elem(tag, text, className) {
 }
 
 const openSections = new Set();
-const exhibitUndo = new WeakMap();
 
-export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrides=()=>art}={}) {
-  let histories = exhibitUndo.get(exhibit);
-  if (!histories) exhibitUndo.set(exhibit, histories = new Map());
-  const heading = elem("div",undefined,"mount-current");
-  const current = elem("strong"), undo = elem("button","復原上次調整");
+// One listener for both editors, including when the preview has focus.
+// Leave text editing, other tools and dialogs to their native shortcuts.
+export function mountShortcut(e){
+  if(!(e.ctrlKey || e.metaKey) || e.altKey || e.isComposing || e.defaultPrevented)return;
+  const key=e.key.length===1 && /[a-z]/i.test(e.key) ? e.key.toLowerCase() :
+    e.code==="KeyZ" ? "z" : e.code==="KeyY" ? "y" : "";
+  if(key!=="z" && !(key==="y" && e.ctrlKey && !e.shiftKey))return;
+  if(e.target.closest?.('dialog,textarea,[contenteditable],input:not([data-mount-field])'))return;
+  const button=document.querySelector(e.shiftKey || key==="y" ? "[data-mount-redo]" : "[data-mount-undo]");
+  if(!button?.getClientRects().length || button.closest("[inert]"))return;
+  e.preventDefault();
+  button.click();
+}
+
+export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrides=()=>art, original={}}={}) {
+  const history=mountHistory(exhibit,art.id,overrides);
+  const heading=elem("div",undefined,"mount-current");
+  const current=elem("strong"),actions=elem("div",undefined,"mount-history");
   current.setAttribute("aria-live","polite");
-  undo.type="button";
-  undo.dataset.mountUndo="";
-  heading.append(current,undo);
+  actions.setAttribute("role","group");
+  actions.setAttribute("aria-label","裝裱修改紀錄");
+  function historyButton(redo){
+    const button=elem("button");
+    button.type="button";
+    button.dataset[redo?"mountRedo":"mountUndo"]="";
+    button.setAttribute("aria-keyshortcuts",redo?"Meta+Shift+Z Control+Shift+Z Control+Y":"Meta+Z Control+Z");
+    button.innerHTML='<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3 2 8l5 5M3 8h8a6 6 0 0 1 6 6v2"/></svg>';
+    button.append(redo?"重做":"復原");
+    button.onclick=()=>restoreStep(redo);
+    actions.append(button);
+    return button;
+  }
+  const undo=historyButton(false),redo=historyButton(true);
+  heading.append(current,actions);
   const mode=elem("div",undefined,"auto-mount");
   const auto=elem("button","自動裝裱"),manual=elem("button","手動調整");
   const note=elem("small");
@@ -87,7 +112,7 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
     return linked.every(k=>spec[k]===spec[linked[0]]) ? spec[linked[0]] : "";
   }
   // Update the controls in place, including controls whose defaults depend on other fields.
-  function refresh() {
+  function refresh(restored=false) {
     const spec = mountSpec(art);
     const choice=recommendMount(art);
     auto.disabled=!choice;
@@ -105,8 +130,11 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
       album ? spec.albumStyle+"冊頁" : board || mirror ? art.mount :
       isFramed ? spec.frame+"・"+spec.profile : "無框";
     if(current.textContent!==formName)current.textContent=formName;
-    const last=histories.get(art.id);
-    undo.hidden=!last || !Object.keys(last.after).every(key=>Object.is(art[key],last.after[key]));
+    const [back,forward]=history.counts();
+    undo.disabled=!back;
+    redo.disabled=!forward;
+    undo.title=back?"復原上一步（⌘Z / Ctrl+Z）・可復原 "+back+" 步":"尚無可復原的裝裱調整";
+    redo.title=forward?"重做（⇧⌘Z / Ctrl+Shift+Z）・可重做 "+forward+" 步":"尚無可重做的裝裱調整";
     refreshRecipes?.();
     const visibility = {
       scroll:isScroll, hand:isHand, textile, album, mirror, silk:textile || mirror, board,
@@ -178,7 +206,7 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
       const factor=Number(input.dataset.factor) || (key==="surfaceSheen" ? 100 : 1);
       if(factor!==1 && value!=="")value=+(value*factor).toFixed(2);
       // Keep a partially entered decimal usable on touch keyboards.
-      if (document.activeElement !== input || input.type !== "number") input.value = value;
+      if (restored || document.activeElement !== input || input.type !== "number") input.value = value;
       if (key === "surfaceSheen") host.querySelector("output").textContent = value + "%";
     }
     const materialLabel = board ? spec.boardMaterial : textile || mirror ? spec.silkPattern : [
@@ -237,36 +265,30 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
       const lift = Math.min(next.floatLift, availableLiftCm(next) / 100);
       if (lift !== (delta.floatLift ?? art.floatLift)) delta.floatLift = lift;
     }
-    // Keep the original inherited-versus-overridden value so undo follows later library edits.
-    const previous = histories.get(art.id);
-    const step = gesture && previous?.gesture === gesture ? previous : {before:{}, after:{}, inherited:[], gesture};
-    const local = overrides();
     for (const key of Object.keys(delta)) {
-      if (!pin && (Object.is(delta[key],art[key]) || (delta[key] == null && art[key] == null))) {
-        delete delta[key];
-        continue;
-      }
-      if (!Object.hasOwn(step.before,key)) {
-        step.before[key]=art[key];
-        if (!Object.hasOwn(local,key)) step.inherited.push(key);
-      }
-      step.after[key]=delta[key];
+      if (!pin && (Object.is(delta[key],art[key]) || (delta[key] == null && art[key] == null)))delete delta[key];
     }
     if (!Object.keys(delta).length) return;
-    histories.set(art.id,step);
+    const before=history.read();
     Object.assign(art,delta);
     save(delta);
+    history.record(before,gesture);
     refresh();
   }
-  undo.onclick = () => {
-    const step=histories.get(art.id);
-    if (!step || undo.hidden) return;
-    histories.delete(art.id);
-    Object.assign(art,step.before);
-    save(step.before,step.inherited);
-    refresh();
-    host.querySelector("[data-mount-recipe]:not([hidden])")?.focus({preventScroll:true});
-  };
+  function restoreStep(redo){
+    const step=history.move(redo);
+    if(!step){refresh();return;}
+    // Recompute automatic mounts with the current display dimensions. Only
+    // mount fields are restored, even if the work has since moved or resized.
+    const resolved=resolveMount({...original,...step.target,width:art.width,height:art.height,
+      category:art.category,type:art.type,room:art.room});
+    for(const key of [...mountFields,"autoMount"]){
+      if(Object.hasOwn(resolved,key))art[key]=resolved[key];
+      else delete art[key];
+    }
+    save(step.delta,step.inherited);
+    refresh(true);
+  }
   function section(title, when) {
     const group = elem(title ? "details" : "div", undefined, "mount-section");
     if (when) group.dataset.mountWhen = when;
@@ -393,7 +415,7 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
       apply(delta, opts.choices ? null : gesture);
     };
     input.addEventListener("input", update);
-    input.addEventListener("change", update);
+    input.addEventListener("change", ()=>{update();gesture={};});
     if (input.type === "number") input.onblur = () => {
       const value = displayValue(mountSpec(art),key);
       input.value = value==="" ? "" : +(value * Number(input.dataset.factor)).toFixed(2);

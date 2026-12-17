@@ -10,7 +10,7 @@ async function show(value,provider) {
   $("open-note").textContent="正在讀取私人作品庫…";
   $("open-progress").hidden=false;
   $("login").classList.add("loading");
-  studio=await import("./studio.js?v=paper96");
+  studio=await import("./studio.js?v=undo97");
   $("login").hidden = true;
   if(access.owner){
     $("team").hidden=false;

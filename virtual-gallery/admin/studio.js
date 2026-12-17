@@ -3,15 +3,15 @@ import {arrangeWall} from "./arrange-wall.js?v=paper96";
 import {access} from "./cloud.js?v=turn94";
 import {lobbyId,wallByName,wallCaption} from "../lobby-walls.js?v=lobby93";
 import {lobbyIssues} from "./lobby-placement.js?v=paper96";
-import {detailButton} from "./mount-detail.js?v=paper96";
+import {detailButton} from "./mount-detail.js?v=undo97";
 import {watchDisplay} from "./display-status.js?v=paper96";
 import {copyDraft,mergeDraft,resolveDraftConflicts} from "./draft-merge.js?v=sync89";
 import {samePublication} from "./publication.js?v=sync92";
 import {showRoster} from "./show-roster.js?v=walls95";
 import {resolveMount} from "./auto-mount.js?v=walls95";
 import { exhibitionCheck } from "./exhibition-check.js?v=paper96";
-import { mountEditor, paintWallMount } from "./mount-editor.js?v=paper96";
-import { mountTemplates } from "./mount-templates.js?v=paper96";
+import { mountEditor, mountShortcut, paintWallMount } from "./mount-editor.js?v=undo97";
+import { mountTemplates } from "./mount-templates.js?v=undo97";
 import {editCopy,collect,ready,attributes,discipline,disciplines} from "./collection.js?v=walls95";
 import * as wallTools from "./wall-tools.js?v=paper96";
 import {roomSize} from "../room-size.js?v=paper96";
@@ -212,6 +212,7 @@ function error(e) {
   if(saveFailed)return;
   status.textContent = "操作失敗 · " + e.message;
 }
+document.addEventListener("keydown",mountShortcut);
 window.addEventListener("beforeunload", (e) => {
   if (dirty || publicationBusy) {
     e.preventDefault();
@@ -1678,7 +1679,7 @@ function layout(keepScene=false) {
     patch(a.id,delta);
     for(const key of inherited)delete s.layout[a.id][key];
     refreshWall();
-  },(host,apply)=>mountTemplates(host,()=>a,apply,db,changed),{exhibit:s,overrides:()=>s.layout[a.id] || {}});
+  },(host,apply)=>mountTemplates(host,()=>a,apply,db,changed),{exhibit:s,original,overrides:()=>s.layout[a.id] || {}});
   function refreshWall(){
     updateMountViews();
     // Input can fire repeatedly while moving the system colour picker or sheen slider.
