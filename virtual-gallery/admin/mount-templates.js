@@ -1,6 +1,6 @@
-import { paintWallMount } from "./mount-editor.js?v=frame86";
-import { mountSpec, mountKind } from "../mount-spec.js?v=frame86";
-import { mountFields } from "../mount-fields.js?v=frame86";
+import { paintWallMount } from "./mount-editor.js?v=walls95";
+import { mountSpec, mountKind } from "../mount-spec.js?v=walls95";
+import { mountFields } from "../mount-fields.js?v=walls95";
 
 // Explicit defaults replace any decoration inherited from the destination's library record.
 function snapshot(art) {
@@ -25,6 +25,8 @@ const recipes = [
   ["水墨", "墨綠布面蝴蝶冊", {mount:"冊頁", albumStyle:"蝴蝶裝", albumCoverColor:"#54625b", albumLeafColor:"#e6ddc9", mat:.026}],
   ["書法", "宣紙懸浮盒框", {profile:"立體盒框", woodSpecies:"胡桃木", matColor:"#b5a690", matMaterial:"亞麻", linerColor:"#51483d", frameWidth:.031, depth:.066, floatLift:.012, mat:.072, glazing:"低反射玻璃"}],
   ["書法", "胡桃木窄框", {mount:"畫框",frame:"木框",profile:"平框",woodSpecies:"胡桃木",frameColor:"#51372a",frameWidth:.027,mat:.076,depth:.047,matMaterial:"亞麻",matColor:"#dfd8c9",surfaceSheen:.28,glazing:"低反射玻璃"}],
+  ["書法", "黑鈦細框", {frame:"金屬框",profile:"平框",metalFinish:"黑鈦",railTexture:"髮絲紋",frameWidth:.016,depth:.035,mat:.07,matMaterial:"素絹",matColor:"#e3ddcf",linerWidth:.004,linerColor:"#665846",linerMaterial:"亞麻",surfaceSheen:.32}],
+  ["書法", "香檳鋁雙襯框", {frame:"金屬框",profile:"階梯框",metalFinish:"香檳鋁",railTexture:"霧砂",frameWidth:.028,depth:.045,mat:.09,matMaterial:"雲紋紙",linerWidth:.008,linerMaterial:"花綾",linerColor:"#796145",matColor:"#f7f1df",surfaceSheen:.31}],
   ["書法", "月白宣和裱", {mount:"掛軸", scrollStyle:"宣和裱", silkPattern:"素絹", silkColor:"#666f69", accentColor:"#c5c1aa", thirdColor:"#876f4e", rodMaterial:"漆軸", mat:.04, topBorder:.33, bottomBorder:.22, rodDiameter:.044}],
   ["攝影", "攝影白卡典藏框", {mount:"畫框", frame:"木框", profile:"平框", woodSpecies:"梣木", frameColor:"#333331", matColor:"#f4f1e9", matMaterial:"棉紙", frameWidth:.018, mat:.065, depth:.032, surfaceSheen:.16}],
   ["攝影", "攝影鋁板懸浮裱", {mount:"無框板裱", frame:"無框", frameWidth:0, mat:0, boardMaterial:"鋁複合板", boardThickness:.003, wallStandoff:.018, surfaceSheen:.22}],
@@ -35,19 +37,8 @@ const recipes = [
   ["無框", "無框只加厚度", {mount:"無框板裱", frame:"無框", frameWidth:0, mat:0, boardMaterial:"木質板", boardThickness:.01, wallStandoff:0}],
 ];
 
-const featured = ["胡桃木浮框","胡桃木窄框","月白宣和裱","攝影白卡典藏框","無框只加厚度"];
-const categories = [
-  ["書法", /書法|書藝|篆刻|書道/], ["水墨", /水墨|國畫|山水|工筆/],
-  ["攝影", /攝影|相片|照片/], ["設計", /設計|海報|印刷/],
-  ["油畫", /油畫|油彩/], ["西畫", /西畫|水彩|版畫|素描|粉彩/],
-];
-function initialFamily(art) {
-  const family = categories.find(([,pattern]) => pattern.test(art.category || ""));
-  if (family) return family[0];
-  if (["手卷","冊頁","鏡片"].includes(art.mount)) return "水墨";
-  if (mountKind(art.mount) === "掛軸") return "書法";
-  return "精選";
-}
+const featured = ["黑鈦細框","胡桃木浮框","胡桃木窄框","月白宣和裱","攝影白卡典藏框","無框只加厚度"];
+const categories = [...new Set(recipes.map(([family])=>family))];
 
 function preview(settings) {
   const example = { ...settings, width:.58, height:.46 };
@@ -87,10 +78,10 @@ function recipePicker(artwork, apply) {
   label.append("裝裱樣式");
   const filter = document.createElement("select");
   filter.setAttribute("aria-label","篩選裝裱樣式");
-  for (const family of ["精選", ...categories.map(([name])=>name), "無框", "全部"]) {
+  for (const family of ["精選", ...categories, "全部"]) {
     filter.add(new Option(family,family));
   }
-  filter.value = lastFilter.get(art().id) || initialFamily(art());
+  filter.value = lastFilter.get(art().id) || "全部";
   label.append(filter);
   const grid = document.createElement("div");
   grid.className = "mount-recipe-cards";
@@ -117,9 +108,7 @@ function recipePicker(artwork, apply) {
       recipe.button.setAttribute("aria-pressed",String(exact));
     }
   }
-  const initial = snapshot(art());
-  const current = buttons.find(recipe => mountFields.every(key=>initial[key] === recipe.settings[key]));
-  if (!lastFilter.has(art().id) && current) filter.value = current.family;
+  // The category filter is optional, including for a work with an existing mount.
   filter.onchange = () => {lastFilter.set(art().id, filter.value);update();};
   const reference = document.createElement("a");
   reference.href = "https://ws.tfri.gov.tw/001/Upload/OldFile/files/116%E5%B0%88%E8%A8%8A_%E6%9E%97%E6%A5%AD%E8%AB%96%E5%A3%8708.pdf";

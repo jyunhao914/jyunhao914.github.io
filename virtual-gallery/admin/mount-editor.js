@@ -1,6 +1,6 @@
-import {recommendMount} from "./auto-mount.js?v=frame86";
-import { mountChoices } from "../mount-fields.js?v=frame86";
-import { mountSpec, mountKind, frameProfiles, scrollBands, handscrollBands, albumPanels, mirrorBands } from "../mount-spec.js?v=frame86";
+import {recommendMount} from "./auto-mount.js?v=walls95";
+import { mountChoices } from "../mount-fields.js?v=walls95";
+import { mountSpec, mountKind, frameProfiles, scrollBands, handscrollBands, albumPanels, mirrorBands } from "../mount-spec.js?v=walls95";
 
 const framePalettes = [
   ["胡桃與暖白", { frameColor: "#624532", matColor: "#f3ebd9" }],
@@ -115,6 +115,10 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
       paperColor:isHand || frameMount && !mirror,
       wood: isFramed && art.frame !== "金屬框", metal: isFramed && art.frame === "金屬框",
       box: isFramed && spec.profile === "立體盒框",
+      bevel: isFramed && !mirror && !spec.isBox,
+      doubleMat: isFramed && !mirror && !spec.isBox,
+      lining: spec.isBox || spec.linerWidth>0,
+      natural: isFramed && spec.surfaceCover!=="包膜",
       film: isFramed && spec.surfaceCover === "包膜",
       accent: isHand || isScroll && spec.scrollStyle !== "一色裱",
       third: isHand || isScroll && ["三色裱", "宣和裱"].includes(spec.scrollStyle),
@@ -127,9 +131,18 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
     host.querySelector('[data-mount-field="mirrorEnd"]').parentElement.firstChild.textContent =
       (art.width>art.height ? "左右耳寬" : "上下天地寬") + "（公分）";
     host.querySelector('[data-mount-field="matColor"]').parentElement.firstChild.textContent =
-      isHand ? "引首與拖尾紙色" : visibility.box ? "背板色" : "卡紙色";
+      isHand ? "引首與拖尾紙色" : visibility.box ? "背板色" : "內襯色";
     host.querySelector('[data-mount-field="matMaterial"]').parentElement.firstChild.textContent =
-      visibility.box ? "背板材質" : "卡紙材質";
+      visibility.box ? "背板材質" : "內襯材質";
+    host.querySelector('[data-mount-field="linerMaterial"]').parentElement.firstChild.textContent =
+      visibility.box ? "框內側材質" : "第二層材質";
+    host.querySelector('[data-mount-field="linerColor"]').parentElement.firstChild.textContent =
+      visibility.box ? "框內側顏色" : "第二層顏色";
+    const width=host.querySelector('[data-mount-field="linerWidth"]');
+    const limit=+(Math.min(.05,spec.matTop,spec.matBottom,spec.matLeft,spec.matRight)*1000).toFixed(3);
+    width.max=limit; width.disabled=limit===0;
+    edgeHelp.textContent=limit ? "露邊可設 0 到 "+limit+" mm。設為 0 即為單層。" : "增加第二層前，請先在「尺寸」為四邊留白。";
+    host.querySelector('[data-mount-field="frame"]').parentElement.firstChild.textContent=frameMount?"框材":"改用畫框";
     host.querySelector('[data-mount-field="floatLift"]').max = availableLiftCm(spec);
     host.querySelector('[data-mount-field="thirdColor"]').parentElement.firstChild.textContent =
       isHand ? "隔水細邊色" : spec.scrollStyle === "宣和裱" ? "仿古細邊色" : "副隔水色";
@@ -159,7 +172,8 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
         input.required=value!=="";
       }
       if (key === "mount") value = board ? art.mount : album ? "冊頁" : mirror ? "鏡片" : isHand ? "手卷" : isScroll ? "掛軸" : "畫框";
-      if (key === "frame") value = art.frame || "木框";
+      if (key === "frame") value = frameMount ? spec.frame : "";
+      if(key==="linerWidth")value=spec.linerWidth;
       if (key === "finish") value = art.finish || "霧面";
       const factor=Number(input.dataset.factor) || (key==="surfaceSheen" ? 100 : 1);
       if(factor!==1 && value!=="")value=+(value*factor).toFixed(2);
@@ -358,11 +372,19 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
       let value = input.value;
       if (input.dataset.factor || key==="surfaceSheen") value=Number(value)/Number(input.dataset.factor || 100);
       const linked=linkedSides(mountSpec(art),key);
-      if (art[key] === value && !linked.some(side=>art[side]!=null)) return;
+      if (art[key] === value && !linked.some(side=>art[side]!=null) && key!=="frame") return;
       const delta = { [key]: value };
       for(const side of linked)delta[side]=null;
-      if (key === "frame" && art.frame === "無框" && value !== "無框" && !(art.frameWidth > 0))
-        delta.frameWidth = .04;
+      if((key==="frame" || key==="metalFinish" || key==="woodSpecies") && value!==art[key]){
+        // A new material starts in its own colour, even after a custom palette.
+        delta.frameColor="";
+      }
+      if(key==="frame"){
+        // The frame shortcut works on every category, including auto-mounted scrolls.
+        if(!["畫框","鏡片"].includes(art.mount))delta.mount="畫框";
+        if(value!=="無框" && !(art.frameWidth>0))delta.frameWidth=value==="金屬框"?.02:.04;
+        if(value!=="無框" && !(art.depth>0))delta.depth=.04;
+      }
       if (key === "finish") delta.surfaceSheen = null;
       if (key === "mount" && ["畫框","鏡片"].includes(value) && (["掛軸","手卷"].includes(mountKind(art.mount)) || art.frame === "無框" && !art.profile)) {
         delta.frame = "木框";
@@ -397,7 +419,9 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
   }
   const form = section();
   select(form, "mount", "裝裱方式", ["畫框", "掛軸", "手卷", "冊頁", "鏡片", "無框板裱", "壓克力面裱"]);
-  select(form, "frame", "框材", ["木框", "金屬框", "無框"], "picture");
+  const frameChoice=select(form, "frame", "改用畫框", ["木框", "金屬框", "無框"]);
+  frameChoice.prepend(new Option("選擇框材…",""));
+  frameChoice.options[0].disabled=true;
   const boards=section(undefined,"board");
   const mm=(key,label,min,max,when)=>control(boards,key,label+"（mm）",{type:"number",min,max,factor:1000},when);
   color(boards,"boardEdgeColor","側邊顏色");
@@ -429,8 +453,21 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
   const materialValue = recap(material);
   select(material, "woodSpecies", "木種", mountChoices.woodSpecies, "wood");
   select(material, "metalFinish", "金屬", mountChoices.metalFinish, "metal");
-  select(material, "matMaterial", "卡紙材質", mountChoices.matMaterial, "card");
-  select(material, "glazing", "罩面", mountChoices.glazing, "box");
+  select(material,"railTexture","框面紋理",mountChoices.railTexture,"natural");
+  control(material,"railScale","框紋比例（%）",{type:"number",min:25,max:400},"framed");
+  const lining=section(undefined,"paperColor");
+  lining.classList.add("mat-adjust");
+  const matHeading=elem("strong","內襯與切口");matHeading.dataset.mountWhen="card";lining.append(matHeading);
+  select(lining,"matMaterial","內襯材質",mountChoices.matMaterial,"card");
+  color(lining,"matColor","內襯色","paperColor");
+  control(lining,"matScale","內襯紋理比例（%）",{type:"number",min:25,max:400},"card");
+  control(lining,"matBevel","斜切寬（mm）",{type:"number",min:0,max:8,factor:1000},"bevel");
+  control(lining,"linerWidth","第二層露邊（mm）",{type:"number",min:0,max:50,factor:1000},"doubleMat");
+  select(lining,"linerMaterial","第二層材質",mountChoices.linerMaterial,"lining");
+  color(lining,"linerColor","第二層顏色","lining");
+  const edgeHelp=elem("small");
+  edgeHelp.dataset.mountWhen="doubleMat";lining.append(edgeHelp);
+  select(material, "glazing", "罩面", mountChoices.glazing, "framed");
   select(material, "surfaceCover", "框面處理", mountChoices.surfaceCover, "framed");
   select(material, "filmPattern", "包膜紋理", mountChoices.filmPattern, "film");
   select(material, "silkPattern", "裱料", mountChoices.silkPattern, "silk");
@@ -447,8 +484,7 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
   swatches = elem("div", undefined, "mount-palettes");
   colors.before(swatches);
   color(colors, "frameColor", "框色", "framed");
-  color(colors, "matColor", "卡紙色", "paperColor");
-  color(colors, "linerColor", "內襯色", "box");
+
   color(colors, "silkColor", "裱料主色", "silk");
   color(colors, "albumLeafColor", "頁紙色", "album");
   color(colors, "albumCoverColor", "封面色", "album");
@@ -500,7 +536,7 @@ export function mountEditor(host, art, save, addTemplates, {exhibit=art, overrid
   const grouped=[
     ["樣式",[mode,form.parentElement,...samples,recipes]],
     ["尺寸",[quick.parentElement,inset.parentElement,specs.parentElement]],
-    ["材質配色",[boards.parentElement,material.parentElement,colors.parentElement]],
+    ["材質配色",[boards.parentElement,material.parentElement,lining.parentElement,colors.parentElement]],
     ["常用",[templates,host.querySelector(".mount-reference")]]
   ];
   host.replaceChildren(...(title?[title]:[]),heading,sizeReadout,nav);
@@ -587,6 +623,8 @@ export function paintWallMount(button, art) {
     const {matLeft:l,matRight:r,matTop:t,matBottom:b}=spec;
     layer(l+f,r+f,t+f,b+f,spec.frameColor);
     layer(l,r,t,b,spec.matColor);
+    const edge=spec.linerWidth;
+    if(edge)layer(edge,edge,edge,edge,spec.linerColor);
   }
   button.prepend(layers);
 }

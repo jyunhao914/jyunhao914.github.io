@@ -5,7 +5,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1,viewport-fit=cover"
   /><title>美術館園區｜虛擬策展工作室</title
-  ><link rel="stylesheet" href="style.css?v=turn94" />
+  ><link rel="stylesheet" href="style.css?v=walls95" />
   <link rel="stylesheet" href="typography.css?v=hall34">
   <header>
     <strong>虛擬策展工作室</strong>
@@ -119,7 +119,7 @@
         <details class="gesture-guide">
           <summary>操作指引</summary>
           <p>自動導覽中，輕點畫面或按 Tab 可暫停、前往下一站或結束。拖曳畫面、推搖桿或按移動鍵可接手鏡頭。</p>
-          <p>移動滑鼠顯示搖桿和移動鍵。按「升高」或「降低」調整觀看高度。輕點空牆或按 Tab 可切換完整控制項。推左下角可使用搖桿。</p>
+          <p>移動滑鼠顯示搖桿和移動鍵。按「抬頭」或「低頭」調整角度，按「升高」或「降低」改變高度。輕按微調，長按連續移動。輕點空牆或按 Tab 可切換完整控制項。推左下角可使用搖桿。</p>
           <p>點牆上的作品卡可走近閱讀，再點一次就回到整幅作品。</p>
           <p id="viewHelp">點作品走近觀賞，拖曳空牆環顧。</p>
           <p>E 或 Page Up 升高視點，Q 或 Page Down 降低。靠近作品後，在畫上往下拖可看上端，往上拖可看下端。「操作與速度」可設定視點高度以及鍵盤、搖桿各自的行走速度。</p>
@@ -219,8 +219,11 @@
         <button type="button" id="turnEast" aria-label="右轉"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 4 5 5-5 5M20 9h-9a6 6 0 0 0-6 6v4"/></svg><b>右轉</b></button>
         <button type="button" id="stepForward" aria-label="前進"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20V4M5 11l7-7 7 7"/></svg><b>前進</b></button>
         <button type="button" id="stepBack" aria-label="後退"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v16m-7-7 7 7 7-7"/></svg><b>後退</b></button>
+        <button type="button" id="pitchUp" aria-label="抬頭" title="向上看，長按可連續調整"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 14 7-7 7 7M5 20h14"/></svg><b>抬頭</b></button>
+        <button type="button" id="pitchDown" aria-label="低頭" title="向下看，長按可連續調整"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 10 7 7 7-7M5 4h14"/></svg><b>低頭</b></button>
         <button type="button" id="raiseEye" aria-label="升高"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20h16M12 15V4m-6 6 6-6 6 6"/></svg><b>升高</b></button>
         <button type="button" id="lowerEye" aria-label="降低"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20h16M12 4v11m-6-6 6 6 6-6"/></svg><b>降低</b></button>
+        <span id="pitchFeedback" aria-hidden="true" hidden></span>
       </div>
     </div>
   </div>
@@ -247,7 +250,7 @@
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=garden84";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=walls95";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -291,5 +294,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=garden84"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=turn94"></script>
+  <script type="module" src="app.js?v=walls95"></script>
 </html>

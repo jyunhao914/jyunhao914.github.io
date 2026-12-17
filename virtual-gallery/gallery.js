@@ -3,13 +3,13 @@ import {makeLabel,refreshLabel,placeLabels} from "./wall-label.js?v=real82";
 import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-camera.js?v=wide81";
 import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
 import {artworkDetails} from "./art-detail.js?v=focus75";
-import {mountFields} from "./mount-fields.js?v=frame86";
+import {mountFields} from "./mount-fields.js?v=walls95";
 import {mobileControls} from "./mobile-controls.js?v=stickspace20";
-import {elevationKeys,preferences} from "./visitor-controls.js?v=lobby93";
+import {elevationKeys,preferences} from "./visitor-controls.js?v=walls95";
 import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=frame86";
 import * as T from "./vendor/three.module.js";
-import {mountRenderer, disposeMount} from "./mount-render.js?v=frame86";
+import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=walls95";
 import { architecture } from "./architecture.js?v=garden84";
 import { createFloorReflection } from "./lobby-floor-reflection.js?v=real82";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
@@ -239,7 +239,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     return new T.CanvasTexture(c);
   }
   function mountedSurfaceTarget(g,a,spec) {
-    if(onMove && !spec.isHandscroll && !spec.isAlbum)return null;
+    if(onMove && !tools?.wallTransfer && !spec.isHandscroll && !spec.isAlbum)return null;
     // The silk above a hanging scroll and the mat around a frame belong to the work.
     const width=spec.isScroll ? spec.scrollWidth : spec.width;
     const strip=new T.Mesh(new T.PlaneGeometry(width,spec.height),new T.MeshBasicMaterial());
@@ -388,8 +388,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     light.position.set(art.lx,art.ly,art.lz);
   }
   const rulers = onMove && tools?.makeRulers(T,host,works,groups,cam);
-  function updatePlacement() {
-    for (const art of drag.members) layout(groups[works.indexOf(art)],art);
+  function updatePlacement(list=drag.members) {
+    for (const art of list) layout(groups[works.indexOf(art)],art);
     syncHanging(true);
     rulers?.dirty();
   }
@@ -608,8 +608,16 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   let pinch=null, wheelZoom=null, multiTouch=false, zoomed=false, editorSelection=0;
   const roomBounds=new T.Box3(new T.Vector3(-halfWidth,0,-halfDepth),new T.Vector3(halfWidth,building.height,halfDepth));
   const benchBounds=new T.Box3(new T.Vector3(-1.67,-1,-1.78),new T.Vector3(1.67,building.height,-.62));
+  const transfer=tools?.wallTransfer?.({
+    host,canvas,camera:cam,works,canMove:tools.canMove,
+    size:{width:halfWidth,depth:halfDepth,height:roomHeight,theme,westWindow:building.westWindow},
+    cast(e){screenRay({x:e.clientX,y:e.clientY},canvas.getBoundingClientRect());return ray.ray;},
+    selected:()=>editorSelection,select(i){editorSelection=i;rulers.select(i);},
+    refresh:updatePlacement,commit:onMove
+  });
   function cancelDrag() {
-    if(drag?.move){drag.move(0,0);updatePlacement();rulers.select(editorSelection);}
+    if(drag?.transfer){transfer.cancel();rulers.select(editorSelection);}
+    else if(drag?.move){drag.move(0,0);updatePlacement();rulers.select(editorSelection);}
     drag=null;
   }
   function fingerPair() {
@@ -752,7 +760,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     canvas.setPointerCapture(e.pointerId);
     if (guide < 0 || onMove) travel = null;
     canvas.focus({ preventScroll: true });
-    let obj = hit(e);
+    let obj = transfer?.aiming ? null : hit(e);
     const stop=obj ? undefined : waypointHit(e);
     const index = obj ? works.indexOf(obj.userData.a) : -1;
     let gesture = "look";
@@ -781,7 +789,11 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         normal = new T.Vector3(0, 0, 1).applyQuaternion(obj.parent.quaternion);
       drag.plane = new T.Plane().setFromNormalAndCoplanarPoint(normal, center);
       drag.grab = ray.ray.intersectPlane(drag.plane, new T.Vector3());
-      if (tools) {
+      if(transfer){
+        rulers.select(index);
+        transfer.begin(index,drag.grab);
+        drag.transfer=true;
+      }else if (tools) {
         const art=works[index];
         rulers.select(index);
         drag.members=tools.members(works,art);
@@ -812,6 +824,10 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       if(Math.max(Math.abs(totalX),Math.abs(totalY))<6)return;
       drag.axis=drag.index===guide && Math.abs(totalY)>Math.abs(totalX)*1.25 ? "vertical" : "horizontal";
       dx=totalX;dy=totalY;
+    }
+    if(drag.transfer){
+      if(drag.dist>=6)transfer.move(e);
+      return;
     }
     if (drag.obj) {
       let a = drag.obj.userData.a;
@@ -861,13 +877,20 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     }
   },{signal});
   canvas.tabIndex = 0;
-  const controlsHint=onMove ? "" : "，輕點空牆或按 Tab 顯示控制";
+  const controlsHint=onMove ? "，拖作品到其他牆面，或按點牆移掛" : "，輕點空牆或按 Tab 顯示控制";
   canvas.setAttribute("aria-label", "展廳視角，可拖曳環視、雙指縮放或點地板前往"+controlsHint);
   canvas.setAttribute("aria-keyshortcuts","ArrowUp ArrowDown ArrowLeft ArrowRight W A S D E Q PageUp PageDown R");
   canvas.addEventListener("pointerup",e=>{
     if(endTouch(e))return;
-    if (e.defaultPrevented) { drag=null; return; }
+    if (e.defaultPrevented) { cancelDrag(); return; }
     if (!drag || drag.pointer !== e.pointerId) return;
+    if(drag.transfer && drag.dist>=6){
+      drag=null;transfer.finish(e);return;
+    }
+    if(drag.transfer)transfer.cancel();
+    if(transfer?.aiming && drag.dist<=5){
+      drag=null;transfer.tap(e);return;
+    }
     if(drag.obj)editorSelection=drag.index;
     const dx = e.clientX - drag.startX,
       dy = e.clientY - drag.startY;
@@ -1101,6 +1124,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     canvas.focus({preventScroll:true});
     host.dispatchEvent(new Event("viewreset"));
   }
+  let wholeWall;
   if (onMove) {
     const reset=document.createElement("button");
     reset.type="button";
@@ -1108,13 +1132,34 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     reset.setAttribute("aria-keyshortcuts","R");
     reset.style.cssText="position:absolute;right:8px;top:8px;z-index:2";
     reset.onclick=()=>focus(editorSelection);
-    host.append(reset);
+    if(transfer){
+      const angles=document.createElement("div"),wide=document.createElement("button");
+      angles.className="wall-angles";reset.removeAttribute("style");
+      wide.type="button";wide.textContent="看整牆";
+      wide.onclick=wholeWall=()=>{
+        const a=works[editorSelection],side=a.wall%2,angle=walls[a.wall];
+        const span=side?halfDepth:halfWidth,depth=side?halfWidth:halfDepth;
+        const normal=new T.Vector3(Math.sin(angle),0,Math.cos(angle));
+        const distance=Math.min(2*depth-.9,Math.max(roomHeight*.9,span*1.5/cam.aspect));
+        travel=null;wheelZoom=null;zoomed=false;
+        cam.position.copy(normal).multiplyScalar(distance-depth+.2);
+        cam.position.y=Math.min(roomHeight*.5,2.35);
+        cam.lookAt(-normal.x*depth,cam.position.y,-normal.z*depth);
+        const extent=Math.max(roomHeight*.54,span*1.22/cam.aspect);
+        cam.fov=T.MathUtils.clamp(T.MathUtils.radToDeg(2*Math.atan(extent/distance)),58,116);
+        cam.updateProjectionMatrix();cam.updateMatrixWorld(true);
+      };
+      angles.append(wide,reset);host.append(angles);
+    }else host.append(reset);
   }
   const arrowTapMs=180, arrowStep=.12/.9, arrowPrecision=.18/.9;
   let tapTravel = [];
   function key(e) {
     if(host.closest("[inert]"))return;
     if(e.type==="keydown" && e.target.closest?.("#quickPanel"))return;
+    if(e.key==="Escape" && (drag?.transfer || transfer?.aiming)){
+      cancelDrag();transfer.cancel();return;
+    }
     const code=e.code || (e.key.length===1 ? "Key"+e.key.toUpperCase() : e.key);
     if(!shortcuts[code] && code!=="KeyR" && code!=="Space") return;
     if(e.type==="keyup") {
@@ -1403,6 +1448,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     if(onMove)editorSelection=i;
     rulers?.select(i);
     if(tools && onMove) {
+      if(transfer){transfer.cancel();cam.fov=64;cam.updateProjectionMatrix();}
       const art=works[i], box=tools.envelope(tools.members(works,art));
       const angle=walls[art.wall], mid=(box.left+box.right)/2, center=g.position.clone();
       center.x+=(mid-art.x)*Math.cos(angle);
@@ -1415,7 +1461,11 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         : Math.max((box.right-box.left+.85)/Math.max(.1,aspect),box.top+.65)/(2*tan);
       const available=2*(art.wall%2 ? halfWidth : halfDepth)-.55-(art.z || 0);
       cam.position.copy(center).addScaledVector(new T.Vector3(Math.sin(angle),0,Math.cos(angle)),Math.min(available,Math.max(tools.mountPreview ? .18 :2.4,fit)));
-      cam.lookAt(center); travel=null;
+      // Old drafts could carry a long wall's horizontal coordinate onto a short wall.
+      // Even in those drafts the editor's eye must stay inside the gallery.
+      cam.position.clamp(new T.Vector3(-halfWidth+.25,.18,-halfDepth+.25),
+        new T.Vector3(halfWidth-.25,roomHeight-.18,halfDepth-.25));
+      cam.lookAt(center);cam.updateMatrixWorld(true); travel=null;
       return;
     }
     const {at:center,normal,fit}=viewingFrame(i);
@@ -1697,7 +1747,10 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         const space=Math.min(halfWidth-Math.abs(eye.x),halfDepth-Math.abs(eye.z),eye.y,roomHeight-eye.y);
         return {at,eye,space};
       });
-      const {eye,at}=candidates[0].space>candidates[1].space ? candidates[0] : candidates[1];
+      cam.fov=64;cam.updateProjectionMatrix();
+      const {eye,at}=spec.isBoard ?
+        (candidates[0].space>candidates[1].space ? candidates[0] : candidates[1]) :
+        mountCorner(g,spec,cam.aspect);
       eye.x=T.MathUtils.clamp(eye.x,-halfWidth+.12,halfWidth-.12);
       eye.z=T.MathUtils.clamp(eye.z,-halfDepth+.12,halfDepth-.12);
       eye.y=T.MathUtils.clamp(eye.y,.15,roomHeight-.15);
@@ -1754,7 +1807,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       works.forEach((work,index)=>{
         const next=byId.get(work.id);
         if(!next)return;
-        Object.assign(work,{x:next.x,y:next.y,z:next.z,rotate:next.rotate,groupId:next.groupId});
+        Object.assign(work,{room:next.room,wall:next.wall,x:next.x,y:next.y,z:next.z,rotate:next.rotate,groupId:next.groupId});
         layout(groups[index],work);
       });
       syncHanging(true);
@@ -1770,10 +1823,12 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         else video.play().catch(()=>{});
       }
     },
+    wholeWall,cancelTransfer:()=>transfer?.cancel(),
     home:resetView,
     focus(i,animate=false){if(!onMove)details.choose(mounted.get(works[i]?.id));focus(i,animate);},
     dispose() {
       if(disposed)return;
+      transfer?.cancel();
       disposed=true;
       details.clear();
       clearTimeout(artworkTimer);

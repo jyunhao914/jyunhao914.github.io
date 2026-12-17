@@ -1,7 +1,16 @@
 export function directNavigation(getView,walkSpeed) {
   const byId=id=>document.getElementById(id), nav=byId("directNavigation");
   const quick=byId("quickControls"),slot=byId("quickNavSlot");
-  let docked=false, timer, press, frame;
+  const angle=byId("pitchFeedback");
+  let docked=false, timer, press, frame, angleTimer;
+  function showPitch(view){
+    if(docked)return; // The open panel already shows a degree readout.
+    const deg=Math.round(view.eyeLevel.pitch);
+    angle.textContent=deg===0?"平視 0°":(deg>0?"仰 ":"俯 ")+Math.abs(deg)+"°";
+    angle.hidden=false;
+    clearTimeout(angleTimer);
+    angleTimer=setTimeout(()=>angle.hidden=true,900);
+  }
   function sync(){
     const view=getView().controller, neighbours=view?.neighbours?.();
     byId("workLeft").hidden=!(neighbours?.left>=0);
@@ -18,7 +27,7 @@ export function directNavigation(getView,walkSpeed) {
   function hide(){
     if(docked)return;
     document.body.classList.remove("cursor-walking");
-    clearTimeout(timer);cancelPress();nav.hidden=true;
+    clearTimeout(timer);cancelPress();angle.hidden=true;nav.hidden=true;
   }
   function hint(){
     sync();
@@ -33,7 +42,7 @@ export function directNavigation(getView,walkSpeed) {
     },2600);
   }
   function dock(open){
-    clearTimeout(timer);cancelPress();docked=open;
+    clearTimeout(timer);cancelPress();angle.hidden=true;docked=open;
     (open ? slot : quick).append(nav);
     nav.hidden=!open;
     if(open)sync();
@@ -43,7 +52,7 @@ export function directNavigation(getView,walkSpeed) {
       getView().controller?.visitNeighbour?.(side);hint();
     };
   }
-  for(const [id,sign,kind] of [["stepForward",1],["stepBack",-1],["turnWest",1,"turn"],["turnEast",-1,"turn"],["raiseEye",1,"height"],["lowerEye",-1,"height"]]){
+  for(const [id,sign,kind] of [["stepForward",1],["stepBack",-1],["turnWest",1,"turn"],["turnEast",-1,"turn"],["pitchUp",1,"pitch"],["pitchDown",-1,"pitch"],["raiseEye",1,"height"],["lowerEye",-1,"height"]]){
     const button=byId(id);
     let suppressClickUntil=-Infinity;
     function step(view,amount){
@@ -51,6 +60,10 @@ export function directNavigation(getView,walkSpeed) {
       if(!kind)return view?.stepView?.(sign*amount);
       if(!eye)return;
       if(kind==="turn")view.setViewAngles(eye.pitch,sign*amount*54);
+      else if(kind==="pitch"){
+        view.setViewAngles(eye.pitch+sign*amount*25);
+        showPitch(view);
+      }
       else view.setEyeLevel(Math.max(eye.min,Math.min(eye.max,eye.value+sign*amount*.62)));
     }
     function tick(now){

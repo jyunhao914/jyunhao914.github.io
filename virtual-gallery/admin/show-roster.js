@@ -1,6 +1,6 @@
 import {preview} from "./art-preview.js?v=actions88";
 
-const walls=["北牆","西牆","南牆","東牆"];
+const walls=["展牆 A","展牆 B","展牆 C","展牆 D"];
 function button(label,description,click) {
   const b=document.createElement("button");
   b.type="button";
@@ -34,7 +34,7 @@ export function showRoster(host,show,works,{open,add,edit,refresh}) {
     info.className="roster-work";
     const caption=document.createElement("span"),title=document.createElement("strong"),meta=document.createElement("small");
     title.textContent=work.title;
-    meta.textContent=[work.room,walls[work.wall],work.groupId?"連屏":"",work.artist].filter(Boolean).join(" · ");
+    meta.textContent=[work.room,show.id==="lobby"?"":walls[work.wall],work.groupId?"連屏":"",work.artist].filter(Boolean).join(" · ");
     caption.append(title,meta);
     info.append(preview(work,false),caption);
     const order=document.createElement("select");

@@ -1,5 +1,5 @@
 import * as T from "./vendor/three.module.js";
-import {mountSpec,scrollBands,handscrollBands,albumPanels,mirrorBands,frameProfiles} from "./mount-spec.js?v=frame86";
+import {mountSpec,scrollBands,handscrollBands,albumPanels,mirrorBands,frameProfiles} from "./mount-spec.js?v=walls95";
 
 // Average colours sampled from the mounting textiles and wood, visible during the first draw.
 const mountColours={"ash":"#dadada", "brocade":"#e0e0e0", "brush":"#f1f1f1", "cotton":"#efefef", "floral-twill":"#e6e6e6", "linen":"#dedede", "mottled-paper":"#ede8d9", "oak":"#d8d8d8", "plain-silk":"#ededed", "teak":"#dbdbdb", "walnut":"#dadada"};
@@ -7,7 +7,58 @@ const woodMaps={"白橡木":"oak","胡桃木":"walnut","梣木":"ash","柚木":"
 const weaveMaps={"織錦":"brocade","素絹":"plain-silk","花綾":"floral-twill","細麻":"linen"};
 // Each tile spans a measured length and width. A mitred corner changes the grain direction.
 const period={walnut:[1.22,.14],oak:[2.65,.255],ash:[2.45,.25],teak:[1.34,.185],
-  brush:[.25,.06],linen:[.079,.079],cotton:[.073,.073],"plain-silk":[.064,.064],"floral-twill":[.13,.13],brocade:[.41,.416]};
+  "mottled-paper":[.28,.28],sand:[.055,.055],hammer:[.092,.092],reed:[.08,.08],brush:[.25,.06],linen:[.079,.079],cotton:[.073,.073],"plain-silk":[.064,.064],"floral-twill":[.13,.13],brocade:[.41,.416]};
+
+const matScans={"棉紙":"cotton","亞麻":"linen","雲紋紙":"mottled-paper","粗織麻布":"linen",...weaveMaps};
+function matPitch(name,scale){
+  const factor=name==="細麻"?.52:name==="粗織麻布"?2.15:1;
+  return period[matScans[name]].map(v=>v*scale*factor);
+}
+
+// Seamless height fields in mitre-local coordinates. Both the diffuse and
+// tangent-space maps come from the same surface, so highlights follow the relief.
+function relief(kind,channel){
+  const n=256,heights=new Float32Array(n*n),pixels=new Uint8Array(n*n*4);
+  let seed=1837;
+  function noise(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;}
+  const wrap=(x,y)=>(y & 255)*n+(x & 255);
+  if(kind==="hammer"){
+    for(let i=0;i<260;i++){
+      const x=noise()*n,y=noise()*n,r=7+noise()*10;
+      for(let j=-17;j<=17;j++)for(let k=-17;k<=17;k++){
+        const u=Math.round(x)+k,v=Math.round(y)+j,d=((u-x)**2+(v-y)**2)/r**2;
+        if(d<1)heights[wrap(u,v)]=1.45*(1-d);
+      }
+    }
+  }else for(let i=0;i<n*n;i++)heights[i]=kind==="reed"?Math.sin(Math.floor(i/n)*Math.PI/8):noise()*.48;
+  for(let i=0;i<heights.length;i++){
+    const x=i%n,y=Math.floor(i/n);
+    if(channel==="normal"){
+      const dx=heights[wrap(x+1,y)]-heights[wrap(x-1,y)],dy=heights[wrap(x,y+1)]-heights[wrap(x,y-1)];
+      const k=127/Math.hypot(dx,dy,1);
+      pixels.set([128+k*dx,128+k*dy,128+k,255],4*i);
+    }else{
+      const light=clampedTone(232-heights[i]*19);
+      pixels.set([light,light,light,255],4*i);
+    }
+  }
+  function clampedTone(v){return Math.min(255,Math.max(0,Math.round(v)));}
+  const tex=new T.DataTexture(pixels,n,n);
+  tex.generateMipmaps=true;tex.minFilter=T.LinearMipmapLinearFilter;tex.magFilter=T.LinearFilter;
+  tex.needsUpdate=true;
+  return tex;
+}
+// The artwork is the front of its support. An extra front only 0.08 mm
+// behind it can win the depth test across whole tiles of a distant print.
+// Keep the back and all four physical edges, including in shadow passes.
+function openSupport(w,h,d){
+  const geo=new T.BoxGeometry(w,h,d);
+  const front=geo.groups.find(group=>group.materialIndex===4);
+  const indices=geo.index.array;
+  geo.setIndex([...indices.slice(0,front.start),...indices.slice(front.start+front.count)]);
+  geo.clearGroups();
+  return geo;
+}
 
 function putMesh(group,name,geometry,material) {
   const mesh=new T.Mesh(geometry,material);
@@ -83,10 +134,27 @@ function panel(w,h,z,tile) {
   return g;
 }
 
+// Bring a join, the cut opening and a portion of the image into one shot.
+// Compute this in artwork space so it also works on returns and rotated pieces.
+export function mountCorner(g,s,aspect) {
+  const reach=s.right-s.w/2,rise=s.top-s.h/2;
+  const x=s.w/2+reach*.4,y=s.h/2+rise*.36;
+  const distance=Math.max(.205,(rise+.085)*1.21,(reach+.085)*1.21/Math.max(.15,aspect));
+  const at=g.localToWorld(new T.Vector3(x,y,s.faceZ));
+  const eye=g.localToWorld(new T.Vector3(x-distance*.36,y-distance*.18,s.frontZ+distance));
+  return {eye,at};
+}
+
 export function mountRenderer(renderer,onTextureLoad,westWindow) {
   const textures=new Map(), loader=new T.ImageLoader(), anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),8);
   function map(kind,channel) {
     const key=kind+"-"+channel;
+    if(!textures.has(key) && ["hammer","sand","reed"].includes(kind)){
+      const texture=relief(kind,channel);
+      if(channel==="color")texture.colorSpace=T.SRGBColorSpace;
+      texture.wrapS=texture.wrapT=T.RepeatWrapping;
+      texture.anisotropy=anisotropy;textures.set(key,texture);
+    }
     if(!textures.has(key)) {
       const file=kind==="brocade" && channel!=="color" ? key+".webp" : "mount/"+key+".webp";
       const swatch=document.createElement("canvas");
@@ -111,7 +179,7 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
   }
   function surface(kind,strength) {
     if(!kind)return {};
-    const props={map:map(kind,"color"),normalMap:map(kind,"normal"),normalScale:new T.Vector2(strength,strength)};
+    const props={map:map(kind,"color"),normalMap:map(kind==="mottled-paper"?"cotton":kind,"normal"),normalScale:new T.Vector2(strength,strength)};
     if(kind==="brocade" || kind==="floral-twill" || Object.values(woodMaps).includes(kind))props.roughnessMap=map(kind,"rough");
     return props;
   }
@@ -144,24 +212,29 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     };
     return m;
   }
+  function matFinish(name,color,vertices=false){
+    const kind=matScans[name];
+    const m=["brocade","plain-silk","floral-twill"].includes(kind) ? cloth(kind,color) :
+      new T.MeshStandardMaterial({...surface(kind,kind==="linen"?.8:.34),color,roughness:.96});
+    m.vertexColors=vertices;
+    return m;
+  }
   function boxInterior(g,s) {
-    const width=s.innerW,height=s.innerH,kind=s.matMaterial==="亞麻" ? "linen" : "cotton";
-    const backing=new T.MeshStandardMaterial({...surface(kind,.45),color:s.matColor,roughness:.95});
-    putMesh(g,"box-backboard",panel(width,height,s.boxFloorZ,period[kind]),backing);
+    const width=s.innerW,height=s.innerH;
+    putMesh(g,"box-backboard",panel(width,height,s.boxFloorZ,matPitch(s.matMaterial,s.matScale)),matFinish(s.matMaterial,s.matColor));
     // Ring normals on the interior face point into the cavity; offset the joints by 0.2 mm.
     const lining=.0002, returnDepth=s.glassZ-s.boxFloorZ;
     putMesh(g,"box-liner",mitredRing(width+2*lining,height+2*lining,lining,returnDepth,s.boxFloorZ,
-      [[0,1],[1,1],[1,0]],period[kind]),new T.MeshStandardMaterial({
-        ...surface(kind,.42),color:s.linerColor,roughness:.94,vertexColors:true}));
+      [[0,1],[1,1],[1,0]],matPitch(s.linerMaterial,s.matScale)),matFinish(s.linerMaterial,s.linerColor,true));
     if(s.floatLift>0) {
       const inset=Math.min(.018,s.w*.07,s.h*.07);
-      const block=putMesh(g,"box-spacer",new T.BoxGeometry(s.w-2*inset,s.h-2*inset,s.floatLift),
+      const block=putMesh(g,"box-spacer",openSupport(s.w-2*inset,s.h-2*inset,s.floatLift),
         new T.MeshStandardMaterial({color:s.matColor,roughness:.96}));
       block.position.z=s.boxFloorZ+s.floatLift/2;
     }
-    const edge=putMesh(g,"artwork-support",new T.BoxGeometry(s.w,s.h,s.paperThickness),
+    const edge=putMesh(g,"artwork-support",openSupport(s.w,s.h,s.paperThickness),
       new T.MeshStandardMaterial({color:0xc8bca6,roughness:.91}));
-    edge.position.z=s.faceZ-s.paperThickness/2-.00008;
+    edge.position.z=s.faceZ-s.paperThickness/2;
     const margin=Math.max(s.matLeft,s.matRight,s.matTop,s.matBottom);
     if(margin>0 && s.floatLift>0) {
       const spread=Math.min(margin/5,.0017+s.floatLift*.42);
@@ -226,12 +299,7 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
         new T.MeshStandardMaterial({color:0x383b3a,metalness:.42,roughness:.74}));
       cleat.position.z=s.panelWallZ+s.wallStandoff/2;
     }
-    const geo=new T.BoxGeometry(s.w,s.h,t);
-    // The image itself closes the front face. Omitting the coincident solid face keeps thin panels clear at a distance.
-    const front=geo.groups.find(group=>group.materialIndex===4);
-    const indices=geo.index.array;
-    geo.setIndex([...indices.slice(0,front.start),...indices.slice(front.start+front.count)]);
-    geo.clearGroups();
+    const geo=openSupport(s.w,s.h,t);
     const edge=new T.MeshStandardMaterial({color:s.boardEdgeColor,roughness:metal ? .56 : ply ? .80 : .97,metalness:metal ? .19 : 0});
     if(metal || ply) {
       const uniforms={panelThickness:{value:t},panelSkin:{value:Math.min(.0003,t*.12)}};
@@ -276,10 +344,10 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     // A solid support is visible along the edges when the work is hung without a frame.
     if(s.isBox)boxInterior(g,s);
     else {
-      const boardDepth=Math.max(.0004,faceZ-backZ-.0006);
-      const board=putMesh(g,"artwork-support",new T.BoxGeometry(w,h,boardDepth),
+      const boardDepth=Math.max(.0004,faceZ-backZ);
+      const board=putMesh(g,"artwork-support",openSupport(w,h,boardDepth),
         new T.MeshStandardMaterial({color:mat ? s.matColor : "#a49a82",roughness:.9}));
-      board.position.z=faceZ-.0005-boardDepth/2;
+      board.position.z=faceZ-boardDepth/2;
     }
     if(s.isMirror) {
       const kind=weaveMaps[s.silkPattern],pitch=period[kind], silk=cloth(kind,s.silkColor);
@@ -299,12 +367,23 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
         base.position.z=z-.00015-skin/2;
       }
     } else if((s.matLeft || s.matRight || s.matTop || s.matBottom) && !s.isBox) {
-      const kind=s.matMaterial==="亞麻" ? "linen" : "cotton";
-      const material=new T.MeshStandardMaterial({...surface(kind,kind==="linen" ? .8 : .3),color:s.matColor,
-        roughness:.96,vertexColors:true});
-      const margins=[s.matLeft,s.matRight,s.matTop,s.matBottom].filter(x=>x>0);
-      const bevel=Math.min(.0033,Math.min(...margins)*.46);
-      putMesh(g,"matboard",cutMat(s,period[kind],bevel),material);
+      // Two separately cut bevels. The lower board sits inside the outer
+      // opening. Keep the front of both layers below the glazing rebate.
+      const edge=s.linerWidth;
+      const zRoom=Math.max(0,(s.glazing==="無罩"?s.frontZ:s.glassZ)-s.faceZ-.00025);
+      const thickness=Math.min(s.matBevel,zRoom/(edge?2:1));
+      function cut(name,spec,material,color){
+        const margins=[spec.matLeft,spec.matRight,spec.matTop,spec.matBottom].filter(x=>x>0);
+        if(!margins.length)return 0;
+        const bevel=Math.min(thickness,Math.min(...margins)*.46);
+        putMesh(g,name,cutMat(spec,matPitch(material,s.matScale),bevel),matFinish(material,color,true));
+        return bevel;
+      }
+      const raised=edge?cut("mat-liner",{...s,matTop:edge,matBottom:edge,matLeft:edge,matRight:edge},
+        s.linerMaterial,s.linerColor):0;
+      cut("matboard",{...s,w:s.w+2*edge,h:s.h+2*edge,faceZ:s.faceZ+raised,
+        matTop:s.matTop-edge,matBottom:s.matBottom-edge,matLeft:s.matLeft-edge,matRight:s.matRight-edge},
+        s.matMaterial,s.matColor);
     }
     if(f)frameRail(g,s);
     if(s.frameX || s.frameY) {
@@ -320,10 +399,13 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     const metal=s.frame==="金屬框",film=s.surfaceCover==="包膜",gloss=s.surfaceSheen;
     const wood=woodMaps[s.woodSpecies];
     const filmMaps={"素色":null,"髮絲紋":"brush","木紋":wood,"織紋":"linen"};
-    const kind=film ? filmMaps[s.filmPattern] : (metal ? "brush" : wood);
-    const metalRough={"鋁合金":.70,"黃銅":.63,"不鏽鋼":.53}[s.metalFinish];
+    const grain={"原材紋理":metal?"brush":wood,"細直木紋":"ash","寬木紋":"walnut","髮絲紋":"brush",
+      "霧砂":"sand","槌目":"hammer","細凹槽":"reed","素面":null};
+    const kind=film ? filmMaps[s.filmPattern] : grain[s.railTexture];
+    const tile=(period[kind] || [1,1]).map(v=>v*s.railScale*(film?1:s.railTexture==="細直木紋"?.48:s.railTexture==="寬木紋"?1.7:1));
+    const metalRough={"鋁合金":.70,"黃銅":.63,"不鏽鋼":.53,"黑鈦":.55,"紅銅":.61,"香檳鋁":.68}[s.metalFinish];
     const roughTop=metal && !film ? metalRough : .89;
-    const m=new T.MeshPhysicalMaterial({...surface(kind,film ? .24 : (metal ? .38 : .51)),
+    const m=new T.MeshPhysicalMaterial({...surface(kind,film ? .24 : ["reed","hammer"].includes(kind) ? .95 : (metal ? .38 : .51)),
       color:s.frameColor,vertexColors:true,roughness:roughTop-(roughTop-.13)*gloss,
       metalness:film ? (kind==="brush" ? .58 : .02) : metal ? .88 : .025,
       clearcoat:film ? .54+.42*gloss : metal ? .06 : .15+.47*gloss,
@@ -339,7 +421,7 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
       `);
     };
     putMesh(g,"frame-rail",mitredRing(s.width,s.height,f,depth,backZ,
-      frameProfiles[s.profile],period[kind]||[1,1],s.profile==="浮框"),m);
+      frameProfiles[s.profile],tile,s.profile==="浮框"),m);
   }
   function scroll(g,s) {
     const sw=s.scrollWidth, h=s.h, z=s.faceZ-.0013, top=s.head, foot=s.foot;

@@ -1,4 +1,4 @@
-import {directNavigation} from "./direct-navigation.js?v=lobby93";
+import {directNavigation} from "./direct-navigation.js?v=walls95";
 const storageKey="virtual-gallery.visitor-controls";
 const defaults={keyboard:1,joystick:1,landmarks:true,welcomed:false};
 export const preferences={...defaults};

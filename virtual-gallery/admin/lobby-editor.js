@@ -1,23 +1,37 @@
 import * as T from "../vendor/three.module.js";
-import {createLobby} from "../lobby.js?v=lobby93";
+import {mountCorner} from "../mount-render.js?v=walls95";
+import {createLobby} from "../lobby.js?v=walls95";
 import {wallPoint,wallByName} from "../lobby-walls.js?v=lobby93";
 
 // Use the actual lobby, including its furniture. All editing takes place in
 // wall coordinates, so the same gesture also works on the curved returns.
 export function gallery(host,works,onPick,onMove,unused,tools){
-  const wall=wallByName.get(works[0]?.room || tools.room);
+  let wall=wallByName.get(tools.room || works[0]?.room);
   if(!wall)throw Error("請選擇大廳牆面。");
   host.replaceChildren();
   const viewer=createLobby(host,[],()=>{},{startZone:"lobby",works,directoryState:"ready",editor});
-  return {...viewer.editView,dispose:()=>viewer.dispose(true),setPaused:viewer.setPaused};
+  return {...viewer.editView,dispose(){viewer.editView.cancelTransfer();viewer.dispose(true);},setPaused:viewer.setPaused};
 
-  function editor({canvas,camera,artwork,listen,invalidate}){
+  function editor({canvas,camera,artwork,listen,invalidate,interior,architecture}){
     canvas.setAttribute("aria-label",wall.name+"，拖空牆轉身，在位置面板拖作品調整掛位，雙指或滾輪縮放視角");
     canvas.removeAttribute("aria-keyshortcuts");
     const entries=artwork?.entries || [],ray=new T.Raycaster();
     const rulers=entries.length && tools.makeRulers(T,host,works,entries.map(e=>e.g),camera);
-    const right=new T.Vector3(Math.cos(wall.yaw),0,-Math.sin(wall.yaw));
-    const normal=new T.Vector3(Math.sin(wall.yaw),0,Math.cos(wall.yaw));
+    const transfer=entries.length ? tools.wallTransfer({
+      host,canvas,camera,works,cast:e=>cast(e).ray,refresh:sync,canMove:tools.canMove,
+      selected:()=>selected,select(i){selected=i;wall=entries[i].w;rulers.select(i);invalidate();},
+      commit:onMove,obstruction:occluded
+    }) : null;
+    // Ignore recessed trim at the target itself, but never hang through a partition.
+    function occluded(distance){
+      const hit=ray.intersectObject(architecture,true)[0];
+      return hit && hit.distance<distance-.14;
+    }
+    function constrain(){
+      const p=camera.position;
+      const safe=interior.constrainLobbyStep(p.x,p.z,p.x,p.z);
+      p.set(T.MathUtils.clamp(safe.x,-5.48,5.48),T.MathUtils.clamp(p.y,.22,3.4),T.MathUtils.clamp(safe.z,-9.56,5.6));
+    }
     const pointers=new Map();
     let selected=0,drag,pinch;
     // Turn around the viewer’s eye, independent of hanging coordinates.
@@ -42,13 +56,15 @@ export function gallery(host,works,onPick,onMove,unused,tools){
       camera.updateProjectionMatrix();camera.updateMatrixWorld(true);invalidate();
     }
     function frame(close=false,side=false){
-      const a=close && works[selected], b=a && tools.bounds(a);
+      transfer?.cancel();
+      const a=close && works[selected], b=a && tools.envelope(tools.members(works,a));
       const x=b?(b.left+b.right)/2:0, y=b?(b.bottom+b.top)/2:wall.top/2;
       const size=b?Math.max(b.top-b.bottom,(b.right-b.left)/camera.aspect,.34):
         Math.max(wall.top,wall.width/camera.aspect);
       const distance=Math.min(wall.retreat,size*(side ? .65 : 1)+.24);
       const shift=side?Math.min(1.1,distance*.65)*(x>0?-1:1):0;
       camera.position.copy(wallPoint(wall,x+shift,y,distance));
+      constrain();
       const point=wallPoint(wall,x,y,.10+(a?.z||0));
       camera.lookAt(point.x,point.y,point.z);
       camera.zoom=1;
@@ -57,7 +73,7 @@ export function gallery(host,works,onPick,onMove,unused,tools){
     }
     function focus(i){
       if(!entries[i])return;
-      selected=i;rulers.select(i);frame();
+      selected=i;wall=entries[i].w;rulers.select(i);frame();
     }
     function cast(e){
       const rect=canvas.getBoundingClientRect();
@@ -65,6 +81,7 @@ export function gallery(host,works,onPick,onMove,unused,tools){
       return ray;
     }
     function onPlane(e,depth){
+      const normal=new T.Vector3(Math.sin(wall.yaw),0,Math.cos(wall.yaw));
       const plane=new T.Plane().setFromNormalAndCoplanarPoint(normal,new T.Vector3().copy(wallPoint(wall,0,0,depth)));
       return cast(e).ray.intersectPlane(plane,new T.Vector3());
     }
@@ -75,7 +92,7 @@ export function gallery(host,works,onPick,onMove,unused,tools){
       const after=onPlane(point,.1);
       // A wall behind the viewer, or almost edge-on, is not a safe zoom anchor.
       if(before && after && before.distanceTo(camera.position)<wall.retreat*2){
-        camera.position.add(before.sub(after));project();
+        camera.position.add(before.sub(after));constrain();project();
       }
     }
     listen(canvas,"wheel",e=>{
@@ -91,30 +108,33 @@ export function gallery(host,works,onPick,onMove,unused,tools){
       if(!artwork)return;
       artwork.sync();rulers.dirty();invalidate();
     }
-    function end(cancel=false){
-      const d=drag; drag=null;
+    function end(cancel=false,event){
+      const d=drag;drag=null;
       if(!d)return;
-      if(!d.move){
-        if(!cancel && !d.moved && d.a)onPick(d.a);
-        return;
+      if(d.move && d.moved && !cancel){transfer.finish(event);return;}
+      if(d.move){transfer.cancel();rulers.select(selected);invalidate();}
+      if(cancel || d.moved)return;
+      if(transfer?.aiming){transfer.tap(event);return;}
+      if(d.a){
+        selected=d.index;wall=entries[selected].w;rulers.select(selected);invalidate();onPick(d.a);
       }
-      if(cancel){d.move?.(0,0);sync();return;}
-      if(d.moved)onMove(d.a,d.members);
-      else onPick(d.a);
     }
+    listen(window,"blur",()=>{end(true);pointers.clear();pinch=null;});
+    listen(window,"keydown",e=>{
+      if(e.key==="Escape"){end(true);transfer?.cancel();}
+    });
     listen(canvas,"pointerdown",e=>{
       if(e.button!==0)return;
       canvas.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId,e);
       if(pointers.size>1){end(true);pinch=pair();return;}
-      const hit=artwork && cast(e).intersectObjects(artwork.targets,false)[0];
-      if(!hit){drag={event:e};return;}
-      selected=artwork.targets.indexOf(hit.object);
-      const {a,mount}=entries[selected],depth=.07+(a.z||0)+mount.userData.spec.frontZ;
-      const members=tools.members(works,a);
-      rulers.select(selected);invalidate();
-      drag={a,members,depth,start:onPlane(e,depth),event:e,
-        move:tools.canMove()?tools.movement(members,wall.width/2,wall.top,wall.bottom):null};
+      const hit=!transfer?.aiming && artwork && cast(e).intersectObjects(artwork.targets,false)[0];
+      if(!hit || occluded(hit.distance)){drag={event:e};return;}
+      const index=artwork.targets.indexOf(hit.object),a=entries[index].a;
+      drag={a,index,event:e,move:tools.canMove()};
+      if(drag.move){
+        rulers.select(index);invalidate();transfer.begin(index,hit.point);
+      }
     });
     listen(canvas,"pointermove",e=>{
       if(!pointers.has(e.pointerId))return;
@@ -124,18 +144,14 @@ export function gallery(host,works,onPick,onMove,unused,tools){
       }
       if(!drag)return;
       if(!drag.move){look(e);return;}
-      if(!drag.start)return;
-      if(!drag.moved && Math.hypot(e.clientX-drag.event.clientX,e.clientY-drag.event.clientY)<3)return;
-      const p=onPlane(e,drag.depth);
-      if(!p)return;
-      const delta=p.sub(drag.start);
+      if(!drag.moved && Math.hypot(e.clientX-drag.event.clientX,e.clientY-drag.event.clientY)<4)return;
       drag.moved=true;
-      drag.move(delta.dot(right),delta.y);sync();
+      transfer.move(e);
     });
     for(const type of ["pointerup","pointercancel","lostpointercapture"])listen(canvas,type,e=>{
       if(!pointers.delete(e.pointerId))return;
       pinch=pointers.size>1?pair():null;
-      end(type!=="pointerup");
+      end(type!=="pointerup",e);
     });
     function update(id,work,rebuild=false){
       const e=entries.find(item=>item.a.id===id);
@@ -146,13 +162,23 @@ export function gallery(host,works,onPick,onMove,unused,tools){
       sync();
     }
     return {
-      draw(){if(rulers)rulers.draw();},resize:()=>frame(),focus,
+      draw(){if(rulers)rulers.draw();},resize:()=>frame(),focus,wholeWall:()=>frame(),cancelTransfer:()=>transfer?.cancel(),
       updateLight:update,updateMount:(id,work)=>update(id,work,true),
-      inspectMountEdge(id){selected=works.findIndex(a=>a.id===id);frame(true,true);},
+      inspectMountEdge(id){
+        const i=entries.findIndex(e=>e.a.id===id);
+        if(i<0)return;
+        selected=i;
+        const {g,mount,w}=entries[i],spec=mount.userData.spec;
+        wall=w;
+        if(spec.isBoard){frame(true,true);return;}
+        const {eye,at}=mountCorner(g,spec,camera.aspect);
+        camera.position.copy(eye);constrain();
+        camera.zoom=1;camera.fov=64;camera.lookAt(at);project();
+      },
       updatePlacements(list){
         for(const work of list){
           const a=works.find(o=>o.id===work.id);
-          if(a)for(const key of ["x","y","z","rotate"])a[key]=work[key];
+          if(a)for(const key of ["x","y","z","rotate","room","wall","groupId"])a[key]=work[key];
         }
         sync();
       }

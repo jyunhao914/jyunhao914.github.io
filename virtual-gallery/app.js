@@ -1,7 +1,7 @@
 import {lobbyId} from "./lobby-walls.js?v=lobby93";
 import {relatedSections,wing} from "./sections.js?v=studio85";
-import {lobbyPage} from "./lobby-page.js?v=lobby93";
-import {visitorGuide} from "./visitor-controls.js?v=turn94";
+import {lobbyPage} from "./lobby-page.js?v=walls95";
+import {visitorGuide} from "./visitor-controls.js?v=walls95";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=sync92";
 
 const $ = (id) => document.getElementById(id),
@@ -614,7 +614,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden)syncLobby(
 let collectionReady=false;
 const doors=[];
 let incomingDoor;
-function loadRoomRenderer() {return import("./gallery.js?v=turn94");}
+function loadRoomRenderer() {return import("./gallery.js?v=walls95");}
 const lobby=lobbyPage(door=>{
   incomingDoor=door;
   openRoom(door.show,door.room);

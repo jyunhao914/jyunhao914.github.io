@@ -1,5 +1,5 @@
 import {beginGoogle,googleLogin,driveLogout,access} from "./cloud.js?v=turn94";
-import { login } from "./storage.js?v=turn94";
+import { login } from "./storage.js?v=walls95";
 import { authorize, restore, signOut, accessToken, deviceSaveFailed, keys } from "./oauth.js?v=frame86";
 const $ = (id) => document.getElementById(id);
 let studio;
@@ -10,11 +10,11 @@ async function show(value,provider) {
   $("open-note").textContent="正在讀取私人作品庫…";
   $("open-progress").hidden=false;
   $("login").classList.add("loading");
-  studio=await import("./studio.js?v=turn94");
+  studio=await import("./studio.js?v=walls95");
   $("login").hidden = true;
   if(access.owner){
     $("team").hidden=false;
-    $("team").onclick=async()=>{const {openTeam}=await import("./team.js?v=turn94");openTeam(studio.saveBeforeLogout);};
+    $("team").onclick=async()=>{const {openTeam}=await import("./team.js?v=walls95");openTeam(studio.saveBeforeLogout);};
   }
   $("logout").hidden = false;
   $("status").textContent = deviceSaveFailed ? "已登入，瀏覽器未允許記住裝置。" : "草稿已儲存";

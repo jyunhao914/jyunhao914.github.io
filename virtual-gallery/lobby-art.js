@@ -1,5 +1,5 @@
 import * as T from "./vendor/three.module.js";
-import {mountRenderer,disposeMount} from "./mount-render.js?v=frame86";
+import {mountRenderer,disposeMount} from "./mount-render.js?v=walls95";
 import {makeLabel,placeLabels} from "./wall-label.js?v=real82";
 import {wallByName,wallPoint} from "./lobby-walls.js?v=lobby93";
 
@@ -56,15 +56,18 @@ export function hangLobby(scene,renderer,works,invalidate){
     hit.scale.set(s.width,s.height,1);
     hit.position.set((s.left+s.right)/2,(s.bottom+s.top)/2,s.frontZ+.001);
   }
-  for(const [i,a] of works.entries()){
-    const w=wallByName.get(a.room);
-    if(!w)continue;
+  function track(w){
     if(!byWall.has(w)){
       const rail=new T.Group();rail.position.set(w.x,0,w.z);rail.rotation.y=w.yaw;root.add(rail);
       block(rail,"lobby-hanging-track",0,w.top+.045,.014,w.width,.023,.026);
       byWall.set(w,{rail,list:[]});
     }
-    const {rail,list}=byWall.get(w);
+    return byWall.get(w);
+  }
+  for(const [i,a] of works.entries()){
+    const w=wallByName.get(a.room);
+    if(!w)continue;
+    const {rail}=track(w);
     const g=new T.Group();g.name="lobby-mounted-work";g.userData.wallYaw=w.yaw;root.add(g);
     const tex=texture(a);
     const face=new T.Mesh(new T.PlaneGeometry(),new T.MeshStandardMaterial({
@@ -76,7 +79,7 @@ export function hangLobby(scene,renderer,works,invalidate){
     const plaque=makeLabel(a,i+1,font,lines,textures);
     const wires=[-1,1].map(()=>block(rail,"lobby-picture-wire",0,0,.034,.0028,1,.0028));
     const entry={a,g,w,face,hit,plaque,wires,tex};
-    makeMount(entry);g.add(face,hit,plaque);list.push(entry);targets.push(hit);entries.push(entry);
+    makeMount(entry);g.add(face,hit,plaque);targets.push(hit);entries.push(entry);
   }
   function align(entry){
     const {a,g,w,mount,wires}=entry;
@@ -97,8 +100,21 @@ export function hangLobby(scene,renderer,works,invalidate){
     });
   }
   function sync(){
-    entries.forEach(align);
-    for(const [w,{list}] of byWall)placeLabels(list,w.width/2,w.width/2,w.top);
+    for(const {list} of byWall.values())list.length=0;
+    for(const entry of entries){
+      const w=wallByName.get(entry.a.room),{rail,list}=track(w);
+      if(entry.w!==w){
+        entry.w=w;
+        entry.g.userData.wallYaw=w.yaw;
+        rail.add(...entry.wires);
+      }
+      list.push(entry);
+      align(entry);
+    }
+    for(const [w,{list,rail}] of byWall){
+      rail.visible=!!list.length;
+      if(list.length)placeLabels(list,w.width/2,w.width/2,w.top);
+    }
     root.updateMatrixWorld(true);invalidate();
   }
   sync();

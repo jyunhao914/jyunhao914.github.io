@@ -1,23 +1,25 @@
+import {wallTransfer} from "./wall-transfer.js?v=walls95";
+import {arrangeWall} from "./arrange-wall.js?v=walls95";
 import {access} from "./cloud.js?v=turn94";
 import {lobbyId,wallByName,wallCaption} from "../lobby-walls.js?v=lobby93";
 import {lobbyIssues} from "./lobby-placement.js?v=lobby93";
-import {detailButton} from "./mount-detail.js?v=collection90";
-import {watchDisplay} from "./display-status.js?v=turn94";
+import {detailButton} from "./mount-detail.js?v=walls95";
+import {watchDisplay} from "./display-status.js?v=walls95";
 import {copyDraft,mergeDraft,resolveDraftConflicts} from "./draft-merge.js?v=sync89";
 import {samePublication} from "./publication.js?v=sync92";
-import {showRoster} from "./show-roster.js?v=collection90";
-import {resolveMount} from "./auto-mount.js?v=frame86";
+import {showRoster} from "./show-roster.js?v=walls95";
+import {resolveMount} from "./auto-mount.js?v=walls95";
 import { exhibitionCheck } from "./exhibition-check.js?v=lobby93";
-import { mountEditor, paintWallMount } from "./mount-editor.js?v=lobby93";
-import { mountTemplates } from "./mount-templates.js?v=frame86";
-import {editCopy,collect,ready,attributes,discipline,disciplines} from "./collection.js?v=collection90";
-import * as wallTools from "./wall-tools.js?v=lobby93";
+import { mountEditor, paintWallMount } from "./mount-editor.js?v=walls95";
+import { mountTemplates } from "./mount-templates.js?v=walls95";
+import {editCopy,collect,ready,attributes,discipline,disciplines} from "./collection.js?v=walls95";
+import * as wallTools from "./wall-tools.js?v=walls95";
 import {roomSize} from "../room-size.js?v=frame86";
 import { artworkList, artworkDetail } from "./art-preview.js?v=actions88";
-import { bindInventory, inventoryMarkup } from "./desk-inventory.js?v=lobby93";
-import { addToExhibition, moveToRoom, roomChoices, defaultRoom } from "./inventory-placement.js?v=lobby93";
-import { state, post, versions, exhibition, latestDraft, acceptVersion } from "./storage.js?v=turn94";
-import { publicationController } from "./publication-controller.js?v=turn94";
+import { bindInventory, inventoryMarkup } from "./desk-inventory.js?v=walls95";
+import { addToExhibition, moveToRoom, roomChoices, defaultRoom } from "./inventory-placement.js?v=walls95";
+import { state, post, versions, exhibition, latestDraft, acceptVersion } from "./storage.js?v=walls95";
+import { publicationController } from "./publication-controller.js?v=walls95";
 const $ = (s) => document.querySelector(s),
   app = $("#app"),
   status = $("#status"), saveState=$("#save-state");
@@ -192,6 +194,10 @@ function flush() {
   return saving;
 }
 function changed() {
+  if(undoRow){
+    undoRow=null;
+    app.querySelector('[data-act="undoRow"]')?.remove();
+  }
   dirty=true;
   generation++;
   if(saving || saveFailed) {
@@ -456,7 +462,7 @@ function mountedPreview(host,a,allow3D=false){
       }
       toggle.disabled=true;
       try{
-        const {gallery}=await import("../gallery.js?v=turn94");
+        const {gallery}=await import("../gallery.js?v=walls95");
         if(!host.isConnected)return;
         const stage=document.createElement("div");
         stage.id="stage";host.prepend(stage);
@@ -632,8 +638,8 @@ function library() {
     openMount.onclick=()=>{
       const target=destination();
       try{
-        const modified=addToExhibition(target,a,membersFor(target));
-        if(modified)changed();
+        const before=membersFor(target), modified=addToExhibition(target,a,before,null,null,autoRows.has(target.id));
+        if(modified){reflowAfter(target,before);changed();}
       }catch(error){alert(error.message);return;}
       sid=target.id;
       openPlacement(a.id);
@@ -980,10 +986,11 @@ function manage() {
     $("#check-list").replaceChildren(...rows);
   }
   function refreshRoster() {
-    showRoster($("#show-roster"),s,membersFor(s),{
+    const previous=membersFor(s);
+    showRoster($("#show-roster"),s,previous,{
       open:openPlacement,edit:workId=>editWork(workId,s),add:()=>resolvePublication("works"),
       refresh:()=>{
-        changed();
+        reflowAfter(s,previous);changed();
         const selected=new Set(s.ids);
         for(const el of $("#members").querySelectorAll("input"))el.checked=selected.has(el.value);
         updateOverview();
@@ -1031,8 +1038,10 @@ function manage() {
     label.append(choice,caption);
     $("#members").append(label);
     choice.onchange=()=>{
-      if(choice.checked){try {addToExhibition(s,a,membersFor(s),null);}catch(error){choice.checked=false;alert(error.message);return;}}
+      const previous=membersFor(s);
+      if(choice.checked){try {addToExhibition(s,a,previous,null,null,autoRows.has(s.id));}catch(error){choice.checked=false;alert(error.message);return;}}
       else s.ids=s.ids.filter(i=>i!==a.id);
+      reflowAfter(s,previous);
       changed();
       updateOverview();
       refreshRoster();
@@ -1149,6 +1158,36 @@ function membersFor(s) {
   const library=new Map(db.arts.map(art=>[art.id,art]));
   return s.ids.map(id=>resolveMount({...library.get(id),...s.layout?.[id]}));
 }
+// Reflow is opt-in per exhibition for the current editing session. Never run it
+// on load, on publication, or in response to a camera gesture.
+const autoRows=new Set(),rowLevels=new Map();
+const rowKey=(s,a)=>JSON.stringify([s.id,a.room,a.wall]);
+const rowLevel=(s,a)=>rowLevels.get(rowKey(s,a))??1.55;
+let undoRow;
+function applyRow(s,works,anchor,mode,level=rowLevel(s,anchor)){
+  const moves=arrangeWall(works,anchor,s.id===lobbyId,mode,level);
+  const before=[];
+  for(const {id,x,y} of moves){
+    const a=works.find(w=>w.id===id);
+    if(Math.abs(x-a.x)<.000005 && Math.abs(y-a.y)<.000005)continue;
+    const original=s.layout[id];
+    before.push({id,existing:!!original,fields:["x","y","reviewed"].map(key=>[key,original?.[key]])});
+    Object.assign(s.layout[id]??={},{x,y,reviewed:false});
+  }
+  return before;
+}
+function reflowAfter(s,before){
+  if(!autoRows.has(s.id))return;
+  const now=membersFor(s),affected=new Map();
+  for(const [list,other] of [[now,before],[before,now]]){
+    for(const a of list)if(!other.some(b=>a.id===b.id && a.room===b.room && a.wall===b.wall))
+      affected.set(JSON.stringify([a.room,a.wall]),a);
+  }
+  for(const a of affected.values()){
+    try{applyRow(s,now,a);}
+    catch(e){alert("已保留掛位，無法自動排列。"+e.message);}
+  }
+}
 function layout(keepScene=false) {
   if(!db.shows.length)sid=lobbyDraft().id;
   let s = show();
@@ -1200,7 +1239,7 @@ function layout(keepScene=false) {
     '<div class="desk-tool-tabs" role="tablist" aria-label="佈展工具">'+toolButtons+'</div>'+
     '<div id="layout-inspector" role="region" aria-label="佈展工具內容" tabindex="-1"><section id="desk-panel-inventory" class="inventory" role="tabpanel" aria-labelledby="desk-tab-inventory" data-desk-panel="inventory">'+
     inventoryMarkup+'</section><div id="form"></div></div></div></div>';
-  const wallNames=["北牆","西牆","南牆","東牆"];
+  const wallNames=isLobby?[]:["展牆 A","展牆 B","展牆 C","展牆 D"];
   function changeWall(name){
     if(name===lobbyWall)return;
     lobbyWall=name;aid=works.find(w=>w.room===name)?.id;
@@ -1230,8 +1269,8 @@ function layout(keepScene=false) {
       const anchor=a ?? (needsSelection && inventoryBrowser.preferred===chosen ? works[0] : null);
       if(!work)return;
       const existing=s.ids.includes(chosen);
-      const modified=existing ? moveToRoom(s,works,chosen,room) : addToExhibition(s,work,works,anchor,room);
-      if(modified)changed();
+      const modified=existing ? moveToRoom(s,works,chosen,room) : addToExhibition(s,work,works,anchor,room,autoRows.has(s.id));
+      if(modified){reflowAfter(s,works);changed();}
       deskTool="position";
     }catch(error){alert(error.message);return;}
     if(needsSelection && chosen===inventoryBrowser.preferred)
@@ -1255,9 +1294,10 @@ function layout(keepScene=false) {
     deskTool=key;
     $(".hanging-desk").dataset.tool=key;
     const allowMove=key==="position" || key==="inventory";
+    if(!allowMove)viewer?.cancelTransfer?.();
     const gestures=$(".desk-gesture");
     gestures.textContent=mode==="3D"
-      ? "拖空牆轉身"+(a ? (allowMove?"　拖作品移動":"　點作品選取"):"")+"　"+(matchMedia("(pointer:coarse)").matches?"雙指":"滾輪")+"拉近拉遠"
+      ? "拖空牆轉身"+(a ? (allowMove?"　拖作品可跨牆":"　點作品選取"):"")+"　"+(matchMedia("(pointer:coarse)").matches?"雙指":"滾輪")+"拉近拉遠"
       : (allowMove && a?"拖作品調整掛位　":"")+"切回 3D 可轉身";
     gestures.hidden=!a&&!isLobby;
     $("#layout-inspector").dataset.tool=key;
@@ -1308,7 +1348,7 @@ function layout(keepScene=false) {
     const next=works.find(w=>w.id===chosen);
     aid=chosen;
     if(viewer && next && next.room===a?.room) {
-      viewer.focus(works.filter(w=>w.room===next.room).indexOf(next));
+      viewer.focus((isLobby?works:works.filter(w=>w.room===next.room)).indexOf(next));
       layout(true);
     } else render();
   }
@@ -1360,7 +1400,7 @@ function layout(keepScene=false) {
       if(mode==="3D"){
         surface.innerHTML='<div id="stage"><span class="stage-loading">正在開啟大廳…</span></div>';
         const t=token;
-        import("./lobby-editor.js?v=turn94").then(({gallery})=>{
+        import("./lobby-editor.js?v=walls95").then(({gallery})=>{
           if(t===token)viewer=gallery($("#stage"),[],null,null,null,{room:lobbyWall});
         }).catch(e=>{if(t===token){error(e);mode="2D";render();}});
       }else{
@@ -1377,6 +1417,7 @@ function layout(keepScene=false) {
   wall = a.wall;
   let nearby = works.filter((o) => o.room === room),
     same = nearby.filter((o) => o.wall === wall);
+  const visibleWorks=isLobby?works:nearby;
   function patch(i, obj) {
     Object.assign((s.layout[i] ??= {}),{reviewed:false},obj);
     const index=works.findIndex(w=>w.id===i), work=works[index];
@@ -1408,7 +1449,7 @@ function layout(keepScene=false) {
   }
   const currentGap=rowSize().currentGap;
   function savePositions(list) {
-    for (const o of list)patch(o.id,{x:+o.x.toFixed(5),y:+o.y.toFixed(5)});
+    for (const o of list)patch(o.id,{room:o.room,wall:o.wall,x:+o.x.toFixed(5),y:+o.y.toFixed(5)});
   }
   function shift(list,dx,dy) {
     wallTools.movement(list,span/2,height,dimensions.bottom)(dx,dy);
@@ -1431,27 +1472,38 @@ function layout(keepScene=false) {
         showDeskRulers();
       };
       let t = token;
-      import(isLobby?"./lobby-editor.js?v=turn94":"../gallery.js?v=turn94")
+      import(isLobby?"./lobby-editor.js?v=walls95":"../gallery.js?v=walls95")
         .then(({ gallery }) => {
           if (t !== token) return;
           viewer = gallery(
             $("#stage"),
-            nearby.map((work) => ({
+            visibleWorks.map((work) => ({
               ...work,
               tiles: work.tiles?.map(path => path.replace(/^media\//,"../media/")),
               src: work.src.replace(/^media\//, "../media/"),
             })),
             (o) => { aid=o.id; layout(true); },
-            (o,moved) => {
+            (o,moved,refocus) => {
+              const previous=membersFor(s);
+              const switched=previous.some(w=>w.id===o.id && (w.wall!==o.wall || w.room!==o.room));
               savePositions(moved);
+              if(switched)reflowAfter(s,previous);
               if(deskTool==="inventory")$("#layout-inspector").scrollTop=0;
               deskTool="position";
               aid=o.id;
+              const current=membersFor(s).filter(w=>isLobby || w.room===o.room);
+              const size=sizeFor(current);
+              if(!isLobby && (size.width!==dimensions.width || size.depth!==dimensions.depth ||
+                  size.height!==dimensions.height || size.theme!==dimensions.theme)){
+                render();return;
+              }
+              if(switched && autoRows.has(s.id))viewer.updatePlacements(current);
               layout(true);
+              if(refocus)viewer.focus(current.findIndex(w=>w.id===aid));
             },
-            undefined,{...wallTools,canMove:canDrag}
+            undefined,{...wallTools,canMove:canDrag,wallTransfer,room}
           );
-          viewer.focus(nearby.indexOf(a));
+          viewer.focus(visibleWorks.indexOf(a));
           updateMountViews();
           if($("#preview").open)viewer.setPaused(true);
         })
@@ -1466,7 +1518,7 @@ function layout(keepScene=false) {
       "<p>" +
       esc(room) +
       "　／　" +
-      ["北牆", "西牆", "南牆", "東牆"][wall] +
+      (wallNames[wall] || "") +
       '　·　拖曳作品調整掛點</p><div class="wall"></div>';
     let w = $(".wall"),
       span = 2 * sizeFor(nearby)[wall % 2 ? "depth" : "width"];
@@ -1545,7 +1597,6 @@ function layout(keepScene=false) {
   const panel=(key,contents)=>'<section data-desk-panel="'+key+'" id="desk-panel-'+key+'" role="tabpanel" aria-labelledby="'+(key==="mount"?"jump-mount":"desk-tab-"+key)+'" '+(key===deskTool?'':'hidden')+'>'+contents+'</section>';
   const advanced=(key,label,contents)=>'<details class="desk-advanced" data-desk-advanced="'+key+'" '+(advancedBefore.includes(key)?'open':'')+'><summary>'+label+'</summary><div>'+contents+'</div></details>';
   const picks=works.filter(w=>!group.includes(w));
-  const wallSelector=isLobby?"":'<label data-key="wall">展牆<select>'+wallNames.map((name,i)=>'<option value="'+i+'" '+(a.wall===i?'selected':'')+'>'+name+'</option>').join("")+'</select></label>';
   const original=db.arts.find(item=>item.id===a.id);
   let percentage=a.width/original.width*100;
   const scaled=Math.abs(a.height/original.height*100-percentage)<.001;
@@ -1555,61 +1606,72 @@ function layout(keepScene=false) {
     btn("actualSize","還原 1:1")+'<output id="scale-note" role="status">原作 '+cmText(original)+'　展出 '+cmText(a)+'</output></section>');
   function cmText(item){return +(item.width*100).toFixed(2)+" × "+ +(item.height*100).toFixed(2)+" cm";}
   const placement =
-    '<label class="placement-room">'+(isLobby?(group.length>1?"移動整組至":"移動作品至"):(group.length>1?"連屏所在展間（整組移動）":"所在展間"))+'<select id="move-room"></select></label>'+
+    '<div class="wall-arrange">'+btn("arrange","整牆自動排列")+
+    '<label><input id="auto-row" type="checkbox" '+(autoRows.has(s.id)?'checked':'')+'>增減作品時自動排</label>'+
+    (undoRow?.show===s && undoRow.gen===generation && undoRow.key===rowKey(s,a) ? btn("undoRow","復原排列"):"")+'</div>'+
+    (isLobby && mode==="3D" ? "" : '<label class="placement-room">'+(isLobby?(group.length>1?"移動整組至":"移動作品至"):(group.length>1?"連屏所在展間（整組移動）":"所在展間"))+'<select id="move-room"></select></label>')+
     '<div id="position-pad" role="group" aria-label="作品位置微調"><div class="pad-caption"><strong>位置微調</strong><span>每次 5 公分</span></div>'+
     '<div class="nudge-keys">'+btn("left","← 左移")+btn("right","右移 →")+btn("up","↑ 升高")+btn("down","↓ 降低")+'</div></div>'+
     '<div class="desk-primary-fields">'+cm("x","水平位置（公分）",-100,100)+cm("y","掛點高度（公分）",0,height)+'</div>'+
-    (isLobby?btn("unhang","移出大廳"):"")+btn("review",a.reviewed?"重新標記待確認":"確認此作掛位")+
+    btn("review",a.reviewed?"重新標記待確認":"確認此作掛位")+btn("unhang",isLobby?"移出大廳":"移出本展")+
     (mode==="3D"?advanced("measures","量測明細",'<output class="wall-readout" aria-label="展牆量測"></output>'):"")+
-    advanced("placement","離牆距離與旋轉",'<div class="fields">'+wallSelector+
+    advanced("placement","離牆距離與旋轉",'<div class="fields">'+
       n("z","離牆距離（公尺）",0,isLobby ? .12 : 3)+n("rotate","旋轉（度）",-180,180)+'</div>')+
     (picks.length?advanced("swap","交換掛位",'<label>交換對象<select id="swap-target">'+picks.map(w=>'<option value="'+esc(w.id)+'">'+esc(w.title)+' · '+esc(w.room)+'</option>').join("")+'</select></label>'+btn("swap","互換位置")):"")+
     (same.length>1?advanced("group","連屏組合",'<div class="panel-members">'+same.filter(o=>!o.groupId || o.groupId===a.groupId || o.id===aid).map(o=>
       '<label><input type="checkbox" data-panel="'+esc(o.id)+'" '+(group.includes(o)?'checked ':'')+(o.id===aid?'disabled':'')+'>'+esc(o.title)+'</label>').join("")+'</div><div class="bar">'+btn("group","儲存連屏組合")+(group.length>1?btn("ungroup","解散連屏")+'<label>屏間淨距（公分）<input id="panel-gap" type="number" min="0" step="any"></label>'+btn("spacePanels","套用屏間距"):"")+'</div>'):"")+
-    (ordered.length>1?advanced("spacing","同牆對齊與間距",'<label>同牆作品間距（公分）<input id="gap" type="number" min="0" step="any" value="'+currentGap+'"></label><div class="bar">'+btn("spacing","套用同牆間距")+btn("align","同牆作品對齊高度")+btn("distribute","同牆作品等距排列")+'</div>'):"");
+    advanced("spacing","整牆間距與中心高度",
+      '<label>作品中心離地（公分）<input id="row-level" type="number" min="0" max="'+height*100+'" step="any" value="'+ +(rowLevel(s,a)*100).toFixed(3)+'"></label>'+
+      '<div class="bar">'+btn("align","只對齊高度")+btn("distribute","只調整左右等距")+'</div>'+
+      (ordered.length>1?'<label>作品間距（公分）<input id="gap" type="number" min="0" step="any" value="'+currentGap+'"></label>'+btn("spacing","套用指定間距"):""));
   const lighting='<div class="bar light-looks">'+btn("warm","暖光聚焦")+btn("day","日光漫射")+'</div>'+
     '<div class="desk-primary-fields">'+n("power","亮度（燭光）",0,120)+n("kelvin","色溫（K）",2500,7000)+n("angle","照射半角（度）",5,85)+'</div>'+
     advanced("light-position","燈具位置",'<div class="fields">'+n("lx","水平位置（公尺）",-4,4)+n("ly","相對掛點高度（公尺）",-2,4)+n("lz","距牆（公尺）",.1,6)+'</div>');
   const existingReadout=keepScene ? $(".wall-readout") : null;
   $("#form").innerHTML=panel("position",placement)+panel("mount",'<fieldset id="mount-controls"><legend>作品裝裱</legend></fieldset>')+panel("light",lighting);
   action("unhang",()=>{
-    if(!confirm("將《"+a.title+"》移出大廳草稿？典藏原件和其他展廳不受影響。"))return;
+    if(!confirm("將《"+a.title+"》移出本展草稿？典藏原件和其他展廳不受影響。"))return;
     s.ids=s.ids.filter(id=>id!==a.id);
-    aid=s.ids.find(id=>s.layout[id]?.room===lobbyWall);
+    reflowAfter(s,works);
+    aid=same.find(w=>w.id!==a.id)?.id || (!isLobby?s.ids[0]:undefined);
     inventoryBrowser.available=!aid;
     changed();render();
   });
   const moveRoom=$("#move-room");
-  moveRoom.replaceChildren(...roomChoices(s,works).map(name=>new Option(isLobby?wallTitle(name):name,name)),...(isLobby?[]:[new Option("新增展間…","")]));
-  moveRoom.value=a.room;
-  moveRoom.onchange=()=>{
-    const room=moveRoom.value || prompt("新增展間名稱")?.trim();
+  if(moveRoom){
+    moveRoom.replaceChildren(...roomChoices(s,works).map(name=>new Option(isLobby?wallTitle(name):name,name)),...(isLobby?[]:[new Option("新增展間…","")]));
     moveRoom.value=a.room;
-    if(!room)return;
-    try {
-      if(moveToRoom(s,works,a.id,room)){changed();render();}
-    } catch(error){alert(error.message);}
-  };
-  if(existingReadout)$(".wall-readout")?.replaceWith(existingReadout);
-  if(!isLobby){
-    const wallPicker=$('[data-key="wall"]');
-    $(".placement-room").after(wallPicker);
-    wallPicker.classList.add("placement-room");
+    moveRoom.onchange=()=>{
+      const room=moveRoom.value || prompt("新增展間名稱")?.trim();
+      moveRoom.value=a.room;
+      if(!room)return;
+      try {
+        if(moveToRoom(s,works,a.id,room)){reflowAfter(s,works);changed();render();}
+      } catch(error){alert(error.message);}
+    };
   }
+  if(existingReadout)$(".wall-readout")?.replaceWith(existingReadout);
   showDeskRulers();
   const mountHost=$("#mount-controls");
   const mountViews=document.createElement("div");
   mountViews.className="board-view-actions";
   mountViews.setAttribute("role","group");
-  mountViews.setAttribute("aria-label","板裱檢視角度");
+  mountViews.setAttribute("aria-label","裝裱檢視角度");
   mountViews.innerHTML=btn("mountEdge","近看板邊")+btn("mountFront","看整件");
-  mountHost.before(detailButton(a,()=>viewer),mountViews);
+  const detail=detailButton(a,()=>viewer);
+  mountViews.prepend(detail);
+  mountHost.before(mountViews);
   function updateMountViews() {
-    mountViews.hidden=mode!=="3D" || !["無框板裱","壓克力面裱"].includes(a.mount);
-    for(const button of mountViews.children)button.disabled=!viewer;
+    const edge=mountViews.querySelector('[data-act="mountEdge"]');
+    edge.textContent=["無框板裱","壓克力面裱"].includes(a.mount)?"近看板邊":"近看裝裱";
+    for(const button of mountViews.querySelectorAll("[data-act]")){
+      button.hidden=mode!=="3D";
+      button.disabled=!viewer;
+    }
+    mountViews.hidden=mode!=="3D" && detail.hidden;
   }
   action("mountEdge",()=>viewer?.inspectMountEdge(a.id));
-  action("mountFront",()=>viewer?.focus(nearby.indexOf(a)));
+  action("mountFront",()=>viewer?.focus(visibleWorks.indexOf(a)));
   updateMountViews();
   let mountFrame=0;
   const refreshMount=mountEditor(mountHost,a,(delta,inherited=[])=>{
@@ -1710,9 +1772,6 @@ function layout(keepScene=false) {
       a[k]=old;
       shift(group,k==="x"?value-old:0,k==="y"?value-old:0);
       viewer?.updatePlacements(group);
-    } else if(k==="wall") {
-      a.wall=Number(a.wall);
-      group.forEach(o=>patch(o.id,{[k]:a[k]}));
     } else {
       patch(a.id, { [k]: a[k] });
       if(lightFields.includes(k))viewer?.updateLight(a.id,a);
@@ -1779,15 +1838,44 @@ function layout(keepScene=false) {
     action(key,()=>applyScale(Math.max(.1,Math.round(percentage*1000)/1000+delta)));
   }
   action("actualSize",()=>applyScale(100));
-  action("align", () => {
-    const center=a.y;
-    ordered.filter(list=>!list.includes(a)).forEach(list=>{
-      const box=wallTools.envelope(list);
-      shift(list,0,center-(box.top+box.bottom)/2);
+  $("#auto-row").onchange=e=>{
+    if(e.target.checked)autoRows.add(s.id);else autoRows.delete(s.id);
+  };
+  function showRow(){
+    const after=membersFor(s).filter(w=>w.room===room),next=sizeFor(after);
+    if(!viewer || next.width!==dimensions.width || next.depth!==dimensions.depth || next.height!==dimensions.height || next.theme!==dimensions.theme){
+      render();return;
+    }
+    viewer.updatePlacements(after);
+    layout(true);
+    viewer.wholeWall?.();
+  }
+  for(const [key,method] of [["arrange","both"],["align","vertical"],["distribute","horizontal"]]){
+    action(key,()=>{
+      const level=$("#row-level");
+      if(!level.value || !level.reportValidity())return;
+      const previousLevel=rowLevel(s,a);
+      const before=applyRow(s,works,a,method,level.valueAsNumber/100);
+      if(method!=="horizontal")rowLevels.set(rowKey(s,a),level.valueAsNumber/100);
+      if(before.length){
+        changed();
+        undoRow={show:s,gen:generation,before,key:rowKey(s,a),level:previousLevel};
+      }
+      showRow();
     });
-    refreshPlacement();
+  }
+  action("undoRow",()=>{
+    if(undoRow?.show!==s || undoRow.gen!==generation || undoRow.key!==rowKey(s,a))return;
+    for(const {id,existing,fields} of undoRow.before){
+      if(!existing)delete s.layout[id];
+      else for(const [key,value] of fields){
+        if(value===undefined)delete s.layout[id][key];else s.layout[id][key]=value;
+      }
+    }
+    rowLevels.set(undoRow.key,undoRow.level);
+    undoRow=null;
+    changed();showRow();
   });
-  action("distribute",()=>spaceRow(Math.max(0,(span-rowSize().total)/(ordered.length+1))));
   for (let [k, v] of [
     ["warm", [3000, 28, 25]],
     ["day", [6200, 18, 55]],

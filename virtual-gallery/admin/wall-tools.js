@@ -1,4 +1,4 @@
-import { mountSpec } from "../mount-spec.js?v=frame86";
+import { mountSpec } from "../mount-spec.js?v=walls95";
 
 // Wall coordinates and physical artwork dimensions are expressed in metres.
 export function wallHeight(theme) {
@@ -106,6 +106,7 @@ export function makeRulers(T,host,works,groups,cam) {
       return {x:(point.x+1)*w/2,y:(1-point.y)*h/2,z:point.z};
     }
     svg.replaceChildren();
+    const labels=[];
     for(const {text,p,q,kind} of metrics) {
       const s=project(p),t=project(q);
       if([s,t].some(v=>v.z< -1 || v.z>1))continue;
@@ -115,8 +116,14 @@ export function makeRulers(T,host,works,groups,cam) {
       element('path',{d:path,stroke:'#16312e','stroke-width':3.6,fill:'none'});
       element('path',{d:path,stroke:color,'stroke-width':1.4,fill:'none'});
       const mx=(s.x+t.x)/2,my=(s.y+t.y)/2;
-      if(mx>=0 && mx<=w && my>=8 && my<h)
-        element('text',{x:Math.min(w-48,Math.max(48,mx)),y:my-6,'text-anchor':'middle',fill:color,stroke:'#152825','stroke-width':3,'paint-order':'stroke','font-size':12,'font-weight':600},text);
+      if(mx<0 || mx>w || my<18 || my>=h)continue;
+      // At whole-wall scale several measurements can project onto the same spot.
+      // The complete list remains available in the readout.
+      const half=8+Array.from(text).reduce((width,ch)=>width+(ch.charCodeAt(0)>127?6.5:3.6),0);
+      const x=Math.min(w-half,Math.max(half,mx));
+      if(labels.some(l=>Math.abs(l.x-x)<half+l.half && Math.abs(l.y-my)<18))continue;
+      labels.push({x,y:my,half});
+      element('text',{x,y:my-6,'text-anchor':'middle',fill:color,stroke:'#152825','stroke-width':3,'paint-order':'stroke','font-size':12,'font-weight':600},text);
     }
   }
   return {draw,select(i){index=i;dirty=true},dirty(){dirty=true}};

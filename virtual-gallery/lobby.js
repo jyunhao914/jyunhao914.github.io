@@ -1,9 +1,9 @@
-import {hangLobby} from "./lobby-art.js?v=lobby93";
+import {hangLobby} from "./lobby-art.js?v=walls95";
 import {wallPoint} from "./lobby-walls.js?v=lobby93";
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=lobby35";
-import {elevationKeys,preferences} from "./visitor-controls.js?v=lobby93";
+import {elevationKeys,preferences} from "./visitor-controls.js?v=walls95";
 import { buildMuseumGrounds } from "./museum-grounds.js?v=lobby93";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=real82";
 import { buildLobby } from "./lobby-interior.js?v=lobby93";
@@ -580,7 +580,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     let earlyInput;
     setWorks(options.works || []);
     if(options.editor){
-      editView=options.editor({host,canvas,camera,artwork,listen,invalidate});
+      editView=options.editor({host,canvas,camera,artwork,listen,invalidate,interior,architecture:scene.getObjectByName('lobby-interior')});
     }else{
       stick = mobileControls(host, turn, () => paused || disposed || Boolean(approach), {
         toggle: document.getElementById("lobbyGyro"),

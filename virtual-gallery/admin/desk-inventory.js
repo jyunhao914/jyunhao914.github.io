@@ -1,4 +1,4 @@
-import {discipline,attributes,disciplines} from "./collection.js?v=collection90";
+import {discipline,attributes,disciplines} from "./collection.js?v=walls95";
 import { artworkList } from "./art-preview.js?v=actions88";
 
 export const inventoryMarkup = `
@@ -45,7 +45,7 @@ export function bindInventory(panel, library, show, browser, onAdd, onSourceChan
     );
     artworkList(list, matches, null, id=>onAdd(id,target.value), work => {
       const current=members.get(work.id);
-      const location=current ? [current.room,wallNames[current.wall]].join(" · ") : "";
+      const location=current ? [current.room,wallNames[current.wall]].filter(Boolean).join(" · ") : "";
       return [work.artist,discipline(work),location].filter(Boolean).join(" · ");
     });
     for (const [index, button] of Array.from(list.children).entries()) {
