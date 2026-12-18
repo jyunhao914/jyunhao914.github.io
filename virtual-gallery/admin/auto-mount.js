@@ -1,4 +1,4 @@
-import {mountFields} from "../mount-fields.js?v=walls95";
+import {mountFields} from "../mount-fields.js?v=touch100";
 
 // Resolve a physical mount from catalogue metadata, never a bitmap or file name.
 // Only the resolved public fields cross the publication boundary.

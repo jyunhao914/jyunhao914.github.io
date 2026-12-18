@@ -1,4 +1,4 @@
-export function directNavigation(getView,walkSpeed) {
+export function directNavigation(getView,walkSpeed,delaySeconds) {
   const byId=id=>document.getElementById(id), nav=byId("directNavigation");
   const quick=byId("quickControls"),slot=byId("quickNavSlot");
   const angle=byId("pitchFeedback");
@@ -24,28 +24,63 @@ export function directNavigation(getView,walkSpeed) {
       if(button.hasPointerCapture(id))button.releasePointerCapture(id);
     }
   }
+  // Use the same clock for the joystick, navigation and playback controls.
+  // A stationary finger or held key is still active input.
+  const pointers=new Set(), keys=new Set();
+  let lastActivity=0, syncFrame=0;
+  function resetIdle(){
+    clearTimeout(timer);
+    if(document.body.dataset.navIdle)delete document.body.dataset.navIdle;
+  }
   function hide(){
     if(docked)return;
-    document.body.classList.remove("cursor-walking");
-    clearTimeout(timer);cancelPress();angle.hidden=true;nav.hidden=true;
+    cancelAnimationFrame(syncFrame);syncFrame=0;
+    resetIdle();cancelPress();angle.hidden=true;nav.hidden=true;
+  }
+  function updateIdle(){
+    const delay=delaySeconds()*1000;
+    if(!delay || docked || quick.hidden || pointers.size || keys.size || press)return;
+    const remaining=delay-(performance.now()-lastActivity);
+    if(remaining<=0){
+      document.body.dataset.navIdle="asleep";
+      return;
+    }
+    const hold=Math.min(2000,delay*.25);
+    if(remaining>delay-hold){
+      timer=setTimeout(updateIdle,remaining-delay+hold);
+    }else{
+      document.body.style.setProperty("--nav-fade",remaining+"ms");
+      document.body.dataset.navIdle="fading";
+      timer=setTimeout(updateIdle,remaining);
+    }
+  }
+  function syncScene(){
+    if(docked || quick.hidden)return;
+    const view=getView().controller;
+    const unavailable=!view || !!view.touring;
+    if(nav.hidden!==unavailable)nav.hidden=unavailable;
+    if(!unavailable)sync();
   }
   function hint(){
-    sync();
-    if(docked)return;
-    const view=getView().controller;
-    if(!view || view.touring){hide();return;}
-    nav.hidden=false;
-    clearTimeout(timer);
-    timer=setTimeout(()=>{
-      const focused=document.activeElement;
-      if(!press && !(nav.contains(focused) && focused.matches(":focus-visible")))hide();
-    },2600);
+    resetIdle();
+    if(docked || quick.hidden)return;
+    // Start the clock when controls can actually be drawn. Initial WebGL
+    // setup can use up the entire delay on a slow device.
+    if(syncFrame)return;
+    syncFrame=requestAnimationFrame(()=>{
+      syncFrame=0;
+      syncScene();
+      if(docked || quick.hidden || !getView().controller)return;
+      lastActivity=performance.now();
+      updateIdle();
+    });
   }
   function dock(open){
-    clearTimeout(timer);cancelPress();angle.hidden=true;docked=open;
+    resetIdle();cancelPress();angle.hidden=true;docked=open;
     (open ? slot : quick).append(nav);
-    nav.hidden=!open;
+    nav.hidden=false;
     if(open)sync();
+    else hint();
   }
   for(const [id,side] of [["workLeft","left"],["workRight","right"]]){
     byId(id).onclick=()=>{
@@ -100,28 +135,27 @@ export function directNavigation(getView,walkSpeed) {
       if(!fromPointer){step(getView().controller,.16*(kind?1:Math.min(2,walkSpeed())));hint();}
     };
   }
-  const stage=byId("stage"),lobby=byId("lobbyStage");
-  for(const event of ["visitorarrows","gallerymanualfocus"])stage.addEventListener(event,hint);
-  lobby.addEventListener("lobbyblanktap",hint);
-  for(const event of ["viewreset","gallerynavigate","gallerytour"])stage.addEventListener(event,hide);
-  for(const surface of [stage,lobby]){
-    surface.addEventListener("pointerdown",hide,true);
-    surface.addEventListener("wheel",hide,{passive:true});
+  const stage=byId("stage");
+  for(const event of ["visitorarrows","gallerymanualfocus","viewreset","gallerynavigate"])
+    stage.addEventListener(event,hint);
+  // Changing tour stops automatically is not user activity.
+  stage.addEventListener("gallerytour",syncScene);
+  for(const surface of [stage,byId("lobbyStage")])surface.addEventListener("viewerready",hint);
+  document.addEventListener("visitorguidedismissed",hint);
+  function activity(e){
+    if(e.type==="pointerdown")pointers.add(e.pointerId);
+    if(e.type==="pointercancel" || e.type==="pointerup")pointers.delete(e.pointerId);
+    if(e.type==="keydown")keys.add(e.code);
+    if(e.type==="keyup")keys.delete(e.code);
+    hint();
   }
-  nav.addEventListener("focusout",()=>{if(!docked && !nav.hidden)hint();});
-  let queued=false;
-  window.addEventListener("pointermove",e=>{
-    if(e.pointerType!=="mouse" || e.buttons || queued || press || docked || quick.hidden ||
-       document.querySelector("dialog[open],#visitMenu:not([hidden])"))return;
-    queued=true;
-    requestAnimationFrame(()=>{
-      queued=false;
-      if(docked || press || quick.hidden || getView().controller?.touring)return;
-      document.body.classList.add("cursor-walking");
-      hint();
-    });
-  },{passive:true});
-  window.addEventListener("blur",()=>{cancelPress();hide();});
-  document.addEventListener("visibilitychange",()=>{if(document.hidden)cancelPress();});
-  return {dock,hide,sync};
+  for(const type of ["pointerdown","pointerup","pointercancel","pointermove","wheel","keydown","keyup","click"])
+    window.addEventListener(type,activity,{capture:true,passive:true});
+  function clearInput(){
+    pointers.clear();keys.clear();cancelPress();hint();
+  }
+  window.addEventListener("blur",clearInput);
+  window.addEventListener("focus",hint);
+  document.addEventListener("visibilitychange",clearInput);
+  return {dock,hide,sync,hint};
 }

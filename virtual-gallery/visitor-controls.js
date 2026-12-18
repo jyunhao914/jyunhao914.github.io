@@ -1,12 +1,14 @@
-import {directNavigation} from "./direct-navigation.js?v=walls95";
+import {directNavigation} from "./direct-navigation.js?v=touch100";
 const storageKey="virtual-gallery.visitor-controls";
-const defaults={keyboard:1,joystick:1,landmarks:true,welcomed:false};
+const defaults={keyboard:1,joystick:1,controlsDelay:15,landmarks:true,welcomed:false};
 export const preferences={...defaults};
 try {
   const saved=JSON.parse(localStorage.getItem(storageKey) || "{}");
   for(const name of ["keyboard","joystick"]) {
     if(Number.isFinite(saved?.[name]))preferences[name]=Math.max(.5,Math.min(8,saved[name]));
   }
+  if(Number.isInteger(saved?.controlsDelay) && saved.controlsDelay>=0 && saved.controlsDelay<=3600)
+    preferences.controlsDelay=saved.controlsDelay;
   for(const name of ["welcomed","landmarks"]) {
     if(typeof saved?.[name]==="boolean")preferences[name]=saved[name];
   }
@@ -23,12 +25,39 @@ export function visitorGuide(getView,startTour) {
   const dialog=byId("visitorGuide"), settings=byId("guideSettings"), close=byId("guideDone");
   const height=byId("eyeHeight"), heightText=byId("eyeValue");
   const pitch=byId("eyePitch"),pitchText=byId("pitchValue");
-  const quick=byId("quickControls"), panel=byId("quickPanel"), toggle=byId("quickToggle"), fields=byId("viewAdjustFields");
-  const direct=directNavigation(getView,()=>preferences.joystick);
+  const quick=byId("quickControls"), panel=byId("quickPanel"), fields=byId("viewAdjustFields");
+  const direct=directNavigation(getView,()=>preferences.joystick,()=>preferences.controlsDelay);
+  const delay=byId("controlsDelay"), seconds=byId("customDelay");
+  function displayDelay(){
+    const value=preferences.controlsDelay;
+    delay.value=Array.from(delay.options).some(o=>o.value===String(value)) ? String(value) : "custom";
+    seconds.value=value || defaults.controlsDelay;
+    byId("customDelayRow").hidden=delay.value!=="custom";
+  }
+  function setDelay(value){
+    preferences.controlsDelay=value;
+    save();
+    direct.hint();
+  }
+  displayDelay();
+  delay.onchange=()=>{
+    const custom=delay.value==="custom";
+    byId("customDelayRow").hidden=!custom;
+    if(custom){
+      seconds.focus();seconds.select();
+    }else{
+      setDelay(Number(delay.value));
+      displayDelay();
+    }
+  };
+  seconds.oninput=()=>{
+    if(seconds.value && seconds.validity.valid)setDelay(seconds.valueAsNumber);
+  };
+  seconds.onblur=displayDelay;
   const steps={
     grounds:["從戶外入館","點入口前的「進入大廳」，鏡頭會帶你沿步道走進室內。"],
-    lobby:["在大廳選一個展廳","點導覽牌上的廳名入場，也可以從「展廳名錄」選擇。"],
-    room:["走到作品面前","點作品走近欣賞。輕點空牆可叫出觀賞點，右側「視角與速度」可直接改變觀看角度。"],
+    lobby:["在大廳選一個展廳","點導覽牌上的廳名入場，也可以從「選單」選擇。"],
+    room:["走到作品面前","點作品走近欣賞。輕點空牆可叫出觀賞點，「選單」裡的「視角與速度」可直接改變觀看角度。"],
     catalogue:["從作品清單出發","選擇展覽，點「進入 3D 展廳」開始參觀。"]
   };
   let opener=null, refreshTimer, lastZone;
@@ -83,8 +112,8 @@ export function visitorGuide(getView,startTour) {
     clearInterval(refreshTimer);
     settings.insertBefore(fields,settings.querySelector(".guide-check"));
     direct.dock(false);
-    panel.hidden=true;toggle.setAttribute("aria-expanded","false");
-    if(focus)toggle.focus({preventScroll:true});
+    panel.hidden=true;
+    if(focus)byId(getView().zone==="room"?"stage":"lobbyStage").querySelector("canvas")?.focus({preventScroll:true});
   }
   function mountQuick(){
     const {zone}=getView();
@@ -92,16 +121,19 @@ export function visitorGuide(getView,startTour) {
     if(!surface || quick.parentElement!==surface){closeQuick();direct.hide();}
     quick.hidden=!surface;
     if(surface && quick.parentElement!==surface)surface.append(quick);
+    if(surface)direct.hint();
   }
   const routeWatch=new MutationObserver(mountQuick);
   for(const id of ["visit","hallEntrance"])routeWatch.observe(byId(id),{attributes:true,attributeFilter:["hidden","inert"]});
   mountQuick();
-  toggle.onclick=event=>{
+  for(const button of document.querySelectorAll("[data-view-settings]"))button.onclick=event=>{
+    if(byId("lobbyDirectoryPanel").open)byId("lobbyDirectoryPanel").close();
+    if(!byId("visitMenu").hidden)byId("menuButton").click();
     if(!panel.hidden){closeQuick(true);return;}
     getView().controller?.pauseTour?.(true);
     byId("quickFields").append(fields);
     direct.dock(true);
-    panel.hidden=false;toggle.setAttribute("aria-expanded","true");
+    panel.hidden=false;displayDelay();panel.scrollTop=0;
     sync();clearInterval(refreshTimer);refreshTimer=setInterval(sync,220);
     if(event.detail===0)byId("quickClose").focus({preventScroll:true});
   };

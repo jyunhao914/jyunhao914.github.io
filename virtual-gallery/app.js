@@ -1,8 +1,8 @@
 import {experience} from "./experience.js?v=museum99";
 import {lobbyId} from "./lobby-walls.js?v=lobby93";
 import {relatedSections,wing} from "./sections.js?v=studio85";
-import {lobbyPage} from "./lobby-page.js?v=museum98";
-import {visitorGuide} from "./visitor-controls.js?v=walls95";
+import {lobbyPage} from "./lobby-page.js?v=touch100";
+import {visitorGuide} from "./visitor-controls.js?v=touch100";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=sync92";
 
 const $ = (id) => document.getElementById(id),
@@ -360,6 +360,7 @@ if(!tourLaunch.isConnected){
   tourLaunch.id="tourLaunch";tourLaunch.type="button";tourLaunch.hidden=true;
   visit.append(tourLaunch);
 }
+const touchUI=matchMedia("(any-pointer:coarse), (max-width:700px)");
 const activePointers = new Set();
 let idleTimer, stickPointer, revealOnWallTap=false, keyboardFocus=false;
 function fullView() {
@@ -368,7 +369,7 @@ function fullView() {
 function revealControls() {
   clearTimeout(idleTimer);
   visit.classList.remove("controls-idle");
-  if(activePointers.size || !$("visitMenu").hidden)return;
+  if(touchUI.matches || activePointers.size || !$("visitMenu").hidden)return;
   idleTimer=setTimeout(()=>{
     if(keyboardFocus && visit.contains(document.activeElement) &&
        document.activeElement.matches("button,input,select,summary,a"))return;
@@ -382,7 +383,7 @@ function quietNavigation() {
   $("visitMenu").hidden=true;
   $("visitOffice").open=false;
   $("menuButton").setAttribute("aria-expanded","false");
-  visit.classList.add("controls-idle");
+  visit.classList.toggle("controls-idle",!touchUI.matches);
 }
 visit.addEventListener("pointerdown",e=>{
   keyboardFocus=false;
@@ -391,7 +392,7 @@ visit.addEventListener("pointerdown",e=>{
     stickPointer=e.pointerId;
     visit.classList.add("stick-active");
   }else if(e.target.tagName==="CANVAS"){
-    revealOnWallTap=visit.classList.contains("controls-idle");
+    revealOnWallTap=touchUI.matches || visit.classList.contains("controls-idle");
     quietNavigation();
   }else if(e.target.closest(".museum-head,#visitMenu,#inspectControls,#tourBar")){
     activePointers.add(e.pointerId);
@@ -619,7 +620,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden)syncLobby(
 let collectionReady=false;
 const doors=[];
 let incomingDoor;
-function loadRoomRenderer() {return import("./gallery.js?v=museum98");}
+function loadRoomRenderer() {return import("./gallery.js?v=touch100");}
 const lobby=lobbyPage(door=>{
   incomingDoor=door;
   openRoom(door.show,door.room);
@@ -890,7 +891,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshDat
 
 async function openCollection() {
   $("reloadDirectory").hidden=true;
-  $("hallStatus").textContent="正在讀取展廳名錄…";
+  $("hallStatus").textContent="正在讀取展覽…";
   if(!collectionReady && !privatePreview)lobby.setRooms([], "loading");
   try {
     if(privatePreview){
@@ -922,7 +923,7 @@ async function openCollection() {
     }
   } catch {
     if(!privatePreview && (!location.hash || location.hash==="#entrance")){
-      $("hallStatus").textContent="展廳名錄暫時無法讀取，仍可參觀園區與大廳。";
+      $("hallStatus").textContent="展覽清單暫時無法讀取，仍可參觀園區與大廳。";
       $("reloadDirectory").hidden=false;
       lobby.setRooms([], "error");
     }else collectionStatus("展覽資料暫時無法讀取",!embeddedPreview);

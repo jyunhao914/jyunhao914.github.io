@@ -1,4 +1,4 @@
-import {mountChoices} from "./mount-fields.js?v=walls95";
+import {mountChoices} from "./mount-fields.js?v=touch100";
 function curvedProfile(concave) {
   const lip=concave ? .94 : .52;
   const curve=[[0,0],[0,lip]];
@@ -21,7 +21,8 @@ export const frameProfiles={
 };
 
 // All distances are metres in the artwork's local wall plane, measured from the image centre.
-const woodColors = { "白橡木": "#c7a579", "胡桃木": "#805638", "梣木": "#dbc49d", "柚木": "#aa7546" };
+const woodColors = { "白橡木": "#c7a579", "胡桃木": "#805638", "梣木": "#dbc49d", "柚木": "#aa7546",
+  "櫻桃木":"#c68758","白楓木":"#e2c599","玫瑰木":"#8f4d35" };
 const metalColors = { "鋁合金": "#a4abb1", "黃銅": "#c49853", "不鏽鋼": "#bdc4c9", "黑鈦":"#46484a", "紅銅":"#b47154", "香檳鋁":"#cabb99" };
 const rodColors = { "木軸": "#654939", "銅軸": "#aa804c", "漆軸": "#3d2827" };
 
@@ -113,12 +114,17 @@ export function mountSpec(a) {
   const bottom=Math.min(...rects.map(r=>r.y-r.h/2)), top=Math.max(...rects.map(r=>r.y+r.h/2));
   const profile=select(a.profile,["平框","斜面框","階梯框","浮框","圓弧框","內凹框","立體盒框"]);
   const scrollStyle=select(a.scrollStyle,["一色裱","二色裱","三色裱","文人裱","宣和裱"]);
-  const woodSpecies=select(a.woodSpecies,["胡桃木","白橡木","梣木","柚木"]);
+  const woodSpecies=mountChoices.woodSpecies.includes(a.woodSpecies) ? a.woodSpecies : "胡桃木";
   const surfaceCover=select(a.surfaceCover,["原材","包膜"]), filmPattern=select(a.filmPattern,["素色","木紋","髮絲紋","織紋"]);
   const metalFinish=select(a.metalFinish,mountChoices.metalFinish);
   const railTexture=select(a.railTexture,mountChoices.railTexture);
   const pitch=v=>Math.min(4,Math.max(.25,number(v,1)));
   const railScale=pitch(a.railScale),matScale=pitch(a.matScale);
+  const grainDensity=pitch(a.grainDensity),grainWidth=Math.min(2,pitch(a.grainWidth));
+  const grainStrength=Math.min(2,number(a.grainStrength,1)),grainRelief=Math.min(2,number(a.grainRelief,1));
+  const frameAge=Math.min(1,number(a.frameAge,0));
+  const woodGrain=frameWidth>0 && (surfaceCover==="包膜" ? filmPattern==="木紋" :
+    (railTexture==="原材紋理" && frame==="木框") || ["細直木紋","寬木紋"].includes(railTexture));
   const surfaceSheen=Math.min(1,number(a.surfaceSheen,a.finish==="亮面" ? .85 : .19));
   const matMaterial=select(a.matMaterial,mountChoices.matMaterial), silkPattern=select(a.silkPattern,["織錦","素絹","花綾","細麻"]);
   const rodMaterial=select(a.rodMaterial,["木軸","銅軸","漆軸"]);
@@ -145,6 +151,7 @@ export function mountSpec(a) {
     isHandscroll,handscrollStyle,headLength,tailLength,handHeight,handParts,divider,sheetLeft,sheetRight,coreRadius,endProjection,
     isScroll,isBox,boxFloorZ,glassZ,paperThickness,maxLift,floatLift,glazing,linerColor,frame,frameWidth,mat,depth,backZ,faceZ,topBorder,bottomBorder,rodDiameter,finialLength,battenHeight,
     scrollWidth,scrollHeight,head,foot,profile,scrollStyle,woodSpecies,surfaceCover,filmPattern,metalFinish,surfaceSheen,
+    grainDensity,grainWidth,grainStrength,grainRelief,frameAge,woodGrain,
     railTexture,railScale,matScale,matBevel,linerWidth,linerMaterial,matMaterial,silkPattern,rodMaterial,frameColor:color(a.frameColor,frame==="金屬框" ? metalColors[metalFinish] : woodColors[woodSpecies]),
     matColor,silkColor:color(a.silkColor,"#c8ba94"),
     accentColor:color(a.accentColor,"#776952"),thirdColor:color(a.thirdColor,scrollStyle==="宣和裱" ? "#73543f" : "#baa87c"),rodColor:color(a.rodColor,rodColors[rodMaterial])};

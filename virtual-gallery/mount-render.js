@@ -1,9 +1,11 @@
+import {veneers,grainTile,railColor} from "./frame-material.js?v=touch100";
 import * as T from "./vendor/three.module.js";
-import {mountSpec,scrollBands,handscrollBands,albumPanels,mirrorBands,frameProfiles} from "./mount-spec.js?v=paper96";
+import {mountSpec,scrollBands,handscrollBands,albumPanels,mirrorBands,frameProfiles} from "./mount-spec.js?v=touch100";
 
 // Average colours sampled from the mounting textiles and wood, visible during the first draw.
 const mountColours={"ash":"#dadada", "brocade":"#e0e0e0", "brush":"#f1f1f1", "cotton":"#efefef", "floral-twill":"#e6e6e6", "linen":"#dedede", "mottled-paper":"#ede8d9", "oak":"#d8d8d8", "plain-silk":"#ededed", "teak":"#dbdbdb", "walnut":"#dadada"};
 const woodMaps={"白橡木":"oak","胡桃木":"walnut","梣木":"ash","柚木":"teak"};
+const veneerMaps=new Map(Object.values(veneers).map(scan=>[scan.id,scan]));
 const weaveMaps={"織錦":"brocade","素絹":"plain-silk","花綾":"floral-twill","細麻":"linen"};
 // Each tile spans a measured length and width. A mitred corner changes the grain direction.
 const period={walnut:[1.22,.14],oak:[2.65,.255],ash:[2.45,.25],teak:[1.34,.185],
@@ -125,7 +127,7 @@ function shapeBuffer() {
     }
   };
 }
-function mitredRing(outerW,outerH,width,depth,baseZ,profile,tile,floating=false) {
+function mitredRing(outerW,outerH,width,depth,baseZ,profile,tile,floating=false,veneer) {
   const shape=shapeBuffer();
   const signs=[[-1,-1],[1,-1],[1,1],[-1,1]];
   function vertex(corner,[inset,z]) {
@@ -134,7 +136,10 @@ function mitredRing(outerW,outerH,width,depth,baseZ,profile,tile,floating=false)
   }
   for(let side=0;side<4;side++) {
     const end=(side+1)%4, length=side%2 ? outerH : outerW;
-    let across=(side*.27+.07)*tile[1];
+    // A rail comes from one strip. Unroll the bevel and the rebate on
+    // that strip, with a different cut for each side of the frame.
+    const cuts=veneer?.id==="teak_veneer" ? [.22,.43,.62,.85] : [.14,.39,.63,.87];
+    let across=veneer ? cuts[side]*tile[1]-.94*depth-width/2 : (side*.27+.07)*tile[1];
     for(let i=1;i<profile.length;i++) {
       const a=profile[i-1],b=profile[i], next=across+Math.hypot((a[0]-b[0])*width,(a[1]-b[1])*depth);
       const along=side*.293;
@@ -145,7 +150,12 @@ function mitredRing(outerW,outerH,width,depth,baseZ,profile,tile,floating=false)
       across=next;
     }
   }
-  return shape.geometry();
+  const geometry=shape.geometry();
+  if(veneer?.vertical){
+    const uv=geometry.attributes.uv;
+    for(let i=0;i<uv.count;i++)uv.setXY(i,1-uv.getY(i),uv.getX(i));
+  }
+  return geometry;
 }
 // The bevel follows the actual opening. A zero-width side has no front or
 // cut edge, and neighbouring strips still meet the two corners exactly.
@@ -226,11 +236,13 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
       texture.anisotropy=anisotropy;textures.set(key,texture);
     }
     if(!textures.has(key)) {
-      const file=kind==="brocade" && channel!=="color" ? key+".webp" : "mount/"+key+".webp";
+      const veneer=veneerMaps.get(kind);
+      const suffix={color:"Diffuse",normal:"nor_gl",rough:"Rough"};
+      const file=veneer ? "mount/veneer/"+kind+"_"+suffix[channel]+".webp" : kind==="brocade" && channel!=="color" ? key+".webp" : "mount/"+key+".webp";
       const swatch=document.createElement("canvas");
       swatch.width=swatch.height=1;
       const ink=swatch.getContext("2d");
-      ink.fillStyle=channel==="normal" ? "#8080ff" : channel==="color" ? (mountColours[kind]||"#ffffff") : "#dddddd";
+      ink.fillStyle=channel==="normal" ? "#8080ff" : channel==="color" ? (veneer?.mean||mountColours[kind]||"#ffffff") : "#dddddd";
       ink.fillRect(0,0,1,1);
       const texture=new T.Texture(swatch);
       texture.needsUpdate=true;
@@ -250,7 +262,7 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
   function surface(kind,strength) {
     if(!kind)return {};
     const props={map:map(kind,"color"),normalMap:map(kind==="mottled-paper"?"cotton":kind,"normal"),normalScale:new T.Vector2(strength,strength)};
-    if(kind==="brocade" || kind==="floral-twill" || Object.values(woodMaps).includes(kind))props.roughnessMap=map(kind,"rough");
+    if(kind==="brocade" || kind==="floral-twill" || veneerMaps.has(kind) || Object.values(woodMaps).includes(kind))props.roughnessMap=map(kind,"rough");
     return props;
   }
   function cloth(kind,color,gloss=.15) {
@@ -484,31 +496,54 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     const {frameWidth:f,backZ,depth}=s;
     glazing(g,s);
     const metal=s.frame==="金屬框",film=s.surfaceCover==="包膜",gloss=s.surfaceSheen;
-    const wood=woodMaps[s.woodSpecies];
-    const filmMaps={"素色":null,"髮絲紋":"brush","木紋":wood,"織紋":"linen"};
-    const grain={"原材紋理":metal?"brush":wood,"細直木紋":"ash","寬木紋":"walnut","髮絲紋":"brush",
-      "霧砂":"sand","槌目":"hammer","細凹槽":"reed","素面":null};
-    const kind=film ? filmMaps[s.filmPattern] : grain[s.railTexture];
-    const tile=(period[kind] || [1,1]).map(v=>v*s.railScale*(film?1:s.railTexture==="細直木紋"?.48:s.railTexture==="寬木紋"?1.7:1));
+    const veneer=s.woodGrain ? veneers[s.woodSpecies] : null;
+    const filmMaps={"素色":null,"髮絲紋":"brush","織紋":"linen"};
+    const grain={"原材紋理":"brush","髮絲紋":"brush","霧砂":"sand","槌目":"hammer","細凹槽":"reed","素面":null};
+    const kind=veneer?.id ?? (film ? filmMaps[s.filmPattern] : grain[s.railTexture]);
+    const tile=veneer ? grainTile(s) : (period[kind] || [1,1]).map(v=>v*s.railScale);
     const metalRough={"鋁合金":.70,"黃銅":.63,"不鏽鋼":.53,"黑鈦":.55,"紅銅":.61,"香檳鋁":.68}[s.metalFinish];
     const roughTop=metal && !film ? metalRough : .89;
-    const m=new T.MeshPhysicalMaterial({...surface(kind,film ? .24 : ["reed","hammer"].includes(kind) ? .95 : (metal ? .38 : .51)),
-      color:s.frameColor,vertexColors:true,roughness:roughTop-(roughTop-.13)*gloss,
-      metalness:film ? (kind==="brush" ? .58 : .02) : metal ? .88 : .025,
-      clearcoat:film ? .54+.42*gloss : metal ? .06 : .15+.47*gloss,
-      clearcoatRoughness:.64-.58*gloss,
+    const reliefStrength=veneer ? (film ? .22 : .64)*s.grainRelief : film ? .24 : ["reed","hammer"].includes(kind) ? .95 : (metal ? .38 : .51);
+    // Patina warms the finish and softens the lacquer. No baked scratches,
+    // plank seams or painted wear on a new frame.
+    const age=s.frameAge;
+    const stain=new T.Color(railColor(s));
+    const m=new T.MeshPhysicalMaterial({...surface(kind,reliefStrength),
+      color:stain,vertexColors:true,roughness:Math.min(1,roughTop-(roughTop-.13)*gloss+.16*age),
+      metalness:film ? (kind==="brush" ? .58 : .02) : metal ? .88-.25*age : .025,
+      clearcoat:(film ? .54+.42*gloss : metal ? .06 : .15+.47*gloss)*(1-.68*age),
+      clearcoatRoughness:.64-.58*gloss+.20*age,
       anisotropy:kind==="brush" ? .45 : 0,envMapIntensity:metal && !film ? 1.72 : 1.05});
-    // Cut the rail on a true mitre. Accentuate the grain below the finish
-    // without colouring a solid wrap, and keep the inside rebate in shade.
-    m.customProgramCacheKey=()=>"rail-"+String(kind);
-    if(kind)m.onBeforeCompile=shader=>{
+    m.customProgramCacheKey=()=>veneer ? "rail-veneer" : "rail-"+String(kind);
+    if(veneer)m.onBeforeCompile=shader=>{
+      // Widen dark fibres by sampling across them and narrow them by
+      // favouring lighter neighbours. Leave the physical pitch untouched.
+      const width=s.grainWidth-1;
+      const shift=Math.abs(width)*3/2048;
+      shader.uniforms.grainStep={value:new T.Vector2(veneer.vertical?shift:0,veneer.vertical?0:shift)};
+      shader.uniforms.grainMean={value:new T.Color(veneer.mean)};
+      shader.uniforms.grainTone={value:new T.Vector2(width,s.grainStrength*(1+.2*age))};
+      shader.fragmentShader="uniform vec2 grainStep, grainTone;\nuniform vec3 grainMean;\n"+
+        shader.fragmentShader.replace("#include <map_fragment>",`
+          vec3 wood = texture2D(map,vMapUv).rgb;
+          if (grainTone.x != 0.0) {
+            vec3 a = texture2D(map,vMapUv-grainStep).rgb;
+            vec3 b = texture2D(map,vMapUv+grainStep).rgb;
+            vec3 edge = grainTone.x > 0.0 ? min(wood,min(a,b)) : max(wood,max(a,b));
+            wood = mix(wood,edge,abs(grainTone.x)*.92);
+          }
+          vec3 fibre = wood / grainMean - 1.0;
+          diffuseColor.rgb *= clamp(1.0 + fibre * grainTone.y, .42, 1.68);
+        `);
+    };
+    else if(kind)m.onBeforeCompile=shader=>{
       shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`
         #include <map_fragment>
         diffuseColor.rgb*=clamp(1.+(sampledDiffuseColor.rgb-vec3(${kind==="brush"?".86":".70"}))*.83,.52,1.33);
       `);
     };
     putMesh(g,"frame-rail",mitredRing(s.width,s.height,f,depth,backZ,
-      frameProfiles[s.profile],tile,s.profile==="浮框"),m);
+      frameProfiles[s.profile],tile,s.profile==="浮框",veneer),m);
   }
   function scroll(g,s) {
     const sw=s.scrollWidth, h=s.h, z=s.faceZ, top=s.head, foot=s.foot;

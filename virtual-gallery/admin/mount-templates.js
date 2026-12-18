@@ -1,6 +1,6 @@
-import { paintWallMount } from "./mount-editor.js?v=undo97";
-import { mountSpec, mountKind } from "../mount-spec.js?v=paper96";
-import { mountFields } from "../mount-fields.js?v=walls95";
+import { paintWallMount } from "./mount-editor.js?v=touch100";
+import { mountSpec, mountKind } from "../mount-spec.js?v=touch100";
+import { mountFields } from "../mount-fields.js?v=touch100";
 
 // Explicit defaults replace any decoration inherited from the destination's library record.
 function snapshot(art) {

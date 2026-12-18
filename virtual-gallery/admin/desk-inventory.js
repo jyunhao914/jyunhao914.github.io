@@ -1,4 +1,4 @@
-import {discipline,attributes,disciplines} from "./collection.js?v=walls95";
+import {discipline,attributes,disciplines} from "./collection.js?v=touch100";
 import { artworkList } from "./art-preview.js?v=actions88";
 
 export const inventoryMarkup = `

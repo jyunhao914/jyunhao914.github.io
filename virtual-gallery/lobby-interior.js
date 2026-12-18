@@ -1005,10 +1005,10 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     const plaqueRows=doors.slice(0,5).map((door,i)=>({
       title:door.title||door.room||"展廳",action:"sign:"+i
     }));
-    if(doors.length>plaqueRows.length)plaqueRows.push({title:"完整名錄",action:"directory"});
+    if(doors.length>plaqueRows.length)plaqueRows.push({title:"全部展廳",action:"directory"});
     const hasDoors=Boolean(plaqueRows.length);
     if(!hasDoors){
-      const title=state==="ready"?"目前休展":state==="error"?"名錄暫時無法讀取":"讀取中…";
+      const title=state==="ready"?"目前休展":state==="error"?"暫時無法讀取":"讀取中…";
       plaqueRows.push({title,action:state==="error"?"directory":null});
     }
     const key=JSON.stringify(plaqueRows);

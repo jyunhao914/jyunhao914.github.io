@@ -1,5 +1,5 @@
 import {presets,scheme,objects,plan,spaceWarnings,validateSpaces} from "../space-model.js?v=museum98";
-import {roomSize} from "../room-size.js?v=museum98";
+import {roomSize} from "../room-size.js?v=touch100";
 import {preview} from "./art-preview.js?v=actions88";
 
 // Work on a detached draft. Cancel never mutates the exhibition or its published works.

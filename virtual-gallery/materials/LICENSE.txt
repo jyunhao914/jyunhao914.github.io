@@ -104,3 +104,14 @@ https://polyhaven.com/a/kloppenheim_06_puresky
 https://polyhaven.com/a/kloofendal_overcast_puresky
 https://polyhaven.com/a/kloppenheim_02_puresky
 https://polyhaven.com/license
+
+Frame veneers in mount/veneer/ use 2K diffuse, 1K OpenGL normal and roughness
+maps by Jenelle van Heerden, Poly Haven, transcoded to WebP for the gallery.
+Creative Commons CC0 1.0 Universal, https://polyhaven.com/license
+https://polyhaven.com/a/white_oak_veneer
+https://polyhaven.com/a/walnut_veneer
+https://polyhaven.com/a/ash_veneer
+https://polyhaven.com/a/teak_veneer
+https://polyhaven.com/a/cherry_veneer
+https://polyhaven.com/a/white_maple_veneer
+https://polyhaven.com/a/rosewood_veneer_02

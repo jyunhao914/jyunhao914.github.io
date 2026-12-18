@@ -1,13 +1,13 @@
-import {hangLobby} from "./lobby-art.js?v=museum98";
+import {hangLobby} from "./lobby-art.js?v=touch100";
 import {wallPoint} from "./lobby-walls.js?v=lobby93";
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=lobby35";
-import {elevationKeys,preferences} from "./visitor-controls.js?v=walls95";
+import {elevationKeys,preferences} from "./visitor-controls.js?v=touch100";
 import {footsteps} from "./soundscape.js?v=museum98";
 import { buildMuseumGrounds } from "./museum-grounds.js?v=museum98";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=museum98";
-import { buildLobby } from "./lobby-interior.js?v=museum98";
+import { buildLobby } from "./lobby-interior.js?v=touch100";
 
 import {gardenLighting} from "./garden-lighting.js?v=garden84";
 import {museumPassage,passageGaze,receptionView} from "./entrance-walk.js?v=entry73";
@@ -257,7 +257,8 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if(!entry)return false;
     cancelApproach();clearInput();
     const {w,a,mount}=entry,s=mount.userData.spec;
-    const reach=.07+(a.z||0)+s.faceZ+Math.max(s.width/camera.aspect,s.height)*.98;
+    const fill=matchMedia("(any-pointer:coarse), (max-width:700px)").matches ? .62 : .74;
+    const reach=.07+(a.z||0)+s.faceZ+Math.max(s.width/camera.aspect,s.height)/(2*Math.tan(camera.fov*Math.PI/360)*fill);
     const mid=clamp(a.y+(s.bottom+s.top)/2,.65,2.65),seat=w.bottom===.16;
     const distance=clamp(reach,seat?2.35:.95,w.retreat);
     const p=wallPoint(w,a.x+(s.left+s.right)/2,seat?Math.max(1.32,mid):mid,distance);
@@ -375,8 +376,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   function keydown(e) {
     if (paused || disposed || e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;
     const active = e.target.closest?.("input,select,textarea,button,a,summary,[contenteditable=true]");
-    if (active && !active.closest(".walk-stick") && active.getClientRects().length &&
-      !(active.id==="quickToggle" && (movementKeys.has(e.code) || e.code==="KeyR"))) return;
+    if (active && !active.closest(".walk-stick") && active.getClientRects().length) return;
     const rect=host.getBoundingClientRect();
     if (!rect.width || !rect.height || rect.bottom<=0 || rect.top>=innerHeight) return;
     if(movementKeys.has(e.code) || e.code==="Space" || e.code==="Enter")setPointerHighlight(null);
@@ -501,7 +501,8 @@ export function createLobby(host, doors, onEnter, options = {}) {
   function resize() {
     const width = host.clientWidth, height = host.clientHeight;
     if (!(width && height)) return;
-    renderer.setSize(width, height, false);
+    const previous=renderer.getSize(new T.Vector2());
+    if(previous.x!==width || previous.y!==height)renderer.setSize(width,height,false);
     camera.aspect = width / height;
     fitView();camera.updateProjectionMatrix();editView?.resize();
     invalidate();

@@ -7,13 +7,13 @@ import {makeLabel,refreshLabel,placeLabels} from "./wall-label.js?v=paper96";
 import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-camera.js?v=museum98";
 import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
 import {artworkDetails} from "./art-detail.js?v=museum98";
-import {mountFields} from "./mount-fields.js?v=walls95";
+import {mountFields} from "./mount-fields.js?v=touch100";
 import {mobileControls} from "./mobile-controls.js?v=stickspace20";
-import {elevationKeys,preferences} from "./visitor-controls.js?v=walls95";
+import {elevationKeys,preferences} from "./visitor-controls.js?v=touch100";
 import {floorWaypoints} from "./viewing-points.js?v=control79";
-import {roomSize} from "./room-size.js?v=museum98";
+import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
-import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=museum98";
+import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=touch100";
 import { architecture } from "./architecture.js?v=museum98";
 import { createFloorReflection } from "./lobby-floor-reflection.js?v=museum98";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
@@ -51,7 +51,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       0.06,
       80,
     );
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+  const compact=matchMedia("(any-pointer:coarse), (max-width:700px)").matches;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, !onMove && compact ? 1.3 : 1.75));
   renderer.outputColorSpace = T.SRGBColorSpace;
   host.replaceChildren(renderer.domElement);
   const canvas = renderer.domElement;
@@ -1276,7 +1277,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       const ratio=Math.min(Math.max(1.5,devicePixelRatio),3,Math.sqrt(budget/(w*h)));
       if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
     }
-    renderer.setSize(w, h, false);
+    const previous=renderer.getSize(new T.Vector2());
+    if(previous.x!==w || previous.y!==h)renderer.setSize(w,h,false);
     invalidateReflection();
     const previousAspect=cam.aspect;
     cam.aspect = w / h;
@@ -1316,7 +1318,6 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   const frameMeter=document.getElementById("frameMeter");
   let elapsed=0, frames=0, fastFrames=0, highRefresh=false;
   let quality="自動",lastAdjust=-Infinity,stillSince=0,budget=1.65;
-  const compact=matchMedia("(pointer:coarse)").matches;
   const lastPose=new T.Vector3(),lastRotation=new T.Quaternion();
   let last = performance.now();
   function renderFrame(now) {
@@ -1441,7 +1442,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       }
       const cap=quality==="高畫質"?2:quality==="省電"?1:quality==="平衡"?1.4:compact?1.3:1.75;
       const moving=now-stillSince<430;
-      const ratio=Math.min(devicePixelRatio,cap,moving && quality!=="高畫質"?Math.min(budget,cap*.82):cap);
+      // Resizing the WebGL buffer at both ends of a tap can flash a blank frame on mobile.
+      const ratio=Math.min(devicePixelRatio,cap,!compact && moving && quality!=="高畫質"?Math.min(budget,cap*.82):cap);
       if(now-lastAdjust>650 && Math.abs(ratio-renderer.getPixelRatio())>.065){
         renderer.setPixelRatio(ratio);lastAdjust=now;invalidateReflection();
       }
@@ -1470,10 +1472,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     return {at,normal,fit,fill:fit/Math.max(.01,distance)};
   }
   function switchWork(i,u) {
-    // Never carry magnification of a single stroke or label to another work.
-    const fill=!onMove && guide>=0 && guide!==i && !reading && !travel && !followsWall(works[guide])
-      ? T.MathUtils.clamp(viewingFrame(guide).fill,.70,.86) : undefined;
-    return changeWork(i,u,false,true,fill);
+    return changeWork(i,u);
   }
   function viewingDepthRatio(i,end) {
     const {at,normal}=viewingFrame(i);
@@ -1520,7 +1519,13 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     host.dispatchEvent(new Event("gallerymanualfocus"));
     return true;
   }
-  function focus(i, animate = false, fill) {
+  function viewingFill(){
+    if(!compact)return .74;
+    const h=Math.max(1,host.clientHeight);
+    const clearance=host.clientWidth<520 ? 118 : 80;
+    return T.MathUtils.clamp(1-2*clearance/h,.36,.64);
+  }
+  function focus(i, animate = false) {
     const g = groups[i];
     if (!g) return;
     wheelZoom=null;zoomed=false;
@@ -1548,10 +1553,13 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       return;
     }
     const {at:center,normal,fit}=viewingFrame(i);
-    const distance=Math.min(cam.far*.8,Math.max(.4,fit/(fill??.83)));
+    const distance=Math.min(cam.far*.8,Math.max(.4,fit/viewingFill()));
     const dest=center.clone().addScaledVector(normal,distance);
     const custom=works[i].guide?.view;
-    if(custom && walking.inside(custom.x,custom.z))dest.set(custom.x,1.60,custom.z);
+    if(custom && walking.inside(custom.x,custom.z)){
+      const eye=new T.Vector3(custom.x,1.60,custom.z);
+      if(!compact || eye.clone().sub(center).dot(normal)>=distance)dest.copy(eye);
+    }
     keepTourEyeInside(dest);
     if(fixtures.length && !walking.route(cam.position,dest))return routeBlocked();
     if (animate && !matchMedia("(prefers-reduced-motion: reduce)").matches)
@@ -1570,7 +1578,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       onPick(null);
     }
   }
-  function startReading(x, animate, margin=1) {
+  function startReading(x, animate, margin) {
     wheelZoom=null;zoomed=false;
     const g=groups[guide], a=works[guide];
     const angle=walls[a.wall || 0];
@@ -1581,6 +1589,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     else axis.set(Math.cos(angle),0,-Math.sin(angle));
     const centerOffset=spec.isHandscroll ? (spec.left+spec.right)/2 : 0;
     const rollWidth=spec.isHandscroll ? spec.width : a.width;
+    // Keep the mounting visible on tap. A guided tour has its own framing.
+    margin??=Math.max(spec.height/(a.height*viewingFill()),Math.min(rollWidth/a.height,1.3)/cam.aspect);
     const faceCenter=g.position.clone().addScaledVector(normal,face.position.z).addScaledVector(axis,centerOffset);
     const halfAngle=T.MathUtils.degToRad(cam.fov/2);
     const closest=margin>1 ? .30 : 0;
@@ -1701,7 +1711,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     }else navigate(dest,point);
     host.dispatchEvent(new Event("gallerymanualfocus"));
   }
-  function changeWork(i,u,whole=false,animate=true,fill) {
+  function changeWork(i,u,whole=false,animate=true) {
     if (!works.length) return;
     remember();
     const a=selectWork(i,true);
@@ -1711,7 +1721,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       const start=u!=null ? (u-.5)*a.width-midpoint : (spec.isHandscroll ? spec.width : a.width)/2;
       startReading(start,animate);
     }
-    else focus(guide,animate,fill);
+    else focus(guide,animate);
     if(!onMove && !tour)host.dispatchEvent(new Event("gallerymanualfocus"));
     return a;
   }
@@ -1863,7 +1873,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       endTour();
       return switchWork(i);
     },
-    inspectMountEdge(id) {
+    inspectMountEdge(id,instant=false) {
       const entry=mounted.get(id);
       if(!onMove || !entry)return;
       const {g,mount}=entry, spec=mount.userData.spec;
@@ -1885,7 +1895,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       eye.x=T.MathUtils.clamp(eye.x,-halfWidth+.12,halfWidth-.12);
       eye.z=T.MathUtils.clamp(eye.z,-halfDepth+.12,halfDepth-.12);
       eye.y=T.MathUtils.clamp(eye.y,.15,roomHeight-.15);
-      if(reducedMotion.matches || eye.distanceTo(cam.position)<.005) {
+      if(instant || reducedMotion.matches || eye.distanceTo(cam.position)<.005) {
         travel=null;
         cam.position.copy(eye);
         cam.lookAt(at);

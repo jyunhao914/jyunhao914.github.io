@@ -25,7 +25,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     lastBearing=key;
     enter.dataset.anchored="";
     enter.style.setProperty("--entry-x","clamp(74px,"+left+"%,calc(100% - 74px))");
-    enter.style.setProperty("--entry-y","clamp(95px,"+top+"%,calc(100% - 94px))");
+    enter.style.setProperty("--entry-y","clamp(95px,"+top+"%,calc(100% - var(--nav-clearance)))");
     enter.style.setProperty("--entry-arrow",angle.toFixed(1)+"deg");
   }
   const fullscreen=()=>document.fullscreenElement===document.documentElement || fallbackFull;
@@ -71,7 +71,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     if(!active || panel.open || unavailable || crossing)return;
     scene?.setPaused(false);
     arrivalHint();
-    stage.querySelector("canvas")?.focus({preventScroll:true});
+    if(el("quickPanel").hidden)stage.querySelector("canvas")?.focus({preventScroll:true});
     reveal();
   });
   home.onclick=()=>{panel.close();scene?.setPaused(false);scene?.home();};
@@ -144,11 +144,11 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     enter.hidden=!outside;
     enter.disabled=false;
     enter.querySelector("span").textContent="瀏覽展廳";
-    enter.setAttribute("aria-label","瀏覽展廳名錄");
+    enter.setAttribute("aria-label","開啟選單");
     el("lobbyGrounds").hidden=true;
-    message.textContent="此裝置可使用展廳名錄參觀。";
+    message.textContent="此裝置可從選單選擇展覽。";
     message.hidden=false;
-    if(rooms.length)el("hallStatus").textContent="請從名錄選擇展廳。";
+    if(rooms.length)el("hallStatus").textContent="請從選單選擇展廳。";
     el("lobbyDirectoryClose").hidden=!outside;
     home.hidden=el("lobbyHint").hidden=el("lobbyGuide").hidden=true;
     retry.hidden=false;
@@ -176,7 +176,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     message.textContent=startZone==="lobby" ? "正在開啟展場大廳…" : "正在開啟戶外園區…";message.hidden=false;
     el("lobbyHint").hidden=true;
     try {
-      const {createLobby}=await import("./lobby.js?v=museum98");
+      const {createLobby}=await import("./lobby.js?v=touch100");
       if(!active || version!==generation)return;
       const signs=rooms.map(({title,room,show})=>({title,room,showId:show.id}));
       scene=createLobby(stage,signs,index=>{

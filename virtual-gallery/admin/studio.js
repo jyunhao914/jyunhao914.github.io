@@ -1,25 +1,25 @@
-import {wallTransfer} from "./wall-transfer.js?v=paper96";
-import {arrangeWall} from "./arrange-wall.js?v=museum98";
+import {wallTransfer} from "./wall-transfer.js?v=touch100";
+import {arrangeWall} from "./arrange-wall.js?v=touch100";
 import {access} from "./cloud.js?v=turn94";
 import {lobbyId,wallByName,wallCaption} from "../lobby-walls.js?v=lobby93";
-import {lobbyIssues} from "./lobby-placement.js?v=paper96";
-import {detailButton} from "./mount-detail.js?v=undo97";
-import {watchDisplay} from "./display-status.js?v=museum98";
+import {lobbyIssues} from "./lobby-placement.js?v=touch100";
+import {detailButton} from "./mount-detail.js?v=touch100";
+import {watchDisplay} from "./display-status.js?v=touch100";
 import {copyDraft,mergeDraft,resolveDraftConflicts} from "./draft-merge.js?v=museum98";
 import {samePublication} from "./publication.js?v=museum98";
 import {showRoster} from "./show-roster.js?v=walls95";
-import {resolveMount} from "./auto-mount.js?v=walls95";
-import { exhibitionCheck } from "./exhibition-check.js?v=museum98";
-import { mountEditor, mountShortcut, paintWallMount } from "./mount-editor.js?v=undo97";
-import { mountTemplates } from "./mount-templates.js?v=undo97";
-import {editCopy,collect,ready,attributes,discipline,disciplines} from "./collection.js?v=walls95";
-import * as wallTools from "./wall-tools.js?v=paper96";
-import {roomSize} from "../room-size.js?v=museum98";
+import {resolveMount} from "./auto-mount.js?v=touch100";
+import { exhibitionCheck } from "./exhibition-check.js?v=touch100";
+import { mountEditor, mountShortcut, paintWallMount } from "./mount-editor.js?v=touch100";
+import { mountTemplates } from "./mount-templates.js?v=touch100";
+import {editCopy,collect,ready,attributes,discipline,disciplines} from "./collection.js?v=touch100";
+import * as wallTools from "./wall-tools.js?v=touch100";
+import {roomSize} from "../room-size.js?v=touch100";
 import { artworkList, artworkDetail } from "./art-preview.js?v=actions88";
-import { bindInventory, inventoryMarkup } from "./desk-inventory.js?v=walls95";
-import { addToExhibition, moveToRoom, roomChoices, defaultRoom } from "./inventory-placement.js?v=museum98";
-import { state, post, versions, exhibition, latestDraft, acceptVersion } from "./storage.js?v=museum98";
-import { publicationController } from "./publication-controller.js?v=museum98";
+import { bindInventory, inventoryMarkup } from "./desk-inventory.js?v=touch100";
+import { addToExhibition, moveToRoom, roomChoices, defaultRoom } from "./inventory-placement.js?v=touch100";
+import { state, post, versions, exhibition, latestDraft, acceptVersion } from "./storage.js?v=touch100";
+import { publicationController } from "./publication-controller.js?v=touch100";
 const $ = (s) => document.querySelector(s),
   app = $("#app"),
   status = $("#status"), saveState=$("#save-state");
@@ -438,7 +438,7 @@ function mountedPreview(host,a,allow3D=false){
   function work(){
     return {...resolveMount(a),room:"裝裱預覽",wall:0,x:0,z:0,y:Math.max(1.6,a.height/2+.5),rotate:0};
   }
-  let raf;
+  let raf,closeUp=false;
   function paint(){
     const w=work();
     const b=wallTools.bounds({...w,y:0});
@@ -452,29 +452,45 @@ function mountedPreview(host,a,allow3D=false){
     paintWallMount(paper,w);
     if(viewer && !raf)raf=requestAnimationFrame(()=>{
       raf=null;
-      if(host.isConnected && viewer){viewer.updateMount(a.id,work());viewer.focus(0);}
+      if(host.isConnected && viewer){
+        viewer.updateMount(a.id,work());
+        if(closeUp)viewer.inspectMountEdge(a.id,true);
+        else viewer.focus(0);
+      }
     });
   }
   paint();
   if(allow3D){
+    const detail=document.createElement("button");
+    detail.type="button";detail.hidden=true;
+    detail.className="mount-corner";
+    detail.textContent="細看裝裱";
+    detail.onclick=()=>{
+      closeUp=!closeUp;
+      if(closeUp)viewer.inspectMountEdge(a.id);
+      else viewer.focus(0);
+      detail.textContent=closeUp ? "看整件" : "細看裝裱";
+    };
+    host.append(detail);
     const toggle=document.createElement("button");
     toggle.textContent="3D 預覽";
     toggle.onclick=async()=>{
       if(viewer){
         viewer.dispose();viewer=null;
         host.querySelector("#stage")?.remove();
+        closeUp=false;detail.hidden=true;detail.textContent="細看裝裱";
         toggle.textContent="3D 預覽";return;
       }
       toggle.disabled=true;
       try{
-        const {gallery}=await import("../gallery.js?v=museum98");
+        const {gallery}=await import("../gallery.js?v=touch100");
         if(!host.isConnected)return;
         const stage=document.createElement("div");
         stage.id="stage";host.prepend(stage);
         const w=work(),local=path=>path.replace(/^media\//,"../media/");
         viewer=gallery(stage,[{...w,src:local(w.src),tiles:w.tiles?.map(local)}],()=>{},()=>{},undefined,{...wallTools,mountPreview:true,makeRulers:()=>null,canMove:()=>false});
         viewer.focus(0);
-        toggle.textContent="平面預覽";
+        detail.hidden=false;toggle.textContent="平面預覽";
       }catch(e){
         if(host.isConnected){
           viewer?.dispose();viewer=null;
@@ -1381,7 +1397,7 @@ function layout(keepScene=false) {
   if(!isLobby){
     $('[data-act="space"]').disabled=!a;
     action("space",async()=>{
-      const {editSpace}=await import("./design-editor.js?v=museum98");
+      const {editSpace}=await import("./design-editor.js?v=touch100");
       if(show()===s && a)editSpace(s,works.filter(w=>w.room===a.room),a,()=>{changed();render();});
     });
   }
@@ -1416,7 +1432,7 @@ function layout(keepScene=false) {
       if(mode==="3D"){
         surface.innerHTML='<div id="stage"><span class="stage-loading">正在開啟大廳…</span></div>';
         const t=token;
-        import("./lobby-editor.js?v=museum98").then(({gallery})=>{
+        import("./lobby-editor.js?v=touch100").then(({gallery})=>{
           if(t===token)viewer=gallery($("#stage"),[],null,null,null,{room:lobbyWall});
         }).catch(e=>{if(t===token){error(e);mode="2D";render();}});
       }else{
@@ -1488,7 +1504,7 @@ function layout(keepScene=false) {
         showDeskRulers();
       };
       let t = token;
-      import(isLobby?"./lobby-editor.js?v=museum98":"../gallery.js?v=museum98")
+      import(isLobby?"./lobby-editor.js?v=touch100":"../gallery.js?v=touch100")
         .then(({ gallery }) => {
           if (t !== token) return;
           viewer = gallery(

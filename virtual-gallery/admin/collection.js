@@ -1,4 +1,4 @@
-import {mountFields,validateMount} from "../mount-fields.js?v=walls95";
+import {mountFields,validateMount} from "../mount-fields.js?v=touch100";
 
 export const disciplines=["書法","水墨","油畫","攝影","設計","影片","版畫","水彩","素描","複合媒材","數位藝術","聲音","文字","其他"];
 function infer(a){

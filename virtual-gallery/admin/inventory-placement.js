@@ -1,11 +1,11 @@
-import {arrangeWall} from "./arrange-wall.js?v=museum98";
+import {arrangeWall} from "./arrange-wall.js?v=touch100";
 import {wallByName} from "../lobby-walls.js?v=lobby93";
 import {lobbyId,lobbyWalls} from "../lobby-walls.js?v=lobby93";
-import {lobbyPosition} from "./lobby-placement.js?v=paper96";
-import {roomSize} from "../room-size.js?v=museum98";
-import {bounds,members as panels,envelope} from "./wall-tools.js?v=paper96";
+import {lobbyPosition} from "./lobby-placement.js?v=touch100";
+import {roomSize} from "../room-size.js?v=touch100";
+import {bounds,members as panels,envelope} from "./wall-tools.js?v=touch100";
 import {wing,sectionName,relatedSections} from "../sections.js?v=studio85";
-import {resolveMount} from "./auto-mount.js?v=walls95";
+import {resolveMount} from "./auto-mount.js?v=touch100";
 
 const perSection=10, corner=.36, spacing=.56;
 const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));

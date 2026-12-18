@@ -268,3 +268,16 @@ body.working {height:100vh;height:100dvh;display:grid;grid-template-rows:auto mi
   #wall-preview #stage .lobby-angles {flex-direction:row;top:7px;right:7px;bottom:auto}
   .working #app #stage .lobby-angles button {font-size:12px!important;padding:3px 6px;min-height:38px}
 }
+
+/* Keep the numeric readout separate from the label on narrow inspectors. */
+.working #app .finish-group .mount-grid label:has(input[type=range]) {
+  display:flex;flex-wrap:wrap;align-content:start;justify-content:space-between;gap:2px 4px;
+}
+.working #app .finish-group .mount-grid output {position:static;color:#315e62;min-width:3.5em;text-align:right}
+.working #app .finish-group .mount-grid input[type=range] {flex-basis:100%;min-width:0;min-height:34px;margin:0;accent-color:#235e60}
+.working #app .finish-group .finish-tuning {align-items:end;gap:7px 12px}
+.working #app .finish-group .finish-tuning button {padding:4px;min-height:38px}
+.working #app .finish-group .mount-samples {grid-template-columns:repeat(auto-fit,minmax(72px,1fr))}
+.working #app .finish-group .mount-samples button {min-width:0}
+.working #app .finish-group .mount-grid>small {grid-column:1/-1}
+.working #app .mounted-stage>.mount-corner {top:7px;bottom:auto;right:7px}

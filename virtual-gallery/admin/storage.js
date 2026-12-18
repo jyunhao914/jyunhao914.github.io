@@ -1,14 +1,14 @@
 import {validateSpaces} from "../space-model.js?v=museum98";
 import {access,cloud,cloudRead,cloudWrite,setOwner} from "./cloud.js?v=turn94";
 import {lobbyId} from "../lobby-walls.js?v=lobby93";
-import {lobbyIssues} from "./lobby-placement.js?v=paper96";
+import {lobbyIssues} from "./lobby-placement.js?v=touch100";
 import {indexPhotos,comparisonView,splitImages,commitImages} from "./public-images.js?v=sync92";
-import {classify} from "./collection.js?v=walls95";
+import {classify} from "./collection.js?v=touch100";
 import {packDraft, expandDraft} from "./private-media.js?v=frame86";
-import {resolveMount} from "./auto-mount.js?v=walls95";
+import {resolveMount} from "./auto-mount.js?v=touch100";
 import {packCatalogue} from "../visitor-catalogue.js?v=sync92";
 import {prepareWallImages} from "./wall-images.js?v=sync92";
-import { mountFields, validateMount } from "../mount-fields.js?v=walls95";
+import { mountFields, validateMount } from "../mount-fields.js?v=touch100";
 import { blobId, describePublication, listChanges, readPages, requireCatalogue, samePublication } from "./publication.js?v=museum98";
 
 const owner = "jyunhao914",

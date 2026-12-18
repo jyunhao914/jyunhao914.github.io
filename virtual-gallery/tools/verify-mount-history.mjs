@@ -15,9 +15,9 @@ try{
     '<!doctype html><input id="name"><canvas tabindex="0"></canvas><fieldset id="mount-controls"><legend>裝裱</legend></fieldset>'}));
   await page.goto(url);
   await page.evaluate(async()=>{
-    const {mountEditor,mountShortcut}=await import("./mount-editor.js?v=undo97");
-    const {mountTemplates}=await import("./mount-templates.js?v=undo97");
-    const {resolveMount}=await import("./auto-mount.js?v=walls95");
+    const {mountEditor,mountShortcut}=await import("./mount-editor.js?v=touch100");
+    const {mountTemplates}=await import("./mount-templates.js?v=touch100");
+    const {resolveMount}=await import("./auto-mount.js?v=touch100");
     document.addEventListener("keydown",mountShortcut);
     const host=document.querySelector("fieldset");
     const original={category:"書法",mount:"掛軸",frame:"無框",width:.5,height:1.6};
@@ -41,7 +41,7 @@ try{
   await page.locator('[data-mount-recipe="黑鈦細框"]').click();
   const framed=await state();
   assert.equal(framed.frame,"金屬框");
-  await page.locator(".finish-nav button",{hasText:"尺寸"}).click();
+  await page.locator(".finish-nav button",{hasText:"內襯"}).click();
   const input=page.locator('[data-mount-field="matTop"]');
   await input.fill("");
   await input.pressSequentially("12.3");

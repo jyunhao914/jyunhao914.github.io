@@ -5,8 +5,8 @@
     name="viewport"
     content="width=device-width,initial-scale=1,viewport-fit=cover"
   /><title>美術館園區｜虛擬策展工作室</title
-  ><link rel="stylesheet" href="style.css?v=walls95" />
-  <link rel="stylesheet" href="museum.css?v=museum98">
+  ><link rel="stylesheet" href="style.css?v=touch100" />
+  <link rel="stylesheet" href="museum.css?v=touch100">
   <link rel="stylesheet" href="typography.css?v=hall34">
   <header>
     <strong>虛擬策展工作室</strong>
@@ -25,9 +25,9 @@
             <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path class="expand-icon" d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/><path class="collapse-icon" d="M9 3v6H3m18 0h-6V3m0 18v-6h6m-18 0h6v6"/></svg>
             <span class="lobby-tool-label">全螢幕</span>
           </button>
-          <button type="button" id="lobbyDirectory" aria-label="展廳名錄" aria-haspopup="dialog" aria-controls="lobbyDirectoryPanel" disabled>
+          <button type="button" id="lobbyDirectory" aria-label="選單" aria-haspopup="dialog" aria-controls="lobbyDirectoryPanel" disabled>
             <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1"/></svg>
-            <span class="lobby-directory-label">展廳名錄</span>
+            <span class="lobby-directory-label">選單</span>
           </button>
         </div>
       </div>
@@ -38,16 +38,17 @@
       </button>
       <p id="lobbyHint" class="visually-hidden" hidden>拖曳環顧 · 沿石徑入館</p>
       <dialog id="lobbyDirectoryPanel" aria-labelledby="directoryTitle">
-        <div class="entrance-heading"><h2 id="directoryTitle">展廳名錄</h2><button type="button" id="lobbyDirectoryClose" autofocus>返回大廳</button></div>
-        <div class="visit-options"><button type="button" data-visitor-guide data-adjust>操作指引與速度</button><button type="button" id="museumTour" disabled>全館自動導覽</button></div>
+        <div class="entrance-heading"><h2 id="directoryTitle">選單</h2><button type="button" id="lobbyDirectoryClose" autofocus>返回大廳</button></div>
+        <div class="visit-options"><button type="button" data-view-settings aria-controls="quickPanel">視角與速度</button><button type="button" id="museumTour" disabled>全館自動導覽</button></div>
         <button id="resumeVisit" hidden></button>
-        <p id="hallStatus" role="status">正在讀取展廳名錄…</p>
-        <button type="button" id="reloadDirectory" hidden>重試名錄</button>
+        <p id="hallStatus" role="status">正在讀取展覽…</p>
+        <button type="button" id="reloadDirectory" hidden>重新載入</button>
         <nav id="hallList" aria-label="開放展廳"></nav>
         <details id="lobbyGuide" class="gesture-guide">
           <summary>大廳操作指引</summary>
+          <button type="button" data-visitor-guide>操作說明</button>
           <p>從園區沿步道入館，或點「進入大廳」。進入大廳後，點導覽牌上的廳名即可入場。走廊盡頭的玻璃門通往第一廳。拖曳空白處轉身，輕推搖桿慢走，推遠加快，放手即停。</p>
-          <p>方向鍵或 WASD 移動。按住空白鍵搭配方向鍵轉頭。在大廳將廳牌移到視野中央，按 Enter 入場。也可按 Tab 選取「展廳名錄」，再按 Enter 開啟。Esc 可關閉名錄或停下自動行走，R 可回到起點。進入展廳後，輕點空白牆面或按 Tab 顯示控制項。</p>
+          <p>方向鍵或 WASD 移動。按住空白鍵搭配方向鍵轉頭。在大廳將廳牌移到視野中央，按 Enter 入場。也可按 Tab 選取「選單」，再按 Enter 開啟。Esc 可關閉選單或停下自動行走，R 可回到起點。進入展廳後，輕點空白牆面或按 Tab 顯示控制項。</p>
           <div class="touch-motion"><button type="button" id="lobbyGyro" aria-pressed="false">陀螺儀轉向</button> <span id="lobbyGyroStatus" role="status"></span></div>
         </details>
         <div class="lobby-directory-actions"><button type="button" id="lobbyHome">回到大廳起點</button><button type="button" id="lobbyRetry" hidden>重新開啟 3D 大廳</button></div>
@@ -114,9 +115,10 @@
         <div class="study-actions">
           <button id="studyArt">作品欣賞</button><button id="freeWalk">自由行走</button>
           <button id="showMap">平面圖</button><button id="backPosition">回上一視角</button>
+          <button type="button" data-view-settings aria-controls="quickPanel">視角與速度</button><button id="resetView" aria-keyshortcuts="R">重設視角</button>
         </div>
         <details id="visitMore"><summary>選擇作品與其他操作</summary>
-        <div class="visit-options"><button type="button" data-visitor-guide>操作說明</button><button id="resetView" aria-keyshortcuts="R">重設視角</button></div>
+        <div class="visit-options"><button type="button" data-visitor-guide>操作說明</button></div>
         <nav class="museum-route" aria-label="返回參觀路線">
           <button type="button" id="backToEntrance">回到大廳</button><a id="backToGrounds" href="./?entry=grounds">戶外園區</a>
         </nav>
@@ -132,7 +134,7 @@
           <p>移動滑鼠顯示搖桿和移動鍵。按「抬頭」或「低頭」調整角度，按「升高」或「降低」改變高度。輕按微調，長按連續移動。輕點空牆或按 Tab 可切換完整控制項。推左下角可使用搖桿。</p>
           <p>點牆上的作品卡可走近閱讀，再點一次就回到整幅作品。</p>
           <p id="viewHelp">點作品走近觀賞，拖曳空牆環顧。</p>
-          <p>E 或 Page Up 升高視點，Q 或 Page Down 降低。靠近作品後，在畫上往下拖可看上端，往上拖可看下端。「操作與速度」可設定視點高度以及鍵盤、搖桿各自的行走速度。</p>
+          <p>E 或 Page Up 升高視點，Q 或 Page Down 降低。靠近作品後，在畫上往下拖可看上端，往上拖可看下端。「視角與速度」可設定視點高度以及鍵盤、搖桿各自的行走速度。</p>
           <p>方向鍵 ↑／↓ 前進、後退，←／→ 左右側移。輕點移動一小步，按住連續慢移，放開就停。按住空白鍵搭配 ←／→ 轉身，搭配 ↑／↓ 抬頭、低頭。W、A、S、D 也可移動。長卷近看時按 ←／→ 沿牆慢移。按 R 回到本廳預設視角。</p>
           <p>用滑鼠或手指輕推圓形搖桿微調，推近外圈才加快。按住空白鍵推搖桿可原地轉向，上下推可抬頭或低頭；近看長卷時左右推動沿牆細移，放手即停。開啟陀螺儀後，轉動手機可環顧；看畫時固定朝向作品。點作品走到畫前。拖空白牆面可轉身，點地板可走到該處。</p>
           <p>將滑鼠游標對準想看的筆畫，滾輪向上拉近、向下拉遠。觸控時兩指張開拉近、合攏拉遠。放大後輕點作品左緣或右緣可看整幅，再點同側可回到剛才的細節。在一般作品上左右滑可換件。在長卷上拖曳可沿牆慢移，放手即停；拖動位置滑桿可快速跳到別處。</p>
@@ -186,15 +188,25 @@
       <dt id="guideStep">從戶外入館</dt><dd id="guideDirection">點入口前的「進入大廳」，沿步道走進室內。</dd>
       <dt>移動與轉身</dt>
       <dd class="guide-key">用方向鍵或 WASD 行走。拖曳空白處轉身，也可按住空白鍵搭配方向鍵環顧。</dd>
-      <dd class="guide-touch">推左下角搖桿行走，拖空牆轉身。隨時點右側「視角與速度」，可改速度、升降視點或抬頭低頭。</dd>
+      <dd class="guide-touch">推左下角搖桿行走，拖空牆轉身。從「選單」開啟「視角與速度」，可改速度、升降視點或抬頭低頭。</dd>
       <dt>看作品細節</dt>
       <dd class="guide-key">點作品靠近，游標對準細節後滾動滾輪。E 升高視點，Q 降低。按 R 回到起點。</dd>
       <dd class="guide-touch">點作品靠近，雙指縮放。點邊緣箭頭可看同一面牆的鄰作。輕點前進或後退走一小步，按住連續移動。長卷可沿牆橫移。</dd>
     </dl>
-    <p class="guide-reopen">在展廳輕點空牆，可短暫顯示地面觀賞點。自動導覽中輕點畫面可暫停或跳站。</p>
+    <p class="guide-reopen">下方控制鍵閒置後會淡出，觸碰畫面或移動滑鼠就會再出現。可在「選單」的「視角與速度」調整隱藏時間。自動導覽中輕點畫面可暫停或跳站。</p>
     <details id="guideSettings">
-      <summary>調整行走速度與視點</summary>
+      <summary>視角、速度與控制鍵</summary>
       <div id="viewAdjustFields">
+        <div class="idle-setting">
+          <label for="controlsDelay">下方控制鍵</label>
+          <select id="controlsDelay" aria-label="下方控制鍵隱藏時間">
+            <option value="5">5 秒後隱藏</option><option value="10">10 秒後隱藏</option>
+            <option value="15" selected>15 秒後隱藏</option><option value="30">30 秒後隱藏</option>
+            <option value="60">60 秒後隱藏</option><option value="0">永不隱藏</option>
+            <option value="custom">自訂秒數</option>
+          </select>
+          <label id="customDelayRow" hidden>閒置秒數 <input id="customDelay" type="number" min="1" max="3600" inputmode="numeric" step="1" value="15"></label>
+        </div>
         <div class="key-speed"><label for="keyboardSpeed">鍵盤行走速度 <output id="keyboardValue" for="keyboardSpeed"></output></label>
           <input type="range" id="keyboardSpeed" min=".5" max="8" step=".5" value="1"></div>
         <div><label for="joystickSpeed">搖桿行走速度 <output id="joystickValue" for="joystickSpeed"></output></label>
@@ -209,7 +221,6 @@
     <div class="guide-actions"><button type="button" id="guideDone" autofocus>開始參觀</button><button type="button" id="guideTour" disabled>全螢幕自動導覽</button></div>
   </dialog>
   <div id="quickControls" hidden>
-    <button type="button" id="quickToggle" aria-label="調整視角與速度" aria-expanded="false" aria-controls="quickPanel"><span>視角與速度</span></button>
     <section id="quickPanel" role="region" aria-labelledby="quickHeading" hidden>
       <div class="quick-head"><h2 id="quickHeading">視角與速度</h2><button type="button" id="quickClose">收起</button></div>
       <div id="quickFields"></div>
@@ -266,7 +277,7 @@
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=museum98";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=touch100";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -310,5 +321,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=garden84"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=museum99"></script>
+  <script type="module" src="app.js?v=touch100"></script>
 </html>
