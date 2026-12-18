@@ -18,7 +18,7 @@ try{
         window.direction=camera.getWorldDirection(new Vector3()).toArray();
     };
   },base);
-  await page.goto(base+"?v=corner103&work=74e6ca26-d6f3-4a85-815e-b2b3612158ef#calligraphy",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?v=arrival106&work=74e6ca26-d6f3-4a85-815e-b2b3612158ef#calligraphy",{waitUntil:"domcontentloaded"});
   await page.locator("#stage .walk-stick").waitFor();
   assert.equal(await page.locator("a[href*='studio.zip']").count(),0);
   assert.equal(await page.locator(".museum-office a").count(),3);
@@ -46,7 +46,13 @@ try{
   await check("Calligraphy-R4-8000px",0);
   await press("workLeft");
   assert.equal(await q("focusTitle").textContent(),"東坡浣溪紗");
-  console.log(engine,"PASS calligraphy corner, return, swipe, empty wall, same wall");
+  // Leave through the real exit so the viewer cancels the final original
+  // before WebKit replaces this document with the synthetic four-wall room.
+  await press("homeView");
+  await q("visit").waitFor({state:"hidden"});
+  await q("lobbyStage").locator(".walk-stick").waitFor();
+  assert.deepEqual(errors,[]);
+  console.log(engine,"PASS calligraphy corner, return, swipe, empty wall, same wall and lobby exit");
   const url=new URL("test-corners",base).href;
   await page.route(url,route=>route.fulfill({contentType:"text/html",body:'<!doctype html><style>main{width:800px;height:520px}</style><main></main>'}));
   await page.goto(url);
