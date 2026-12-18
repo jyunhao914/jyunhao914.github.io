@@ -933,7 +933,7 @@ function manage() {
     $("#show-music summary").textContent="大廳音樂";
     $('#show-music [data-key="fade"]').remove();
     $('#show-music [data-key="volume"]').firstChild.textContent="音檔音量（0–1）";
-    $("#show-music summary").insertAdjacentHTML("afterend",'<p class="catalog-meta">觀眾可以從 6 組精選音樂中選曲。上傳的音檔會接在清單後方，公開前可修改曲名。</p>');
+    $("#show-music summary").insertAdjacentHTML("afterend",'<p class="catalog-meta">內建 6 首選曲。上傳的音檔會接在清單後方，公開前可修改曲名。</p>');
     $('#show-info [data-key="title"] input').readOnly=true;
     $('[data-act="copy"]').hidden=true;
     $("#publication-host").nextElementSibling.textContent="公開後作品直接掛在大廳，導覽牌不會多一個大廳入口。";
@@ -1491,7 +1491,7 @@ function layout(keepScene=false) {
       if(mode==="3D"){
         surface.innerHTML='<div id="stage"><span class="stage-loading">正在開啟大廳…</span></div>';
         const t=token;
-        import("./lobby-editor.js?v=studio112").then(({gallery})=>{
+        import("./lobby-editor.js?v=audio113").then(({gallery})=>{
           if(t===token)viewer=gallery($("#stage"),[],null,null,null,{room:lobbyWall});
         }).catch(e=>{if(t===token){error(e);mode="2D";render();}});
       }else{
@@ -1563,7 +1563,7 @@ function layout(keepScene=false) {
         showDeskRulers();
       };
       let t = token;
-      import(isLobby?"./lobby-editor.js?v=studio112":"../gallery.js?v=studio112")
+      import(isLobby?"./lobby-editor.js?v=audio113":"../gallery.js?v=studio112")
         .then(({ gallery }) => {
           if (t !== token) return;
           viewer = gallery(

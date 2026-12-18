@@ -8,11 +8,12 @@
   ><link rel="stylesheet" href="style.css?v=studio112" />
   <link rel="stylesheet" href="museum.css?v=dial101">
   <link rel="stylesheet" href="typography.css?v=hall34">
-  <link rel="stylesheet" href="lobby-music.css?v=studio112">
+  <link rel="stylesheet" href="lobby-music.css?v=audio113">
   <header>
     <strong>虛擬策展工作室</strong>
     <nav aria-label="參觀導覽"><a id="entranceLink" href="./">美術館園區</a><a id="worksLink" href="#works" hidden>展出作品</a></nav>
   </header>
+  <audio id="music" preload="none" hidden></audio>
   <main>
     <section id="hallEntrance" data-zone="grounds" aria-labelledby="entranceTitle">
       <div id="lobbyStage" aria-describedby="lobbyHint" aria-label="可步行的美術館園區"></div>
@@ -35,21 +36,32 @@
           </button>
         </div>
       </div>
-      <aside id="lobbyMusicPanel" aria-label="大廳音樂" hidden>
-        <div class="music-row">
-          <label class="music-choice">
-            <select id="lobbyTrack" aria-label="選擇曲目"></select>
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
-          </label>
-          <button type="button" id="lobbyMusicClose" aria-label="停止並關閉音樂" title="停止並關閉音樂"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      <aside id="lobbyMusicPanel" aria-label="背景音樂" hidden>
+        <div class="music-heading">
+          <div class="music-choice">
+            <select id="lobbyTrack" aria-label="選擇曲目"></select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </div>
+          <button type="button" id="lobbyMusicClose" aria-label="收起音樂控制" title="收起音樂控制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
         </div>
-        <div id="lobbyMedia"></div>
-        <div class="music-row">
-          <button type="button" id="lobbyPrevious" aria-label="上一首" title="上一首"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5v14m14-14v14L9 12Z"/></svg></button>
-          <button type="button" id="lobbyNext" aria-label="下一首" title="下一首"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 5v14M5 5v14l10-7Z"/></svg></button>
-          <span id="lobbyMusicStatus" role="status"></span>
-          <a id="lobbyWatch" target="_blank" rel="noopener" aria-label="在 YouTube 開啟" hidden><span>在</span>YouTube<span>開啟</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+        <div class="music-controls">
+          <button type="button" id="lobbyPrevious" aria-label="上一首" title="上一首"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14M19 5v14L8 12Z"/></svg></button>
+          <button type="button" id="lobbyPlay" aria-label="播放" title="播放">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="play-icon" d="M7 4v16l13-8Z"/><path class="pause-icon" d="M5 4h5v16H5ZM14 4h5v16h-5Z"/></svg>
+          </button>
+          <button type="button" id="lobbyNext" aria-label="下一首" title="下一首"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v14M5 5v14l11-7Z"/></svg></button>
+          <button type="button" id="musicMute" aria-label="靜音" title="靜音">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="sound-icon" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="silent-icon" d="m16 9 6 6m0-6-6 6"/></svg>
+          </button>
+          <input id="vol" aria-label="音樂音量" type="range" min="0" max="100" step="1" value="50">
+          <output id="volumeValue" for="vol">50%</output>
         </div>
+        <div id="lobbyMusicStatus" role="status"></div>
+        <details class="reference-music"><summary>音樂來源</summary>
+          <a href="media/music/credits.txt" target="_blank" rel="noopener">音樂演奏與授權 ↗</a>
+          <a href="https://www.youtube.com/watch?v=pO609FvLvtc" target="_blank" rel="noopener">在美術館聽到的平靜鋼琴 · YouTube ↗</a>
+          <a href="https://www.youtube.com/watch?v=gStD9yTDxgE&amp;list=PLFPTWyLuntz8LvYUZKJIKxPkjIg8dlQR2" target="_blank" rel="noopener">In Paradisum · Sarah Brightman ↗</a>
+          <a href="https://www.youtube.com/watch?v=-MEjaHzrcuU" target="_blank" rel="noopener">心ほどけるピアノ · Kigokoro Café BGM ↗</a>
+        </details>
       </aside>
       <p id="lobbyMessage" data-loading role="status">戶外園區載入中…</p>
       <div id="portalWait" hidden><span role="status">展廳載入中…</span><button type="button" id="portalBack">返回大廳</button></div>
@@ -70,6 +82,7 @@
           <button type="button" id="museumTour" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8Z" fill="currentColor"/></svg>自動導覽</button>
           <button type="button" data-view-settings aria-controls="quickPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6m5 0h7M3 17h9m5 0h4"/><circle cx="11.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>視角與速度</button>
         </div>
+        <button type="button" data-music-open aria-controls="lobbyMusicPanel" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V5l12-2v12M9 9l12-2M9 17.5a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0Zm12-2.5a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0Z"/></svg>背景音樂<span data-now-playing></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
         <button type="button" id="lobbyHome">回到大廳起點</button>
         <button type="button" id="lobbyRetry" hidden>重新開啟 3D 大廳</button>
         <div class="touch-motion" id="lobbyMotion"><button type="button" id="lobbyGyro" aria-pressed="false">陀螺儀轉向</button> <span id="lobbyGyroStatus" role="status"></span></div>
@@ -139,6 +152,7 @@
           <button id="showMap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3ZM9 3v15M15 6v15"/></svg>平面圖</button><button id="backPosition"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h10a6 6 0 0 1 0 12H9M9 4 4 9l5 5"/></svg>回上一視角</button>
           <button type="button" data-view-settings aria-controls="quickPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6m5 0h7M3 17h9m5 0h4"/><circle cx="11.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>視角與速度</button><button id="resetView" aria-keyshortcuts="R"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></svg>重設視角</button>
         </div>
+        <button type="button" data-music-open aria-controls="lobbyMusicPanel" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V5l12-2v12M9 9l12-2M9 17.5a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0Zm12-2.5a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0Z"/></svg>背景音樂<span data-now-playing></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
         <details id="visitMore"><summary>更多操作</summary>
         <nav class="museum-route" aria-label="返回參觀路線">
           <button type="button" id="backToEntrance">回到大廳</button><a id="backToGrounds" href="./?entry=grounds">戶外園區</a>
@@ -149,17 +163,6 @@
           ><button id="next">下一件</button>
         </div>
         <div class="touch-motion"><button type="button" id="gyroTurn" aria-pressed="false">陀螺儀轉向</button> <span id="gyroStatus" role="status"></span></div>
-        <label id="musicLabel"
-          >展廳音樂<audio id="music" controls></audio></label
-        ><label id="volLabel"
-          >播放音量<input
-            id="vol"
-            type="range"
-            min="0"
-            max="1"
-            step=".01"
-            value=".5"
-        /></label>
         <button type="button" data-visitor-guide>操作說明</button>
         <details class="museum-office" id="visitOffice">
           <summary>館務資訊</summary>
@@ -324,7 +327,7 @@
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=studio112";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=audio113";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -368,5 +371,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=garden84"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=studio112"></script>
+  <script type="module" src="app.js?v=audio113"></script>
 </html>

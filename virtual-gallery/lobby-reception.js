@@ -1,8 +1,11 @@
-// All sizes are metres. The same two footprints are used to build the furniture,
+import {buildStereo,stereoFootprint} from "./lobby-stereo.js?v=audio113";
+
+// All sizes are metres. The same footprints are used to build the furniture,
 // its contact with the floor, and the clearance used by the first-person visitor.
 export const furnitureObstacles=Object.freeze([
   {x:-3.23,z:-3.848,yaw:0,width:3.36,depth:.70,radius:.07},
-  {x:4.99,z:.94,yaw:-Math.PI/2,width:2.52,depth:.57,radius:.044}
+  {x:4.99,z:.94,yaw:-Math.PI/2,width:2.52,depth:.57,radius:.044},
+  stereoFootprint
 ]);
 
 export function buildSeating(T,root,{texture,materials,stoneMap,stoneNormal}){
@@ -160,5 +163,6 @@ export function buildSeating(T,root,{texture,materials,stoneMap,stoneNormal}){
     };
     finish.customProgramCacheKey=()=>finish.uuid+"-cove";
   }
-  return night=>{coveFill.value=night;};
+  const stereo=buildStereo(T,{group,add,block,slab,finish,floorContact,batchJoinery,stone:footStone,walnutMap,brass,deep});
+  return {stereo,adjustSeating(night){coveFill.value=night;}};
 }

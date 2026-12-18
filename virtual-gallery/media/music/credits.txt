@@ -1,0 +1,44 @@
+美術館選曲  ·  錄音出處與授權
+六首均為獨立錄音，與原先 YouTube 影片的演奏版本不同。音源取自 Wikimedia Commons，轉為 MP3 並調整音量。各音檔沿用原錄音授權。
+
+01　舒曼《夢幻曲》
+traumerei.mp3
+Donald Betts · Musopen
+https://commons.wikimedia.org/wiki/File:Robert_Schumann_-_scenes_from_childhood,_op._15_-_vii._dreaming.ogg
+公眾領域
+MP3 · 增益 +7.56 dB
+
+02　蕭邦《降 E 大調夜曲》
+nocturne.mp3
+Frank Levy · Musopen
+https://commons.wikimedia.org/wiki/File:Chopin_-_Nocturne_No._2_in_E-flat_major,_Op._9_No._2_(Frank_Levy).flac
+公眾領域
+MP3 · 增益 -1.9 dB
+
+03　薩替《第一號吉諾佩第》
+gymnopedie.mp3
+Teknopazzo
+https://commons.wikimedia.org/wiki/File:Gymnopedie_No._1..ogg
+CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
+MP3 · 增益 -2.82 dB
+
+04　德布西《月光》
+clair-de-lune.mp3
+Laurens Goedhart
+https://commons.wikimedia.org/wiki/File:Clair_de_lune_(Claude_Debussy)_Suite_bergamasque.ogg
+CC BY 3.0 https://creativecommons.org/licenses/by/3.0/
+MP3 · 增益 -0.65 dB
+
+05　馬斯奈《泰綺思冥想曲》
+meditation.mp3
+Wasei Dúo · David Hernando Vitores & Kayoko Morimoto
+https://commons.wikimedia.org/wiki/File:Jules_Massenet_-_Meditation_from_Thais_-_David_Hernando_Vitores_-_Kayoko_Morimoto_(Wasei_Duo).ogg
+CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
+MP3 · 增益 -5.63 dB
+
+06　巴哈《G 弦之歌》
+air.mp3
+United States Air Force Band · Air Force Strings
+https://commons.wikimedia.org/wiki/File:Air_-_Air_Force_Strings_-_United_States_Air_Force_Band.mp3
+美國公眾領域
+MP3 · 增益 -9.95 dB

@@ -1,7 +1,7 @@
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
 import {buildSkylight} from "./lobby-skylight.js?v=museum98";
 import {mountPierLetters} from "./pier-lettering.js?v=real82";
-import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=museum98";
+import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=audio113";
 
 // One sampled centreline is shared by the masonry, the contact shadow, and walking.
 function partitionPlan(w,d,obstacles){
@@ -1049,7 +1049,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   function highlightSign(action){
     for(const row of signRows)row.face.emissive.setHex(row.action===action?0xa57947:row.base);
   }
-  const adjustSeating=buildSeating(T,root,{texture,materials,stoneMap,stoneNormal});
+  const {adjustSeating,stereo}=buildSeating(T,root,{texture,materials,stoneMap,stoneNormal});
   function setDaylight(sample){
     adjustSeating(sample.night);
     lamp.intensity=3.35+3.1*sample.night;
@@ -1063,7 +1063,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     bounce.intensity=.46*sample.ambientPower;
   }
   root.updateMatrixWorld(true);
-  return {signHits,mountDirectory,highlightSign,setDaylight,reflectionFloor,floorMaterial:stone,panorama,garden,constrainLobbyStep:partition.constrainLobbyStep,lobbyRoute:partition.lobbyRoute,dispose(){
+  return {stereo,signHits,mountDirectory,highlightSign,setDaylight,reflectionFloor,floorMaterial:stone,panorama,garden,constrainLobbyStep:partition.constrainLobbyStep,lobbyRoute:partition.lobbyRoute,dispose(){
     disposed=true;clearDirectory();root.removeFromParent();
     root.traverse(node=>node.geometry?.dispose());
     materials.forEach(mat=>mat.dispose());textures.forEach(tex=>tex.dispose());

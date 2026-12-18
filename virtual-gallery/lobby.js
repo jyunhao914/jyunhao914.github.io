@@ -7,7 +7,7 @@ import {elevationKeys,keyboardPace,preferences} from "./visitor-controls.js?v=st
 import {footsteps} from "./soundscape.js?v=museum98";
 import { buildMuseumGrounds } from "./museum-grounds.js?v=museum98";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=museum98";
-import { buildLobby } from "./lobby-interior.js?v=touch100";
+import { buildLobby } from "./lobby-interior.js?v=audio113";
 
 import {gardenLighting} from "./garden-lighting.js?v=garden84";
 import {museumPassage,passageGaze,receptionView} from "./entrance-walk.js?v=entry73";
@@ -434,12 +434,20 @@ export function createLobby(host, doors, onEnter, options = {}) {
   function pickAt(screenPoint) {
     camera.updateMatrixWorld();
     raycaster.setFromCamera(screenPoint, camera);
-    const targets=zone==="grounds" ? grounds.hits : artwork ? interior.signHits.concat(artwork.targets) : interior.signHits;
+    const targets=zone==="grounds" ? grounds.hits : interior.signHits.concat(artwork?.targets || [],interior.stereo.hits);
     const hit=raycaster.intersectObjects(targets,false)[0];
     if(!hit || blockedAt(hit.distance))return null;
+    if(interior.stereo.hits.includes(hit.object)){
+      const focalPixels=canvas.clientHeight*camera.projectionMatrix.elements[5]/2;
+      return "stereo:"+interior.stereo.pick(hit,camera.position,focalPixels);
+    }
     return zone==="grounds" ? "entrance" : hit.object.userData.signAction;
   }
   function activate(action) {
+    if(action?.startsWith("stereo:") && zone==="lobby" && !options.editor){
+      host.dispatchEvent(new CustomEvent("lobbystereo",{detail:{action:action.slice(7)}}));
+      return true;
+    }
     if(action?.startsWith("work:"))return approachArt(Number(action.slice(5)));
     if(action==="entrance")return enterMuseum();
     if(action==="first-hall")return enter(0);
@@ -451,6 +459,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if(hit===hovered)return;
     hovered=hit;
     interior?.highlightSign(hit);
+    interior?.stereo.highlight(hit?.startsWith("stereo:")?hit.slice(7):null);
     canvas.style.cursor=hit==null ? "grab" : "pointer";
     invalidate();
   }
@@ -584,6 +593,8 @@ export function createLobby(host, doors, onEnter, options = {}) {
     let earlyInput;
     setWorks(options.works || []);
     if(options.editor){
+      // The invisible button hit areas must never catch a wall-placement ray.
+      for(const sensor of interior.stereo.hits)sensor.layers.disableAll();
       editView=options.editor({host,canvas,camera,artwork,listen,invalidate,interior,architecture:scene.getObjectByName('lobby-interior')});
     }else{
       stick = mobileControls(host, turn, () => paused || disposed || Boolean(approach), {
@@ -599,6 +610,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
           else keyup(event);
         }
       }
+      listen(host,"stereostate",e=>{interior.stereo.update(e.detail);invalidate();});
       listen(host, "entrylook", e => earlyInput(e.detail));
       listen(canvas, "pointerdown", pointerdown);
       listen(canvas, "pointermove", pointermove);

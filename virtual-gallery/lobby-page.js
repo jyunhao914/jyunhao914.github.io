@@ -1,11 +1,8 @@
-import {lobbyMusic} from "./lobby-music.js?v=studio112";
-
 // The public room directory remains usable while WebGL loads or when it is unavailable.
-export function lobbyPage(enterRoom,prepareRoom,recordZone) {
+export function lobbyPage(enterRoom,prepareRoom,recordZone,music) {
   const el=id=>document.getElementById(id), entrance=el("hallEntrance"), stage=el("lobbyStage");
   const panel=el("lobbyDirectoryPanel"), directory=el("lobbyDirectory"), message=el("lobbyMessage");
   const enter=el("lobbyEnterDoor"), expand=el("lobbyExpand"), home=el("lobbyHome"), retry=el("lobbyRetry");
-  const music=lobbyMusic();
   let scene, sceneEvents, generation=0, active=false, unavailable=false, fallbackFull=false, quietTimer, zone="grounds";
   let works=[],previewWork,rooms=[], directoryState="loading", pointer, crossing=false, blend, pendingEntry=false;
   let arrivalRoute=null, lastBearing="";
@@ -71,6 +68,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
   });
   panel.addEventListener("cancel",e=>{if(unavailable && zone==="lobby")e.preventDefault();});
   panel.addEventListener("close",()=>{
+    if(panel.contains(el("lobbyMusicPanel")))music.close();
     if(!active || panel.open || unavailable || crossing)return;
     scene?.setPaused(false);
     if(el("quickPanel").hidden)stage.querySelector("canvas")?.focus({preventScroll:true});
@@ -93,7 +91,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
   stage.addEventListener("lobbyblanktap",reveal);
   entrance.addEventListener("keydown",e=>{
     if(e.key==="Tab")reveal();
-    if(e.key==="Escape" && music.open){e.preventDefault();music.close(true);return;}
+    if(e.key==="Escape" && music.open){e.preventDefault();e.stopPropagation();music.close(true);return;}
     if(e.key==="Escape" && fallbackFull && !panel.open){fallbackFull=false;syncFullscreen();}
   },true);
   stage.addEventListener("pointerdown",e=>{
@@ -181,7 +179,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     message.textContent=startZone==="lobby" ? "大廳載入中…" : "戶外園區載入中…";message.hidden=false;
     el("lobbyHint").hidden=true;
     try {
-      const {createLobby}=await import("./lobby.js?v=studio112");
+      const {createLobby}=await import("./lobby.js?v=audio113");
       if(!active || version!==generation)return;
       const signs=rooms.map(({title,room,show})=>({title,room,showId:show.id}));
       scene=createLobby(stage,signs,index=>{

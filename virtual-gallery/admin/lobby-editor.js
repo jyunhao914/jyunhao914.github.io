@@ -1,6 +1,6 @@
 import * as T from "../vendor/three.module.js";
 import {mountCorner} from "../mount-render.js?v=touch100";
-import {createLobby} from "../lobby.js?v=studio112";
+import {createLobby} from "../lobby.js?v=audio113";
 import {wallPoint,wallByName} from "../lobby-walls.js?v=lobby93";
 
 // Use the actual lobby, including its furniture. All editing takes place in

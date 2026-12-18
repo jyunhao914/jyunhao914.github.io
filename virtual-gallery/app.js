@@ -1,7 +1,8 @@
 import {experience} from "./experience.js?v=museum99";
 import {lobbyId} from "./lobby-walls.js?v=lobby93";
 import {relatedSections,wing} from "./sections.js?v=studio85";
-import {lobbyPage} from "./lobby-page.js?v=studio112";
+import {lobbyMusic} from "./lobby-music.js?v=audio113";
+import {lobbyPage} from "./lobby-page.js?v=audio113";
 import {visitorGuide} from "./visitor-controls.js?v=studio112";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=speed105";
 
@@ -14,8 +15,8 @@ const $ = (id) => document.getElementById(id),
 let shows = [],
   current,
   viewer, viewerEvents,
-  musicIndex = 0,
   seq = 0;
+const music=lobbyMusic();
 function today() {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei" }).format(
     new Date(),
@@ -123,7 +124,6 @@ function leave(entireFullscreen=false) {
   $("roomWait").hidden=true;
   $("visit").hidden = true;
   document.querySelector(".hero").hidden = false;
-  $("music").pause();
   return exit;
 }
 function updateEditLink(work) {
@@ -133,7 +133,6 @@ function updateEditLink(work) {
   link.href="admin/?"+params;
 }
 function draw() {
-  $("music").pause();
   updateEditLink(current.works[0]);
   $("title").textContent = $("visitTitle").textContent = current.title;
   $("room").replaceChildren(
@@ -145,10 +144,6 @@ function draw() {
   $("homeView").hidden=privatePreview;
   $("visitShows").closest("label").hidden=privatePreview || $("visitShows").length<=1;
   $("visitMenu").classList.toggle("one-exhibit",$("visitShows").closest("label").hidden);
-  musicIndex = 0;
-  track();
-  $("vol").value = current.volume ?? 0.5;
-  $("music").volume = Number($("vol").value);
 }
 function drawCatalogue() {
   const cover = current.works.find((work) => work.type === "圖片");
@@ -180,33 +175,6 @@ function drawCatalogue() {
     $("cards").append(card);
   }
 }
-function track() {
-  let src = current.playlist?.[musicIndex];
-  $("musicLabel").hidden = $("volLabel").hidden = !src;
-  if (src) $("music").src = src;
-  else $("music").removeAttribute("src");
-}
-$("vol").oninput = () => {
-  $("music").volume = Number($("vol").value);
-};
-$("music").onended = () => {
-  musicIndex = (musicIndex + 1) % current.playlist.length;
-  track();
-  $("music")
-    .play()
-    .catch(() => {});
-};
-$("music").ontimeupdate = () => {
-  let p = $("music"),
-    f = current?.fade;
-  if (f && Number.isFinite(p.duration))
-    p.volume =
-      Number($("vol").value) *
-      Math.max(
-        0,
-        Math.min(1, p.currentTime / f, (p.duration - p.currentTime) / f),
-      );
-};
 function offerCatalogue(message) {
   const notice=node("div");
   notice.className="gallery-fallback";
@@ -385,6 +353,7 @@ function revealControls() {
   },2500);
 }
 function quietNavigation() {
+  if($("visitMenu").contains($("lobbyMusicPanel")))music.close();
   clearTimeout(idleTimer);
   if(document.activeElement?.closest("#visitMenu,.museum-head,#inspectControls"))
     $("stage").querySelector("canvas")?.focus({preventScroll:true});
@@ -654,18 +623,14 @@ const lobby=lobbyPage(door=>{
   const url=entranceUrl(zone==="lobby");
   if(url.href!==location.href)history.pushState(null,"",url);
   lastRoute=location.href;
-});
+},music);
 function showEntrance() {
   if(museumTrip || tourScreen)finishTourPresentation();
   $("collection-status")?.remove();
   const expanded=visit.classList.contains("expanded");
   const exit=leave();
   incomingDoor=null;
-  const music=$("music");
-  if(music.hasAttribute("src")) {
-    music.removeAttribute("src");
-    music.load();
-  }
+  music.setRoom(null);
   lobby.close();
   showCatalogue(false);
   $("hallEntrance").hidden=false;
@@ -695,7 +660,8 @@ function displayShow(show,room,work,catalogue) {
     current=show;
     $("shows").value=$("visitShows").value=String(shows.indexOf(show));
     draw();
-  } else if(show.playlist?.length && !$("music").hasAttribute("src"))track();
+  }
+  music.setRoom(show);
   if(room && show.works.some(a=>a.room===room))$("room").value=room;
   else $("room").selectedIndex=0;
   document.title=show.title+"｜虛擬策展工作室";
