@@ -138,7 +138,7 @@
           <p>E 或 Page Up 升高視點，Q 或 Page Down 降低。靠近作品後，在畫上往下拖可看上端，往上拖可看下端。「視角與速度」可設定視點高度以及鍵盤、搖桿各自的行走速度。</p>
           <p>方向鍵 ↑／↓ 前進、後退，←／→ 左右側移。輕點移動一小步，按住連續慢移，放開就停。按住空白鍵搭配 ←／→ 轉身，搭配 ↑／↓ 抬頭、低頭。W、A、S、D 也可移動。長卷近看時按 ←／→ 沿牆慢移。按 R 回到本廳預設視角。</p>
           <p>用滑鼠或手指按住圓心，輕推慢走，拉遠加速，放手即停。外圈上下前進、後退，左右轉身。斜角調俯仰，平面箭頭調高度。按住空白鍵推搖桿可原地轉向，上下推可抬頭或低頭；近看長卷時左右推動沿牆細移，放手即停。開啟陀螺儀後，轉動手機可環顧；看畫時固定朝向作品。點作品走到畫前。拖空白牆面可轉身，點地板可走到該處。</p>
-          <p>將滑鼠游標對準想看的筆畫，滾輪向上拉近、向下拉遠。觸控時兩指張開拉近、合攏拉遠。放大後輕點作品左緣或右緣可看整幅，再點同側可回到剛才的細節。在一般作品上左右滑可換件。在長卷上拖曳可沿牆慢移，放手即停；拖動位置滑桿可快速跳到別處。</p>
+          <p>將滑鼠游標對準想看的筆畫，滾輪向上拉近、向下拉遠。觸控時兩指張開拉近、合攏拉遠。放大後輕點作品左緣或右緣可看整幅，再點同側可回到剛才的細節。點兩側箭頭或在一般作品上左右滑動可換件。到牆角時會接到相鄰牆面的第一件作品。在長卷上拖曳可沿牆慢移，放手即停。拖動位置滑桿可快速跳到別處。</p>
           <p>畫面更新率　<output id="frameMeter">量測中</output></p>
         </details>
         <label id="musicLabel"
@@ -191,7 +191,7 @@
       <dd class="guide-touch">輕推圓心慢走，拉遠加速，放手即停。點圓環上下前進或後退，點兩側轉身。斜角調俯仰，平面箭頭調高度。長按可連續調整。</dd>
       <dt>看作品細節</dt>
       <dd class="guide-key">點作品靠近，游標對準細節後滾動滾輪。E 升高視點，Q 降低。按 R 回到起點。</dd>
-      <dd class="guide-touch">點作品靠近，雙指縮放。點邊緣箭頭可看同一面牆的鄰作。輕點前進或後退走一小步，按住連續移動。長卷可沿牆橫移。</dd>
+      <dd class="guide-touch">點作品靠近，雙指縮放。點兩側箭頭切換作品，到牆角也能接著看隔壁牆。輕點前進或後退走一小步，按住連續移動。長卷可沿牆橫移。</dd>
     </dl>
     <p class="guide-reopen">下方控制鍵閒置後會淡出，觸碰畫面或移動滑鼠就會再出現。可在「選單」的「視角與速度」調整隱藏時間。自動導覽中輕點畫面可暫停或跳站。</p>
     <details id="guideSettings">
@@ -283,7 +283,7 @@
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=dial101";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=corner103";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -327,5 +327,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=garden84"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=dial101"></script>
+  <script type="module" src="app.js?v=corner103"></script>
 </html>

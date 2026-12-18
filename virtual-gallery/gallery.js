@@ -9,7 +9,7 @@ import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
 import {artworkDetails} from "./art-detail.js?v=museum98";
 import {mountFields} from "./mount-fields.js?v=touch100";
 import {mobileControls} from "./mobile-controls.js?v=dial101";
-import {elevationKeys,preferences} from "./visitor-controls.js?v=dial101";
+import {elevationKeys,preferences} from "./visitor-controls.js?v=corner103";
 import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
@@ -558,9 +558,22 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     if(!base)return {left:-1,right:-1};
     if(base.neighbours)return base.neighbours;
     const result={left:-1,right:-1}, scores={left:Infinity,right:Infinity},rows={left:false,right:false};
+    const corners={left:null,right:null};
     for(const spot of hanging){
+      // Local x increases to the viewer's right on each wall. Walking
+      // right follows 0 -> 3 -> 2 -> 1 -> 0 and enters at the low-x end.
+      if(spot.wall!==base.wall){
+        const turn=(spot.wall-base.wall+4)%4;
+        if(turn!==1 && turn!==3)continue;
+        const side=turn===1 ? "left" : "right", best=corners[side];
+        const distance=side==="right" ? spot.center.x : -spot.center.x;
+        const offset=Math.abs(spot.center.y-base.center.y);
+        if(!best || distance<best.distance-.01 || (Math.abs(distance-best.distance)<.01 && offset<best.offset))
+          corners[side]={index:spot.index,distance,offset};
+        continue;
+      }
       const dx=spot.center.x-base.center.x;
-      if(spot.wall!==base.wall || Math.abs(dx)<.01)continue;
+      if(Math.abs(dx)<.01)continue;
       const side=dx<0 ? "left" : "right";
       const sameRow=spot.bounds.min.y<=base.bounds.max.y && base.bounds.min.y<=spot.bounds.max.y;
       const score=Math.hypot(dx,1.5*(spot.center.y-base.center.y));
@@ -568,12 +581,27 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         result[side]=spot.index;scores[side]=score;rows[side]=sameRow;
       }
     }
+    for(const side of ["left","right"]){
+      if(result[side]<0 && corners[side]){
+        result[side]=corners[side].index;
+        result[side+"Corner"]=true;
+      }
+    }
     base.neighbours=result;
     return result;
   }
   function visitNeighbour(side,index){
-    const next=neighbours(index)[side];
-    if(next>=0){endTour();switchWork(next);}
+    const links=neighbours(index), next=links[side];
+    if(!Number.isInteger(next) || next<0)return;
+    endTour();
+    switchWork(next);
+    if(travel?.look && links[side+"Corner"]){
+      // Rotate steadily through the corner while following the collision-safe
+      // path. A moving look-at point otherwise whips around near the new wall.
+      travel.savedRotation=new T.Quaternion().setFromRotationMatrix(
+        new T.Matrix4().lookAt(travel.end,travel.look,cam.up));
+      travel.duration=Math.min(650,travel.duration);
+    }
   }
   const waypoints=onMove || !works.length ? null : floorWaypoints(T,scene,works,groups,mounted,walls,halfWidth,halfDepth,hasBench);
   const benchForPoints=new T.Box3(new T.Vector3(-1.67,0,-1.78),new T.Vector3(1.67,.59,-.62));

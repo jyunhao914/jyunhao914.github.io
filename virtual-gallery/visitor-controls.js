@@ -1,4 +1,4 @@
-import {directNavigation} from "./direct-navigation.js?v=dial101";
+import {directNavigation} from "./direct-navigation.js?v=corner103";
 const storageKey="virtual-gallery.visitor-controls";
 const defaults={keyboard:1,joystick:1,controlsDelay:15,layout:"dial",landmarks:true,welcomed:false};
 export const preferences={...defaults};

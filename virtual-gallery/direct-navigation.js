@@ -14,10 +14,20 @@ export function directNavigation(getView,walkSpeed,delaySeconds) {
     clearTimeout(angleTimer);
     angleTimer=setTimeout(()=>angle.hidden=true,900);
   }
+  const edges=[["workLeft","left","左"],["workRight","right","右"]];
   function sync(){
     const view=getView().controller, neighbours=view?.neighbours?.();
-    byId("workLeft").hidden=!(neighbours?.left>=0);
-    byId("workRight").hidden=!(neighbours?.right>=0);
+    for(const [id,side,label] of edges){
+      const button=byId(id),corner=neighbours?.[side+"Corner"]===true;
+      button.hidden=!(neighbours?.[side]>=0);
+      if(button.hidden || button.classList.contains("around-corner")===corner)continue;
+      button.classList.toggle("around-corner",corner);
+      const text=corner ? label+"轉角作品" : label+"側作品";
+      button.setAttribute("aria-label","前往"+text);
+      button.querySelector("b").textContent=text;
+      if(corner)button.title="前往"+label+"側轉角後的作品";
+      else button.removeAttribute("title");
+    }
     byId("stepForward").disabled=byId("stepBack").disabled=!view?.stepView;
   }
   function cancelPress(){
@@ -85,7 +95,7 @@ export function directNavigation(getView,walkSpeed,delaySeconds) {
     if(open)sync();
     else hint();
   }
-  for(const [id,side] of [["workLeft","left"],["workRight","right"]]){
+  for(const [id,side] of edges){
     byId(id).onclick=()=>{
       getView().controller?.visitNeighbour?.(side);hint();
     };
