@@ -47,10 +47,20 @@ export function rememberReadingImage(work,src) {
   if(validPreview(src,800*1024))readingImages.set(work,src);
 }
 
+// Wall thumbnails are derived only: keep them out of comparisons and private drafts.
+function restoreThumbnails(show,wall) {
+  if(!Array.isArray(wall?.thumbnails))return;
+  const byId=new Map(show.works.map(work=>[work.id,work]));
+  for(const item of wall.thumbnails){
+    const work=byId.get(item?.id);
+    if(work)rememberWallThumbnail(work,item.src);
+  }
+}
 export function withoutDirectory(shows) {
   return shows.map(show=>{
     if(!Object.hasOwn(show,"_galleryDirectory") && !Object.hasOwn(show,"_galleryWall") && !Object.hasOwn(show,"_galleryReading"))return show;
     const {_galleryDirectory,_galleryWall,_galleryReading,...original}=show;
+    restoreThumbnails(original,_galleryWall);
     if(Array.isArray(_galleryWall?.deferredMedia) && Array.isArray(_galleryWall.works)){
       const deferred=new Map(_galleryWall.deferredMedia.map(media=>[media?.id,media]));
       const projections=new Map(_galleryWall.works.map(work=>[work?.id,work]));
@@ -111,7 +121,13 @@ function packShow(show,includeWall,includeReading) {
     cursor=start+media.size;byteCursor=offset+media.size;
     works.push({...work,src:preview});
   }
-  if(!deferredMedia.length)return {text:original,bytes:byteLength};
+  if(!deferredMedia.length){
+    const thumbnails=show.works.filter(w=>!w.preview && wallThumbnail(w))
+      .map(w=>({id:w.id,src:wallThumbnail(w)}));
+    if(!thumbnails.length)return {text:original,bytes:byteLength};
+    const extra=',"_galleryWall":'+JSON.stringify({thumbnails});
+    return {text:original.slice(0,-1)+extra+"}",bytes:byteLength+encoder.encode(extra).length};
+  }
   const field=readings.length?readingField+readings.join(",")+'],\n"_galleryWall":':',"_galleryWall":';
   const view=JSON.stringify({...show,works,deferredMedia});
   const wall={offset:byteLength-1+field.length,size:encoder.encode(view).length};
@@ -327,7 +343,7 @@ async function readShow(directory,show,signal,progress) {
   }
   const data=JSON.parse((show.first?"{":"")+text);
   if(data.id!==show.id || !Array.isArray(data.works)) throw new CatalogueChanged();
-  return attachParts(data);
+  return attachParts(withoutDirectory([data])[0]);
 }
 export async function fetchShow(directory,show,signal,progress) {
   try {
@@ -343,13 +359,17 @@ export async function fetchShow(directory,show,signal,progress) {
 
 // The catalogue contains a wall preview. Only the focused work needs its
 // intermediate reading image and then its original, with bounded concurrency.
+export function isPublishedPreview(path){
+  return typeof path==="string" && /^media\/published\/[0-9a-f]{64}\.(?:webp|png|jpeg)$/.test(path);
+}
 function attachParts(show){
   for(const work of show.works){
+    if(!work.preview && wallThumbnail(work))work.preview=wallThumbnail(work);
     const info=work.galleryOriginal;
     if(!info || work.loadOriginal)continue;
     if(!/^[a-f0-9]{64}$/.test(info.key)||!Number.isInteger(info.parts)||info.parts<1||info.parts>128||
         !["image/png","image/jpeg","image/webp"].includes(info.mime))throw Error("原圖索引錯誤");
-    if(validPreview(info.reading,800*1024))Object.defineProperty(work,"loadReading",{value:async()=>info.reading});
+    if(isPublishedPreview(info.reading) || validPreview(info.reading,800*1024))Object.defineProperty(work,"loadReading",{value:async()=>info.reading});
     Object.defineProperty(work,"loadOriginal",{value:async(signal,progress)=>{
       const chunks=new Array(info.parts);
       let next=0,received=0;

@@ -40,6 +40,16 @@ export function hangLobby(scene,renderer,works,invalidate){
       const v=document.createElement("video");
       v.muted=v.loop=v.playsInline=true;v.src=a.src;videos.push(v);v.play().catch(()=>{});
       tex=new T.VideoTexture(v);
+    }else if(a.type==="圖片" && a.preview){
+      tex=new T.Texture();
+      const images=new T.ImageLoader();
+      function apply(image){
+        if(disposed)return;
+        if(tex.image)tex.dispose();
+        tex.image=image;tex.needsUpdate=true;invalidate();
+      }
+      images.load(a.preview,image=>{if(!tex.image)apply(image);});
+      images.load(a.src,apply);
     }else if(a.type==="圖片" || a.type==="動態"){
       tex=loader.load(a.src,()=>{if(!disposed)invalidate();});
       if(a.type==="動態" || /^data:image\/gif|\.gif$/i.test(a.src))updates.push(tex);

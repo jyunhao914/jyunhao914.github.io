@@ -4,9 +4,9 @@ import {access} from "./cloud.js?v=turn94";
 import {lobbyId,wallByName,wallCaption} from "../lobby-walls.js?v=lobby93";
 import {lobbyIssues} from "./lobby-placement.js?v=touch100";
 import {detailButton} from "./mount-detail.js?v=touch100";
-import {watchDisplay} from "./display-status.js?v=touch100";
-import {copyDraft,mergeDraft,resolveDraftConflicts} from "./draft-merge.js?v=museum98";
-import {samePublication} from "./publication.js?v=museum98";
+import {watchDisplay} from "./display-status.js?v=speed105";
+import {copyDraft,mergeDraft,resolveDraftConflicts} from "./draft-merge.js?v=speed105";
+import {samePublication} from "./publication.js?v=speed105";
 import {showRoster} from "./show-roster.js?v=walls95";
 import {resolveMount} from "./auto-mount.js?v=touch100";
 import { exhibitionCheck } from "./exhibition-check.js?v=touch100";
@@ -18,8 +18,8 @@ import {roomSize} from "../room-size.js?v=touch100";
 import { artworkList, artworkDetail } from "./art-preview.js?v=actions88";
 import { bindInventory, inventoryMarkup } from "./desk-inventory.js?v=touch100";
 import { addToExhibition, moveToRoom, roomChoices, defaultRoom } from "./inventory-placement.js?v=touch100";
-import { state, post, versions, exhibition, latestDraft, acceptVersion } from "./storage.js?v=touch100";
-import { publicationController } from "./publication-controller.js?v=touch100";
+import { state, post, versions, exhibition, latestDraft, acceptVersion } from "./storage.js?v=speed105";
+import { publicationController } from "./publication-controller.js?v=speed105";
 const $ = (s) => document.querySelector(s),
   app = $("#app"),
   status = $("#status"), saveState=$("#save-state");
@@ -1432,7 +1432,7 @@ function layout(keepScene=false) {
       if(mode==="3D"){
         surface.innerHTML='<div id="stage"><span class="stage-loading">正在開啟大廳…</span></div>';
         const t=token;
-        import("./lobby-editor.js?v=entry104").then(({gallery})=>{
+        import("./lobby-editor.js?v=speed105").then(({gallery})=>{
           if(t===token)viewer=gallery($("#stage"),[],null,null,null,{room:lobbyWall});
         }).catch(e=>{if(t===token){error(e);mode="2D";render();}});
       }else{
@@ -1504,7 +1504,7 @@ function layout(keepScene=false) {
         showDeskRulers();
       };
       let t = token;
-      import(isLobby?"./lobby-editor.js?v=entry104":"../gallery.js?v=entry104")
+      import(isLobby?"./lobby-editor.js?v=speed105":"../gallery.js?v=entry104")
         .then(({ gallery }) => {
           if (t !== token) return;
           viewer = gallery(

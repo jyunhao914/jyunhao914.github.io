@@ -1,9 +1,9 @@
 import {experience} from "./experience.js?v=museum99";
 import {lobbyId} from "./lobby-walls.js?v=lobby93";
 import {relatedSections,wing} from "./sections.js?v=studio85";
-import {lobbyPage} from "./lobby-page.js?v=entry104";
+import {lobbyPage} from "./lobby-page.js?v=speed105";
 import {visitorGuide} from "./visitor-controls.js?v=entry104";
-import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=sync92";
+import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=speed105";
 
 const $ = (id) => document.getElementById(id),
   node = (tag, txt) => {

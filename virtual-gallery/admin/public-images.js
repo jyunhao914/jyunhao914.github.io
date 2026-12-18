@@ -1,14 +1,17 @@
-import {inlinePhoto,wallImage,readingImage} from "../visitor-catalogue.js?v=sync92";
+import {inlinePhoto,wallImage,readingImage,isPublishedPreview,wallThumbnail,rememberWallThumbnail} from "../visitor-catalogue.js?v=speed105";
 
 // A reference is the digest of the full original, including its MIME header.
 // Never expose a private repository path, revision, or media reference.
 const keys=new Map();
 const partLength=4*512*1024; // 1.5 MiB of binary. Split only at base64 boundaries.
+async function digest(src){
+  const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(src));
+  return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,"0")).join("");
+}
 export async function indexPhotos(arts){
   for(const work of arts){
     if(!inlinePhoto(work)||keys.has(work.src))continue;
-    const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(work.src));
-    keys.set(work.src,Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join(""));
+    keys.set(work.src,await digest(work.src));
   }
 }
 export function comparisonView(show){
@@ -24,7 +27,13 @@ function paths(info){
   return Array.from({length:info.parts},(_,i)=>"virtual-gallery/media/published/"+info.key+"-"+i+".bin");
 }
 function references(shows){
-  return new Set(shows.flatMap(s=>s.works.flatMap(w=>paths(w.galleryOriginal))));
+  const files=new Set();
+  for(const show of shows)for(const work of show.works){
+    for(const path of paths(work.galleryOriginal))files.add(path);
+    for(const path of [work.src,work.galleryOriginal?.reading])
+      if(isPublishedPreview(path))files.add("virtual-gallery/"+path);
+  }
+  return files;
 }
 export async function splitImages(shows,previous){
   const before=references(previous),add=new Map();
@@ -46,6 +55,29 @@ export async function splitImages(shows,previous){
     });
     return {...work,src:preview,galleryOriginal};
   })}));
+  // Store wall and reading images as immutable files alongside the original.
+  // A shared image is retained until the last room using it is withdrawn.
+  async function external(src){
+    const header=/^data:image\/(webp|jpeg|png);base64,/.exec(src);
+    if(!header)return src;
+    const url="media/published/"+await digest(src)+"."+header[1];
+    const file="virtual-gallery/"+url;
+    if(!before.has(file))add.set(file,src.slice(header[0].length));
+    return url;
+  }
+  for(const [i,show] of items.entries())for(const [j,work] of show.works.entries()){
+    if(!work.galleryOriginal)continue;
+    const src=await external(work.src),reading=await external(work.galleryOriginal.reading);
+    const galleryOriginal={...work.galleryOriginal};
+    if(reading)galleryOriginal.reading=reading;
+    else delete galleryOriginal.reading;
+    const display={...work,src,galleryOriginal};
+    const prior=previous.find(x=>x.id===show.id)?.works.find(w=>w.id===work.id);
+    const thumb=wallThumbnail(shows[i].works[j]) ||
+      (prior?.galleryOriginal?.key===work.galleryOriginal.key && wallThumbnail(prior));
+    rememberWallThumbnail(display,thumb);
+    show.works[j]=display;
+  }
   const after=references(items);
   return {items,add,remove:[...before].filter(path=>!after.has(path))};
 }
@@ -70,7 +102,7 @@ export async function commitImages({api,expected,add,remove,path,content,message
         if(error.status && error.status<500)throw error;
         await blob(name,data);
       }
-      progress("原圖已傳送 "+(++done)+" / "+add.size+" 段");
+      progress("作品圖檔已傳送 "+(++done)+" / "+add.size+" 個");
     }
   }
   const uploads=await Promise.allSettled([worker(),worker()]);

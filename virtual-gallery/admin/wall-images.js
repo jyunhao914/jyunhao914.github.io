@@ -1,4 +1,4 @@
-import {inlinePhoto,rememberWallImage,wallImage,rememberWallThumbnail,wallThumbnail,readingImage,rememberReadingImage} from "../visitor-catalogue.js?v=sync92";
+import {inlinePhoto,rememberWallImage,wallImage,rememberWallThumbnail,wallThumbnail,readingImage,rememberReadingImage} from "../visitor-catalogue.js?v=speed105";
 
 const longEdge=1600,readingEdge=4096;
 const mediaRoot=new URL("../media/",import.meta.url);
@@ -85,10 +85,9 @@ async function makeImages(work,media,thumbnailURL){
     }
     const w=image.naturalWidth||image.width,h=image.naturalHeight||image.height;
     if(!w||!h)return;
-    if(thumbnailURL){
-      rememberWallThumbnail(work,renderSize(canvas,image,w,h,[600,500,400,300],36*1024,.85));
-      return;
-    }
+    if(!work.preview && !wallThumbnail(work))
+      rememberWallThumbnail(work,renderSize(canvas,image,w,h,[448,360,280,192],14*1024,.78));
+    if(thumbnailURL)return;
     if(!wallImage(work))
       rememberWallImage(work,renderSize(canvas,image,w,h,[longEdge,1280,960,640,448],320*1024,.85));
     if(wallImage(work) && !readingImage(work) && Math.max(w,h)>=2400){
@@ -123,17 +122,20 @@ export async function prepareWallImages(shows,previous=[]){
       try { await makeImages(work,media); }
       catch { /* Missing codecs do not prevent publication of the original. */ }
     }
-    if(!show.works.some(work=>wallImage(work)))continue;
+    if(!show.works.some(work=>wallImage(work) || work.galleryOriginal))continue;
     let budget=144*1024;
     for(const work of show.works){
-      if(budget<36*1024 || work.type!=="圖片" || work.preview ||
-          typeof work.src!=="string" || !work.src.startsWith("media/"))continue;
-      const url=new URL("../"+work.src,import.meta.url);
-      if(!url.href.startsWith(mediaRoot.href) || !/\.(png|webp|jpe?g)$/i.test(url.pathname))continue;
+      if(budget<14*1024 || work.type!=="圖片" || work.preview || typeof work.src!=="string")continue;
+      let source;
+      if(work.src.startsWith("media/")){
+        const url=new URL("../"+work.src,import.meta.url);
+        if(url.href.startsWith(mediaRoot.href) && /\.(png|webp|jpe?g)$/i.test(url.pathname))source=url.href;
+      }else if(work.galleryOriginal && /^data:image\/(webp|png|jpeg);base64,/.test(work.src))source=work.src;
+      if(!source)continue;
       const prior=oldWorks.get(work.id);
       if(prior?.src===work.src)rememberWallThumbnail(work,wallThumbnail(prior));
       if(!wallThumbnail(work)){
-        try { await makeImages(work,null,url.href); }
+        try { await makeImages(work,null,source); }
         catch { /* The public URL still renders if the thumbnail is unavailable. */ }
       }
       budget-=wallThumbnail(work)?.length||0;
