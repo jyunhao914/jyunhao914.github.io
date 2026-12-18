@@ -1,0 +1,65 @@
+/* The signed-out page contains no gallery assets. */
+body:not(.working) {background:#f8f8f4;color:#173a37}
+body:not(.working) > header.studio-header {justify-content:flex-start;padding:14px clamp(14px,4vw,64px);border:0}
+body:not(.working) .studio-header :is(.studio-brand,#save-state) {display:none}
+body:not(.working) .studio-header .gallery-return {
+  margin:0;gap:10px;min-height:44px;text-decoration:none;color:#435b57
+}
+body:not(.working) .gallery-return::before {
+  content:"";width:8px;height:8px;border-left:2px solid;border-bottom:2px solid;transform:rotate(45deg)
+}
+body:not(.working) .gallery-return:hover {color:#122a28;text-decoration:underline}
+body:not(.working)>main {padding:0;max-width:none}
+#login[hidden],#login [hidden],#login.loading .login-options {display:none}
+#login:not([hidden]) {
+  min-height:calc(100svh - 72px);display:grid;place-items:center;
+  padding:clamp(18px,5vh,60px) 20px clamp(54px,15vh,180px);box-sizing:border-box
+}
+#login .login-form {width:min(100%,384px);text-align:center;min-width:0}
+#login .login-mark {display:inline-flex;gap:5px;height:40px;align-items:end;transform:skewY(-13deg)}
+#login .login-mark i {display:block;width:10px;height:100%;background:#153e3b}
+#login .login-mark i:nth-child(2) {background:#44746b;height:85%}
+#login .login-mark i:last-child {background:#839e92;height:70%}
+#login #login-title {
+  margin:20px 0 34px;line-height:1.35;font-family:"Songti TC","Noto Serif TC","PMingLiU",serif!important;
+  font-size:clamp(1.6rem,7vw,2rem)!important;letter-spacing:.12em!important;font-weight:650!important
+}
+#login .login-options {text-align:left;display:grid;gap:12px}
+#login button {
+  width:100%;box-sizing:border-box;min-height:48px;border:1px solid #c2ceca;
+  color:#183c39;background:#fff;border-radius:12px;font-weight:600
+}
+#login button.provider {display:flex;align-items:center;gap:13px;padding:15px 18px;min-height:58px}
+#login button.provider small {margin-left:auto;font-weight:500;color:#50665f;font-size:.875rem!important}
+#login .provider svg {flex:none;width:22px;height:22px}
+#login #account,#login #signin {background:#143e3a;border-color:#143e3a;color:white}
+#login #account small {color:#c8ded5}
+#login button:hover {border-color:#173d39}
+#login #account:hover,#login #signin:hover {background:#20554e}
+#login button:active {box-shadow:inset 0 2px 7px #0003}
+#login :focus-visible {outline:3px solid #367775;outline-offset:4px}
+#login button:disabled {opacity:.6;cursor:progress}
+#login .remember-choice {
+  display:flex;align-items:center;gap:9px;min-height:44px;color:#3f5853;
+  font-size:.91rem!important;cursor:pointer
+}
+#login #remember-device {width:18px;height:18px;accent-color:#173d39;margin:0}
+#login details {padding-top:6px;border-top:1px solid #d9dfda}
+#login summary {cursor:pointer;list-style:none;text-align:center;padding:12px;color:#435e57;font-size:.91rem!important}
+#login summary::-webkit-details-marker {display:none}
+#login summary::after {content:"";display:inline-block;width:6px;height:6px;margin:0 0 3px 10px;transform:rotate(45deg);border:solid currentColor;border-width:0 1.5px 1.5px 0}
+#login details[open] summary::after {transform:rotate(225deg)}
+#login #key {width:100%;box-sizing:border-box;margin:4px 0 12px;min-height:46px}
+#login a {color:#285b54;display:block;padding:16px 0;text-align:center;text-underline-offset:4px}
+#login .open-line {display:flex;align-items:center;gap:12px;justify-content:center;color:#43615c}
+#login #open-note {line-height:1.6;margin:0;overflow-wrap:anywhere}
+#login #open-progress {width:17px;height:17px;flex:none;border-radius:50%;border:2px solid #c6d2cc;border-top-color:#20584d;animation:opening .85s linear infinite}
+@keyframes opening {to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#login #open-progress {animation:none}}
+#login:not(.loading) #open-note:not(:empty) {color:#91391d;margin:-12px 0 22px}
+#login #open-retry {margin:0 0 16px}
+@media(max-width:350px) {
+  #login:not([hidden]) {padding-inline:16px}
+  #login button.provider {gap:9px;padding-inline:12px}
+  #login .remember-choice {font-size:.85rem!important}
+}

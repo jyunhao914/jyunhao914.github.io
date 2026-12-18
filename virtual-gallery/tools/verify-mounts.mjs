@@ -207,7 +207,7 @@ try {
 
     // Materials must cover the entire sheet exactly once, including
     // incomplete tile sets, edge crops and an edit to display size.
-    const {readingSurface,rollSurface}=await import('./art-surface.js?v=museum98');
+    const {readingSurface,rollSurface}=await import('./art-surface.js?v=studio112');
     function checkSurface(face){
       face.updateMatrixWorld(true);
       const hits=new T.Raycaster();

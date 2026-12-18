@@ -1,0 +1,49 @@
+/* Playback always lives in the visible panel, separate from the hall directory. */
+#hallEntrance #lobbyMusic[aria-expanded=true] {background:#f2e2be;color:#162625}
+#lobbyMusicPanel {
+  position:absolute;z-index:6;top:max(16px,env(safe-area-inset-top));left:max(16px,env(safe-area-inset-left));
+  container-type:inline-size;width:clamp(306px,29vw,380px);border-radius:18px;border:1px solid #fff2cd42;
+  color:#fffbef;background:#112124f5;box-shadow:0 8px 28px #111b1d42;
+}
+#lobbyMusicPanel .music-row {display:flex;align-items:center;padding:2px 7px;gap:2px}
+#lobbyMusicPanel .music-choice {display:flex;position:relative;flex:1;min-width:0;align-items:center;margin:0}
+#lobbyMusicPanel svg {width:20px;height:20px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#lobbyMusicPanel .music-choice svg {position:absolute;right:9px;pointer-events:none;color:#f8daa1}
+#lobbyMusicPanel :is(button,select,a) {
+  min-height:44px;background:transparent;color:inherit;border:0;border-radius:12px;
+  cursor:pointer;display:flex;align-items:center;justify-content:center;
+}
+#lobbyMusicPanel :is(button,select,a):hover {background:#ffffff14}
+#lobbyMusicPanel :is(button,select,a):focus-visible {outline:2px solid #f8daa1;outline-offset:-2px}
+#lobbyTrack {width:100%;appearance:none;-webkit-appearance:none;white-space:nowrap;text-overflow:ellipsis;padding:0 32px 0 9px;font-weight:600}
+#lobbyTrack option {color:#172424;background:#fffaf3}
+#lobbyMusicPanel button {flex:none;width:44px;padding:0}
+#lobbyMusicPanel #lobbyWatch {color:#f3dba7;padding:0 6px;gap:5px;text-decoration:none;white-space:nowrap}
+#lobbyMusicPanel #lobbyWatch svg {width:16px;height:16px}
+#lobbyMusicStatus {margin-left:auto}
+#lobbyMedia iframe {display:block;width:100%;min-width:200px;min-height:200px;aspect-ratio:16/9;border:0;background:#090d0e}
+#lobbyMedia audio {display:block;width:100%;color-scheme:dark}
+@container(max-width:282px){#lobbyWatch span {display:none}}
+@media(max-width:860px),(max-height:550px){
+  #hallEntrance:has(#lobbyMusicPanel:not([hidden])) {--music-width:clamp(240px,34vw,320px);background:#102024}
+  #lobbyMusicPanel {width:var(--music-width);top:max(6px,env(safe-area-inset-top));left:max(6px,env(safe-area-inset-left))}
+  #hallEntrance:has(#lobbyMusicPanel:not([hidden])) :is(#lobbyStage,#quickControls) {
+    left:auto;width:calc(100% - var(--music-width) - max(12px,env(safe-area-inset-left)));
+  }
+}
+@media(max-width:630px) and (min-height:490px), (max-width:860px) and (orientation:portrait) {
+  #hallEntrance:has(#lobbyMusicPanel:not([hidden])) {--tray:calc(310px + env(safe-area-inset-bottom))}
+  #hallEntrance:has(#lobbyMusicPanel audio) {--tray:calc(170px + env(safe-area-inset-bottom))}
+  #hallEntrance:has(#lobbyMusicPanel:not([hidden])) :is(#lobbyStage,#quickControls) {
+    inset:0 0 auto;width:100%;height:calc(100% - var(--tray));
+  }
+  #lobbyMusicPanel {top:auto;bottom:env(safe-area-inset-bottom);left:50%;transform:translateX(-50%);width:min(356px,100%)}
+}
+@media(max-width:405px),(max-height:490px){
+  #hallEntrance .lobby-head {padding-inline:max(8px,env(safe-area-inset-left)) max(8px,env(safe-area-inset-right))}
+  #hallEntrance .lobby-tools button {padding-inline:9px}
+}
+@media(max-width:350px),(max-width:610px) and (max-height:490px){
+  #hallEntrance #lobbyGrounds span {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  #hallEntrance #lobbyGrounds {width:44px}
+}

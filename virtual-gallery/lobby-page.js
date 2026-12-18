@@ -1,19 +1,14 @@
+import {lobbyMusic} from "./lobby-music.js?v=studio112";
+
 // The public room directory remains usable while WebGL loads or when it is unavailable.
 export function lobbyPage(enterRoom,prepareRoom,recordZone) {
   const el=id=>document.getElementById(id), entrance=el("hallEntrance"), stage=el("lobbyStage");
   const panel=el("lobbyDirectoryPanel"), directory=el("lobbyDirectory"), message=el("lobbyMessage");
   const enter=el("lobbyEnterDoor"), expand=el("lobbyExpand"), home=el("lobbyHome"), retry=el("lobbyRetry");
+  const music=lobbyMusic();
   let scene, sceneEvents, generation=0, active=false, unavailable=false, fallbackFull=false, quietTimer, zone="grounds";
   let works=[],previewWork,rooms=[], directoryState="loading", pointer, crossing=false, blend, pendingEntry=false;
-  let hintTimer, reminded=false, arrivalRoute=null, lastBearing="";
-  function arrivalHint(){
-    if(!active || zone!=="lobby" || !scene || reminded || document.querySelector("dialog[open]"))return;
-    reminded=true;
-    if(document.body.classList.contains("welcoming"))return;
-    entrance.classList.add("show-arrival-hint");
-    hintTimer=setTimeout(()=>entrance.classList.remove("show-arrival-hint"),5500);
-  }
-  document.addEventListener("visitorguidedismissed",arrivalHint);
+  let arrivalRoute=null, lastBearing="";
   function entranceBearing(x,y) {
     if(!Number.isFinite(x) || !Number.isFinite(y))return;
     const left=Math.max(-50,Math.min(150,(x+1)*50)).toFixed(2);
@@ -57,21 +52,27 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
   document.addEventListener("fullscreenchange",()=>{if(active)syncFullscreen();});
   function showDirectory() {
     if(!active || crossing)return;
+    music.close();
     prepareRoom();
     scene?.setPaused(true);
     reveal();
     if(!panel.open){
-      el("lobbyOffice").open=false;
+      for(const detail of panel.querySelectorAll("details[open]"))detail.open=false;
+      panel.scrollTop=0;
       panel.showModal();
     }
   }
   directory.onclick=showDirectory;
   el("lobbyDirectoryClose").onclick=()=>panel.close();
+  panel.addEventListener("click",event=>{
+    if(event.target!==panel || (unavailable && zone==="lobby"))return;
+    const r=panel.getBoundingClientRect();
+    if(event.clientX<r.left || event.clientX>r.right || event.clientY<r.top || event.clientY>r.bottom)panel.close();
+  });
   panel.addEventListener("cancel",e=>{if(unavailable && zone==="lobby")e.preventDefault();});
   panel.addEventListener("close",()=>{
     if(!active || panel.open || unavailable || crossing)return;
     scene?.setPaused(false);
-    arrivalHint();
     if(el("quickPanel").hidden)stage.querySelector("canvas")?.focus({preventScroll:true});
     reveal();
   });
@@ -92,6 +93,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
   stage.addEventListener("lobbyblanktap",reveal);
   entrance.addEventListener("keydown",e=>{
     if(e.key==="Tab")reveal();
+    if(e.key==="Escape" && music.open){e.preventDefault();music.close(true);return;}
     if(e.key==="Escape" && fallbackFull && !panel.open){fallbackFull=false;syncFullscreen();}
   },true);
   stage.addEventListener("pointerdown",e=>{
@@ -115,6 +117,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     document.body.dataset.zone=zone;
     entrance.dataset.zone=zone;
     const outside=zone==="grounds";
+    music.setAvailable(!outside);
     if(!outside && !navigator.connection?.saveData)prepareRoom();
     enter.hidden=!outside || unavailable;
     el("entranceTitle").textContent=outside ? "美術館園區" : "展場大廳";
@@ -123,9 +126,6 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     el("lobbyHint").textContent=outside ? "拖曳環顧 · 沿石徑入館" : works.length ? "點作品靠近 · 拖曳空白處環顧" : "點導覽牌上的廳名入場，拖曳空白處環顧";
     el("lobbyGrounds").hidden=outside || unavailable;
     home.textContent=outside ? "回到園區起點" : "回到大廳起點";
-    if(outside){clearTimeout(hintTimer);entrance.classList.remove("show-arrival-hint");}
-    else arrivalHint();
-    el("lobbyDirectoryClose").textContent=outside ? "返回園區" : "返回大廳";
     document.title=el("entranceTitle").textContent+"｜虛擬策展工作室";
   }
   function destroyScene() {
@@ -142,6 +142,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     if(arrivalRoute){const route=arrivalRoute;arrivalRoute=null;queueMicrotask(route.enter);}
     destroyScene();
     unavailable=true;
+    music.setAvailable(false);
     const outside=zone==="grounds";
     enter.hidden=!outside;
     enter.disabled=false;
@@ -153,7 +154,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     message.hidden=false;
     if(rooms.length)el("hallStatus").textContent="請從選單選擇展廳。";
     el("lobbyDirectoryClose").hidden=!outside;
-    home.hidden=el("lobbyHint").hidden=el("lobbyGuide").hidden=true;
+    home.hidden=el("lobbyHint").hidden=el("lobbyMotion").hidden=true;
     retry.hidden=false;
     if(!outside){
       showDirectory();
@@ -168,7 +169,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     unavailable=false;
     retry.hidden=true;
     home.disabled=true;
-    home.hidden=el("lobbyDirectoryClose").hidden=el("lobbyGuide").hidden=false;
+    home.hidden=el("lobbyDirectoryClose").hidden=el("lobbyMotion").hidden=false;
     pendingEntry=startZone==="grounds" && enter.hasAttribute("data-requested");
     enter.removeAttribute("data-requested");
     setZone(startZone);
@@ -180,7 +181,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     message.textContent=startZone==="lobby" ? "大廳載入中…" : "戶外園區載入中…";message.hidden=false;
     el("lobbyHint").hidden=true;
     try {
-      const {createLobby}=await import("./lobby.js?v=size110");
+      const {createLobby}=await import("./lobby.js?v=studio112");
       if(!active || version!==generation)return;
       const signs=rooms.map(({title,room,show})=>({title,room,showId:show.id}));
       scene=createLobby(stage,signs,index=>{
@@ -191,6 +192,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
           setZone(value);
         },onDirectory:showDirectory,onEntranceBearing:entranceBearing,
         onTravel:(walking,arrived)=>{
+          if(walking)music.close();
           entrance.classList.toggle("portal-walking",walking);
           if(!walking && arrivalRoute){
             const route=arrivalRoute;arrivalRoute=null;
@@ -210,7 +212,6 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
       el("lobbyGrounds").disabled=false;
       message.hidden=true;
       el("lobbyHint").hidden=false;
-      arrivalHint();
       if(panel.open)scene.setPaused(true);
       else if(pendingEntry)scene.enterMuseum();
       await exit;
@@ -237,9 +238,10 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
       if(scene.enterMuseum())return true;
       arrivalRoute=null;return false;
     },
-    setWorks(next,selected){
-      works=next;previewWork=selected;
-      if(active)scene?.setWorks(next);
+    setExhibition(show,selected){
+      music.setExhibition(show);
+      works=show?.works || [];previewWork=selected;
+      if(active)scene?.setWorks(works);
     },
     setRooms(doors,state="ready") {
       rooms=doors;directoryState=state;
@@ -263,6 +265,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     hold() {
       if(crossing)return fallbackFull;
       crossing=true;
+      music.setAvailable(false);
       scene?.setPaused(true);
       stage.inert=true;
       entrance.classList.add("portal-outgoing");
@@ -280,12 +283,11 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
       if(!active)return false;
       arrivalRoute=null;
       const inherited=fallbackFull;
+      music.setAvailable(false);
       active=false;unavailable=false;fallbackFull=false;pointer=null;
       resetCrossing();
       stage.dispatchEvent(new Event("discardnavigation"));
       clearTimeout(quietTimer);
-      clearTimeout(hintTimer);
-      entrance.classList.remove("show-arrival-hint");
       entrance.classList.remove("lobby-quiet","stick-active");
       document.body.classList.remove("in-lobby");
       delete document.body.dataset.zone;

@@ -1,3 +1,6 @@
+import {lobbyId} from "../lobby-walls.js?v=lobby93";
+import {hasExhibitionContent} from "./publication.js?v=studio112";
+
 const labels = {
   checking: "讀取上架狀態中", draft: "隱藏", archived: "已隱藏",
   live: "已公開", changed: "公開待更新", submitting: "發布中", deploying: "正式站更新中",
@@ -17,12 +20,18 @@ const checkedTime = new Intl.DateTimeFormat("zh-TW", {
 });
 
 function blocker(show) {
-  if (!show.ids.length) return {key:"works", text:"請從典藏庫加入作品。"};
+  if (!hasExhibitionContent(show)) return {key:"works",
+    text:show.id===lobbyId?"請加入作品或上傳大廳音樂。":"請從典藏庫加入作品。"};
   if (show.start && show.end && show.start > show.end) return {key:"schedule", text:"結束日早於開展日。"};
   const today = taipeiDate.format(new Date());
   if (show.start && today < show.start) return {key:"schedule", text:"可在 " + show.start + " 開展當天上架。"};
   if (show.end && today > show.end) return {key:"schedule", text:"展期已結束，請先調整檔期。"};
   return null;
+}
+
+function lobbyCount(works,tracks) {
+  if (!tracks)return works+" 件作品";
+  return (works?works+" 件作品、":"")+tracks+" 首音樂";
 }
 
 function setText(node, text) {
@@ -112,8 +121,11 @@ export function createPublicationControls({host, show, onHide, onConfirm, onRefr
     const verificationNeeded = state === "unknown" || (state === "error" && (model.operation === "end" || !model.canPublish && !block));
     bar.dataset.state = state;
     setText(status, publicationTitle(model));
-    setText(count, state==="live" ? show.ids.length+" 件作品" :
-      "草稿 "+show.ids.length+" 件"+(model.liveCount!=null && state!=="unknown" ? " · 正式站 "+model.liveCount+" 件" : ""));
+    const isLobby=show.id===lobbyId;
+    const draft=isLobby?lobbyCount(show.ids.length,show.playlist?.length):show.ids.length+" 件";
+    const live=isLobby?lobbyCount(model.liveCount,model.liveTrackCount):model.liveCount+" 件";
+    setText(count, state==="live" ? (isLobby?draft:draft+"作品") :
+      "草稿 "+draft+(model.liveCount!=null && state!=="unknown" ? " · 正式站 "+live : ""));
     remedy = verificationNeeded ? "refresh" : block?.key;
     resolve.hidden = !remedy;
     resolve.disabled = remedy === "refresh" && !model.canRefresh;
@@ -124,7 +136,7 @@ export function createPublicationControls({host, show, onHide, onConfirm, onRefr
     conceal.disabled=sending || !model.canArchive;
     setText(publish, state === "error" ? "重新上架" : model.hasLive || model.hasSource ? "發布更新" : "公開展覽");
     publish.setAttribute("aria-label", publish.textContent + "「" + show.title + "」");
-    publish.title = "公開本展的 " + show.ids.length + " 件作品";
+    publish.title = isLobby ? "公開大廳的 "+draft : "公開本展的 " + show.ids.length + " 件作品";
     const message = model.detail || block?.text ||
       (state === "checking" ? "正在核對公開版本，可先編輯或預覽。" :
        state === "changed" ? "上架後，這份草稿會取代目前的公開展覽。" :
@@ -150,8 +162,10 @@ export function createPublicationControls({host, show, onHide, onConfirm, onRefr
   refresh.onclick = onRefresh;
   publish.onclick = async () => {
     if (publish.disabled || sending) return;
-    sending = true;
     const approved = model.sourceAtCheck;
+    if (show.id===lobbyId && !show.ids.length && approved?.works?.length &&
+        !confirm("這次只發布音樂，將從大廳撤下 "+approved.works.length+" 件作品。典藏庫會保留原作。確定發布嗎？"))return;
+    sending = true;
     update(model);
     try { await onConfirm(approved); }
     finally { sending = false; update(model); }

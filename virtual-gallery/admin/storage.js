@@ -1,15 +1,16 @@
 import {validateSpaces} from "../space-model.js?v=museum98";
-import {access,cloud,cloudRead,cloudWrite,setOwner} from "./cloud.js?v=turn94";
+import {access,cloud,cloudRead,cloudWrite,setOwner,resolveMedia,comparisonMedia} from "./cloud.js?v=studio112";
+export {cachedMedia,resolveMedia,isPendingMedia,mediaTypeOf} from "./cloud.js?v=studio112";
 import {lobbyId} from "../lobby-walls.js?v=lobby93";
 import {lobbyIssues} from "./lobby-placement.js?v=touch100";
 import {indexPhotos,comparisonView,splitImages,commitImages} from "./public-images.js?v=speed105";
 import {classify} from "./collection.js?v=touch100";
 import {packDraft, expandDraft} from "./private-media.js?v=frame86";
 import {resolveMount} from "./auto-mount.js?v=touch100";
-import {packCatalogue} from "../visitor-catalogue.js?v=speed105";
+import {packCatalogue,inlinePhoto} from "../visitor-catalogue.js?v=speed105";
 import {prepareWallImages} from "./wall-images.js?v=speed105";
 import { mountFields, validateMount } from "../mount-fields.js?v=touch100";
-import { blobId, describePublication, listChanges, readPages, requireCatalogue, samePublication } from "./publication.js?v=speed105";
+import { blobId, describePublication, hasExhibitionContent, lobbyAudio, listChanges, readPages, requireCatalogue, samePublication } from "./publication.js?v=studio112";
 
 const owner = "jyunhao914",
   privateRepo = "virtual-gallery-private",
@@ -18,7 +19,7 @@ const privatePath = "studio.json",
   publicPath = "virtual-gallery/exhibitions.json";
 let tokenProvider, credential = "",
   stateSha = "",
-  loadedRevision, mediaRefs = new Map(), unconfirmed;
+  loadedRevision, mediaRefs = new Map(), unconfirmed, verifiedLogin=false;
 const endpoint = (repo, path = "") => "/repos/" + owner + "/" + repo + path;
 async function apiResponse(
   path,
@@ -70,16 +71,17 @@ async function guard() {
     throw Error("草稿庫必須為私人，且登入者須具備寫入權限。");
 }
 export async function login(value,provider) {
+  verifiedLogin=false;
   tokenProvider=provider;
   credential = value;
   try {
     let user = await api("/user");
     if (user.login.toLowerCase() !== owner)
       throw Error("請使用策展帳號 jyunhao914。");
-    await guard();
-    let pub = await api(endpoint(publicRepo));
-    setOwner(()=>tokenProvider?tokenProvider():credential);
+    const [,pub]=await Promise.all([guard(),api(endpoint(publicRepo))]);
     if (!pub.permissions?.push) throw Error("缺少展廳發布權限。");
+    setOwner(()=>tokenProvider?tokenProvider():credential);
+    verifiedLogin=true;
   } catch (e) {
     credential = "";
     tokenProvider=undefined;
@@ -123,9 +125,15 @@ async function expand(raw,sha){
   return result;
 }
 const pointer="virtual-gallery/drive-1";
-async function fromDrive(rev,version,progress){
+async function fromDrive(rev,version,progress,verify=false){
   const result=await cloudRead(rev,version,progress);
-  if(result){validate(result.data);await indexPhotos(result.data.arts);}
+  if(result){
+    // Initial reads and conflict checks keep stable media handles. History
+    // restoration and storage migration need the full verified originals.
+    if(version || verify)result.data=await resolveMedia(result.data);
+    validate(result.data);
+    await indexPhotos(result.data.arts);
+  }
   return result;
 }
 async function file(ref,progress) {
@@ -152,11 +160,11 @@ export async function activateDrive(){
     const source=await file();
     if(source.sha!==stateSha || source.data.rev!==loadedRevision)throw draftConflict();
     validate(source.data);
-    const target=await fromDrive();
+    const target=await fromDrive(undefined,undefined,undefined,true);
     if(!samePublication(source.data,target.data)){
       if(target.data.rev>source.data.rev)throw Error("雲端有較新紀錄，已停止切換。");
       const migrated=await cloudWrite(source.data,target.data.rev);
-      const verified=await fromDrive();
+      const verified=await fromDrive(undefined,undefined,undefined,true);
       if(!samePublication({...source.data,rev:migrated},verified.data))throw Error("檔案核對失敗，未切換儲存位置。");
     }
     // This is also a compare-and-swap barrier against writes by an older tab.
@@ -167,7 +175,9 @@ export async function activateDrive(){
   await cloud("activate",{rev:loadedRevision});
 }
 export async function state(progress) {
-  if(access.owner)await guard();
+  // login() already checked private-repository permissions for the initial read.
+  if(access.owner && !verifiedLogin)await guard();
+  verifiedLogin=false;
   let result = await file(undefined,progress);
   acceptVersion(result);
   return result.data;
@@ -251,7 +261,9 @@ async function save(s) {
   if (s.rev !== loadedRevision) throw draftConflict();
   if(access.drive){
     await indexPhotos(s.arts);
-    const rev=await cloudWrite(s,loadedRevision);
+    if(s.rev!==loadedRevision)throw draftConflict();
+    const rev=await cloudWrite(s,s.rev);
+    if(loadedRevision!==s.rev && loadedRevision!==rev)throw draftConflict();
     loadedRevision=rev;stateSha="drive-"+rev;
     return rev;
   }
@@ -295,7 +307,12 @@ function pick(obj, keys) {
 }
 export function exhibition(s, x) {
   if(x.ids.some(id=>s.arts.find(a=>a.id===id)?.libraryState==="editing"))throw Error("編輯中的作品無法上架。");
+  // Only text attached to the selected playlist belongs in the public projection.
+  // Empty slots retain their indices. Unused draft titles and media references stay private.
+  const titles=Array.isArray(x.playlistTitles) ? Array.from(x.playlistTitles.slice(0,x.playlist?.length || 0),
+    value=>typeof value==="string" && !/^(?:urn:vg-media:|data:|blob:)/i.test(value.trim()) ? value.trim():"") : [];
   return {
+    ...(titles.some(Boolean)?{playlistTitles:titles}:{}),
     ...pick(
       x,
       "id title description start end playlist volume fade spaces".split(" "),
@@ -374,11 +391,29 @@ export async function readPublication(id) {
   }
 }
 const taipeiDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei" });
+// A published photo's key hashes its *data URL*, while Drive hashes the
+// binary bytes. Never compare a private handle to a public URL. Only the
+// selected show is verified, after the editor has already been rendered.
+export async function checkPublicationMedia(db,show,snapshot){
+  if(!access.drive || !snapshot.source)return;
+  const projected=exhibition(db,show);
+  const ready=await resolveMedia(projected,{priority:"low"});
+  await indexPhotos(ready.works);
+}
 export function publicationState(db, show, snapshot) {
-  return describePublication(comparisonView(exhibition(db, show)), show, {...snapshot,source:comparisonView(snapshot.source),live:comparisonView(snapshot.live)}, taipeiDate.format());
+  const projected=exhibition(db,show);
+  const {copy,missing}=access.drive?comparisonMedia(projected):{copy:projected};
+  const normalized=comparisonView(copy);
+  // The original may have finished downloading just before indexPhotos()
+  // recorded its public key. Don't cache a false change during that gap.
+  if(snapshot.source && (missing || access.drive && normalized.works.some(inlinePhoto))){
+    return {state:"checking",hasSource:true,hasLive:Boolean(snapshot.live),checkedAt:snapshot.checkedAt};
+  }
+  return describePublication(normalized,show,{...snapshot,source:comparisonView(snapshot.source),live:comparisonView(snapshot.live)},taipeiDate.format());
 }
 export function publicationChanges(db, show, snapshot) {
-  return listChanges(comparisonView(exhibition(db, show)), comparisonView(snapshot.live), true);
+  const projected=exhibition(db,show);
+  return listChanges(comparisonView(access.drive?comparisonMedia(projected).copy:projected),comparisonView(snapshot.live),true);
 }
 export async function versions() {
   if(access.drive)return (await cloud("versions")).entries;
@@ -415,14 +450,21 @@ export async function post(op, input, approvedSource, progress=()=>{}) {
   let today = taipeiDate.format();
   if (
     op === "publish" &&
-    (!x.ids.length || (x.start && today < x.start) || (x.end && today > x.end))
+    (!hasExhibitionContent(x) || (x.start && today < x.start) || (x.end && today > x.end))
   )
-    throw Error("請選擇作品並於展期內發布。");
+    throw Error(x.id===lobbyId?"請加入作品或上傳大廳音樂，並於展期內發布。":"請選擇作品並於展期內發布。");
   const meta = await api(contents(publicRepo, publicPath), { accept: "application/vnd.github.object+json" });
   const previous = meta.sha === sourceFile?.sha ? sourceFile.data : requireCatalogue(await blobData(publicRepo, meta));
   const index = previous.findIndex(show => show.id === x.id);
-  const projection = op === "publish" ? exhibition(s, x) : null;
+  let projection = op === "publish" ? exhibition(s, x) : null;
+  if(projection && access.drive){
+    progress(x.id===lobbyId && !x.ids.length?"正在準備大廳音樂…":"正在準備本展作品…");
+    projection=await resolveMedia(projection);
+    await indexPhotos(projection.works);
+    if(stateSha!==knownSha || loadedRevision!==body.rev)throw draftConflict();
+  }
   if(projection?.id===lobbyId){
+    if(!projection.playlist.every(lobbyAudio))throw Error("大廳音檔無法公開，請重新上傳音樂。");
     const issue=lobbyIssues(projection.works)[0];
     if(issue)throw Error(issue.text);
   }

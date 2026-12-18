@@ -1,6 +1,7 @@
 import {lobbyId} from "../lobby-walls.js?v=lobby93";
-import {cachedPublication, readPublication, publicationState, publicationChanges} from "./storage.js?v=speed105";
-import {createPublicationControls, publicationTitle} from "./publication-ui.js?v=lobby93";
+import {hasExhibitionContent} from "./publication.js?v=studio112";
+import {cachedPublication, readPublication, publicationState, publicationChanges, checkPublicationMedia} from "./storage.js?v=studio112";
+import {createPublicationControls, publicationTitle} from "./publication-ui.js?v=studio112";
 
 const pending = state => state === "deploying" || state === "withdrawing";
 const taipeiDate = new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Taipei"});
@@ -15,7 +16,7 @@ export function publicationController({database, revision, savingDraft, commit, 
     const last = results.get(show);
     if (last?.version === version && last.checkedAt === snapshot.checkedAt && last.day === day) return last.value;
     const value = publicationState(database(), show, snapshot);
-    results.set(show, {version, checkedAt:snapshot.checkedAt, day, value});
+    if(value.state!=="checking")results.set(show, {version, checkedAt:snapshot.checkedAt, day, value});
     return value;
   }
   function model(show) {
@@ -26,12 +27,12 @@ export function publicationController({database, revision, savingDraft, commit, 
     const live = snapshot?.live;
     const today = taipeiDate.format(new Date());
     const open = live && (!live.start || live.start <= today) && (!live.end || live.end >= today);
-    const eligible = show.ids.length > 0 && (!show.start || show.start <= today) && (!show.end || show.end >= today);
+    const eligible = hasExhibitionContent(show) && (!show.start || show.start <= today) && (!show.end || show.end >= today);
     return {
       ...info, state, savingDraft:state==="submitting" && savingDraft?.(), operation:context?.operation, detail:context?.message || "",
       sourceAtCheck:snapshot ? snapshot.source : context?.approvedSource,
       getChanges:() => snapshot ? publicationChanges(database(), show, snapshot) : [],
-      liveCount:live?.works?.length ?? null, liveTitle:live?.title, liveStart:live?.start, liveEnd:live?.end,
+      liveCount:live?.works?.length ?? null, liveTrackCount:live?.playlist?.length ?? 0, liveTitle:live?.title, liveStart:live?.start, liveEnd:live?.end,
       liveUrl:open ? (show.id===lobbyId?"../?entry=lobby":"../#" + encodeURIComponent(show.id)) : null,
       canPublish:Boolean(snapshot && eligible && !context?.uncertain && ["draft","changed","archived","error"].includes(state)),
       canArchive:Boolean(snapshot && !context?.uncertain && ["draft","changed","live","error"].includes(state)),
@@ -57,10 +58,13 @@ export function publicationController({database, revision, savingDraft, commit, 
     try {
       const snapshot = await readPublication(context.show.id);
       if (context !== active || context.phase === "submitting") return;
+      await checkPublicationMedia(database(),context.show,snapshot);
+      if (context !== active || context.phase === "submitting") return;
       context.phase = null;
       context.uncertain = false;
       context.message = context.warning || "";
-      context.tracking = pending(comparison(context.show, snapshot).state);
+      const state=comparison(context.show,snapshot).state;
+      context.tracking = pending(state) || state==="checking";
       if (context.tracking) {
         schedule(context);
         context.delay = Math.min(context.delay * 2, 60000);
@@ -168,6 +172,12 @@ export function publicationController({database, revision, savingDraft, commit, 
   });
   return {
     mount, submit,
-    changed() { clearTimeout(editTimer); editTimer = setTimeout(paint, 250); }
+    changed() {
+      clearTimeout(editTimer);
+      editTimer=setTimeout(()=>{
+        paint();
+        if(active && !active.phase && model(active.show).state==="checking")check(active);
+      },250);
+    }
   };
 }

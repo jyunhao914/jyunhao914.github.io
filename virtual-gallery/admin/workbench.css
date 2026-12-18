@@ -230,11 +230,6 @@ body.working {height:100vh;height:100dvh;display:grid;grid-template-rows:auto mi
   .working #app .desk-gesture {display:none}
 }
 
-#login.loading .login-form > :not(h1,#open-note,#open-progress) {display:none}
-#login.loading h1 {display:none}
-#login #open-progress {width:100%;height:8px;accent-color:#266962}
-#login #open-progress[hidden],#login #open-retry[hidden] {display:none}
-#login #open-retry {width:100%;margin-bottom:10px}
 
 /* Wall-to-wall placement lives on the canvas. Leave the artwork and the
    bottom left joystick clear while the pointer travels around a corner. */
@@ -281,3 +276,10 @@ body.working {height:100vh;height:100dvh;display:grid;grid-template-rows:auto mi
 .working #app .finish-group .mount-samples button {min-width:0}
 .working #app .finish-group .mount-grid>small {grid-column:1/-1}
 .working #app .mounted-stage>.mount-corner {top:7px;bottom:auto;right:7px}
+
+.working #app .show-mode.with-music {grid-template-columns:repeat(5,1fr)}
+.working #app #form>#show-music {overflow:auto;min-height:0;border:0;margin:0;padding:16px 0}
+.working #app #form>#show-music>summary {display:none}
+.working #tracksList {padding-left:1.5em;margin:0 1rem}
+.working #tracksList li {margin:8px 0;overflow-wrap:anywhere}
+.working #tracksList input {box-sizing:border-box;width:min(calc(100% - 68px),28em);margin-right:6px}

@@ -1,4 +1,4 @@
-import {preview} from "./art-preview.js?v=actions88";
+import {preview} from "./art-preview.js?v=studio112";
 
 const walls=["展牆 A","展牆 B","展牆 C","展牆 D"];
 function button(label,description,click) {

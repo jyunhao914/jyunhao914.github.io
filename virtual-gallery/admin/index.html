@@ -16,22 +16,6 @@
     .preview-heading{display:flex;align-items:center;gap:.7rem;padding:.4rem .65rem;color:#19364e}
     #closePreview{min-height:44px;flex:none}#previewTitle{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     #preview iframe{width:100%;height:100%;min-height:0;border:0}
-    #login {
-      max-width: 600px;
-      margin: 6vh auto;
-      padding: 24px;
-      background: white;
-    }
-    #login p {
-      line-height: 1.7;
-    }
-    #login .remember-choice{display:flex;align-items:center;gap:.55rem;min-height:44px}
-    #login #remember-device{width:1.2rem;height:1.2rem;margin:0;accent-color:#19364e}
-    #login input {
-      width: 100%;
-      box-sizing: border-box;
-      margin: 10px 0;
-    }
     body {
       font: 16px system-ui;
       color: #1b3448;
@@ -365,7 +349,8 @@
     @media(hover:hover){.piece:hover{z-index:1}.piece:hover .plan-label{display:block}}
     @media(max-width:400px){.surface-tools{gap:3px}.surface-tools button{font-size:.8rem;padding:3px 5px}}
   </style>
-  <link rel="stylesheet" href="./workspace.css?v=simple70">
+  <link rel="stylesheet" href="./workspace.css?v=studio112">
+  <template id="studio-styles">
   <link rel="stylesheet" href="./catalog-desk.css?v=desk33">
   <link rel="stylesheet" href="./desk-panels.css?v=lobby93">
   <link rel="stylesheet" href="./publication.css?v=sync89">
@@ -373,7 +358,9 @@
   <link rel="stylesheet" href="./mount-studio.css?v=frame86">
   <link rel="stylesheet" href="./collection.css?v=collection90">
   <link rel="stylesheet" href="./design-editor.css?v=museum98">
-  <link rel="stylesheet" href="./workbench.css?v=touch100">
+  <link rel="stylesheet" href="./workbench.css?v=studio112">
+  </template>
+  <link rel="stylesheet" href="./login.css?v=studio112">
   <header class="studio-header">
     <strong class="studio-brand"><i class="studio-emblem" aria-hidden="true"></i>虛擬策展工作室</strong>
     <div id="save-state"><span id="status" role="status">正在開啟策展後台…</span><button data-save-retry hidden>重試儲存</button></div>
@@ -382,28 +369,35 @@
     <button id="logout" hidden>登出</button>
   </header>
   <main>
-    <div id="login">
-      <figure class="login-art"><figcaption>普明（雪窗）《風竹圖》局部</figcaption></figure>
-      <div class="login-form"><h1>登入策展工作室</h1>
-      <p id="open-note" role="status">擁有者使用 GitHub，受邀管理員使用 Google。</p>
-      <progress id="open-progress" aria-label="開啟工作室" hidden></progress>
-      <button id="open-retry" type="button" hidden>重新讀取工作室</button>
-      <label class="remember-choice"><input id="remember-device" type="checkbox" checked>在這台裝置保留 GitHub 登入 30 天</label>
-      <button id="account" class="action" disabled>使用 GitHub 帳號登入</button>
-
-      <button id="google-account" disabled>管理員使用 Google 帳號登入</button>
-      <details>
-        <summary>擁有者設定與備援登入</summary>
-        <p><a href="./register.html">設定 GitHub 登入應用程式</a></p>
-        <label
-          >既有 GitHub 管理憑證<input
-            id="key"
-            type="password"
-            autocomplete="off"
-            spellcheck="false" /></label
-        ><button id="signin" disabled>使用既有憑證登入</button>
-      </details></div>
-    </div>
+    <section id="login" aria-labelledby="login-title" class="loading">
+      <div class="login-form">
+        <span class="login-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <h1 id="login-title">虛擬策展工作室</h1>
+        <div class="open-line">
+          <span id="open-progress" aria-hidden="true"></span>
+          <p id="open-note" role="status">確認登入狀態…</p>
+        </div>
+        <button id="open-retry" type="button" hidden>重新開啟工作室</button>
+        <div class="login-options">
+          <button id="account" class="provider" type="button" disabled>
+            <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.08.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82A7.46 7.46 0 0 1 8 3.86c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg>
+            <span>使用 GitHub 登入</span><small>擁有者</small>
+          </button>
+          <button id="google-account" class="provider" type="button" disabled>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.57c2.09-1.92 3.27-4.75 3.27-8.09Z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.76c-.98.66-2.23 1.05-3.71 1.05-2.86 0-5.29-1.93-6.16-4.53H2.16v2.84A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.84 14.1a6.65 6.65 0 0 1 0-4.2V7.06H2.16a11 11 0 0 0 0 9.88Z"/><path fill="#EA4335" d="M12 5.37c1.62 0 3.07.56 4.21 1.65l3.15-3.15A10.55 10.55 0 0 0 12 1a11 11 0 0 0-9.84 6.06L5.84 9.9C6.71 7.3 9.14 5.37 12 5.37Z"/></svg>
+            <span>使用 Google 登入</span><small>管理員</small>
+          </button>
+          <label class="remember-choice"><input id="remember-device" type="checkbox" checked>記住這台裝置的 GitHub 登入 30 天</label>
+          <details>
+            <summary>其他登入方式</summary>
+            <label>GitHub 管理憑證<input id="key" type="password" autocomplete="off" spellcheck="false"></label>
+            <button id="signin" type="button" disabled>使用憑證登入</button>
+            <a href="./register.html">設定 GitHub 登入應用程式</a>
+          </details>
+        </div>
+        <noscript>請開啟 JavaScript 後重新載入。</noscript>
+      </div>
+    </section>
     <nav id="tabs" aria-label="工作室主選單"></nav>
     <div id="app"></div>
   </main>
@@ -411,5 +405,5 @@
     <div class="preview-heading"><button id="closePreview">返回佈展</button><strong id="previewTitle"></strong></div>
     <iframe title="草稿預覽" allowfullscreen></iframe>
   </dialog>
-  <script type="module" src="./login.js?v=size110"></script>
+  <script type="module" src="./login.js?v=studio112"></script>
 </html>

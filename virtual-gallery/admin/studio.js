@@ -1,25 +1,25 @@
 import {wallTransfer} from "./wall-transfer.js?v=touch100";
 import {arrangeWall} from "./arrange-wall.js?v=touch100";
-import {access} from "./cloud.js?v=turn94";
+import {access,publishedMatcher} from "./cloud.js?v=studio112";
 import {lobbyId,wallByName,wallCaption} from "../lobby-walls.js?v=lobby93";
 import {lobbyIssues} from "./lobby-placement.js?v=touch100";
-import {detailButton} from "./mount-detail.js?v=touch100";
-import {watchDisplay} from "./display-status.js?v=speed105";
-import {copyDraft,mergeDraft,resolveDraftConflicts} from "./draft-merge.js?v=speed105";
-import {samePublication} from "./publication.js?v=speed105";
-import {showRoster} from "./show-roster.js?v=walls95";
+import {detailButton} from "./mount-detail.js?v=studio112";
+import {watchDisplay} from "./display-status.js?v=studio112";
+import {copyDraft,mergeDraft,resolveDraftConflicts} from "./draft-merge.js?v=studio112";
+import {samePublication,hasExhibitionContent} from "./publication.js?v=studio112";
+import {showRoster} from "./show-roster.js?v=studio112";
 import {resolveMount} from "./auto-mount.js?v=touch100";
-import { exhibitionCheck } from "./exhibition-check.js?v=touch100";
+import { exhibitionCheck } from "./exhibition-check.js?v=studio112";
 import { mountEditor, mountShortcut, paintWallMount } from "./mount-editor.js?v=touch100";
 import { mountTemplates } from "./mount-templates.js?v=touch100";
 import {editCopy,collect,ready,attributes,discipline,disciplines} from "./collection.js?v=touch100";
 import * as wallTools from "./wall-tools.js?v=touch100";
 import {roomSize} from "../room-size.js?v=touch100";
-import { artworkList, artworkDetail } from "./art-preview.js?v=actions88";
-import { bindInventory, inventoryMarkup } from "./desk-inventory.js?v=touch100";
+import { artworkList, artworkDetail, bindPreviewSource } from "./art-preview.js?v=studio112";
+import { bindInventory, inventoryMarkup } from "./desk-inventory.js?v=studio112";
 import { addToExhibition, moveToRoom, roomChoices, defaultRoom } from "./inventory-placement.js?v=touch100";
-import { state, post, versions, exhibition, latestDraft, acceptVersion } from "./storage.js?v=speed105";
-import { publicationController } from "./publication-controller.js?v=speed105";
+import { state, post, versions, exhibition, latestDraft, acceptVersion, resolveMedia, cachedMedia } from "./storage.js?v=studio112";
+import { publicationController } from "./publication-controller.js?v=studio112";
 const $ = (s) => document.querySelector(s),
   app = $("#app"),
   status = $("#status"), saveState=$("#save-state");
@@ -31,12 +31,7 @@ const workspaceViews = {
   "備份與版本": "backup",
 };
 const requestedView = new URLSearchParams(location.search).get("view");
-let db = await state((message,done,total)=>{
-    const meter=$("#open-progress");
-    $("#open-note").textContent=message;
-    if(total){meter.max=total;meter.value=done;}
-    else meter.removeAttribute("value");
-  }),
+let db = await state(message=>{ $("#open-note").textContent=message; }),
   baseline=copyDraft(db),
   tab = Object.keys(workspaceViews).find(name => workspaceViews[name] === requestedView) || (new URLSearchParams(location.search).has("show") ? "展覽管理" : "編輯庫"),
   sid = db.shows.find(s => s.id === new URLSearchParams(location.search).get("show"))?.id ?? db.shows.find(s=>s.id==="calligraphy")?.id ?? db.shows[0]?.id,
@@ -66,6 +61,10 @@ const show = () => db.shows.find((x) => x.id === sid),
           "'": "&#39;",
         })[c],
     );
+function showCounts(item){
+  const music=item.id===lobbyId && item.playlist?.length;
+  return music ? (item.ids.length ? item.ids.length+" 件作品、":"")+music+" 首音樂" : item.ids.length+" 件作品";
+}
 let saveMessage="草稿已儲存", saveFailed=false, saveConflict=false, publicationBusy=false;
 const publications = publicationController({
   savingDraft:()=>dirty && !publishing, database:() => db, revision:() => generation, commit:commitPublication, refreshDraft, onResolve:resolvePublication,
@@ -79,7 +78,7 @@ const publications = publicationController({
     for(const row of document.querySelectorAll("#show-list [data-publication-show]")) {
       const item=db.shows.find(s=>s.id===row.dataset.publicationShow);
       if(item) {
-        const text=label(item)+" · "+item.ids.length+" 件作品";
+        const text=label(item)+" · "+showCounts(item);
         if(row.textContent!==text)row.textContent=text;
       }
     }
@@ -219,6 +218,19 @@ window.addEventListener("beforeunload", (e) => {
     e.returnValue = "";
   }
 });
+// The scene may outlive a tab or selection. Never write a resolved URL into
+// the draft and never hand a private reference to a browser media element.
+function sceneMedia(stage,selected){
+  return src=>{
+    const ready=cachedMedia(src);
+    if(ready!=null)return ready.replace(/^media\//,"../media/");
+    const focused=src===selected?.src || src===selected?.preview || selected?.tiles?.includes(src);
+    return resolveMedia(src,{priority:focused?"high":"low"}).catch(e=>{
+      if(stage.isConnected)error(e);
+      throw e;
+    });
+  };
+}
 let token = 0;
 const options = (items, v) =>
   items
@@ -378,7 +390,7 @@ function syncWorkspaceNav() {
   for (const button of nav.children) button.setAttribute("aria-current", String(button.textContent === tab));
   document.title = tab + "｜虛擬策展工作室";
   const route = new URL(location.href);
-  route.searchParams.set("v","turn94");
+  route.searchParams.set("v","studio112");
   if (tab !== "佈展設定") {
     for (const key of ["layout", "work", "panel"]) route.searchParams.delete(key);
   }
@@ -483,12 +495,12 @@ function mountedPreview(host,a,allow3D=false){
       }
       toggle.disabled=true;
       try{
-        const {gallery}=await import("../gallery.js?v=size110");
+        const {gallery}=await import("../gallery.js?v=studio112");
         if(!host.isConnected)return;
         const stage=document.createElement("div");
         stage.id="stage";host.prepend(stage);
-        const w=work(),local=path=>path.replace(/^media\//,"../media/");
-        viewer=gallery(stage,[{...w,src:local(w.src),tiles:w.tiles?.map(local)}],()=>{},()=>{},undefined,{...wallTools,mountPreview:true,makeRulers:()=>null,canMove:()=>false});
+        const w=work();
+        viewer=gallery(stage,[{...w}],()=>{},()=>{},undefined,{...wallTools,resolveSource:sceneMedia(stage,w),mountPreview:true,makeRulers:()=>null,canMove:()=>false});
         viewer.focus(0);
         detail.hidden=false;toggle.textContent="平面預覽";
       }catch(e){
@@ -875,7 +887,7 @@ function manage() {
     $("#show-list").querySelectorAll("small").forEach((label,i) => {
       const ex = catalogue[i];
       label.dataset.publicationShow = ex.id;
-      label.textContent = ex.ids.length + " 件作品";
+      label.textContent = showCounts(ex);
     });
     publications.changed();
   }
@@ -918,7 +930,10 @@ function manage() {
     '<details class="catalog-section"><summary>其他展務</summary><div class="catalog-actions">'+btn("copy","複製展覽")+
     btn("end","封存草稿")+'</div></details>';
   if(s.id===lobbyId){
-    $("#show-music").hidden=true;
+    $("#show-music summary").textContent="大廳音樂";
+    $('#show-music [data-key="fade"]').remove();
+    $('#show-music [data-key="volume"]').firstChild.textContent="音檔音量（0–1）";
+    $("#show-music summary").insertAdjacentHTML("afterend",'<p class="catalog-meta">觀眾可以從 6 組精選音樂中選曲。上傳的音檔會接在清單後方，公開前可修改曲名。</p>');
     $('#show-info [data-key="title"] input').readOnly=true;
     $('[data-act="copy"]').hidden=true;
     $("#publication-host").nextElementSibling.textContent="公開後作品直接掛在大廳，導覽牌不會多一個大廳入口。";
@@ -941,6 +956,12 @@ function manage() {
   bar.className="show-mode";
   const sections=[["作品",roster],["資料與檔期",$("#show-info")],["佈展檢查",$("#show-check")],["展務",options]];
   options.append(info,...Array.from(host.querySelectorAll(":scope > details")).filter(el=>!["show-info","show-check"].includes(el.id)));
+  if(s.id===lobbyId){
+    bar.classList.add("with-music");
+    sections[1][0]="資料";
+    sections[2][0]="檢查";
+    sections.push(["音樂",options.querySelector("#show-music")]);
+  }
   host.append(bar,...sections.map(([,el])=>el));
   function showSection(index){
     sections.forEach(([,el],i)=>{
@@ -1027,9 +1048,9 @@ function manage() {
     $("#show-title").textContent = s.title;
     $("#show-dates").textContent = s.start && s.end ? s.start+" 至 "+s.end :
       s.start ? s.start+" 起" : s.end ? "至 "+s.end : "常設展";
-    $("#show-count").textContent = s.ids.length+" 件作品";
+    $("#show-count").textContent = showCounts(s);
     $("#member-count").textContent = "已選 "+s.ids.length+" 件";
-    const empty = !s.ids.length;
+    const empty = !hasExhibitionContent(s);
     $('[data-act="preview"]').disabled = empty;
   }
   updateOverview();
@@ -1099,8 +1120,25 @@ function manage() {
     s.playlist.forEach((v,i)=>{
       const item=document.createElement("li"), remove=document.createElement("button");
       const title=v.startsWith("media/") ? v.split("/").pop() : "匯入音軌 "+(i+1);
-      item.append(title); remove.textContent="移除"; remove.setAttribute("aria-label","移除"+title);
-      remove.onclick=()=>{s.playlist.splice(i,1);changed();listTracks();};
+      if(s.id===lobbyId){
+        const name=document.createElement("input");
+        name.value=s.playlistTitles?.[i] || "";
+        name.placeholder="大廳音軌 "+(i+1);
+        name.setAttribute("aria-label","音檔 "+(i+1)+" 的公開曲名");
+        name.oninput=()=>{
+          s.playlistTitles ??= s.playlist.map(()=>"");
+          s.playlistTitles[i]=name.value;
+          changed();
+        };
+        item.append(name);
+      }else item.append(title);
+      remove.textContent="移除"; remove.setAttribute("aria-label","移除第 "+(i+1)+" 首");
+      remove.onclick=()=>{
+        s.playlist.splice(i,1);
+        s.playlistTitles?.splice(i,1);
+        if(!s.playlist.length)delete s.playlistTitles;
+        changed();listTracks();updateOverview();
+      };
       item.append(" ",remove);list.append(item);
     });
   }
@@ -1110,10 +1148,17 @@ function manage() {
     input.disabled=true;
     try {
       const tracks=[];
-      for (const file of files) tracks.push(await fileData(file));
+      for(const file of files){
+        if(!file.size || !file.type.startsWith("audio/"))throw Error("請選擇有效的音檔。");
+        tracks.push(await fileData(file));
+      }
+      if(s.id===lobbyId && tracks.length){
+        s.playlistTitles=s.playlist.map((_,i)=>s.playlistTitles?.[i] || "");
+        s.playlistTitles.push(...files.map(file=>file.name.replace(/\.[^.]+$/,"").trim()));
+      }
       s.playlist.push(...tracks);
       if(tracks.length)changed();
-      if(input.isConnected)listTracks();
+      if(input.isConnected){listTracks();updateOverview();}
     } catch(err){error(err);}
     finally {input.value="";input.disabled=false;}
   };
@@ -1123,10 +1168,25 @@ function manage() {
     if(confirm(question)) return publications.submit("end");
   });
 }
+let previewGeneration=0;
 async function previewShow(s,work) {
     const dialog = document.querySelector("#preview"),
       frame = dialog.querySelector("iframe");
-    const data = exhibition(db, s);
+    if(dialog.open)return;
+    const generation=++previewGeneration;
+    $("#previewTitle").textContent="正在準備預覽…";
+    frame.hidden=true;
+    dialog.showModal();
+    viewer?.setPaused(true);
+    let data;
+    try{
+      data=await resolveMedia(exhibition(db,s));
+    }catch(e){
+      if(!dialog.open || generation!==previewGeneration)return;
+      dialog.close();
+      throw e;
+    }
+    if(!dialog.open || generation!==previewGeneration)return;
     data.start = data.end = "";
     const send = (e) => {
       if (
@@ -1148,8 +1208,7 @@ async function previewShow(s,work) {
       { once: true },
     );
     $("#previewTitle").textContent=work ? s.title+" ／ "+work.title : s.title;
-    dialog.showModal();
-    viewer?.setPaused(true);
+    frame.hidden=false;
     frame.src = "../?studio-preview";
   }
 const deskTools={inventory:"作品清單",position:"位置",mount:"裝裱",light:"燈光"};
@@ -1397,7 +1456,7 @@ function layout(keepScene=false) {
   if(!isLobby){
     $('[data-act="space"]').disabled=!a;
     action("space",async()=>{
-      const {editSpace}=await import("./design-editor.js?v=touch100");
+      const {editSpace}=await import("./design-editor.js?v=studio112");
       if(show()===s && a)editSpace(s,works.filter(w=>w.room===a.room),a,()=>{changed();render();});
     });
   }
@@ -1432,7 +1491,7 @@ function layout(keepScene=false) {
       if(mode==="3D"){
         surface.innerHTML='<div id="stage"><span class="stage-loading">正在開啟大廳…</span></div>';
         const t=token;
-        import("./lobby-editor.js?v=size110").then(({gallery})=>{
+        import("./lobby-editor.js?v=studio112").then(({gallery})=>{
           if(t===token)viewer=gallery($("#stage"),[],null,null,null,{room:lobbyWall});
         }).catch(e=>{if(t===token){error(e);mode="2D";render();}});
       }else{
@@ -1504,16 +1563,12 @@ function layout(keepScene=false) {
         showDeskRulers();
       };
       let t = token;
-      import(isLobby?"./lobby-editor.js?v=size110":"../gallery.js?v=size110")
+      import(isLobby?"./lobby-editor.js?v=studio112":"../gallery.js?v=studio112")
         .then(({ gallery }) => {
           if (t !== token) return;
           viewer = gallery(
             $("#stage"),
-            visibleWorks.map((work) => ({
-              ...work,
-              tiles: work.tiles?.map(path => path.replace(/^media\//,"../media/")),
-              src: work.src.replace(/^media\//, "../media/"),
-            })),
+            visibleWorks.map(work=>({...work})),
             (o) => { aid=o.id; layout(true); },
             (o,moved,refocus) => {
               const previous=membersFor(s);
@@ -1533,7 +1588,7 @@ function layout(keepScene=false) {
               layout(true);
               if(refocus)viewer.focus(current.findIndex(w=>w.id===aid));
             },
-            undefined,{...wallTools,canMove:canDrag,wallTransfer,room}
+            undefined,{...wallTools,canMove:canDrag,wallTransfer,room,resolveSource:sceneMedia($("#stage"),a)}
           );
           viewer.focus(visibleWorks.indexOf(a));
           updateMountViews();
@@ -1579,8 +1634,7 @@ function layout(keepScene=false) {
       b.append(face);
       paintWallMount(b,o);
       if (o.type === "圖片")
-        face.style.backgroundImage =
-          'url("' + o.src.replace(/^media\//, "../media/") + '")';
+        bindPreviewSource(face,o.src,{apply:url=>{face.style.backgroundImage="url("+JSON.stringify(url)+")";}});
       let label = document.createElement("span");
       label.textContent = o.title;
       label.className = "plan-label";
@@ -1965,14 +2019,21 @@ function backup() {
     }
   };
   action("export", async () => {
-    let url = URL.createObjectURL(
-      new Blob([JSON.stringify(db)], { type: "application/json" }),
-    );
-    let a = document.createElement("a");
-    a.href = url;
-    a.download = "策展備份-v" + db.rev + ".json";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const button=app.querySelector('[data-act="export"]'), label=button.textContent;
+    button.disabled=true;
+    button.textContent="正在準備原檔…";
+    try{
+      const snapshot=await resolveMedia(db);
+      const url=URL.createObjectURL(new Blob([JSON.stringify(snapshot)],{type:"application/json"}));
+      const a=document.createElement("a");
+      a.href=url;
+      a.download="策展備份-v"+snapshot.rev+".json";
+      a.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }finally{
+      button.disabled=false;
+      button.textContent=label;
+    }
   });
   $("#import").onchange = async (e) => {
     try {
@@ -2028,7 +2089,8 @@ if(requested && access.layout) {
       const publicWork=published?.works.find(w=>w.id===workId);
       // Old imports have no ID mapping. Only a unique matching media source qualifies.
       if(publicWork?.src) {
-        const matches=db.arts.filter(w=>draft.ids.includes(w.id) && w.type===publicWork.type && w.src===publicWork.src);
+        const matchesSource=await publishedMatcher(publicWork.src);
+        const matches=db.arts.filter(w=>draft.ids.includes(w.id) && w.type===publicWork.type && matchesSource(w.src));
         if(matches.length===1) {
           selected=matches[0].id;
           (draft.publicWorkIds ??= {})[workId]=selected;

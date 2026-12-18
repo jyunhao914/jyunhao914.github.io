@@ -1,5 +1,24 @@
 import * as T from "./vendor/three.module.js";
 
+// Keep public URLs on their synchronous path. An editor can supply a
+// per-file resolver, and an old scene must drop its late replies.
+export function artworkSource(resolveSource,disposed){
+  return function request(url,apply,failed){
+    function ready(src){
+      if(disposed())return;
+      if(typeof src!=="string" || !src || src.startsWith("urn:vg-media:")){
+        failed?.();
+        return;
+      }
+      apply(src);
+    }
+    if(!resolveSource)return ready(url);
+    Promise.resolve().then(()=>disposed()?null:resolveSource(url)).then(ready,()=>{
+      if(!disposed())failed?.();
+    });
+  };
+}
+
 // All pieces share the same coordinates and transform. The uncut plane
 // remains the raycast target, including over a loaded tile or reading crop.
 // Bounds are fractions of the source measured from its upper left.

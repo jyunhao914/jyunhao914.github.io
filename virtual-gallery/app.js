@@ -1,8 +1,8 @@
 import {experience} from "./experience.js?v=museum99";
 import {lobbyId} from "./lobby-walls.js?v=lobby93";
 import {relatedSections,wing} from "./sections.js?v=studio85";
-import {lobbyPage} from "./lobby-page.js?v=size110";
-import {visitorGuide} from "./visitor-controls.js?v=size110";
+import {lobbyPage} from "./lobby-page.js?v=studio112";
+import {visitorGuide} from "./visitor-controls.js?v=studio112";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=speed105";
 
 const $ = (id) => document.getElementById(id),
@@ -131,7 +131,6 @@ function updateEditLink(work) {
   if(work)params.set("work",work.id);
   const link=$("editLayout");
   link.href="admin/?"+params;
-  link.textContent=work ? "進入策展後臺調整《"+work.title+"》" : "進入策展後臺";
 }
 function draw() {
   $("music").pause();
@@ -473,9 +472,6 @@ function showFocus(a) {
   const wide = a && (a.mount==="手卷" || (a.mount!=="冊頁" && a.width >= 4*a.height));
   $("inspectControls").hidden = !wide;
   $("focusTitle").textContent = a?.title || "";
-  const help=wide ? "拖長卷慢移，放手即停" : a ? "左右滑作品換件 · 拖空牆轉身" : "點作品靠近 · 拖空牆轉身";
-  const zoomHint=matchMedia("(any-pointer:fine)").matches ? "游標對準細節，滾輪縮放" : "雙指縮放";
-  $("viewHelp").textContent=help+" · "+zoomHint;
   $("tour").value = a
     ? String(
         current.works
@@ -631,7 +627,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden)syncLobby(
 let collectionReady=false;
 const doors=[];
 let incomingDoor;
-function loadRoomRenderer() {return import("./gallery.js?v=size110");}
+function loadRoomRenderer() {return import("./gallery.js?v=studio112");}
 // Reuse a small public wall response only for its own directory revision.
 // A directory refresh creates new row objects, so stale arrivals cannot replace new shows.
 const preparedWalls=new WeakMap();
@@ -820,7 +816,7 @@ function drawEntrance() {
       card.append(caption,arrow);list.append(card);
     }
   }
-  $("hallStatus").textContent=list.childElementCount ? "開放參觀 · "+list.childElementCount+" 個展廳" : "目前休展，仍可參觀園區與大廳。";
+  $("hallStatus").textContent=list.childElementCount ? "" : "目前休展，仍可參觀園區與大廳。";
   $("museumTour").disabled=!doors.length;
   lobby.setRooms(doors);
   if(!$("hallEntrance").hidden){
@@ -888,12 +884,12 @@ let lobbyLoad;
 function loadLobbyWorks(catalogue){
   lobbyLoad?.abort();
   const row=catalogue.shows.find(s=>s.id===lobbyId && valid(s));
-  if(!row){lobby.setWorks([]);return;}
+  if(!row){lobby.setExhibition(null);return;}
   const request=lobbyLoad=new AbortController();
   fetchShow(catalogue,row,request.signal).then(({show,directory})=>{
     if(request.signal.aborted || catalogue!==publicDirectory)return;
     if(directory){installDirectory(directory);return;}
-    lobby.setWorks(show && valid(show)?show.works:[]);
+    lobby.setExhibition(show && valid(show)?show:null);
   }).catch(()=>{
     if(!request.signal.aborted)setTimeout(()=>{
       if(!request.signal.aborted && catalogue===publicDirectory)loadLobbyWorks(catalogue);
@@ -935,7 +931,7 @@ async function openCollection() {
         $("hallStatus").textContent="正在預覽大廳草稿";
         $("museumTour").disabled=true;
         $("lobbyDirectory").hidden=true;
-        lobby.setWorks(local[0].works,previewWork);
+        lobby.setExhibition(local[0],previewWork);
         $("hallEntrance").hidden=false;
         lobby.open([],"lobby");
         lobby.setRooms([]);

@@ -444,7 +444,7 @@ body.visiting {
   right: 14px;
   top: calc(max(14px, env(safe-area-inset-top)) + 60px);
   z-index: 9;
-  width: min(370px, calc(100% - 28px));
+  width: min(390px, calc(100% - 28px));
   max-height: min(78dvh,calc(100dvh - 90px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
   overscroll-behavior: contain;
   overflow: auto;
@@ -453,8 +453,10 @@ body.visiting {
 }
 #visitMenu button,
 #visitMenu select {
-  background: #f6f5ef;
-  color: #263531;
+  background: #ffffff12;
+  border:0;
+  border-radius:9px;
+  color: #faf9f1;
   padding: 8px;
 }
 #visitMenu label {
@@ -472,8 +474,6 @@ body.visiting {
 #inspectControls {align-items:center;background:#20302ee8;border-radius:7px;padding:0 5px}
 #scrollPosition {width:clamp(70px,19vw,150px);margin:0 6px;accent-color:#e1d8bd;min-height:40px}
 
-.gesture-guide summary {cursor:pointer;min-height:44px;line-height:44px}
-.gesture-guide p {margin:0 0 .8em;line-height:1.55}
 #readPosition {min-width:3ch;font:14px system-ui;color:#fff;text-align:right;font-variant-numeric:tabular-nums}
 
 #stage .camera-keys {display:grid;grid-template-columns:repeat(4,44px);gap:2px;position:absolute;left:8px;bottom:max(8px,env(safe-area-inset-bottom));z-index:2}
@@ -633,46 +633,107 @@ body:is(.in-lobby,.visiting) > :is(header,footer) {display:none}
   clip-path:inset(50%);white-space:nowrap;border:0;
 }
 @media (hover:hover) and (pointer:fine) and (min-width:701px){.lobby-quiet .lobby-head,.lobby-quiet #lobbyEnterDoor {visibility:hidden;opacity:0}}
+/* Museum directory. Exhibition links and controls share the same surface. */
 #lobbyDirectoryPanel {
-  width:min(540px,calc(100% - 24px));max-height:calc(100dvh - 32px);overscroll-behavior:contain;
-  padding:clamp(20px,4vw,34px);border:1px solid #d5d5c9;border-radius:16px;
-  background:#faf9f4;color:#192d37;box-shadow:0 20px 85px #101a205e;
+  --line:#e4e7d932;--accent:#f1d9a3;
+  width:min(410px,calc(100vw - 28px));max-height:calc(100dvh - 36px);overscroll-behavior:contain;
+  margin:max(18px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) auto auto;
+  padding:0 24px max(14px,env(safe-area-inset-bottom));border:1px solid var(--line);border-radius:19px;
+  background:#132629fa;color:#faf9f1;box-shadow:0 16px 64px #0c171953;
+  scroll-padding-top:68px;color-scheme:dark;
 }
-#lobbyDirectoryPanel::backdrop {background:#111c2394;backdrop-filter:blur(4px)}
-#lobbyDirectoryPanel .entrance-heading {display:flex;align-items:center;justify-content:space-between;gap:10px}
-#directoryTitle {margin:0;font-weight:600 !important}
-#lobbyDirectoryClose,#lobbyDirectoryPanel .lobby-directory-actions :is(a,button) {
-  min-height:44px;display:inline-flex;align-items:center;justify-content:center;
-  padding:7px 10px;border:1px solid #c8cec8;border-radius:4px;background:transparent;color:inherit;
-  text-decoration:none;text-align:center;
+#lobbyDirectoryPanel::backdrop {background:#08131547;backdrop-filter:blur(3px)}
+#lobbyDirectoryPanel .entrance-heading {
+  position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;
+  padding:10px 12px 10px 24px;margin:0 -24px;background:#132629;
 }
-#lobbyDirectoryPanel :is(#lobbyDirectoryClose,.lobby-directory-actions :is(a,button)):hover {background:#e6ebe4}
-#lobbyDirectoryPanel #hallStatus {margin:8px 0 20px;color:#50636d}
-#hallList {display:block;border-top:1px solid #c8cdca}
+#directoryTitle {margin:0;font-weight:650!important;font-size:1.35rem!important}
+:is(#lobbyDirectoryPanel,#visitMenu) svg {width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#lobbyDirectoryPanel button {
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;
+  padding:6px 10px;border:0;border-radius:9px;background:transparent;color:inherit;
+}
+#lobbyDirectoryPanel #lobbyDirectoryClose {width:44px;border-radius:50%}
+#lobbyDirectoryClose svg {width:24px;height:24px}
+#lobbyDirectoryPanel #hallStatus {margin:0 0 15px;color:#cadbd8}
+#lobbyDirectoryPanel #hallStatus:empty {display:none}
+#hallList {display:grid;gap:0;margin:0;counter-reset:door;overflow:visible}
 .hall-door {
-  display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px;padding:10px 5px;
-  text-decoration:none;color:inherit;border-bottom:1px solid #cbd3cb;
+  counter-increment:door;display:flex;align-items:center;gap:14px;min-height:66px;padding:10px 0;
+  text-decoration:none;color:inherit;border-top:1px solid var(--line);
 }
-.hall-door:focus-visible {outline-offset:-2px}
-.hall-door:hover,.hall-door:focus-visible {background:#e7edeb}
-.hall-door:active {background:#dbe6e3}
-.hall-caption {min-width:0}
+.hall-door::before {content:counter(door,decimal-leading-zero);font-variant-numeric:tabular-nums;color:var(--accent);font-weight:500}
+.hall-caption {flex:1;min-width:0;display:flex;align-items:baseline;justify-content:space-between;gap:4px 10px;flex-wrap:wrap}
 .hall-caption strong,.hall-caption span {display:block;overflow-wrap:anywhere;line-height:1.45}
-.hall-caption strong {font-weight:650}
-.hall-caption span {color:#516159}
-.door-action {flex:none;width:11px;height:11px;margin:0 10px;border-top:1.5px solid;border-right:1.5px solid;transform:rotate(45deg)}
-#lobbyGuide {margin-top:9px}
-#lobbyDirectoryPanel .lobby-directory-actions {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:12px}
+.hall-caption strong {font-weight:600;font-size:1.125rem!important}
+.hall-caption span {color:#c1d1ce;font-size:.9375rem!important}
+.door-action {flex:none;width:9px;height:9px;margin:0 5px 0 0;border-top:1.5px solid;border-right:1.5px solid;transform:rotate(45deg)}
+#lobbyDirectoryPanel .visit-options {display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 17px}
+#lobbyDirectoryPanel .visit-options button {background:#ffffff12;color:inherit;min-height:48px;font-weight:600}
+#lobbyDirectoryPanel #museumTour {color:#172b2d;background:#f0e0bd}
+#lobbyDirectoryPanel #resumeVisit,#lobbyDirectoryPanel #reloadDirectory {color:var(--accent);padding-inline:0;margin-bottom:6px}
+#lobbyDirectoryPanel :is(#lobbyHome,#lobbyRetry,#lobbyMotion,details) {width:100%;margin:0;border-top:1px solid var(--line);border-radius:0}
+#lobbyDirectoryPanel :is(#lobbyHome,#lobbyRetry,summary) {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:0;min-height:50px;cursor:pointer;
+  color:#f2f3eb;font-weight:500;list-style:none;
+}
+:is(#lobbyDirectoryPanel,#visitMenu) summary::-webkit-details-marker {display:none}
+:is(#lobbyDirectoryPanel,#visitMenu) summary::after {
+  content:"";width:9px;height:9px;margin-right:5px;border-bottom:1.5px solid;border-right:1.5px solid;
+  transform:translateY(-2px) rotate(45deg);
+}
+:is(#lobbyDirectoryPanel,#visitMenu) details[open]>summary::after {transform:translateY(2px) rotate(225deg)}
+#lobbyDirectoryPanel #lobbyHome::after,#lobbyDirectoryPanel #lobbyRetry::after {content:"↺";font-size:1.4rem!important;margin-right:1px}
+#lobbyDirectoryPanel #lobbyGyro {justify-content:flex-start;flex:1;padding-inline:0;min-height:50px}
+#lobbyGyroStatus {color:#c1d1ce}
+@media(any-pointer:coarse) {
+  #lobbyDirectoryPanel #lobbyMotion {display:flex;align-items:center;gap:10px}
+}
+#lobbyDirectoryPanel details a {color:var(--accent);padding-inline:0}
+#lobbyDirectoryPanel .environment-settings :is(button,select) {background:#263f42;color:inherit;border:1px solid var(--line)}
+#lobbyDirectoryPanel :is(summary,a,button):focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+#lobbyDirectoryPanel button:disabled {opacity:.55}
+@media(hover:hover) {
+  #lobbyDirectoryPanel :is(summary,.hall-door,button:enabled):hover {color:var(--accent);background-color:#ffffff10}
+  #lobbyDirectoryPanel #museumTour:enabled:hover {background:#fff1d2}
+}
+#lobbyDirectoryPanel :is(summary,.hall-door,button:enabled):active {background-color:#ffffff26}
 header nav a {display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
 header nav a[aria-current="page"] {box-shadow:inset 0 -2px #26445a;font-weight:650}
 #visitMenu .museum-route {display:flex;align-items:stretch;gap:8px;margin-bottom:12px}
 #visitMenu .museum-route > * {display:flex;align-items:center;justify-content:center;flex:1;min-height:44px;margin:0;border-radius:6px}
 #visitMenu .museum-route a {border:1px solid #ffffff52;text-decoration:none}
 #visitMenu .museum-route a:hover {background:#ffffff16}
-.museum-head button,#visitMenu {background:#172833e8;border-color:#e6e7dd4f}
-.museum-head button:hover,#visitMenu button:hover {background:#e2e7e4;color:#1b303a}
+.museum-head button {background:#172833e8;border-color:#e6e7dd4f}
+#visitMenu {background:#132629fa;border:1px solid #e4e7d932;border-radius:18px;color-scheme:dark}
+#visitMenu button {display:flex;align-items:center;justify-content:center;gap:7px}
+#visitMenu #startRoomTour {background:#f0e0bd;color:#172b2d;font-weight:600}
+#visitMenu #startRoomTour::before {content:"";width:0;border-block:7px solid transparent;border-left:11px solid}
+#visit #visitMenu .study-actions button {
+  min-height:50px;justify-content:flex-start;padding-left:8px;gap:10px;
+  background:transparent;color:inherit;border-radius:0;border-top:1px solid #e4e7d932;
+}
+#visitMenu .study-actions svg {color:#f1d9a3}
+#visit #visitMenu .study-actions {gap:0 12px;margin-block:16px 0}
+#visitMenu button:disabled {opacity:.56}
+#visitMenu :is(button,select,summary,a):focus-visible {outline:2px solid #f1d9a3;outline-offset:-2px}
+#visitMenu details summary {display:flex;align-items:center;justify-content:space-between;width:100%;list-style:none}
+#visitMenu .museum-office a {color:#f1d9a3}
+#visitMenu #visitMore [data-visitor-guide] {width:100%;margin-block:8px}
+#visitMenu .environment-settings select {height:auto}
+@media(hover:hover) {
+  #visitMenu button:enabled:hover,#visit #visitMenu .study-actions button:enabled:hover {background:#ffffff20;color:#f1d9a3}
+  #visitMenu #startRoomTour:enabled:hover {background:#fff1d2}
+}
+.museum-head button:hover {background:#e2e7e4;color:#1b303a}
 @media(max-width:600px) {
-  #lobbyDirectoryPanel {margin:auto auto 0;width:100%;max-width:100%;max-height:min(78dvh,46rem);border-radius:18px 18px 0 0;padding-bottom:max(20px,env(safe-area-inset-bottom))}
+  #lobbyDirectoryPanel {
+    margin:auto auto 0;width:100%;max-width:100%;max-height:min(88dvh,46rem);
+    padding-inline:18px;border-radius:20px 20px 0 0;padding-bottom:max(12px,env(safe-area-inset-bottom))
+  }
+  #lobbyDirectoryPanel .entrance-heading {margin-inline:-18px;padding-inline:18px 7px}
+  #lobbyDirectoryPanel .visit-options button {gap:5px;padding-inline:4px}
+  #lobbyDirectoryPanel .hall-door {min-height:60px}
 }
 @media(max-width:420px) {
   .lobby-head {gap:6px;padding-inline:max(10px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-right))}
@@ -698,29 +759,19 @@ header nav a[aria-current="page"] {box-shadow:inset 0 -2px #26445a;font-weight:6
 #visitorGuide h2 {margin:0 0 1.1rem;font-weight:750;line-height:1.45}
 #welcomeBar {
   position:fixed;z-index:18;left:50%;transform:translateX(-50%);top:calc(70px + env(safe-area-inset-top));
-  max-width:calc(100vw - 24px);width:max-content;box-sizing:border-box;
-  color:#fffdf7;background:rgba(17,33,32,.84);border:1px solid #ffffff38;border-radius:24px;
-  padding:0 0 0 16px;box-shadow:0 3px 14px #071d2026;
+  padding:6px 14px;color:#fffdf7;background:#112120bf;border-radius:18px;
+  line-height:1.45;font-weight:500;pointer-events:none;white-space:nowrap;
 }
-#welcomeBar:not([hidden]) {display:flex;align-items:center}
-#welcomeBar span,#welcomeBar button {font:500 14px/1.4 system-ui,sans-serif}
-#welcomeBar button {
-  background:none;border:0;border-radius:24px;min-height:44px;padding:0;flex-shrink:0;color:inherit;
-}
-#welcomeBar button:not([hidden]) {display:flex;align-items:center;justify-content:center;gap:4px}
-#welcomeBar button:is(:focus-visible,:hover) {background:#ffffff1c}
-#welcomeBar svg {width:16px;height:16px}
-#welcomeClose {width:42px}
-#welcomeBar #welcomeTour {color:#f5dfb1;margin-left:12px}
-#welcomeTour::before {content:"";width:1px;height:15px;background:#ffffff48;margin-right:6px}
 @media(min-width:900px) {#welcomeBar {top:18px}}
-@media(max-width:355px) {#welcomeBar span,#welcomeBar button {font-size:12px}}
+@media(prefers-reduced-motion:no-preference) {
+  #welcomeBar:not([hidden]) {animation:entryCue 2.8s both}
+  @keyframes entryCue {0%,100% {opacity:0} 8%,78% {opacity:1}}
+}
 .guide-steps {margin:0}
 .guide-steps dt {font-weight:700;margin-top:.8rem}
 .guide-steps dd {margin:.2rem 0 0;line-height:1.55;color:#374b51}
 .guide-touch {display:none}
 @media(pointer:coarse){.guide-touch{display:block}.guide-key{display:none}}
-.guide-reopen {line-height:1.5;color:#4d6268;margin:1rem 0}
 #guideSettings {border-block:1px solid #cbd3d0;margin:.7rem 0 1rem}
 #guideSettings summary {cursor:pointer;min-height:44px;line-height:44px;font-weight:650}
 #guideSettings label {display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:.4rem 0 0}
@@ -741,11 +792,6 @@ header nav a[aria-current="page"] {box-shadow:inset 0 -2px #26445a;font-weight:6
 }
 #lobbyEnterDoor[data-anchored] svg {background:transparent;transform:rotate(var(--entry-arrow,-45deg))}
 #lobbyEnterDoor[data-anchored]:hover {background:#16352f}
-#hallEntrance[data-zone=lobby].show-arrival-hint #lobbyHint {
-  width:max-content;max-width:84%;height:auto;clip-path:none;white-space:normal;pointer-events:none;
-  left:50%;bottom:var(--nav-clearance);transform:translateX(-50%);
-  margin:0;padding:7px 13px;background:#162c32d9;color:white;border-radius:20px;text-align:center;
-}
 #tourBar {
   position:absolute;z-index:5;bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
   display:flex;align-items:center;white-space:nowrap;gap:2px;border:1px solid #ffffff52;
@@ -833,7 +879,7 @@ header nav a[aria-current="page"] {box-shadow:inset 0 -2px #26445a;font-weight:6
 #visitMenu button, #visitMenu select {min-height:44px}
 #visitMenu select {
   appearance:none;width:100%;height:44px;padding-inline-end:28px;
-  background-image:linear-gradient(45deg,transparent 49%,#324a55 51%),linear-gradient(135deg,#324a55 49%,transparent 51%);
+  background-image:linear-gradient(45deg,transparent 49%,#d7ded6 51%),linear-gradient(135deg,#d7ded6 49%,transparent 51%);
   background-position:calc(100% - 16px) 52%,calc(100% - 11px) 52%;
   background-size:5px 5px;background-repeat:no-repeat;
 }
@@ -844,12 +890,11 @@ header nav a[aria-current="page"] {box-shadow:inset 0 -2px #26445a;font-weight:6
 #visitMenu #sectionNav {display:grid;grid-template-columns:1fr auto 1fr;margin-top:8px}
 #visitMenu #sectionCount {min-width:4.25rem;font-variant-numeric:tabular-nums}
 #visitMenu #sectionNav button:disabled {background:transparent;color:#cad5d9;border-color:#ffffff45;cursor:default}
-#visitMenu .gesture-guide {margin-top:12px;border-top:1px solid #ffffff38;padding-top:10px}
-#visitMenu .gesture-guide summary {min-height:40px;cursor:pointer}
 @media(max-width:360px){
   #visitMenu {padding:12px;right:8px;width:calc(100% - 16px)}
   #visitMenu .work-picker button {padding-inline:5px}
   #visitMenu .museum-route button {padding-inline:2px}
+  #visit #visitMenu .study-actions button {padding-left:0;gap:5px}
 }
 
 #visitMenu :is(.visit-options,.museum-route) {display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
@@ -1043,7 +1088,6 @@ body.split-controls #quickControls #pitchFeedback {left:var(--view-x)}
 
 
 #quickControls, #quickControls button { -webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none }
-#visitMenu .menu-hint {font-size:13px!important;line-height:1.4;margin:0 0 12px;color:#d6e4e2}
 
 /* Only free-standing controls fade. Keep the settings panel fully interactive. */
 body[data-nav-idle=fading] :is(#quickControls>#directNavigation .step-controls,#stage .walk-pad,#lobbyStage .walk-pad,#visit #tourBar,#visit .reading-hud) {

@@ -1,6 +1,6 @@
 import {presets,scheme,objects,plan,spaceWarnings,validateSpaces} from "../space-model.js?v=museum98";
 import {roomSize} from "../room-size.js?v=touch100";
-import {preview} from "./art-preview.js?v=actions88";
+import {preview} from "./art-preview.js?v=studio112";
 
 // Work on a detached draft. Cancel never mutates the exhibition or its published works.
 export function editSpace(show,works,art,apply){
@@ -140,6 +140,7 @@ export function editSpace(show,works,art,apply){
           pic.className="space-art";
           select(form,"標記類型",["印章","題跋","筆觸","局部"],pointKind,v=>pointKind=v);
           pic.onclick=e=>{
+            if(!pic.naturalWidth)return;
             const rect=pic.getBoundingClientRect();
             g.points.push({u:(e.clientX-rect.left)/rect.width,v:(e.clientY-rect.top)/rect.height,kind:pointKind,text:""});
             render();form.lastElementChild.querySelector("input")?.focus();

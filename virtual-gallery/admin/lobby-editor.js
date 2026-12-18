@@ -1,6 +1,6 @@
 import * as T from "../vendor/three.module.js";
 import {mountCorner} from "../mount-render.js?v=touch100";
-import {createLobby} from "../lobby.js?v=size110";
+import {createLobby} from "../lobby.js?v=studio112";
 import {wallPoint,wallByName} from "../lobby-walls.js?v=lobby93";
 
 // Use the actual lobby, including its furniture. All editing takes place in
@@ -9,7 +9,7 @@ export function gallery(host,works,onPick,onMove,unused,tools){
   let wall=wallByName.get(tools.room || works[0]?.room);
   if(!wall)throw Error("請選擇大廳牆面。");
   host.replaceChildren();
-  const viewer=createLobby(host,[],()=>{},{startZone:"lobby",works,directoryState:"ready",editor});
+  const viewer=createLobby(host,[],()=>{},{startZone:"lobby",works,directoryState:"ready",editor,resolveSource:tools.resolveSource});
   return {...viewer.editView,dispose(){viewer.editView.cancelTransfer();viewer.dispose(true);},setPaused:viewer.setPaused};
 
   function editor({canvas,camera,artwork,listen,invalidate,interior,architecture}){

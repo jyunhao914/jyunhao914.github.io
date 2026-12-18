@@ -1,4 +1,5 @@
 import {lobbyId} from "../lobby-walls.js?v=lobby93";
+import {hasExhibitionContent} from "./publication.js?v=studio112";
 import {lobbyIssues} from "./lobby-placement.js?v=touch100";
 import {resolveMount} from "./auto-mount.js?v=touch100";
 import { roomSize } from "../room-size.js?v=touch100";
@@ -25,7 +26,8 @@ export function exhibitionCheck(db, show) {
   const arts = new Map(db.arts.map(work => [work.id, work]));
   const rooms = new Map();
   let reviewed = 0;
-  if (!ids.length) issues.push({ kind: "members", text: "尚未選擇這次展出的作品。" });
+  if (!hasExhibitionContent(show)) issues.push({ kind: "members",
+    text: show.id===lobbyId ? "請加入作品或上傳大廳音樂。" : "尚未選擇這次展出的作品。" });
   for (const workId of ids) {
     const original = arts.get(workId);
     if (!original) {

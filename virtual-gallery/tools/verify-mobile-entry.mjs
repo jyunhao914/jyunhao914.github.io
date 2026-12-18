@@ -9,11 +9,14 @@ try{
   const errors=[];
   page.on("pageerror",e=>errors.push(e.message));
   const q=s=>page.locator(s);
-  await page.goto(base+"?v=hint108&entry=lobby",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=lobby",{waitUntil:"domcontentloaded"});
   await q("#welcomeBar #welcomeHint").waitFor();
   assert.equal(await q(".guide-steps, #visitorGuide #guideSettings").count(),0);
   assert.equal(await q("dialog[open]").count(),0);
-  assert.equal(await q("#welcomeHint").innerText(),"拖曳環顧，點廳名進入。");
+  assert.equal(await q("#welcomeHint").innerText(),"點廳名入場");
+  assert.equal(await q("#welcomeBar button, #lobbyDirectoryPanel [data-visitor-guide], #lobbyGuide").count(),0);
+  assert.equal(await q("#welcomeBar").evaluate(el=>getComputedStyle(el).pointerEvents),"none");
+  assert.deepEqual(await q(".museum-office a").allTextContents(),Array(3).fill("進入策展後臺"));
   await q("#lobbyStage .walk-stick").waitFor();
   await q("#lobbyDirectory").tap();
   assert(await q("#welcomeBar").isHidden());
@@ -40,6 +43,10 @@ try{
   assert(message>=start && message<ready && message-start<400);
   assert(await q("#portalWait").isHidden());
   console.log(engine,"click to loading state",Math.round(message-start),"ms, interactive",Math.round(ready-start),"ms");
+  assert.equal(await q("#editLayout").textContent(),"進入策展後臺");
+  const editUrl=new URL(await q("#editLayout").getAttribute("href"),base);
+  assert.equal(editUrl.searchParams.get("layout"),"calligraphy");
+  assert(editUrl.searchParams.get("work"));
   await q("#menuButton").tap();
   await q("#visitMore > summary").tap();
   await q("#visitMore [data-visitor-guide]").tap();
@@ -52,7 +59,7 @@ try{
     await new Promise(resolve=>setTimeout(resolve,900));
     await route.continue();
   });
-  await page.goto(base+"?v=hint108#ink-hall",{waitUntil:"commit"});
+  await page.goto(base+"#ink-hall",{waitUntil:"commit"});
   await q("#roomWait:visible").filter({hasText:"載入中"}).waitFor();
   await q("#stage .walk-stick").waitFor();
   await q("#roomWait").waitFor({state:"hidden"});

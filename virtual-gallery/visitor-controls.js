@@ -90,15 +90,10 @@ export function visitorGuide(getView,startTour) {
   const steps={
     grounds:["從戶外入館","點入口前的「進入大廳」，鏡頭會帶你沿步道走進室內。"],
     lobby:["在大廳選一個展廳","點導覽牌上的廳名入場，也可以從「選單」選擇。"],
-    room:["走到作品面前","點作品走近欣賞。輕點空牆可叫出觀賞點，「選單」裡的「視角與速度」可直接改變觀看角度。"],
+    room:["走到作品面前","點作品靠近，點地板移動。"],
     catalogue:["從作品清單出發","選擇展覽，點「進入 3D 展廳」開始參觀。"]
   };
-  const hints={
-    grounds:"拖曳環顧，點入口進館。",
-    lobby:"拖曳環顧，點廳名進入。",
-    room:"拖曳環顧，點作品靠近欣賞。",
-    catalogue:"選擇展覽，點「進入 3D 展廳」。"
-  };
+  const hints={grounds:"拖曳環顧",lobby:"點廳名入場",room:"點作品靠近",catalogue:"點選展覽"};
   let opener=null, refreshTimer, lastZone;
   function sync() {
     const {zone,controller,tourAvailable}=getView();
@@ -246,45 +241,35 @@ export function visitorGuide(getView,startTour) {
   });
   for(const button of document.querySelectorAll("[data-visitor-guide]"))
     button.onclick=()=>open(button,button.hasAttribute("data-adjust"));
-  // Keep the first scene interactive. Start the countdown only once it can be used.
+  // A single, non-interactive cue. No further prompts when changing scenes.
   function welcome(){
     if(preferences.welcomed)return;
-    const bar=byId("welcomeBar"), tour=byId("welcomeTour");
-    document.body.classList.add("welcoming");
-    const events=new AbortController(), options={capture:true,signal:events.signal};
-    let remaining=8000, last=performance.now();
+    const bar=byId("welcomeBar"), events=new AbortController();
+    let timeout;
     function dismiss(){
-      clearInterval(timer);
+      clearTimeout(timeout);
       events.abort();
       bar.hidden=true;
-      document.body.classList.remove("welcoming");
       preferences.welcomed=true;
       save();
     }
-    function update(){
-      const {zone,controller,tourAvailable}=getView(), now=performance.now();
-      if(!bar.hidden && !document.hidden && !bar.matches(":focus-within,:hover"))remaining-=now-last;
-      last=now;
-      if(remaining<=0){dismiss();return;}
-      if(!controller && zone!=="catalogue")return;
-      const hint=byId("welcomeHint");
-      if(hint.textContent!==hints[zone])hint.textContent=hints[zone];
-      tour.hidden=!tourAvailable || zone==="catalogue";
+    function ready(){
+      const {zone,controller}=getView();
+      if(document.hidden || (!controller && zone!=="catalogue"))return;
+      byId("welcomeHint").textContent=hints[zone];
       bar.hidden=false;
+      timeout=setTimeout(dismiss,2800);
+      document.removeEventListener("visibilitychange",ready);
+      for(const surface of ["stage","lobbyStage"])byId(surface).removeEventListener("viewerready",onReady);
     }
-    const timer=setInterval(update,200);
-    document.addEventListener("pointerdown",e=>{if(!bar.contains(e.target))dismiss();},options);
-    document.addEventListener("wheel",dismiss,{...options,passive:true});
-    document.addEventListener("keydown",e=>{
-      if(e.key==="Escape" || (!bar.contains(e.target) && e.key!=="Tab" && !e.shiftKey))dismiss();
-    },options);
-    byId("welcomeClose").addEventListener("click",dismiss,options);
-    tour.addEventListener("click",()=>{
-      const {zone,tourAvailable}=getView();
-      dismiss();
-      if(tourAvailable)startTour(zone);
-    },options);
-    update();
+    // viewerready is fired synchronously by the scene before it is assigned.
+    function onReady(){queueMicrotask(()=>{if(!events.signal.aborted && bar.hidden)ready();});}
+    const options={signal:events.signal};
+    for(const surface of ["stage","lobbyStage"])byId(surface).addEventListener("viewerready",onReady,options);
+    document.addEventListener("visibilitychange",ready,options);
+    for(const event of ["pointerdown","wheel","keydown"])
+      document.addEventListener(event,dismiss,{...options,capture:true,passive:true});
+    ready();
   }
   return {welcome};
 }

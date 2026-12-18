@@ -1,9 +1,9 @@
-import {hangLobby} from "./lobby-art.js?v=speed105";
+import {hangLobby} from "./lobby-art.js?v=studio112";
 import {wallPoint} from "./lobby-walls.js?v=lobby93";
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=move109";
-import {elevationKeys,keyboardPace,preferences} from "./visitor-controls.js?v=size110";
+import {elevationKeys,keyboardPace,preferences} from "./visitor-controls.js?v=studio112";
 import {footsteps} from "./soundscape.js?v=museum98";
 import { buildMuseumGrounds } from "./museum-grounds.js?v=museum98";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=museum98";
@@ -249,7 +249,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     looking=null;
     if(drag?.action?.startsWith("work:"))drag.action=null;
     artwork?.dispose();
-    artwork=works.length ? hangLobby(scene,renderer,works,invalidate) : null;
+    artwork=works.length ? hangLobby(scene,renderer,works,invalidate,options.resolveSource) : null;
     invalidate();
   }
   function approachArt(index,instant=false){

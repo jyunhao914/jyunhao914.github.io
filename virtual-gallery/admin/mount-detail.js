@@ -1,3 +1,4 @@
+import {bindPreviewSource,isImagePreview} from "./art-preview.js?v=studio112";
 import {paintWallMount} from "./mount-editor.js?v=touch100";
 import {bounds} from "./wall-tools.js?v=touch100";
 
@@ -6,7 +7,7 @@ import {bounds} from "./wall-tools.js?v=touch100";
 export function detailButton(work,getViewer){
   const open=document.createElement("button");
   open.type="button";open.className="mount-detail";open.textContent="原圖細看";
-  open.hidden=!work.src || !(work.type==="圖片" || (work.type==="動態" && /^(data:image)|\.gif$/i.test(work.src)));
+  open.hidden=!work.src || !isImagePreview(work);
   open.onclick=()=>{
     const box=bounds({...work,rotate:0,x:0,y:0}),w=box.right-box.left,h=box.top-box.bottom;
     const dialog=document.createElement("dialog");
@@ -95,7 +96,16 @@ export function detailButton(work,getViewer){
       fit();ro.observe(port);
     };
     img.onerror=()=>{out.textContent="無法載入原圖";};
-    img.src=work.src.replace(/^media\//,"../media/");
+    function load(){
+      out.textContent="讀取原圖中…";
+      bindPreviewSource(img,work.src,{large:true,onError:()=>{
+        const retry=document.createElement("button");
+        retry.type="button";retry.textContent="重試";
+        retry.onclick=load;
+        out.replaceChildren("無法載入原圖 ",retry);
+      }});
+    }
+    load();
   };
   return open;
 }

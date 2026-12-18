@@ -1,15 +1,15 @@
 import {footsteps} from "./soundscape.js?v=museum98";
 import {circulation} from "./space-model.js?v=museum98";
 import {furnishing} from "./space-scene.js?v=museum98";
-import {rollSurface} from "./art-surface.js?v=museum98";
+import {rollSurface,artworkSource} from "./art-surface.js?v=studio112";
 import {hangingSystem} from "./gallery-hanging.js?v=museum98";
 import {makeLabel,refreshLabel,placeLabels} from "./wall-label.js?v=paper96";
 import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-camera.js?v=museum98";
 import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
-import {artworkDetails} from "./art-detail.js?v=museum98";
+import {artworkDetails} from "./art-detail.js?v=studio112";
 import {mountFields} from "./mount-fields.js?v=touch100";
 import {mobileControls} from "./mobile-controls.js?v=move109";
-import {elevationKeys,keyboardPace,preferences} from "./visitor-controls.js?v=size110";
+import {elevationKeys,keyboardPace,preferences} from "./visitor-controls.js?v=studio112";
 import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
@@ -177,6 +177,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   // Keep the underlying image handles so returning during a slow load can
   // detach unfinished stills and roll tiles along with the playback elements.
   const pendingStills=new Set();
+  const withSource=artworkSource(tools?.resolveSource,()=>disposed);
+  let playbackPaused=false;
   function artworkTexture(src,onLoad,onError,preview,onPreview) {
     const texture=new T.Texture();
     function request(url,loaded,failed) {
@@ -193,7 +195,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         image.onload=image.onerror=null;
         if(!disposed)failed?.();
       };
-      image.src=url;
+      withSource(url,src=>{image.src=src;},()=>image.onerror?.());
     }
     function upload(image) {
       if(texture.image && (texture.image.width!==image.width || texture.image.height!==image.height))
@@ -283,7 +285,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     const mount=mounts.build(a), spec=mount.userData.spec;
     g.add(mount);
     const {w,h}=spec;
-    const isStill=a.type==="圖片" && !a.src.startsWith("data:image/gif");
+    const gif=a.src.startsWith("data:image/gif") || (tools?.resolveSource && /\.gif$/i.test(a.src));
+    const isStill=a.type==="圖片" && !gif;
     let tex,artworkReady,roll;
     if (
       a.type === "影片" ||
@@ -292,17 +295,19 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         !/\.gif$/i.test(a.src))
     ) {
       let v = document.createElement("video");
-      v.src = a.src;
       v.loop = v.muted = v.playsInline = true;
-      v.play().catch(() => {});
+      withSource(a.src,src=>{
+        v.src=src;
+        if(!playbackPaused)v.play().catch(()=>{});
+      });
       videos.push(v);
       tex = new T.VideoTexture(v);
-    } else if (a.type === "動態" || a.src.startsWith("data:image/gif")) {
+    } else if (a.type === "動態" || gif) {
       let img = new Image(),
         c = document.createElement("canvas");
       c.width = 512;
       c.height = 512;
-      img.src = a.src;
+      withSource(a.src,src=>{img.src=src;});
       tex = new T.CanvasTexture(c);
       animated.push({ img, ctx: c.getContext("2d"), tex });
     } else if (a.type === "圖片") {
@@ -1996,10 +2001,11 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       if(disposed)return;
       blur();
       last=performance.now();
+      playbackPaused=paused;
       renderer.setAnimationLoop(paused ? null : renderFrame);
       for(const video of videos) {
         if(paused)video.pause();
-        else video.play().catch(()=>{});
+        else if(video.hasAttribute("src"))video.play().catch(()=>{});
       }
     },
     wholeWall,cancelTransfer:()=>transfer?.cancel(),

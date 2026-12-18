@@ -1,20 +1,40 @@
-import {beginGoogle,googleLogin,driveLogout,access} from "./cloud.js?v=turn94";
-import { login } from "./storage.js?v=speed105";
+import {beginGoogle,googleLogin,driveLogout,access} from "./cloud.js?v=studio112";
 import { authorize, restore, signOut, accessToken, deviceSaveFailed, keys } from "./oauth.js?v=frame86";
 const $ = (id) => document.getElementById(id);
-let studio;
+let studio,opening=false;
+function progress(message){
+  $("open-note").textContent=message;
+  $("login").classList.toggle("loading",!!message);
+  $("open-progress").hidden=!message;
+  $("open-retry").hidden=true;
+}
 async function show(value,provider) {
-  if(access.owner)await login(value,provider);
+  progress("正在確認管理權限…");
+  const styles=$("studio-styles");
+  if(styles){
+    document.head.append(styles.content);
+    styles.remove();
+  }
+  // Fetch the module graph during permission checks. Evaluate only after approval.
+  if(!document.getElementById("studio-preload")){
+    const link=document.createElement("link");
+    link.id="studio-preload";
+    link.rel="modulepreload";
+    link.href="./studio.js?v=studio112";
+    document.head.append(link);
+  }
+  if(access.owner){
+    const {login}=await import("./storage.js?v=studio112");
+    await login(value,provider);
+  }
   $("key").value = "";
-  $("status").textContent="已登入";
-  $("open-note").textContent="正在讀取私人作品庫…";
-  $("open-progress").hidden=false;
-  $("login").classList.add("loading");
-  studio=await import("./studio.js?v=size110");
+  opening=true;
+  progress("正在讀取作品清單…");
+  studio=await import("./studio.js?v=studio112");
   $("login").hidden = true;
   if(access.owner){
     $("team").hidden=false;
-    $("team").onclick=async()=>{const {openTeam}=await import("./team.js?v=speed105");openTeam(studio.saveBeforeLogout);};
+    $("team").onclick=async()=>{const {openTeam}=await import("./team.js?v=studio112");openTeam(studio.saveBeforeLogout);};
   }
   $("logout").hidden = false;
   $("status").textContent = deviceSaveFailed ? "已登入，瀏覽器未允許記住裝置。" : "草稿已儲存";
@@ -25,23 +45,22 @@ async function run(fn) {
     await fn();
   } catch (e) {
     if(!access.owner && !studio){
-      await driveLogout();
+      void driveLogout();
       Object.assign(access,{owner:true,library:true,layout:true,drive:false});
     }
-    if($("login").classList.contains("loading")){
-      $("login").classList.remove("loading");
-      $("open-progress").hidden=true;
-      $("open-note").textContent=e.message;
-      $("open-retry").hidden=false;
+    if(studio) $("status").textContent=e.message;
+    else {
+      progress("");
+      $("open-note").textContent=e.message || "登入失敗，請重試。";
+      $("open-retry").hidden=!opening;
     }
-    $("status").textContent = e.message;
   } finally {
     $("google-account").disabled = $("account").disabled = $("signin").disabled = false;
   }
 }
 $("open-retry").onclick=()=>location.reload();
-$("google-account").onclick=()=>run(beginGoogle);
-$("account").onclick = () => run(()=>authorize($("remember-device").checked));
+$("google-account").onclick=()=>run(()=>{progress("正在前往 Google…");return beginGoogle();});
+$("account").onclick = () => run(()=>{progress("正在前往 GitHub…");return authorize($("remember-device").checked);});
 $("signin").onclick = () => run(() => show($("key").value.trim()));
 $("key").onkeydown = (e) => {
   if (e.key === "Enter") $("signin").click();
@@ -69,10 +88,10 @@ if(channel)channel.onmessage=event=>{
     location.reload();
   }
 };
+window.addEventListener("pageshow",event=>{if(event.persisted && !studio)progress("");});
 run(async () => {
-  $("status").textContent="正在確認登入狀態…";
   if(await googleLogin()){await show();return;}
   const token = await restore();
   if (token) await show(token,accessToken);
-  else $("status").textContent="尚未登入";
+  else progress("");
 });

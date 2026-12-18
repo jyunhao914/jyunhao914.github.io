@@ -1,4 +1,14 @@
+import {lobbyId} from "../lobby-walls.js?v=lobby93";
 import {withoutDirectory} from "../visitor-catalogue.js?v=speed105";
+
+// The foyer has its own music player even when it has no exhibition walls in use.
+// The built-in YouTube choices are visitor defaults, never draft content.
+export const lobbyAudio=src=>typeof src==="string" &&
+  (/^data:audio\/[a-z0-9.+-]+;base64,[a-z0-9+/]/i.test(src) || /^media\/[^?#]+\.(mp3|m4a|wav|aac|ogg|opus|flac|webm|oga)$/i.test(src));
+export function hasExhibitionContent(show) {
+  return Boolean(show.ids?.length || (show.id===lobbyId && Array.isArray(show.playlist) && show.playlist.length &&
+    show.playlist.every(src=>lobbyAudio(src) || (typeof src==="string" && src.startsWith("urn:vg-media:")))));
+}
 
 // JSON field order is immaterial. The order of works and playlist entries is public.
 export function samePublication(left, right) {
@@ -80,7 +90,10 @@ export function listChanges(projected, live, interactive=false) {
     changes.push(label + " " + works.length + " 件　" + titles + (works.length > 3 ? " 等" : ""));
   }
   describeWorks("新增", projected.works.filter(work => !old.has(work.id)));
-  if (!live) return changes;
+  if (!live) {
+    if(projected.id===lobbyId && projected.playlist?.length)changes.push("新增大廳音樂 "+projected.playlist.length+" 首");
+    return changes;
+  }
   describeWorks("移除", previous.filter(work => !next.has(work.id)));
   const retained = projected.works.filter(work => old.has(work.id));
   describeWorks("調整", retained.filter(work => !samePublication(work, old.get(work.id))));
@@ -92,7 +105,8 @@ export function listChanges(projected, live, interactive=false) {
   if (live.title !== projected.title) metadata.push("展覽名稱");
   if (live.description !== projected.description) metadata.push("策展說明");
   if (live.start !== projected.start || live.end !== projected.end) metadata.push("展期");
-  if (!samePublication(live.playlist, projected.playlist) || live.volume !== projected.volume || live.fade !== projected.fade) {
+  if (!samePublication(live.playlist, projected.playlist) || !samePublication(live.playlistTitles, projected.playlistTitles) ||
+      live.volume !== projected.volume || live.fade !== projected.fade) {
     metadata.push("背景音樂設定");
   }
   if (metadata.length) changes.push("更新" + metadata.join("、"));

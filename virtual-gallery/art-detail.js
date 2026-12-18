@@ -1,4 +1,4 @@
-import {readingSurface} from "./art-surface.js?v=museum98";
+import {readingSurface} from "./art-surface.js?v=studio112";
 import * as T from "./vendor/three.module.js";
 
 export function artworkDetails(host,renderer,invalidate,signal) {

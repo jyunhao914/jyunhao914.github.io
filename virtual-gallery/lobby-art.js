@@ -1,5 +1,6 @@
 import * as T from "./vendor/three.module.js";
 import {mountRenderer,disposeMount} from "./mount-render.js?v=touch100";
+import {artworkSource} from "./art-surface.js?v=studio112";
 import {makeLabel,placeLabels} from "./wall-label.js?v=paper96";
 import {wallByName,wallPoint} from "./lobby-walls.js?v=lobby93";
 
@@ -28,28 +29,39 @@ function block(root,name,x,y,z,w,h,d){
   mesh.name=name;mesh.position.set(x,y,z);root.add(mesh);return mesh;
 }
 
-export function hangLobby(scene,renderer,works,invalidate){
+export function hangLobby(scene,renderer,works,invalidate,resolveSource){
   const root=new T.Group(),entries=[],byWall=new Map(),textures=[],videos=[],targets=[],updates=[];
   root.name="lobby-exhibition";scene.add(root);
   const mounts=mountRenderer(renderer,invalidate),loader=new T.TextureLoader();
   let disposed=false,focus,voice;
+  const withSource=artworkSource(resolveSource,()=>disposed);
   function texture(a){
     let tex;
     const video=a.type==="影片" || (a.type==="動態" && !/^data:image|\.gif$/i.test(a.src));
     if(video){
       const v=document.createElement("video");
-      v.muted=v.loop=v.playsInline=true;v.src=a.src;videos.push(v);v.play().catch(()=>{});
+      v.muted=v.loop=v.playsInline=true;videos.push(v);
+      withSource(a.src,src=>{v.src=src;v.play().catch(()=>{});});
       tex=new T.VideoTexture(v);
-    }else if(a.type==="圖片" && a.preview){
+    }else if((a.type==="圖片" && a.preview) || (resolveSource && (a.type==="圖片" || a.type==="動態"))){
       tex=new T.Texture();
+      if(resolveSource){
+        const paper=document.createElement("canvas");
+        paper.width=paper.height=1;
+        const ctx=paper.getContext("2d");
+        ctx.fillStyle="#c8bcaa";ctx.fillRect(0,0,1,1);
+        tex.image=paper;tex.needsUpdate=true;
+      }
+      let full=false;
       const images=new T.ImageLoader();
       function apply(image){
         if(disposed)return;
         if(tex.image)tex.dispose();
         tex.image=image;tex.needsUpdate=true;invalidate();
       }
-      images.load(a.preview,image=>{if(!tex.image)apply(image);});
-      images.load(a.src,apply);
+      if(a.preview)withSource(a.preview,src=>images.load(src,image=>{if(!full)apply(image);}));
+      withSource(a.src,src=>images.load(src,image=>{full=true;apply(image);}));
+      if(resolveSource && (a.type==="動態" || /^data:image\/gif|\.gif$/i.test(a.src)))updates.push(tex);
     }else if(a.type==="圖片" || a.type==="動態"){
       tex=loader.load(a.src,()=>{if(!disposed)invalidate();});
       if(a.type==="動態" || /^data:image\/gif|\.gif$/i.test(a.src))updates.push(tex);
@@ -160,7 +172,13 @@ export function hangLobby(scene,renderer,works,invalidate){
   async function detail(entry){
     clearFocus();
     const {a,face}=entry;
-    if(a.type==="語音" && a.src){voice=new Audio(a.src);voice.play().catch(()=>{});}
+    if(a.type==="語音" && a.src){
+      const clip=voice=new Audio();
+      withSource(a.src,src=>{
+        if(voice!==clip)return;
+        clip.src=src;clip.play().catch(()=>{});
+      });
+    }
     if(!a.loadOriginal)return;
     const controller=new AbortController(),signal=controller.signal;
     const current=focus={entry,controller};

@@ -1,5 +1,5 @@
 import {discipline,attributes,disciplines} from "./collection.js?v=touch100";
-import { artworkList } from "./art-preview.js?v=actions88";
+import { artworkList } from "./art-preview.js?v=studio112";
 
 export const inventoryMarkup = `
   <div class="inventory-sources" role="group" aria-label="作品來源">
