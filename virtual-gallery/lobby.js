@@ -2,8 +2,8 @@ import {hangLobby} from "./lobby-art.js?v=touch100";
 import {wallPoint} from "./lobby-walls.js?v=lobby93";
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
-import { mobileControls } from "./mobile-controls.js?v=lobby35";
-import {elevationKeys,preferences} from "./visitor-controls.js?v=touch100";
+import { mobileControls } from "./mobile-controls.js?v=dial101";
+import {elevationKeys,preferences} from "./visitor-controls.js?v=dial101";
 import {footsteps} from "./soundscape.js?v=museum98";
 import { buildMuseumGrounds } from "./museum-grounds.js?v=museum98";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=museum98";
@@ -318,7 +318,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     }
     const joy = stick?.vector;
     if (joy?.lengthSq()) {
-      const rate=space ? .78 : 1.45*preferences.joystick;
+      const rate=space ? .78 : 1.45*stick.walkScale(preferences.joystick);
       topSpeed=Math.max(topSpeed,rate);
       const amount=dt*rate;
       side += joy.x * amount;

@@ -3,10 +3,13 @@ export function directNavigation(getView,walkSpeed,delaySeconds) {
   const quick=byId("quickControls"),slot=byId("quickNavSlot");
   const angle=byId("pitchFeedback");
   let docked=false, timer, press, frame, angleTimer;
-  function showPitch(view){
+  function showPosition(view,kind){
     if(docked)return; // The open panel already shows a degree readout.
     const deg=Math.round(view.eyeLevel.pitch);
-    angle.textContent=deg===0?"平視 0°":(deg>0?"仰 ":"俯 ")+Math.abs(deg)+"°";
+    angle.textContent=kind==="height" ? "視點 "+Math.round(view.eyeLevel.value*100)+" cm" : deg===0?"平視 0°":(deg>0?"仰 ":"俯 ")+Math.abs(deg)+"°";
+    const level=kind==="height" ? (view.eyeLevel.value-view.eyeLevel.min)/(view.eyeLevel.max-view.eyeLevel.min)
+      : .5+view.eyeLevel.pitch/(2*view.eyeLevel.pitchLimit);
+    angle.style.setProperty("--level",Math.round(level*100)+"%");
     angle.hidden=false;
     clearTimeout(angleTimer);
     angleTimer=setTimeout(()=>angle.hidden=true,900);
@@ -89,6 +92,13 @@ export function directNavigation(getView,walkSpeed,delaySeconds) {
   }
   for(const [id,sign,kind] of [["stepForward",1],["stepBack",-1],["turnWest",1,"turn"],["turnEast",-1,"turn"],["pitchUp",1,"pitch"],["pitchDown",-1,"pitch"],["raiseEye",1,"height"],["lowerEye",-1,"height"]]){
     const button=byId(id);
+    function showHint(){
+      const labels=button.closest(".step-controls").dataset;
+      labels.tip=button.getAttribute("aria-label");
+      labels.side=kind==="pitch" || kind==="height" ? "view" : "move";
+    }
+    button.addEventListener("pointerenter",showHint);
+    button.addEventListener("focus",showHint);
     let suppressClickUntil=-Infinity;
     function step(view,amount){
       const eye=view?.eyeLevel;
@@ -97,9 +107,11 @@ export function directNavigation(getView,walkSpeed,delaySeconds) {
       if(kind==="turn")view.setViewAngles(eye.pitch,sign*amount*54);
       else if(kind==="pitch"){
         view.setViewAngles(eye.pitch+sign*amount*25);
-        showPitch(view);
+        showPosition(view,kind);
+      }else{
+        view.setEyeLevel(Math.max(eye.min,Math.min(eye.max,eye.value+sign*amount*.62)));
+        showPosition(view,kind);
       }
-      else view.setEyeLevel(Math.max(eye.min,Math.min(eye.max,eye.value+sign*amount*.62)));
     }
     function tick(now){
       if(!press || press.button!==button)return;

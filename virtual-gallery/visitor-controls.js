@@ -1,12 +1,13 @@
-import {directNavigation} from "./direct-navigation.js?v=touch100";
+import {directNavigation} from "./direct-navigation.js?v=dial101";
 const storageKey="virtual-gallery.visitor-controls";
-const defaults={keyboard:1,joystick:1,controlsDelay:15,landmarks:true,welcomed:false};
+const defaults={keyboard:1,joystick:1,controlsDelay:15,layout:"dial",landmarks:true,welcomed:false};
 export const preferences={...defaults};
 try {
   const saved=JSON.parse(localStorage.getItem(storageKey) || "{}");
   for(const name of ["keyboard","joystick"]) {
     if(Number.isFinite(saved?.[name]))preferences[name]=Math.max(.5,Math.min(8,saved[name]));
   }
+  if(saved?.layout==="split")preferences.layout="split";
   if(Number.isInteger(saved?.controlsDelay) && saved.controlsDelay>=0 && saved.controlsDelay<=3600)
     preferences.controlsDelay=saved.controlsDelay;
   for(const name of ["welcomed","landmarks"]) {
@@ -28,6 +29,15 @@ export function visitorGuide(getView,startTour) {
   const quick=byId("quickControls"), panel=byId("quickPanel"), fields=byId("viewAdjustFields");
   const direct=directNavigation(getView,()=>preferences.joystick,()=>preferences.controlsDelay);
   const delay=byId("controlsDelay"), seconds=byId("customDelay");
+  const layout=byId("controlLayout");
+  layout.value=preferences.layout;
+  document.body.classList.toggle("split-controls",preferences.layout==="split");
+  layout.onchange=()=>{
+    preferences.layout=layout.value;
+    document.body.classList.toggle("split-controls",layout.value==="split");
+    save();
+    direct.hint();
+  };
   function displayDelay(){
     const value=preferences.controlsDelay;
     delay.value=Array.from(delay.options).some(o=>o.value===String(value)) ? String(value) : "custom";

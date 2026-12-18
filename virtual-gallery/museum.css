@@ -34,7 +34,6 @@ dialog.reading-room{position:fixed;inset:0;margin:0;width:100vw;max-width:none;h
 .experience :is(label,button){font-size:14px!important;display:flex;align-items:center;gap:5px;margin:0;min-height:40px}
 .experience :is(input,select){min-width:0;width:auto;margin:0}
 #lobbyDirectoryPanel #resumeVisit{width:100%;margin:8px 0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
-body.right-hand :is(#stage,#lobbyStage) .walk-pad{left:auto!important;right:max(16px,env(safe-area-inset-right))!important}
 body.right-hand .reading-hud{right:auto;left:10px}
 @media(max-width:660px){
 .reading-room :is(button,select){font-size:13px!important;padding:5px 8px}
@@ -43,7 +42,6 @@ body.right-hand .reading-hud{right:auto;left:10px}
 .reading-room .read-bar button:not([data-tool=close]){flex:1;min-width:26%}
 .read-panes{gap:7px}
 .read-meta span,.read-meta select{max-width:100%;font-size:13px}
-body.right-hand #quickControls>#directNavigation .step-controls{left:calc(50% - 16px);right:auto;transform:translateX(-50%)}
 }
 #museumMap button{flex:none;white-space:nowrap}
 #museumMap>div,#museumMap button{font-size:13px!important}

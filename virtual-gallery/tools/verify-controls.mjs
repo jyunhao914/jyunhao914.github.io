@@ -18,8 +18,26 @@ try{
   const wait=t=>page.waitForTimeout(t);
   const bar="#quickControls>#directNavigation .step-controls";
   const opacity=()=>get(bar).evaluate(el=>Number(getComputedStyle(el).opacity));
-  await page.goto(base+"?v=touch100#calligraphy",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?v=dial101#calligraphy",{waitUntil:"domcontentloaded"});
   await get(bar).waitFor();
+  async function checkDial(side,split=false){
+    const hits=await page.locator("#stage .walk-stick, #lobbyStage .walk-stick, "+bar+" button").evaluateAll(nodes=>nodes.flatMap(el=>{
+      const {x,y,width,height}=el.getBoundingClientRect();
+      if(!width||!height)return [];
+      const cx=x+width/2,cy=y+height/2;
+      return [{id:el.id||"stick",x:cx,y:cy,hit:el.contains(document.elementFromPoint(cx,cy))}];
+    }));
+    assert.equal(hits.length,9);
+    const stick=hits.find(h=>h.id==="stick");
+    assert.equal(stick.x<page.viewportSize().width/2,side==="left");
+    for(const h of hits){
+      assert(h.hit,h.id+" not reachable");
+      const radius=Math.hypot(h.x-stick.x,h.y-stick.y);
+      if(split && /pitch|Eye/.test(h.id))assert(radius>150);
+      else if(h!==stick)assert(radius>=36 && radius<=42,h.id+" outside dial");
+    }
+  }
+  await checkDial("left");
   assert.equal(await get("#quickToggle").count(),0);
   await page.mouse.move(120,240);
   assert.equal(await opacity(),1);
@@ -59,20 +77,32 @@ try{
   else await page.mouse.wheel(0,-10);
   await get(bar).waitFor();
   assert.equal(await opacity(),1);
-  await page.goto(base+"?v=touch100",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?v=dial101",{waitUntil:"domcontentloaded"});
   await get(bar).waitFor();
   assert.equal(await get("#lobbyDirectory").getAttribute("aria-label"),"選單");
   await settings("#lobbyDirectory");
   assert.equal(await get("#customDelay").inputValue(),"3");
   await get("#controlsDelay").selectOption("0");
+  await get("#controlLayout").selectOption("split");
+  await click("#quickPanel summary");
+  await click("#hand");
   await click("#quickClose");
+  await checkDial("right",true);
   await click("#lobbyEnterDoor");
   await get('#hallEntrance[data-zone="lobby"]').waitFor();
   await wait(4100);
+  await checkDial("right",true);
   assert.equal(await opacity(),1);
   await settings("#lobbyDirectory");
   assert.equal(await get("#controlsDelay").inputValue(),"0");
   await click("#quickClose");
+  await click("#raiseEye");
+  await get("#pitchFeedback").filter({hasText:"cm"}).waitFor();
+  await click("#pitchDown");
+  await get("#pitchFeedback").filter({hasText:"°"}).waitFor();
+  await page.reload({waitUntil:"domcontentloaded"});
+  await get(bar).waitFor();
+  await checkDial("right",true);
   assert.deepEqual(errors,[]);
   console.log(engine,"PASS 15s fade, wake, persisted custom delay, hold, never hide, grounds, lobby and room");
 }finally{await browser.close();}

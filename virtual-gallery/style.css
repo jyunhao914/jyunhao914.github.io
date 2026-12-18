@@ -327,34 +327,6 @@ section {
 #stage canvas:active {
   cursor: grabbing;
 }
-#stage .walk-pad {
-  bottom: 18px;
-  left: 18px;
-  z-index: 2;
-}
-.walk-stick {
-  display: grid;
-  place-items: center;
-  width: 74px;
-  height: 74px;
-  padding: 0;
-  border-radius: 50%;
-  border: 1px solid #fff9;
-  background: radial-gradient(circle, #15253026, #172c3c75);
-  box-shadow: 0 3px 16px #18263230;
-  backdrop-filter: blur(3px);
-  touch-action: none;
-}
-.walk-knob {
-  display: block;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: #fffffff0;
-  border: 1px solid white;
-  box-shadow: 0 2px 6px #14253344;
-  pointer-events: none;
-}
 #visit .tour-tools {
   display: flex;
   align-items: center;
@@ -405,10 +377,6 @@ section {
   .tour-tools button {
     padding: 8px 9px;
     font-size: 14px;
-  }
-  .walk-stick {
-    width: 68px;
-    height: 68px;
   }
 }
 body.visiting {
@@ -495,10 +463,6 @@ body.visiting {
 #visitMenu audio {
   max-width: 100%;
 }
-#visit.immersive .walk-pad {
-  bottom: max(18px, env(safe-area-inset-bottom));
-}
-
 #visit.immersive #stage { background-color: #dedbd2; }
 
 #inspectControls { position:absolute; bottom:max(76px,env(safe-area-inset-bottom));right:12px; z-index:4;display:flex;gap:4px }
@@ -567,7 +531,6 @@ body:is(.in-lobby,.visiting) > :is(header,footer) {display:none}
 }
 #portalWait[hidden] {display:none}
 #portalWait button {min-height:40px;border:1px solid #fff6;color:inherit;background:transparent}
-#lobbyStage .walk-pad {bottom:max(18px,env(safe-area-inset-bottom));left:max(16px,env(safe-area-inset-left));z-index:2}
 .lobby-head {
   position:absolute;inset:0 0 auto;display:flex;align-items:center;justify-content:space-between;
   gap:12px;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 24px max(18px,env(safe-area-inset-left));
@@ -635,11 +598,11 @@ body:is(.in-lobby,.visiting) > :is(header,footer) {display:none}
 #hallEntrance #lobbyExpand {width:44px;padding:0}
 #hallEntrance .lobby-tools button:hover {background:#ffffff1f}
 #hallEntrance .lobby-tools button::before {display:none}
-#hallEntrance .lobby-tools svg,#lobbyEnterDoor svg {
+#hallEntrance .lobby-tools svg,#lobbyEnterDoor svg,.museum-head svg {
   display:block;width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;
   stroke-linecap:round;stroke-linejoin:round;
 }
-#lobbyExpand[aria-pressed="false"] .collapse-icon,#lobbyExpand[aria-pressed="true"] .expand-icon {display:none}
+:is(#lobbyExpand,#expand)[aria-pressed="false"] .collapse-icon,:is(#lobbyExpand,#expand)[aria-pressed="true"] .expand-icon {display:none}
 #lobbyEnterDoor {
   position:absolute;right:max(22px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom));
   display:inline-flex;align-items:center;gap:20px;min-height:54px;
@@ -767,6 +730,23 @@ header nav a[aria-current="page"] {box-shadow:inset 0 -2px #26445a;font-weight:6
 }
 @media(prefers-reduced-motion:reduce){#tourBar{transition:none}}
 
+/* Match the entrance tools and keep the artwork free of a full-width bar. */
+#visit .museum-head {
+  width:max-content;left:auto;gap:1px;flex-wrap:nowrap;align-items:center;
+  padding:0 3px;border:1px solid #fff7df50;border-radius:26px;background:#101e22b8;color:#fffaf2;
+  box-shadow:0 2px 8px #111a1a21;
+}
+#visit .museum-head button {
+  display:inline-flex;gap:6px;align-items:center;justify-content:center;min-width:44px;
+  padding:0 10px;border:0;border-radius:24px;background:transparent;color:inherit;
+  backdrop-filter:none;outline-offset:-3px;
+}
+#visit .museum-head button:is(:hover,:focus-visible,[aria-expanded=true]) {background:#fff8e526}
+@media(max-width:660px),(any-pointer:coarse){
+  #visit .museum-head{top:max(9px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right))}
+  #visit .museum-head :is(#nextStop,#menuButton) span {display:none}
+  #visit .museum-head #menuButton {padding:0}
+}
 /* Shared navigation, also used inside the settings panel. */
 #quickControls {position:absolute;inset:0;z-index:7;pointer-events:none}
 #quickPanel {
@@ -800,18 +780,13 @@ header nav a[aria-current="page"] {box-shadow:inset 0 -2px #26445a;font-weight:6
 #quickControls > #directNavigation > button b {display:none}
 #workLeft {left:max(2px,env(safe-area-inset-left))}
 #workRight {right:max(2px,env(safe-area-inset-right))}
-#quickControls > #directNavigation .step-controls {
-  position:absolute;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);
-  display:flex;padding-inline:3px;border-radius:22px;background:#1a303a9e;border:1px solid #f2f4ef48;
-}
-#quickControls > #directNavigation .step-controls button {color:#fff;border:0;background:transparent;padding:0 10px}
 #directNavigation button:active {filter:brightness(1.22)}
 #quickNavSlot #directNavigation {display:grid;grid-template-columns:1fr 1fr;pointer-events:auto}
 #quickNavSlot #workLeft {grid-column:1}
 #quickNavSlot #workRight {grid-column:2}
 #quickNavSlot #directNavigation > button span {display:none}
 #quickNavSlot #directNavigation button {border-top:1px solid #edece22e}
-#quickNavSlot .step-controls {display:grid;grid-template-columns:1fr 1fr;grid-column:1 / -1}
+#quickNavSlot .step-controls {grid-column:1/-1}
 
 #tourLaunch {
   position:absolute;left:50%;bottom:var(--nav-clearance);transform:translateX(-50%);
@@ -851,38 +826,141 @@ header nav a[aria-current="page"] {box-shadow:inset 0 -2px #26445a;font-weight:6
 #visitMenu:has(#visitShows:not(:disabled)) #visitTitle {font-weight:600}
 #visitMenu label:has(#visitShows) {font-size:0!important}
 #visitMenu .work-summary:has(#focusTitle:empty) {display:none}
-/* The same controls move into the settings panel. Each action keeps its name. */
-#quickControls>#directNavigation .step-controls {
-  gap:1px;padding:2px 5px;bottom:max(16px,env(safe-area-inset-bottom));border-radius:17px;
-  background:#132322b8;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)
+/* One dial. The thumbstick lives in the WebGL host for capture, and the
+   eight surrounding buttons also work in the labelled settings panel. */
+#hallEntrance,#visit {
+  --pad-left:max(16px,env(safe-area-inset-left));--pad-right:max(16px,env(safe-area-inset-right));
+  --pad-bottom:max(14px,env(safe-area-inset-bottom));--dial:108px;
 }
-#directNavigation .step-controls b {display:inline;font-size:13px!important;font-weight:500;white-space:nowrap}
-#directNavigation .step-controls svg {width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+@media(any-pointer:coarse),(max-width:740px) {
+  #hallEntrance,#visit {--dial:116px}
+}
+:is(#stage,#lobbyStage) .walk-pad,#quickControls>#directNavigation .step-controls {
+  position:absolute;left:var(--pad-left);bottom:var(--pad-bottom);width:var(--dial);height:var(--dial);
+  border-radius:50%;pointer-events:none;
+}
+body.right-hand :is(#stage,#lobbyStage) .walk-pad,
+body.right-hand #quickControls>#directNavigation .step-controls {left:auto;right:var(--pad-right)}
+:is(#stage,#lobbyStage) .walk-pad {
+  z-index:2;display:grid;place-items:center;
+  background:linear-gradient(155deg,#22302e94,#0b171bb5);
+  box-shadow:inset 0 0 0 1px #fff7df59,0 2px 8px #111a1a21;
+}
+.walk-pad button.walk-stick {
+  pointer-events:auto;display:grid;place-items:center;width:44px;height:44px;padding:0;opacity:1;
+  border-radius:50%;border:1px solid #fff4d642;background:#10141359;box-shadow:inset 0 2px 6px #080d0e40;
+  touch-action:none;-webkit-tap-highlight-color:transparent;
+}
+.walk-stick .walk-knob {
+  background:radial-gradient(circle at 38% 26%,#fffcf3,#e9e4d9 64%,#bab6ad);
+  width:23px;height:23px;border-radius:50%;box-shadow:0 2px 4px #0a0c0c66;pointer-events:none
+}
+.walk-pad .walk-stick:is(:hover,:focus-visible,:active){border-color:#f2ddad;background:#f7ead01c}
+.walk-pad.steering::after {
+  content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;
+  background:conic-gradient(#ffdf99 var(--throttle,0%), transparent 0);
+  -webkit-mask:radial-gradient(closest-side,transparent calc(100% - 3px),black calc(100% - 2px));
+  mask:radial-gradient(closest-side,transparent calc(100% - 3px),black calc(100% - 2px))
+}
+.walk-pad.steering .walk-knob {background:#ffe3a7}
+#directNavigation .step-controls svg {
+  display:block;width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;
+  stroke-linecap:round;stroke-linejoin:round;pointer-events:none
+}
+#directNavigation .step-controls .point {fill:currentColor;stroke-width:1.25}
+#directNavigation #stepForward {grid-area:forward;--bearing:0deg}
+#directNavigation #pitchUp {--bearing:-45deg}
+#directNavigation #raiseEye {--bearing:45deg}
+#directNavigation #turnWest {grid-area:west;--bearing:-90deg}
+#directNavigation #turnEast {grid-area:east;--bearing:90deg}
+#directNavigation #pitchDown {--bearing:-135deg}
+#directNavigation #lowerEye {--bearing:135deg}
+#directNavigation #stepBack {grid-area:back;--bearing:180deg}
+/* 8 equal wedges, each spanning 45 degrees. Their inner edge leaves a
+   separate 44px central drag target. Icons stay upright in every sector. */
+#quickControls>#directNavigation .step-controls>div {
+  position:absolute;inset:0;border-radius:50%;overflow:hidden;pointer-events:none;transition:opacity .12s
+}
 #quickControls>#directNavigation .step-controls button {
-  position:relative;display:flex;align-items:center;justify-content:center;gap:5px;
-  padding:0 11px;border-radius:12px
+  position:absolute;left:50%;top:0;width:41.42%;height:calc(50% - 22px);min-height:0;min-width:0;
+  transform-origin:50% calc(100% + 22px);transform:translateX(-50%) rotate(var(--bearing));
+  clip-path:polygon(0 0,100% 0,calc(50% + 9.1px) 100%,calc(50% - 9.1px) 100%);
+  display:grid;place-items:center;color:#fffaf2;background:transparent;border:0;border-radius:0;
+  padding:0;margin:0;outline-offset:-3px;
 }
-#quickControls>#directNavigation .step-controls button:is(:hover,:focus-visible){background:#f7fffe26}
-#quickControls>#directNavigation .step-controls button:active {background:#f7fffe45}
-#quickControls>#directNavigation .step-controls button:nth-child(2n+3)::before {
-  content:"";height:15px;width:1px;position:absolute;left:-1px;background:#f7fffe47
+#quickControls>#directNavigation .step-controls svg {
+  transform:rotate(calc(0deg - var(--bearing)));filter:drop-shadow(0 1px 1px #0b14136b)
 }
-#pitchFeedback {
-  position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);
-  background:#132322cc;color:white;font-size:13px!important;padding:4px 10px;
-  white-space:nowrap;border-radius:14px;pointer-events:none;font-variant-numeric:tabular-nums
+#quickControls>#directNavigation .step-controls .view-rockers svg {width:17px;height:17px;color:#f3e6cc}
+#quickControls>#directNavigation .step-controls button:active,
+#quickControls>#directNavigation .step-controls button:focus-visible {background:#ffe8bd45;color:#ffdda1}
+#quickControls>#directNavigation .step-controls button b {display:none}
+#pitchFeedback:not([hidden]) {
+  min-width:68px;text-align:center;border-radius:10px;padding-bottom:8px;
 }
-#quickNavSlot .step-controls {grid-template-columns:repeat(4,minmax(0,1fr))}
+#pitchFeedback::after {
+  content:"";position:absolute;inset:auto 12px 5px;height:2px;border-radius:1px;
+  background:linear-gradient(to right,#f8d598 var(--level),#ffffff40 var(--level));
+}
+#quickControls>#directNavigation .step-controls::after,#pitchFeedback {
+  position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);font-size:13px!important;
+  line-height:1.45;font-weight:500;white-space:nowrap;border-radius:16px;padding:4px 12px;
+  color:#fff9eb;background:#162121e6;pointer-events:none;font-variant-numeric:tabular-nums
+}
+#quickControls>#directNavigation .step-controls:has(:focus-visible):has(#pitchFeedback[hidden])::after {content:attr(data-tip)}
+@media(hover:hover){
+  #quickControls>#directNavigation .step-controls button:hover {background:#fff8e52e;color:#ffe2ae}
+  #quickControls>#directNavigation .step-controls:has(button:hover):has(#pitchFeedback[hidden])::after {
+    content:attr(data-tip);animation:navHint .15s .32s both
+  }
+}
+@keyframes navHint {from{opacity:0}to{opacity:1}}
+/* In two-thumb mode, leave the middle of the scene clear. Both groups
+   mirror with handedness and can be held at the same time. */
+body.split-controls :is(#visit,#hallEntrance) {--dial:104px}
+body.split-controls #quickControls>#directNavigation .step-controls {
+  left:var(--pad-left);right:var(--pad-right);width:auto;--move-x:calc(var(--dial)/2);--view-x:calc(100% - 44px);
+}
+body.split-controls.right-hand #quickControls>#directNavigation .step-controls {--move-x:calc(100% - var(--dial)/2);--view-x:44px}
+body.split-controls #quickControls>#directNavigation .move-dial {
+  width:var(--dial);left:var(--move-x);transform:translateX(-50%);
+}
+body.split-controls #quickControls>#directNavigation .move-dial button {
+  width:100%;clip-path:polygon(0 0,100% 0,calc(50% + 22px) 100%,calc(50% - 22px) 100%);
+}
+body.split-controls #quickControls>#directNavigation .view-rockers {
+  display:grid;grid-template:repeat(2,44px)/repeat(2,44px);width:88px;height:88px;
+  left:var(--view-x);top:50%;transform:translate(-50%,-50%);border-radius:28px;
+  background:linear-gradient(#fffaec3b,#fffaec3b) center/1px 66% no-repeat,
+    linear-gradient(#fffaec3b,#fffaec3b) center/66% 1px no-repeat,
+    linear-gradient(155deg,#22302e94,#0b171bb5);
+  box-shadow:inset 0 0 0 1px #fff7df59,0 2px 8px #111a1a21;
+}
+body.split-controls #quickControls>#directNavigation .view-rockers button {
+  position:static;width:44px;height:44px;clip-path:none;transform:none
+}
+body.split-controls #quickControls>#directNavigation .view-rockers svg {
+  width:21px;height:21px;color:#fffaf2;transform:none
+}
+body.split-controls #quickControls>#directNavigation .step-controls::after {left:var(--move-x)}
+body.split-controls #quickControls>#directNavigation .step-controls[data-side=view]::after,
+body.split-controls #quickControls #pitchFeedback {left:var(--view-x)}
+:is(#visit,#hallEntrance):has(.walk-pad.steering) #quickControls>#directNavigation .move-dial,
+body:not(.split-controls) :is(#visit,#hallEntrance):has(.walk-pad.steering) #quickControls>#directNavigation .view-rockers {opacity:.08}
+:is(#visit,#hallEntrance):has(.walk-pad.steering) #quickControls>#directNavigation .move-dial button,
+body:not(.split-controls) :is(#visit,#hallEntrance):has(.walk-pad.steering) #quickControls>#directNavigation .view-rockers button {pointer-events:none}
+:is(#visit,#hallEntrance):has(#quickPanel:not([hidden])) .walk-pad,
+#visit:has(#visitMenu:not([hidden])) .walk-pad {visibility:hidden}
+#hallEntrance:is(.portal-approach,.portal-outgoing) #quickControls {visibility:hidden}
+#quickNavSlot .step-controls>div {display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
 #quickNavSlot .step-controls button {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0}
-#quickNavSlot .step-controls b {font-size:12px!important;line-height:1.1}
-@media(max-width:795px) {
-  #quickControls>#directNavigation .step-controls {display:grid;grid-template-columns:repeat(4,46px);bottom:max(9px,env(safe-area-inset-bottom));gap:0;padding:2px}
-  #quickControls>#directNavigation .step-controls button {flex-direction:column;gap:2px;padding:0}
-  #quickControls>#directNavigation .step-controls button:not(:nth-child(4n+3))::before{display:none}
-  #quickControls>#directNavigation .step-controls b {font-size:12px!important;line-height:1.1}
-}
-@media(max-width:385px){#quickControls>#directNavigation .step-controls {left:calc(50% + 16px)}}
-@media(max-width:350px){#quickControls>#directNavigation .step-controls {left:auto;right:6px;transform:none}}
+#quickNavSlot .step-controls svg {width:18px;height:18px}
+#quickNavSlot .step-controls b {font-size:12px!important;font-weight:500;line-height:1.1}
+#quickNavSlot .move-dial {grid-template-areas:"west east forward back"}
+#quickNavSlot #pitchUp{order:1}
+#quickNavSlot #pitchDown{order:2}
+#quickNavSlot #raiseEye{order:3}
+#quickNavSlot #lowerEye{order:4}
 
 #visitMenu:not(.one-exhibit) #visitTitle{display:none}
 #visitMenu label:has(#visitShows){margin-top:0}
@@ -904,19 +982,13 @@ body[data-nav-idle=asleep] :is(#quickControls>#directNavigation .step-controls,#
 #viewAdjustFields #customDelayRow {grid-column:1/-1;white-space:nowrap}
 #quickPanel {width:min(300px,calc(100% - 22px));bottom:max(10px,env(safe-area-inset-bottom))}
 #quickPanel .idle-setting :is(select,input) {color:#fff;background:#243e41;border:1px solid #d7eeee70;border-radius:6px}
-#hallEntrance,#visit {--nav-clearance:calc(93px + env(safe-area-inset-bottom))}
+#hallEntrance,#visit {--nav-clearance:calc(96px + env(safe-area-inset-bottom))}
 #visit .reading-hud {bottom:var(--nav-clearance)}
-@media(max-width:795px){
-  #hallEntrance,#visit {--nav-clearance:calc(133px + env(safe-area-inset-bottom))}
+@media(max-width:740px){
+  #hallEntrance,#visit {--nav-clearance:calc(146px + env(safe-area-inset-bottom));--pad-bottom:max(9px,env(safe-area-inset-bottom));--pad-left:max(10px,env(safe-area-inset-left));--pad-right:max(10px,env(safe-area-inset-right))}
 }
 @media(max-width:519px){
   #visit .reading-hud {top:calc(62px + env(safe-area-inset-top));bottom:auto;max-width:95%}
-}
-@media(min-width:520px) and (max-height:500px){
-  #hallEntrance,#visit {--nav-clearance:calc(84px + env(safe-area-inset-bottom))}
-  #quickControls>#directNavigation .step-controls {display:grid;grid-template-columns:repeat(8,44px);bottom:max(8px,env(safe-area-inset-bottom));padding:2px;gap:0}
-  #quickControls>#directNavigation .step-controls button {flex-direction:column;gap:2px;padding:0}
-  #quickControls>#directNavigation .step-controls b {font-size:12px!important;line-height:1.1}
 }
 @media(any-pointer:coarse),(max-width:700px){
   #quickControls>#directNavigation .step-controls,.walk-stick,#hallEntrance .lobby-tools,.museum-head button {backdrop-filter:none;-webkit-backdrop-filter:none}

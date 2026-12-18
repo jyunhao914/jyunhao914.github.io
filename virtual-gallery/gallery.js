@@ -8,8 +8,8 @@ import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-came
 import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
 import {artworkDetails} from "./art-detail.js?v=museum98";
 import {mountFields} from "./mount-fields.js?v=touch100";
-import {mobileControls} from "./mobile-controls.js?v=stickspace20";
-import {elevationKeys,preferences} from "./visitor-controls.js?v=touch100";
+import {mobileControls} from "./mobile-controls.js?v=dial101";
+import {elevationKeys,preferences} from "./visitor-controls.js?v=dial101";
 import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
@@ -1351,8 +1351,9 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         }
       }
       else {
-        if(x) operate(x>0?"右移":"左移",dt*Math.abs(x),preferences.joystick);
-        if(y) operate(y>0?"後退":"前進",dt*Math.abs(y),preferences.joystick);
+        const rate=mobile.walkScale(preferences.joystick);
+        if(x) operate(x>0?"右移":"左移",dt*Math.abs(x),rate);
+        if(y) operate(y>0?"後退":"前進",dt*Math.abs(y),rate);
       }
     }
     for(const [code,motion] of keys) {

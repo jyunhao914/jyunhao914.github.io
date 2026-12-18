@@ -1,8 +1,8 @@
 import {experience} from "./experience.js?v=museum99";
 import {lobbyId} from "./lobby-walls.js?v=lobby93";
 import {relatedSections,wing} from "./sections.js?v=studio85";
-import {lobbyPage} from "./lobby-page.js?v=touch100";
-import {visitorGuide} from "./visitor-controls.js?v=touch100";
+import {lobbyPage} from "./lobby-page.js?v=dial101";
+import {visitorGuide} from "./visitor-controls.js?v=dial101";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=sync92";
 
 const $ = (id) => document.getElementById(id),
@@ -116,7 +116,7 @@ function leave(entireFullscreen=false) {
   document.body.classList.remove("visiting");
   menu(false);
   const exit=document.fullscreenElement && (entireFullscreen || document.fullscreenElement===$("visit")) ? document.exitFullscreen().catch(()=>{}) : null;
-  $("expand").textContent = "放大展廳";
+  setExpandLabel(false);
   seq++;
   disposeViewer();
   $("stage").replaceChildren();
@@ -490,12 +490,14 @@ $("visitMenuShortcut").onclick=()=>{
   $("visitMore").querySelector("summary").focus({preventScroll:true});
 };
 $("tour").addEventListener("change", () => menu(false));
+function setExpandLabel(active){
+  const button=$("expand");
+  button.querySelector("span").textContent=button.title=active?"退出全螢幕":"全螢幕";
+  button.setAttribute("aria-pressed",String(active));
+}
 function syncExpand() {
   resetControls();
-  $("expand").textContent =
-    fullView()
-      ? "退出全螢幕"
-      : "全螢幕";
+  setExpandLabel(fullView());
 }
 document.addEventListener("fullscreenchange",()=>{
   syncExpand();
@@ -620,7 +622,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden)syncLobby(
 let collectionReady=false;
 const doors=[];
 let incomingDoor;
-function loadRoomRenderer() {return import("./gallery.js?v=touch100");}
+function loadRoomRenderer() {return import("./gallery.js?v=dial101");}
 const lobby=lobbyPage(door=>{
   incomingDoor=door;
   openRoom(door.show,door.room);
