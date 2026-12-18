@@ -1,7 +1,7 @@
 import {experience} from "./experience.js?v=museum99";
 import {lobbyId} from "./lobby-walls.js?v=lobby93";
 import {relatedSections,wing} from "./sections.js?v=studio85";
-import {lobbyPage} from "./lobby-page.js?v=speed105";
+import {lobbyPage} from "./lobby-page.js?v=arrival106";
 import {visitorGuide} from "./visitor-controls.js?v=entry104";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=speed105";
 
@@ -632,10 +632,27 @@ let collectionReady=false;
 const doors=[];
 let incomingDoor;
 function loadRoomRenderer() {return import("./gallery.js?v=entry104");}
+// Reuse a small public wall response only for its own directory revision.
+// A directory refresh creates new row objects, so stale arrivals cannot replace new shows.
+const preparedWalls=new WeakMap();
+function prepareRooms(){
+  loadRoomRenderer().catch(()=>{});
+  if(!publicDirectory || privatePreview || navigator.connection?.saveData)return;
+  let remaining=192*1024;
+  for(const {show} of doors.slice(0,2)){
+    const size=show.wall?.size ?? show.size;
+    if(Array.isArray(show.works) || !Number.isSafeInteger(size) || size>remaining)continue;
+    remaining-=size;
+    if(preparedWalls.has(show))continue;
+    const pending=fetchShow(publicDirectory,show,AbortSignal.timeout?.(8000))
+      .then(result=>result.directory ? null : result).catch(()=>null);
+    preparedWalls.set(show,pending);
+  }
+}
 const lobby=lobbyPage(door=>{
   incomingDoor=door;
   openRoom(door.show,door.room);
-},()=>{loadRoomRenderer().catch(()=>{});},zone=>{
+},prepareRooms,zone=>{
   if(privatePreview)return;
   // Record an actual crossing without rebuilding the scene under the moving visitor.
   const url=entranceUrl(zone==="lobby");
@@ -737,7 +754,9 @@ async function applyRoute() {
     const request=new AbortController();
     roomRequest=request;
     try {
-      const result=await fetchShow(publicDirectory,show,request.signal,(received,total)=>{
+      const prepared=await preparedWalls.get(show);
+      if(request.signal.aborted || lastRoute!==target)return;
+      const result=prepared || await fetchShow(publicDirectory,show,request.signal,(received,total)=>{
         if(total>0 && received<total && !request.signal.aborted && lastRoute===target)showProgress(loading+" "+Math.floor(received/total*100)+"%");
       });
       if(request.signal.aborted || location.href!==target || lastRoute!==target)return;
@@ -804,7 +823,10 @@ function drawEntrance() {
   $("hallStatus").textContent=list.childElementCount ? "開放參觀 · "+list.childElementCount+" 個展廳" : "目前休展，仍可參觀園區與大廳。";
   $("museumTour").disabled=!doors.length;
   lobby.setRooms(doors);
-  if(!$("hallEntrance").hidden)offerTourLaunch($("hallEntrance"),doors.length);
+  if(!$("hallEntrance").hidden){
+    if($("hallEntrance").dataset.zone==="lobby" && !navigator.connection?.saveData)prepareRooms();
+    offerTourLaunch($("hallEntrance"),doors.length);
+  }
 }
 function entranceUrl(inside){
   const url=visitUrl();

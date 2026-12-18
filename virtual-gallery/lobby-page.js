@@ -114,7 +114,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     document.body.dataset.zone=zone;
     entrance.dataset.zone=zone;
     const outside=zone==="grounds";
-    if(!outside && scene && !navigator.connection?.saveData)prepareRoom();
+    if(!outside && !navigator.connection?.saveData)prepareRoom();
     enter.hidden=!outside || unavailable;
     el("entranceTitle").textContent=outside ? "美術館園區" : "展場大廳";
     stage.setAttribute("aria-label",outside ? "可步行的美術館園區" : "可步行的 3D 展場大廳");
@@ -208,7 +208,6 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
       enter.disabled=false;
       el("lobbyGrounds").disabled=false;
       message.hidden=true;
-      if(zone==="lobby" && !navigator.connection?.saveData)prepareRoom();
       el("lobbyHint").hidden=false;
       arrivalHint();
       if(panel.open)scene.setPaused(true);

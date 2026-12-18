@@ -9,7 +9,7 @@ try{
   const errors=[];
   page.on("pageerror",e=>errors.push(e.message));
   const q=s=>page.locator(s);
-  await page.goto(base+"?v=speed105&entry=lobby",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?v=arrival106&entry=lobby",{waitUntil:"domcontentloaded"});
   await q("#visitorGuide[open] #welcomeHint").waitFor();
   assert(await q(".guide-steps").isHidden() && await q("#guideSettings").isHidden());
   await q("#lobbyStage .walk-stick").waitFor();
@@ -43,7 +43,7 @@ try{
     await new Promise(resolve=>setTimeout(resolve,900));
     await route.continue();
   });
-  await page.goto(base+"?v=speed105#ink-hall",{waitUntil:"commit"});
+  await page.goto(base+"?v=arrival106#ink-hall",{waitUntil:"commit"});
   await q("#roomWait:visible").filter({hasText:"載入中"}).waitFor();
   await q("#stage .walk-stick").waitFor();
   await q("#roomWait").waitFor({state:"hidden"});
