@@ -16,7 +16,7 @@ try{
         window.testCamera=camera;
     };
   },base);
-  await page.goto(base+"?v=move109#calligraphy",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?v=mini111#calligraphy",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.testCamera);
   const stick=page.locator("#stage .walk-stick");
   const bubble=page.locator('#stage .stick-feedback');
@@ -57,6 +57,8 @@ try{
   assert.equal(samples[3][1],100);
   assert.equal(samples[4][1],100);
   assert.equal(await bubble.innerText(),"右移 · 2.5 倍");
+  const bubbleBox=await bubble.boundingBox();
+  assert(bubbleBox.x>=0 && bubbleBox.x+bubbleBox.width<=page.viewportSize().width,"speed must stay on screen");
   await move(18,24);
   await page.waitForFunction(()=>document.querySelector("#stage .walk-pad").style.getPropertyValue("--throttle")!=="100%");
   assert.equal(await thrust(),samples[1][1],"diagonal speed");

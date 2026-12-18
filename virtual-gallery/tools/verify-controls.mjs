@@ -21,11 +21,11 @@ try{
   const wait=t=>page.waitForTimeout(t);
   const bar="#quickControls>#directNavigation .step-controls";
   const opacity=()=>get(bar).evaluate(el=>Number(getComputedStyle(el).opacity));
-  await page.goto(base+"?v=size110#calligraphy",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?v=mini111#calligraphy",{waitUntil:"domcontentloaded"});
   await get(bar).waitFor();
   const sizeButton=size=>'[data-dial-size="'+size+'"]';
   async function checkDial(side,layout="dial",size="small"){
-    const diameter={small:136,medium:156,large:178}[size];
+    const diameter={small:96,medium:136,large:178}[size];
     const dial=await get(bar+" .move-dial").boundingBox();
     assert.equal(dial.width,diameter);
     assert.equal(dial.height,diameter);
@@ -40,6 +40,16 @@ try{
       // Sample the actual hit area. A pie sector's bounding box includes
       // the joystick and clipped corners that don't accept pointer events.
       const hits=[[0,0],[-21,0],[21,0],[0,-21],[0,21]];
+      if(document.body.dataset.controlSize==="small" && el.closest(".move-dial")){
+        // Small labels sit closer to the stick than the centre of the
+        // extended hit region. Verify both the label and the entire target.
+        const box=el.closest(".move-dial").getBoundingClientRect();
+        // The centre of each 44px radial target is 44px from the stick.
+        const dx=cx-box.left-box.width/2,dy=cy-box.top-box.height/2;
+        const shift=44/Math.hypot(dx,dy)-1;
+        for(const point of hits){point[0]+=shift*dx;point[1]+=shift*dy;}
+        hits.push([0,0]);
+      }
       return [{id:el.id||"stick",x:cx,y:cy,label:!!label?.offsetWidth,
         hit:hits.every(([dx,dy])=>el.contains(document.elementFromPoint(cx+dx,cy+dy)))}];
     }));
@@ -52,7 +62,7 @@ try{
       if(/pitch|Eye/.test(h.id))assert(radius>140);
       else if(h!==stick){
         assert.equal(h.label,layout!=="compact");
-        assert(radius>=44 && radius<=64,h.id+" outside dial");
+        assert(Math.abs(radius-(size==="small"?33:diameter*.335))<1,h.id+" outside dial");
       }
     }
   }
@@ -120,7 +130,7 @@ try{
   else await page.mouse.wheel(0,-10);
   await get(bar).waitFor();
   assert.equal(await opacity(),1);
-  await page.goto(base+"?v=size110",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?v=mini111",{waitUntil:"domcontentloaded"});
   await get(bar).waitFor();
   assert.equal(await get("#lobbyDirectory").getAttribute("aria-label"),"選單");
   await settings("#lobbyDirectory");

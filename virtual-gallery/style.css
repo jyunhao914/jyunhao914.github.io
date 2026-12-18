@@ -863,11 +863,11 @@ header nav a[aria-current="page"] {box-shadow:inset 0 -2px #26445a;font-weight:6
    surrounding keys share its dimensions and leave the centre open. */
 #hallEntrance,#visit {
   --pad-left:max(16px,env(safe-area-inset-left));--pad-right:max(16px,env(safe-area-inset-right));
-  --pad-bottom:max(14px,env(safe-area-inset-bottom));--dial:var(--dial-size,136px);
+  --pad-bottom:max(14px,env(safe-area-inset-bottom));--dial:var(--dial-size,96px);
   --pad-face:linear-gradient(150deg,#283c38f7,#101e20f5 78%);
   --pad-rim:inset 0 0 0 1.5px #ffefcc9e,0 3px 12px #080e1038;
 }
-body[data-control-size=medium] {--dial-size:156px}
+body[data-control-size=medium] {--dial-size:136px}
 body[data-control-size=large] {--dial-size:clamp(178px,11rem,218px)}
 :is(#stage,#lobbyStage) .walk-pad,#quickControls>#directNavigation .step-controls {
   position:absolute;left:var(--pad-left);bottom:var(--pad-bottom);width:var(--dial);height:var(--dial);
@@ -944,6 +944,35 @@ body.right-hand #quickControls>#directNavigation .step-controls {left:auto;right
 #quickControls>#directNavigation #stepBack>span {flex-direction:column-reverse}
 body.compact-controls #quickControls>#directNavigation .move-dial b {display:none}
 body.compact-controls #quickControls>#directNavigation .move-dial svg {width:27px;height:27px}
+/* Small dial: 96px visible. Enlarge the four hit regions outward and keep
+   the central 44px clear for dragging. A CSS mask affects paint, not hits. */
+body[data-control-size=small] :is(#hallEntrance,#visit) {
+  --pad-bottom:max(18px,env(safe-area-inset-bottom));
+  --pad-left:max(18px,env(safe-area-inset-left));
+  --pad-right:max(18px,env(safe-area-inset-right));
+}
+body[data-control-size=small] .walk-pad button.walk-stick {
+  width:44px;height:44px;border:0;box-shadow:none;background:transparent;position:relative;
+}
+body[data-control-size=small] .walk-pad button.walk-stick::before {
+  content:"";position:absolute;inset:5px;border-radius:50%;background:#0b1619;border:1px solid #fff1cd91;
+}
+body[data-control-size=small] .walk-pad .walk-knob {position:relative;width:23px;height:23px}
+body[data-control-size=small] .walk-knob::before {width:53%;height:53%;background-image:radial-gradient(circle,#5a574fbb 1px,transparent 1.3px)}
+body[data-control-size=small] #quickControls>#directNavigation .move-dial {
+  overflow:visible;clip-path:circle(66px);
+}
+body[data-control-size=small] #quickControls>#directNavigation .move-dial button {
+  left:-18px;top:-18px;width:132px;height:66px;padding-bottom:0;
+  mask:radial-gradient(circle at 50% 100%,black 47px,transparent 48px);
+}
+body[data-control-size=small] #quickControls>#directNavigation .move-dial button>span {gap:0}
+body[data-control-size=small] #quickControls>#directNavigation .move-dial button b {font-size:12px!important;line-height:1}
+body[data-control-size=small] #quickControls>#directNavigation :is(#turnWest,#turnEast) b {font-size:11px!important}
+body[data-control-size=small] #quickControls>#directNavigation .move-dial svg {width:12px;height:12px}
+body[data-control-size=small].compact-controls #quickControls>#directNavigation .move-dial svg {width:21px;height:21px}
+body[data-control-size=small] :is(#movementFeedback,.stick-feedback) {transform:translateX(calc(-50% + 12px))}
+body[data-control-size=small].right-hand :is(#movementFeedback,.stick-feedback) {transform:translateX(calc(-50% - 12px))}
 #quickControls>#directNavigation .view-rockers {display:none}
 @media(hover:hover){
   #quickControls>#directNavigation .step-controls button:hover {background:#fff6da29}
@@ -964,7 +993,7 @@ body.compact-controls #quickControls>#directNavigation .move-dial svg {width:27p
   background:linear-gradient(to right,#f8d598 var(--level),#ffffff40 var(--level));
 }
 /* Optional two-hand layout. Mirror both groups together. */
-body.split-controls :is(#visit,#hallEntrance) {--dial:min(var(--dial-size,136px),calc(100vw - var(--pad-left) - var(--pad-right) - 120px))}
+body.split-controls :is(#visit,#hallEntrance) {--dial:min(var(--dial-size,96px),calc(100vw - var(--pad-left) - var(--pad-right) - 120px))}
 body.split-controls #quickControls>#directNavigation .step-controls {
   left:var(--pad-left);right:var(--pad-right);width:auto;--move-x:calc(var(--dial)/2);--view-x:calc(100% - 56px);
 }
