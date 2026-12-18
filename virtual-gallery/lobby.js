@@ -2,8 +2,8 @@ import {hangLobby} from "./lobby-art.js?v=speed105";
 import {wallPoint} from "./lobby-walls.js?v=lobby93";
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
-import { mobileControls } from "./mobile-controls.js?v=dial101";
-import {elevationKeys,preferences} from "./visitor-controls.js?v=hint108";
+import { mobileControls } from "./mobile-controls.js?v=move109";
+import {elevationKeys,keyboardPace,preferences} from "./visitor-controls.js?v=move109";
 import {footsteps} from "./soundscape.js?v=museum98";
 import { buildMuseumGrounds } from "./museum-grounds.js?v=museum98";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=museum98";
@@ -308,7 +308,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       }
       const axis = direction(code);
       const speed = code.startsWith("Arrow") ? .47 : 1.45;
-      const rate=space ? .78 : speed*preferences.keyboard;
+      const rate=space ? .78 : speed*keyboardPace(now-key.start);
       topSpeed=Math.max(topSpeed,rate);
       const amount=dt*rate;
       side += axis[0] * amount;
@@ -408,7 +408,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     }
     if (!key.mixed && key.turn === space && performance.now() - key.start < 175) {
       const [side, forward] = direction(e.code);
-      moveOrTurn(side, forward, Math.max(0, (space ? .078 : .14*preferences.keyboard) - key.travel), space);
+      moveOrTurn(side, forward, Math.max(0, (space ? .078 : .14*keyboardPace()) - key.travel), space);
     }
   }
   function blockedAt(distance) {
@@ -589,7 +589,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       stick = mobileControls(host, turn, () => paused || disposed || Boolean(approach), {
         toggle: document.getElementById("lobbyGyro"),
         status: document.getElementById("lobbyGyroStatus")
-      });
+      }, () => space ? "轉動視角" : preferences.joystick);
       earlyInput = input=>{
         if (input.type === "entrylook") {
           if (Number.isFinite(input.dx) && Number.isFinite(input.dy)) turn(-input.dx * .0034, -input.dy * .0034);

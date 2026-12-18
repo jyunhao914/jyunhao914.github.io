@@ -1,8 +1,31 @@
+// Reserve the first fraction of a hold for precise positioning. A smooth
+// ramp avoids a sudden jump from tapping speed to a fast walking preset.
+export function heldSpeed(limit,milliseconds){
+  const t=Math.min(1,Math.max(0,(milliseconds-180)/460));
+  const low=Math.min(1,limit);
+  return low+(limit-low)*t*t*(3-2*t);
+}
+
 export function directNavigation(getView,walkSpeed,delaySeconds) {
   const byId=id=>document.getElementById(id), nav=byId("directNavigation");
   const quick=byId("quickControls"),slot=byId("quickNavSlot");
   const angle=byId("pitchFeedback");
-  let docked=false, timer, press, frame, angleTimer;
+  const feedback=byId("movementFeedback");
+  let docked=false, timer, press, frame, angleTimer, lit, lightTimer, feedbackTimer;
+  function clearFeedback(){
+    clearTimeout(lightTimer);clearTimeout(feedbackTimer);
+    lit?.classList.remove("is-pressed");
+    lit=null;feedback.hidden=true;
+  }
+  function light(button){
+    clearFeedback();
+    lit=button;
+    button.classList.add("is-pressed");
+  }
+  function afterPress(){
+    lightTimer=setTimeout(()=>lit?.classList.remove("is-pressed"),180);
+    feedbackTimer=setTimeout(()=>feedback.hidden=true,480);
+  }
   function showPosition(view,kind){
     if(docked)return; // The open panel already shows a degree readout.
     const deg=Math.round(view.eyeLevel.pitch);
@@ -30,8 +53,9 @@ export function directNavigation(getView,walkSpeed,delaySeconds) {
     }
     byId("stepForward").disabled=byId("stepBack").disabled=!view?.stepView;
   }
-  function cancelPress(){
+  function cancelPress(completed=false){
     cancelAnimationFrame(frame);
+    if(completed)afterPress();else clearFeedback();
     if(press){
       const {button,id}=press;press=null;
       if(button.hasPointerCapture(id))button.releasePointerCapture(id);
@@ -102,13 +126,18 @@ export function directNavigation(getView,walkSpeed,delaySeconds) {
   }
   for(const [id,sign,kind] of [["stepForward",1],["stepBack",-1],["turnWest",1,"turn"],["turnEast",-1,"turn"],["pitchUp",1,"pitch"],["pitchDown",-1,"pitch"],["raiseEye",1,"height"],["lowerEye",-1,"height"]]){
     const button=byId(id);
-    function showHint(){
-      const labels=button.closest(".step-controls").dataset;
-      labels.tip=button.getAttribute("aria-label");
-      labels.side=kind==="pitch" || kind==="height" ? "view" : "move";
+    function showMotion(view,speed=0){
+      if(docked || kind==="pitch" || kind==="height")return;
+      let text=button.getAttribute("aria-label");
+      if(!kind && view.inspecting)text=sign>0?"放大":"縮小";
+      else if(speed)text+=" · "+Math.round(speed*10)/10+" 倍";
+      if(feedback.textContent!==text)feedback.textContent=text;
+      feedback.hidden=false;
     }
-    button.addEventListener("pointerenter",showHint);
-    button.addEventListener("focus",showHint);
+    function minimumStep(view){
+      // A tap always moves a short distance, even on the fastest preset.
+      return .16*(kind || view.inspecting ? 1 : Math.min(1,walkSpeed()));
+    }
     let suppressClickUntil=-Infinity;
     function step(view,amount){
       const eye=view?.eyeLevel;
@@ -126,12 +155,15 @@ export function directNavigation(getView,walkSpeed,delaySeconds) {
     function tick(now){
       if(!press || press.button!==button)return;
       if(press.view!==getView().controller || document.hidden){cancelPress();return;}
-      const held=now-press.start-160;
-      if(held>=0){
-        const dt=Math.max(0,Math.min(.045,(now-press.last)/1000));
-        step(press.view,dt*.95*(kind?1:walkSpeed())*(.45+.55*Math.min(1,held/220)));
-        press.held=true;press.last=now;
+      const dt=Math.max(0,Math.min(.045,(now-press.last)/1000));
+      const speed=heldSpeed(kind==="turn" ? 1.5 : (kind || press.view.inspecting) ? 1 : walkSpeed(),now-press.start);
+      const amount=dt*speed;
+      if(amount>0){
+        step(press.view,amount);
+        press.applied+=amount;
+        press.last=now;
       }
+      if(!kind && now-press.start>=180)showMotion(press.view,speed);
       frame=requestAnimationFrame(tick);
     }
     button.onpointerdown=e=>{
@@ -140,21 +172,29 @@ export function directNavigation(getView,walkSpeed,delaySeconds) {
       if(!view?.stepView)return;
       e.preventDefault();clearTimeout(timer);
       button.setPointerCapture(e.pointerId);
+      light(button);showMotion(view);
       const start=performance.now();
-      press={id:e.pointerId,button,view,start,last:start+160,held:false};
+      press={id:e.pointerId,button,view,start,last:start,applied:0};
       frame=requestAnimationFrame(tick);
     };
     function release(e){
       if(press?.id!==e.pointerId || press.button!==button)return;
-      if(e.type==="pointerup" && !press.held)step(press.view,.16*(kind?1:Math.min(2,walkSpeed())));
+      const completed=e.type==="pointerup" && press.view===getView().controller;
+      if(completed){
+        const remaining=minimumStep(press.view)-press.applied;
+        if(remaining>0)step(press.view,remaining);
+      }
       suppressClickUntil=performance.now()+500;
-      cancelPress();hint();
+      cancelPress(completed);hint();
     }
     for(const type of ["pointerup","pointercancel","lostpointercapture"])button.addEventListener(type,release);
     button.onclick=e=>{
       const fromPointer=e.detail!==0 && performance.now()<=suppressClickUntil;
       suppressClickUntil=-Infinity;
-      if(!fromPointer){step(getView().controller,.16*(kind?1:Math.min(2,walkSpeed())));hint();}
+      const view=getView().controller;
+      if(!fromPointer && !press && view?.stepView){
+        light(button);showMotion(view);step(view,minimumStep(view));afterPress();hint();
+      }
     };
   }
   const stage=byId("stage");

@@ -8,8 +8,8 @@ import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-came
 import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
 import {artworkDetails} from "./art-detail.js?v=museum98";
 import {mountFields} from "./mount-fields.js?v=touch100";
-import {mobileControls} from "./mobile-controls.js?v=dial101";
-import {elevationKeys,preferences} from "./visitor-controls.js?v=hint108";
+import {mobileControls} from "./mobile-controls.js?v=move109";
+import {elevationKeys,keyboardPace,preferences} from "./visitor-controls.js?v=move109";
 import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
@@ -1089,7 +1089,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     cam.rotation.x=T.MathUtils.clamp(cam.rotation.x+pitch,-1.2,1.2);
   }
   const mobile = (!onMove || tools) && !tools?.mountPreview
-    ? mobileControls(host,turn,()=>Boolean(travel || guide>=0 || drag || multiTouch || wheelZoom)) : null;
+    ? mobileControls(host,turn,()=>Boolean(travel || guide>=0 || drag || multiTouch || wheelZoom),
+      {},()=>spaceHeld ? "轉動視角" : reading ? "左右閱覽" : preferences.joystick) : null;
   const shortcuts={KeyW:"前進",KeyS:"後退",KeyA:"左移",KeyD:"右移",
     KeyE:"升高",PageUp:"升高",KeyQ:"降低",PageDown:"降低",
     ArrowUp:"前進",ArrowDown:"後退",ArrowLeft:"左移",ArrowRight:"右移"};
@@ -1269,7 +1270,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       const motion=keys.get(code);
       if (motion && code.startsWith("Arrow")) {
         if (performance.now()-motion.start < arrowTapMs && !motion.mixed)
-          operate(motion.action, Math.max(0,arrowStep-motion.applied),preferences.keyboard);
+          operate(motion.action, Math.max(0,arrowStep-motion.applied),keyboardPace());
       } else if(motion && elevationKeys[code]){
         if(performance.now()-motion.start<arrowTapMs)operate(motion.action,Math.max(0,.04/.52-motion.applied));
       } else if(motion && !motion.moved) {
@@ -1400,14 +1401,14 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       const ramp=Math.max(0,Math.min(1,(now-motion.start)/180));
       const arrow=code.startsWith("Arrow"), action=actionFor(code);
       const amount=dt*(.3+.7*ramp*ramp*(3-2*ramp))*(arrow ? arrowPrecision : 1);
-      operate(action,amount,preferences.keyboard);
+      operate(action,amount,keyboardPace(now-motion.start));
       motion.applied+=amount;
       if(action!==motion.action) motion.mixed=true;
       if (dt>0) motion.moved=true;
     }
     for(const tap of tapTravel) {
       const step=Math.min(tap.remaining,dt);
-      operate(tap.action,step,preferences.keyboard);
+      operate(tap.action,step,keyboardPace());
       tap.remaining-=step;
     }
     if(tapTravel.length) tapTravel=tapTravel.filter(tap=>tap.remaining>0);
@@ -1884,6 +1885,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   return {
     ready,
     get touring(){return Boolean(tour);},
+    get inspecting(){return guide>=0;},
     neighbours,visitNeighbour,stepView,
     size,pose,facingWork,original:details.original,fixtures:hasBench?[{kind:"長椅",x:0,z:-1.2,w:2.8,d:.62,angle:0}]:fixtures,
     get canBack(){return history.length>0;},

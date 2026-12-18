@@ -5,7 +5,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1,viewport-fit=cover"
   /><title>美術館園區｜虛擬策展工作室</title
-  ><link rel="stylesheet" href="style.css?v=hint108" />
+  ><link rel="stylesheet" href="style.css?v=move109" />
   <link rel="stylesheet" href="museum.css?v=dial101">
   <link rel="stylesheet" href="typography.css?v=hall34">
   <header>
@@ -196,20 +196,33 @@
     <dl class="guide-steps">
       <dt id="guideStep">從戶外入館</dt><dd id="guideDirection">點入口前的「進入大廳」，沿步道走進室內。</dd>
       <dt>移動與轉身</dt>
-      <dd class="guide-key">用方向鍵或 WASD 行走，拖曳空白處轉身。輕推圓心慢走，拉遠加速。圓環上下前進後退，左右轉身。斜角調俯仰，平面箭頭調高度。</dd>
-      <dd class="guide-touch">輕推圓心慢走，拉遠加速，放手即停。點圓環上下前進或後退，點兩側轉身。斜角調俯仰，平面箭頭調高度。長按可連續調整。</dd>
+      <dd class="guide-key">用方向鍵或 WASD 行走，拖曳空白處轉身。輕推搖桿慢走，拉遠加速。輕點圓盤微調，長按連續移動。「視角與速度」可調整抬頭、低頭與高度。</dd>
+      <dd class="guide-touch">輕推搖桿慢走，拉遠加速，放手即停。輕點圓盤微調，長按連續移動。要抬頭、低頭或改變高度，請開啟「視角與速度」。</dd>
       <dt>看作品細節</dt>
       <dd class="guide-key">點作品靠近，游標對準細節後滾動滾輪。E 升高視點，Q 降低。按 R 回到起點。</dd>
-      <dd class="guide-touch">點作品靠近，雙指縮放。點兩側箭頭切換作品，到牆角也能接著看隔壁牆。輕點前進或後退走一小步，按住連續移動。長卷可沿牆橫移。</dd>
+      <dd class="guide-touch">點作品靠近，雙指縮放。點兩側箭頭切換作品，到牆角也能接著看隔壁牆。長卷可沿牆橫移。</dd>
     </dl>
     <p class="guide-reopen">下方控制鍵閒置後會淡出，觸碰畫面或移動滑鼠就會再出現。可在「選單」的「視角與速度」調整隱藏時間。自動導覽中輕點畫面可暫停或跳站。</p>
   </template>
     <details id="guideSettings" hidden>
       <summary>視角、速度與控制鍵</summary>
       <div id="viewAdjustFields">
+        <div><label for="joystickSpeed">搖桿與長按速度上限 <output id="joystickValue" for="joystickSpeed"></output></label>
+          <input type="range" id="joystickSpeed" min=".5" max="12" step=".5" value="2.5">
+          <div class="pace-options" role="group" aria-label="快速設定搖桿與長按速度">
+            <button type="button" data-pace="1">慢行</button><button type="button" data-pace="2.5">一般</button>
+            <button type="button" data-pace="5">快走</button><button type="button" data-pace="12">最快</button>
+          </div>
+        </div>
+        <div><label for="eyeHeight">觀看高度 <output id="eyeValue" for="eyeHeight"></output></label>
+          <input type="range" id="eyeHeight" min="18" max="300" step="1" value="160" disabled></div>
+        <div><label for="eyePitch">抬頭與低頭 <output id="pitchValue" for="eyePitch"></output></label>
+          <input type="range" id="eyePitch" min="-65" max="65" step="1" value="0" disabled></div>
+        <div class="key-speed"><label for="keyboardSpeed">鍵盤行走速度 <output id="keyboardValue" for="keyboardSpeed"></output></label>
+          <input type="range" id="keyboardSpeed" min=".5" max="12" step=".5" value="1"></div>
         <div class="idle-setting">
           <label for="controlLayout">控制配置</label>
-          <select id="controlLayout"><option value="dial">單手圓盤</option><option value="split">雙手分區</option></select>
+          <select id="controlLayout"><option value="dial">大字圓盤</option><option value="compact">精簡圖示</option><option value="split">雙手分區（含視角鍵）</option></select>
           <label for="controlsDelay">閒置隱藏</label>
           <select id="controlsDelay" aria-label="下方控制鍵隱藏時間">
             <option value="5">5 秒後隱藏</option><option value="10">10 秒後隱藏</option>
@@ -219,14 +232,6 @@
           </select>
           <label id="customDelayRow" hidden>閒置秒數 <input id="customDelay" type="number" min="1" max="3600" inputmode="numeric" step="1" value="15"></label>
         </div>
-        <div class="key-speed"><label for="keyboardSpeed">鍵盤行走速度 <output id="keyboardValue" for="keyboardSpeed"></output></label>
-          <input type="range" id="keyboardSpeed" min=".5" max="8" step=".5" value="1"></div>
-        <div><label for="joystickSpeed">搖桿最高速度 <output id="joystickValue" for="joystickSpeed"></output></label>
-          <input type="range" id="joystickSpeed" min=".5" max="8" step=".5" value="1"></div>
-        <div><label for="eyeHeight">觀看高度 <output id="eyeValue" for="eyeHeight"></output></label>
-          <input type="range" id="eyeHeight" min="18" max="300" step="1" value="160" disabled></div>
-        <div><label for="eyePitch">抬頭與低頭 <output id="pitchValue" for="eyePitch"></output></label>
-          <input type="range" id="eyePitch" min="-65" max="65" step="1" value="0" disabled></div>
       </div>
       <label class="guide-check"><input type="checkbox" id="showLandmarks" checked> 輕點空牆時短暫提示觀賞點</label>
     </details>
@@ -234,6 +239,7 @@
     <section id="quickPanel" role="region" aria-labelledby="quickHeading" hidden>
       <div class="quick-head"><h2 id="quickHeading">視角與速度</h2><button type="button" id="quickClose">收起</button></div>
       <div id="quickFields"></div>
+      <div id="quickNavSlot"></div>
       <div class="quick-actions">
         <button type="button" id="quickLevel">恢復平視</button>
       </div>
@@ -246,17 +252,17 @@
         <label><input type="checkbox" id="hand">右手搖桿</label>
         <label><input type="checkbox" id="rememberVisit">記住參觀位置</label>
       </div></details>
-      <div id="quickNavSlot"></div>
     </section>
     <div id="directNavigation" role="group" aria-label="移動與相鄰作品" hidden>
       <button type="button" id="workLeft" aria-label="前往左側作品" hidden><span aria-hidden="true">‹</span><b>左側作品</b></button>
       <button type="button" id="workRight" aria-label="前往右側作品" hidden><b>右側作品</b><span aria-hidden="true">›</span></button>
       <div class="step-controls">
+        <span id="movementFeedback" aria-hidden="true" hidden></span>
         <div class="move-dial" role="group" aria-label="行走與轉向">
-          <button type="button" id="stepForward" aria-label="前進"><svg aria-hidden="true" viewBox="0 0 24 24"><path class="point" d="M4 16 12 6l8 10-8-3z"/></svg><b>前進</b></button>
-          <button type="button" id="turnWest" aria-label="左轉"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 19v-2a9 9 0 0 0-9-9H4m5-5L4 8l5 5"/></svg><b>左轉</b></button>
-          <button type="button" id="turnEast" aria-label="右轉"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 19v-2a9 9 0 0 1 9-9h7m-5-5 5 5-5 5"/></svg><b>右轉</b></button>
-          <button type="button" id="stepBack" aria-label="後退"><svg aria-hidden="true" viewBox="0 0 24 24"><path class="point" d="M4 8 12 18l8-10-8 3z"/></svg><b>後退</b></button>
+          <button type="button" id="stepForward" aria-label="前進"><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21V3m-8 8 8-8 8 8"/></svg><b>前進</b></span></button>
+          <button type="button" id="turnWest" aria-label="左轉"><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 19v-2a9 9 0 0 0-9-9H4m5-5L4 8l5 5"/></svg><b>左轉</b></span></button>
+          <button type="button" id="turnEast" aria-label="右轉"><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 19v-2a9 9 0 0 1 9-9h7m-5-5 5 5-5 5"/></svg><b>右轉</b></span></button>
+          <button type="button" id="stepBack" aria-label="後退"><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v18m-8-8 8 8 8-8"/></svg><b>後退</b></span></button>
         </div>
         <div class="view-rockers" role="group" aria-label="觀看角度與高度">
           <button type="button" id="pitchUp" aria-label="抬頭"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M22 19H2L17 4m-5.5 0H17v5.5M12 19a10 10 0 0 0-2.93-7.07"/></svg><b>抬頭</b></button>
@@ -301,13 +307,13 @@
         visit.hidden=false;
         document.getElementById("roomWait").hidden=false;
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./gallery.js?v=hint108";
+        preload.rel="modulepreload";preload.href="./gallery.js?v=move109";
         document.head.append(preload);
         stage.focus({preventScroll:true});
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=hint108";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=move109";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -351,5 +357,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=garden84"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=hint108"></script>
+  <script type="module" src="app.js?v=move109"></script>
 </html>

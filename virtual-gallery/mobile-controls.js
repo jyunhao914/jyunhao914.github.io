@@ -1,10 +1,11 @@
 import * as T from "./vendor/three.module.js";
 
-export function mobileControls(host, turn, suspended, gyro = {}) {
+export function mobileControls(host, turn, suspended, gyro = {}, getPace = () => 1) {
   const pad = document.createElement("div");
   pad.className = "pad walk-pad";
-  pad.innerHTML = '<button class="walk-stick" type="button" aria-label="移動搖桿"><span class="walk-knob"></span></button>';
+  pad.innerHTML = '<button class="walk-stick" type="button" aria-label="移動搖桿"><span class="walk-knob"></span></button><span class="stick-feedback" aria-hidden="true" hidden></span>';
   const stick = pad.firstElementChild, knob = stick.firstElementChild;
+  const feedback=pad.lastElementChild;
   host.append(pad);
   const input = new T.Vector2(), vector = new T.Vector2();
   // Use displacement from the initial contact, independent of the small
@@ -16,6 +17,19 @@ export function mobileControls(host, turn, suspended, gyro = {}) {
   }
   let pointer = null, previous = null, listening = false, disposed = false, timer;
   let startX=0, startY=0, reach=56, travel=0, throttle=0;
+  // Keep fine adjustments near the centre at any maximum speed.
+  function walkScale(maximum) {
+    return Math.min(1,maximum)+Math.max(0,maximum-1)*throttle*throttle;
+  }
+  const directions=["右移","右後","後退","左後","左移","左前","前進","右前"];
+  function describe(){
+    const pace=getPace();
+    if(typeof pace==="string")return pace;
+    if(!throttle)return "拖曳移動";
+    const direction=directions[(Math.round(Math.atan2(input.y,input.x)*4/Math.PI)+8)%8];
+    const speed=throttle*walkScale(pace);
+    return direction+" · "+(speed<.1?"微調":Math.round(speed*10)/10+" 倍");
+  }
   function release() {
     const id=pointer;
     pointer = null;
@@ -24,6 +38,7 @@ export function mobileControls(host, turn, suspended, gyro = {}) {
     vector.set(0,0);
     throttle=0;
     knob.style.transform = "";
+    feedback.hidden=true;
     pad.classList.remove("steering");
     pad.style.removeProperty("--throttle");
     previous = null;
@@ -35,6 +50,8 @@ export function mobileControls(host, turn, suspended, gyro = {}) {
     vector.copy(input).multiplyScalar(throttle ? throttle/distance : 0);
     const offset=throttle ? travel*Math.min(1,(distance-deadZone)/(reach-deadZone))/distance : 0;
     knob.style.transform = 'translate('+input.x*offset+'px,'+input.y*offset+'px)';
+    const text=describe();
+    if(feedback.textContent!==text)feedback.textContent=text;
     pad.style.setProperty("--throttle",Math.round(throttle*100)+"%");
   }
   stick.onpointerdown = e => {
@@ -47,6 +64,8 @@ export function mobileControls(host, turn, suspended, gyro = {}) {
     // A downward or outward drag must also be able to reach full speed.
     reach=Math.max(36,Math.min(e.pointerType==="mouse"?60:56,startX-2,innerWidth-startX-2,innerHeight-startY-2));
     stick.setPointerCapture(pointer);
+    feedback.textContent=describe();
+    feedback.hidden=false;
     pad.classList.add("steering");
   };
   stick.onpointermove=e=>{if(pointer===e.pointerId) steer(e)};
@@ -97,9 +116,7 @@ export function mobileControls(host, turn, suspended, gyro = {}) {
   if(toggle){toggle.disabled=false;toggle.setAttribute("aria-pressed","false");status.textContent="已關閉";toggle.onclick=toggleMotion;}
   window.addEventListener("blur",release);
   return {vector,release,
-    // Extra speed from a high cap comes in at the rim, so users can
-    // still position themselves precisely with the speed slider at 8x.
-    walkScale(maximum) {return Math.min(1,maximum)+Math.max(0,maximum-1)*throttle;},
+    walkScale,
     get readingAxis() { return Math.sign(input.x)*response(Math.abs(input.x)); },
     dispose(){
     document.removeEventListener("visibilitychange",onVisibility);

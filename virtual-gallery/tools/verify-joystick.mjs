@@ -16,9 +16,10 @@ try{
         window.testCamera=camera;
     };
   },base);
-  await page.goto(base+"?v=dial101#calligraphy",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?v=move109#calligraphy",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.testCamera);
   const stick=page.locator("#stage .walk-stick");
+  const bubble=page.locator('#stage .stick-feedback');
   const box=await stick.boundingBox();
   const x=box.x+box.width/2+7, y=box.y+box.height/2;
   const session=touch?await page.context().newCDPSession(page):null;
@@ -55,6 +56,7 @@ try{
   assert(samples[2][2]>samples[1][2] && samples[1][2]>samples[0][2]);
   assert.equal(samples[3][1],100);
   assert.equal(samples[4][1],100);
+  assert.equal(await bubble.innerText(),"右移 · 2.5 倍");
   await move(18,24);
   await page.waitForFunction(()=>document.querySelector("#stage .walk-pad").style.getPropertyValue("--throttle")!=="100%");
   assert.equal(await thrust(),samples[1][1],"diagonal speed");
@@ -63,8 +65,29 @@ try{
   const neutral=await pose();await wait(200);assert.deepEqual(await pose(),neutral);
   await move(-40);await wait(250);
   await end();
+  assert(await bubble.isHidden());
   assert.equal(await thrust(),0);
   const stopped=await pose();await wait(250);assert.deepEqual(await pose(),stopped);
   assert(distance(stopped,neutral)>0);
-  console.log(engine,"PASS dead zone, progressive movement, diagonal, cap, neutral, release");
+  // The same cap must be used for motion and the readout. Measure in the
+  // opposite direction, away from the wall reached during the first run.
+  await page.mouse.move(220,210);
+  await page.locator("#menuButton").click();
+  await page.locator("[data-view-settings]:visible").click();
+  await page.locator('[data-pace="12"]').click();
+  await page.locator("#quickClose").click();
+  const step=page.locator("#stepBack span");
+  const beforeTap=await pose();
+  const target=await step.boundingBox();
+  if(touch)await page.touchscreen.tap(target.x+target.width/2,target.y+target.height/2);
+  else await page.mouse.click(target.x+target.width/2,target.y+target.height/2);
+  await wait(180);
+  const tapDistance=distance(beforeTap,await pose());
+  assert(tapDistance>.05 && tapDistance<.24,"tap should stay a single step at 12x: "+tapDistance);
+  await start();await move(-61);await wait(120);
+  assert.equal(await bubble.innerText(),"左移 · 12 倍");
+  const fastStart=await pose();await wait(200);await end();
+  const fastDistance=distance(fastStart,await pose());
+  assert(fastDistance>1,"full speed must change actual travel");
+  console.log(engine,"PASS dead zone, progressive movement, diagonal, cap, neutral, release, 12x tap and travel",tapDistance,fastDistance);
 }finally{await browser.close();}

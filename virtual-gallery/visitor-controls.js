@@ -1,13 +1,13 @@
-import {directNavigation} from "./direct-navigation.js?v=corner103";
+import {directNavigation,heldSpeed} from "./direct-navigation.js?v=move109";
 const storageKey="virtual-gallery.visitor-controls";
-const defaults={keyboard:1,joystick:1,controlsDelay:15,layout:"dial",landmarks:true,welcomed:false};
+const defaults={keyboard:1,joystick:2.5,controlsDelay:15,layout:"dial",landmarks:true,welcomed:false};
 export const preferences={...defaults};
 try {
   const saved=JSON.parse(localStorage.getItem(storageKey) || "{}");
   for(const name of ["keyboard","joystick"]) {
-    if(Number.isFinite(saved?.[name]))preferences[name]=Math.max(.5,Math.min(8,saved[name]));
+    if(Number.isFinite(saved?.[name]))preferences[name]=Math.max(.5,Math.min(12,saved[name]));
   }
-  if(saved?.layout==="split")preferences.layout="split";
+  if(["split","compact"].includes(saved?.layout))preferences.layout=saved.layout;
   if(Number.isInteger(saved?.controlsDelay) && saved.controlsDelay>=0 && saved.controlsDelay<=3600)
     preferences.controlsDelay=saved.controlsDelay;
   for(const name of ["welcomed","landmarks"]) {
@@ -19,6 +19,7 @@ function save() {
   try {localStorage.setItem(storageKey,JSON.stringify(preferences));} catch {}
 }
 
+export const keyboardPace=(held=0)=>heldSpeed(preferences.keyboard,held);
 export const elevationKeys={KeyE:1,PageUp:1,KeyQ:-1,PageDown:-1};
 
 export function visitorGuide(getView,startTour) {
@@ -31,10 +32,14 @@ export function visitorGuide(getView,startTour) {
   const delay=byId("controlsDelay"), seconds=byId("customDelay");
   const layout=byId("controlLayout");
   layout.value=preferences.layout;
-  document.body.classList.toggle("split-controls",preferences.layout==="split");
+  applyLayout();
+  function applyLayout(){
+    document.body.classList.toggle("split-controls",layout.value==="split");
+    document.body.classList.toggle("compact-controls",layout.value==="compact");
+  }
   layout.onchange=()=>{
     preferences.layout=layout.value;
-    document.body.classList.toggle("split-controls",layout.value==="split");
+    applyLayout();
     save();
     direct.hint();
   };
@@ -112,13 +117,19 @@ export function visitorGuide(getView,startTour) {
   }
   for(const name of ["keyboard","joystick"]) {
     const input=byId(name+"Speed"), output=byId(name+"Value");
+    const presets=name==="joystick"?document.querySelectorAll("[data-pace]"):[];
     function display(){
       input.value=preferences[name];
+      for(const button of presets)button.setAttribute("aria-pressed",String(Number(button.dataset.pace)===preferences[name]));
       output.textContent=input.value+" 倍";
       input.setAttribute("aria-valuetext",output.textContent);
     }
     display();
     input.oninput=()=>{preferences[name]=Number(input.value);display();save();};
+    for(const button of presets)button.onclick=()=>{
+      input.value=button.dataset.pace;
+      input.dispatchEvent(new Event("input",{bubbles:true}));
+    };
   }
   const pins=byId("showLandmarks");
   pins.checked=preferences.landmarks;
