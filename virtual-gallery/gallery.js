@@ -9,7 +9,7 @@ import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
 import {artworkDetails} from "./art-detail.js?v=museum98";
 import {mountFields} from "./mount-fields.js?v=touch100";
 import {mobileControls} from "./mobile-controls.js?v=dial101";
-import {elevationKeys,preferences} from "./visitor-controls.js?v=entry104";
+import {elevationKeys,preferences} from "./visitor-controls.js?v=welcome107";
 import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";

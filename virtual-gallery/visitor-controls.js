@@ -71,8 +71,8 @@ export function visitorGuide(getView,startTour) {
     catalogue:["從作品清單出發","選擇展覽，點「進入 3D 展廳」開始參觀。"]
   };
   const hints={
-    grounds:"拖曳環顧，點「進入大廳」入館。",
-    lobby:"拖曳環顧，點廳牌選擇展廳。",
+    grounds:"拖曳環顧，點入口進館。",
+    lobby:"拖曳環顧，點廳名進入。",
     room:"拖曳環顧，點作品靠近欣賞。",
     catalogue:"選擇展覽，點「進入 3D 展廳」。"
   };
@@ -83,10 +83,12 @@ export function visitorGuide(getView,startTour) {
     byId("guideTour").disabled=!tourAvailable;
     byId("guideTour").hidden=zone==="catalogue";
     if(zone!==lastZone){
-      const [title,tip]=steps[zone];
       byId("welcomeHint").textContent=hints[zone];
-      byId("guideStep").textContent=title;
-      byId("guideDirection").textContent=tip;
+      if(byId("guideStep")){
+        const [title,tip]=steps[zone];
+        byId("guideStep").textContent=title;
+        byId("guideDirection").textContent=tip;
+      }
       lastZone=zone;
     }
     const eye=controller?.eyeLevel;
@@ -179,6 +181,14 @@ export function visitorGuide(getView,startTour) {
     closeQuick();
     opener=button;
     const welcome=!button;
+    if(!welcome && !dialog.contains(settings)){
+      // Instantiate the full guide only on an explicit request from the menu.
+      const instructions=byId("guideInstructions");
+      dialog.querySelector(".guide-actions").before(instructions.content,settings);
+      instructions.remove();
+      settings.hidden=false;
+      lastZone=null;
+    }
     dialog.classList.toggle("welcome",welcome);
     dialog.setAttribute("aria-describedby",welcome?"welcomeHint":"guideDirection");
     byId("welcomeHint").hidden=!welcome;

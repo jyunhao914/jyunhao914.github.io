@@ -14,7 +14,7 @@ try{
   const results=await page.evaluate(async()=>{
     const {scheme,presets,objects,circulation,spaceWarnings}=await import("./space-model.js?v=museum98");
     const {roomSize}=await import("./room-size.js?v=touch100");
-    const {gallery}=await import("./gallery.js?v=entry104");
+    const {gallery}=await import("./gallery.js?v=welcome107");
     const test=(v,name)=>{if(!v)throw Error(name);};
     const entry={x:0,z:4,yaw:0},goal={x:0,z:-3};
     const a={...(await (await fetch("./exhibitions.json")).json())[0].works[0],

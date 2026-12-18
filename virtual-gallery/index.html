@@ -183,9 +183,12 @@
     <button id="close">關閉展籤</button>
     <section id="content"></section>
   </dialog>
-  <dialog id="visitorGuide" aria-labelledby="guideHeading" aria-describedby="guideDirection">
-    <h2 id="guideHeading">參觀操作指引</h2>
-    <p id="welcomeHint" hidden></p>
+  <dialog id="visitorGuide" class="welcome" aria-labelledby="guideHeading" aria-describedby="welcomeHint">
+    <h2 id="guideHeading">虛擬美術館</h2>
+    <p id="welcomeHint"></p>
+    <div class="guide-actions"><button type="button" id="guideDone" autofocus>開始參觀</button><button type="button" id="guideTour" disabled>自動導覽</button></div>
+  </dialog>
+  <template id="guideInstructions">
     <dl class="guide-steps">
       <dt id="guideStep">從戶外入館</dt><dd id="guideDirection">點入口前的「進入大廳」，沿步道走進室內。</dd>
       <dt>移動與轉身</dt>
@@ -196,7 +199,8 @@
       <dd class="guide-touch">點作品靠近，雙指縮放。點兩側箭頭切換作品，到牆角也能接著看隔壁牆。輕點前進或後退走一小步，按住連續移動。長卷可沿牆橫移。</dd>
     </dl>
     <p class="guide-reopen">下方控制鍵閒置後會淡出，觸碰畫面或移動滑鼠就會再出現。可在「選單」的「視角與速度」調整隱藏時間。自動導覽中輕點畫面可暫停或跳站。</p>
-    <details id="guideSettings">
+  </template>
+    <details id="guideSettings" hidden>
       <summary>視角、速度與控制鍵</summary>
       <div id="viewAdjustFields">
         <div class="idle-setting">
@@ -222,8 +226,6 @@
       </div>
       <label class="guide-check"><input type="checkbox" id="showLandmarks" checked> 輕點空牆時短暫提示觀賞點</label>
     </details>
-    <div class="guide-actions"><button type="button" id="guideDone" autofocus>開始參觀</button><button type="button" id="guideTour" disabled>全螢幕自動導覽</button></div>
-  </dialog>
   <div id="quickControls" hidden>
     <section id="quickPanel" role="region" aria-labelledby="quickHeading" hidden>
       <div class="quick-head"><h2 id="quickHeading">視角與速度</h2><button type="button" id="quickClose">收起</button></div>
@@ -295,13 +297,13 @@
         visit.hidden=false;
         document.getElementById("roomWait").hidden=false;
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./gallery.js?v=entry104";
+        preload.rel="modulepreload";preload.href="./gallery.js?v=welcome107";
         document.head.append(preload);
         stage.focus({preventScroll:true});
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=speed105";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=welcome107";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -345,5 +347,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=garden84"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=arrival106"></script>
+  <script type="module" src="app.js?v=welcome107"></script>
 </html>

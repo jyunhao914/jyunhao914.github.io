@@ -9,9 +9,10 @@ try{
   const errors=[];
   page.on("pageerror",e=>errors.push(e.message));
   const q=s=>page.locator(s);
-  await page.goto(base+"?v=arrival106&entry=lobby",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?v=welcome107&entry=lobby",{waitUntil:"domcontentloaded"});
   await q("#visitorGuide[open] #welcomeHint").waitFor();
-  assert(await q(".guide-steps").isHidden() && await q("#guideSettings").isHidden());
+  assert.equal(await q(".guide-steps, #visitorGuide #guideSettings").count(),0);
+  assert.deepEqual(await q("#visitorGuide button").allTextContents(),["開始參觀","自動導覽"]);
   await q("#lobbyStage .walk-stick").waitFor();
   await q("#guideDone").tap();
   await q("#lobbyDirectory").tap();
@@ -38,12 +39,19 @@ try{
   assert(message>=start && message<ready && message-start<400);
   assert(await q("#portalWait").isHidden());
   console.log(engine,"click to loading state",Math.round(message-start),"ms, interactive",Math.round(ready-start),"ms");
+  await q("#menuButton").tap();
+  await q("#visitMore > summary").tap();
+  await q("#visitMore [data-visitor-guide]").tap();
+  await q("#visitorGuide[open] .guide-steps").waitFor();
+  assert.equal(await q("#guideStep").innerText(),"走到作品面前");
+  assert(await q("#welcomeHint").isHidden() && await q("#guideSettings").isVisible());
+  await q("#guideDone").tap();
   // Delay the renderer to verify that a direct URL also shows feedback.
   await page.route("**/gallery.js?*",async route=>{
     await new Promise(resolve=>setTimeout(resolve,900));
     await route.continue();
   });
-  await page.goto(base+"?v=arrival106#ink-hall",{waitUntil:"commit"});
+  await page.goto(base+"?v=welcome107#ink-hall",{waitUntil:"commit"});
   await q("#roomWait:visible").filter({hasText:"載入中"}).waitFor();
   await q("#stage .walk-stick").waitFor();
   await q("#roomWait").waitFor({state:"hidden"});
