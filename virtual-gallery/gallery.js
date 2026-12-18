@@ -9,7 +9,7 @@ import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
 import {artworkDetails} from "./art-detail.js?v=museum98";
 import {mountFields} from "./mount-fields.js?v=touch100";
 import {mobileControls} from "./mobile-controls.js?v=dial101";
-import {elevationKeys,preferences} from "./visitor-controls.js?v=corner103";
+import {elevationKeys,preferences} from "./visitor-controls.js?v=entry104";
 import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
@@ -52,6 +52,12 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       80,
     );
   const compact=matchMedia("(any-pointer:coarse), (max-width:700px)").matches;
+  // Preserve a useful horizontal view on portrait phones without forcing
+  // the start position through the wall behind the visitor.
+  function visitorFov(aspect) {
+    return !onMove && compact ? 64+14*(1-T.MathUtils.smoothstep(aspect,.48,1.14)) : 64;
+  }
+  cam.fov=visitorFov(host.clientWidth/Math.max(1,host.clientHeight));
   renderer.setPixelRatio(Math.min(devicePixelRatio, !onMove && compact ? 1.3 : 1.75));
   renderer.outputColorSpace = T.SRGBColorSpace;
   host.replaceChildren(renderer.domElement);
@@ -449,20 +455,25 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     const artBox=wallBounds(first,along);
     const faceDepth=groups[0].position.dot(normal);
     const clearance=Math.max(.5,wallDepth-.52-faceDepth);
+    const phone=compact && !onMove;
     const maxOverview=Math.min(clearance,theme==="ink" ? 9.6 : 8.4);
     const minimumDistance=theme==="calligraphy" ? 4.8 : 4.2;
     let distance=Math.min(maxOverview,Math.max(minimumDistance,wallDepth*1.08));
+    if(phone)distance=Math.min(clearance,distance*1.14);
     if (!followsWall(first)) {
       const neighbours=works.slice(1).filter(art=>(art.wall||0)===wall)
         .sort((a,b)=>Math.abs(a.x-first.x)-Math.abs(b.x-first.x));
       for (const art of neighbours) {
         const joined=artBox.clone().union(wallBounds(art,along));
-        if (joined.max.x-joined.min.x>maxOverview*horizontal*.82) break;
+        if (joined.max.x-joined.min.x>maxOverview*horizontal*(phone ? .72:.82)) break;
         artBox.copy(joined);
       }
-      const neededWidth=(artBox.max.x-artBox.min.x)/(horizontal*.83);
-      const neededHeight=(artBox.max.y-artBox.min.y)/(vertical*.66);
+      const neededWidth=(artBox.max.x-artBox.min.x)/(horizontal*(phone ? .70:.83));
+      const neededHeight=(artBox.max.y-artBox.min.y)/(vertical*(phone ? .40:.66));
       distance=Math.min(clearance,Math.max(distance,neededWidth,neededHeight));
+    } else if (phone) {
+      // Open a scroll at room scale. Its close-reading track stays at tap distance.
+      distance=Math.min(clearance,(artBox.max.x-artBox.min.x)/(horizontal*.88));
     } else if (aspect>=1.25) {
       const fullWidth=(artBox.max.x-artBox.min.x)/(horizontal*.88);
       distance=Math.min(clearance,Math.max(distance,Math.min(12,fullWidth)));
@@ -512,8 +523,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     if(visibleArtwork.length) {
       arrivalArtworkReady=false;
       const revealArtwork=()=>{arrivalArtworkReady=true;clearTimeout(artworkTimer);};
-      artworkTimer=setTimeout(revealArtwork,850);
-      Promise.all(visibleArtwork.map(entry=>entry.artworkReady)).then(revealArtwork);
+      artworkTimer=setTimeout(revealArtwork,500);
+      Promise.race(visibleArtwork.map(entry=>entry.artworkReady)).then(revealArtwork);
     }
   }
   let keys = new Map(),
@@ -1310,6 +1321,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     invalidateReflection();
     const previousAspect=cam.aspect;
     cam.aspect = w / h;
+    if(!onMove && compact && Math.abs(previousAspect-cam.aspect)>.01)cam.fov=visitorFov(cam.aspect);
     cam.updateProjectionMatrix();
     if(tour){
       if(Math.abs(previousAspect-cam.aspect)>.01){

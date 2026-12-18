@@ -1,8 +1,8 @@
 import {experience} from "./experience.js?v=museum99";
 import {lobbyId} from "./lobby-walls.js?v=lobby93";
 import {relatedSections,wing} from "./sections.js?v=studio85";
-import {lobbyPage} from "./lobby-page.js?v=corner103";
-import {visitorGuide} from "./visitor-controls.js?v=corner103";
+import {lobbyPage} from "./lobby-page.js?v=entry104";
+import {visitorGuide} from "./visitor-controls.js?v=entry104";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=sync92";
 
 const $ = (id) => document.getElementById(id),
@@ -120,6 +120,7 @@ function leave(entireFullscreen=false) {
   seq++;
   disposeViewer();
   $("stage").replaceChildren();
+  $("roomWait").hidden=true;
   $("visit").hidden = true;
   document.querySelector(".hero").hidden = false;
   $("music").pause();
@@ -251,7 +252,9 @@ async function enter(workId,throughDoor=false) {
     ...roomWorks.map((a, i) => new Option(a.title, i)),
   );
   document.querySelector(".hero").hidden = true;
-  $("stage").textContent = throughDoor ? "" : "正在開啟 3D 展廳…";
+  $("stage").replaceChildren();
+  $("roomWait").hidden=throughDoor;
+  if(!throughDoor)$("roomWait").querySelector("[role=status]").textContent=(roomName || current.title)+"載入中…";
   if(!throughDoor)$("stage").focus({preventScroll:true});
   function releaseDoor() {
     lobby.close();
@@ -259,7 +262,10 @@ async function enter(workId,throughDoor=false) {
     $("visit").inert=false;
   }
   try {
-    let { gallery } = await loadRoomRenderer();
+    // Paint the loading status before WebGL construction, even on a warm cache.
+    const [{gallery}]=await Promise.all([loadRoomRenderer(),
+      new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))]);
+
     if (n === seq)
       viewer = gallery(
         $("stage"),
@@ -273,6 +279,7 @@ async function enter(workId,throughDoor=false) {
         }, undefined, throughDoor, !privatePreview,
       );
     if (n === seq && viewer) {
+      if(!throughDoor)viewer.ready.then(()=>{if(n===seq)$("roomWait").hidden=true;});
       $("startRoomTour").disabled=!roomWorks.some(a=>a.guide?.include!==false);
       $("nextStop").hidden=roomWorks.length<2;
       if(target && invitedUrl!==location.href)viewer.select(roomWorks.indexOf(target));
@@ -288,6 +295,7 @@ async function enter(workId,throughDoor=false) {
           $("nextStop").hidden=true;
           if(museumTrip || !$("tourBar").hidden){viewer?.endTour();finishTourPresentation();}
           if(throughDoor)releaseDoor();
+          $("roomWait").hidden=true;
           notice=offerCatalogue("3D 畫面暫停，正在等待圖形服務恢復。");
         }
       },{signal});
@@ -321,6 +329,7 @@ async function enter(workId,throughDoor=false) {
     if(museumTrip)finishTourPresentation();
     if(throughDoor)releaseDoor();
     $("stage").replaceChildren();
+    $("roomWait").hidden=true;
     offerCatalogue("此裝置暫時無法開啟 3D 展廳。");
     console.error(e);
   }
@@ -622,7 +631,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden)syncLobby(
 let collectionReady=false;
 const doors=[];
 let incomingDoor;
-function loadRoomRenderer() {return import("./gallery.js?v=corner103");}
+function loadRoomRenderer() {return import("./gallery.js?v=entry104");}
 const lobby=lobbyPage(door=>{
   incomingDoor=door;
   openRoom(door.show,door.room);
@@ -665,7 +674,7 @@ function displayShow(show,room,work,catalogue) {
   const throughDoor=Boolean(incomingDoor && incomingDoor.show.id===show.id &&
     (!room || incomingDoor.room===room) && !work && !catalogue);
   incomingDoor=null;
-  if(throughDoor)$("portalWait").querySelector("[role=status]").textContent="正在開啟"+(room || show.title);
+  if(throughDoor)$("portalWait").querySelector("[role=status]").textContent=(room || show.title)+"載入中…";
   const expanded=throughDoor ? lobby.hold() : lobby.close();
   $("hallEntrance").hidden=!throughDoor;
   $("entranceLink").removeAttribute("aria-current");
@@ -719,18 +728,17 @@ async function applyRoute() {
   if(!Array.isArray(show.works)){
     if(!catalogueAnchor && params.get("view")!=="works")loadRoomRenderer().catch(()=>{});
     const fromLobby=Boolean(incomingDoor);
-    const label=fromLobby ? $("portalWait").querySelector("[role=status]") : $("stage");
-    const loading="正在開啟"+(params.get("room") || show.title);
-    const showProgress=text=>{
-      if(fromLobby || !label.querySelector("canvas"))label.textContent=text;
-    };
+    const wait=fromLobby ? $("portalWait") : $("roomWait");
+    const loading=(params.get("room") || show.title)+"載入中…";
+    if(!fromLobby && !catalogueAnchor && params.get("view")!=="works")wait.hidden=false;
+    const showProgress=text=>{wait.querySelector("[role=status]").textContent=text;};
     showProgress(loading);
     if(fromLobby)lobby.hold();
     const request=new AbortController();
     roomRequest=request;
     try {
       const result=await fetchShow(publicDirectory,show,request.signal,(received,total)=>{
-        if(!request.signal.aborted && lastRoute===target)showProgress(loading+" · "+Math.round(received/total*100)+"%");
+        if(total>0 && received<total && !request.signal.aborted && lastRoute===target)showProgress(loading+" "+Math.floor(received/total*100)+"%");
       });
       if(request.signal.aborted || location.href!==target || lastRoute!==target)return;
       if(result.directory)installDirectory(result.directory);

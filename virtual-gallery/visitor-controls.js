@@ -70,6 +70,12 @@ export function visitorGuide(getView,startTour) {
     room:["走到作品面前","點作品走近欣賞。輕點空牆可叫出觀賞點，「選單」裡的「視角與速度」可直接改變觀看角度。"],
     catalogue:["從作品清單出發","選擇展覽，點「進入 3D 展廳」開始參觀。"]
   };
+  const hints={
+    grounds:"拖曳環顧，點「進入大廳」入館。",
+    lobby:"拖曳環顧，點廳牌選擇展廳。",
+    room:"拖曳環顧，點作品靠近欣賞。",
+    catalogue:"選擇展覽，點「進入 3D 展廳」。"
+  };
   let opener=null, refreshTimer, lastZone;
   function sync() {
     const {zone,controller,tourAvailable}=getView();
@@ -78,6 +84,7 @@ export function visitorGuide(getView,startTour) {
     byId("guideTour").hidden=zone==="catalogue";
     if(zone!==lastZone){
       const [title,tip]=steps[zone];
+      byId("welcomeHint").textContent=hints[zone];
       byId("guideStep").textContent=title;
       byId("guideDirection").textContent=tip;
       lastZone=zone;
@@ -171,6 +178,12 @@ export function visitorGuide(getView,startTour) {
     if(dialog.open)return;
     closeQuick();
     opener=button;
+    const welcome=!button;
+    dialog.classList.toggle("welcome",welcome);
+    dialog.setAttribute("aria-describedby",welcome?"welcomeHint":"guideDirection");
+    byId("welcomeHint").hidden=!welcome;
+    byId("guideHeading").textContent=welcome?"虛擬美術館":"參觀操作指引";
+    byId("guideTour").textContent=welcome?"自動導覽":"全螢幕自動導覽";
     settings.open=adjust;
     const full=document.fullscreenElement;
     (full && full!==document.documentElement ? full : document.body).append(dialog);

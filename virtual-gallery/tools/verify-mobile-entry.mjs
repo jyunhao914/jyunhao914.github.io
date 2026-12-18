@@ -1,0 +1,53 @@
+// Usage: node tools/verify-mobile-entry.mjs http://127.0.0.1:19000/virtual-gallery/ webkit
+import {chromium,webkit,devices} from "playwright";
+import assert from "node:assert/strict";
+const [base,engine="chromium"]=process.argv.slice(2);
+const ios=engine==="webkit";
+const browser=ios?await webkit.launch():await chromium.launch({channel:"chrome"});
+try{
+  const page=await browser.newPage(ios?devices["iPhone 13"]:devices["Pixel 5"]);
+  const errors=[];
+  page.on("pageerror",e=>errors.push(e.message));
+  const q=s=>page.locator(s);
+  await page.goto(base+"?v=entry104&entry=lobby",{waitUntil:"domcontentloaded"});
+  await q("#visitorGuide[open] #welcomeHint").waitFor();
+  assert(await q(".guide-steps").isHidden() && await q("#guideSettings").isHidden());
+  await q("#lobbyStage .walk-stick").waitFor();
+  await q("#guideDone").tap();
+  await q("#lobbyDirectory").tap();
+  await q('[data-show="calligraphy"]').waitFor();
+  await page.evaluate(()=>{
+    const wait=document.getElementById("portalWait"),v=document.getElementById("visit");
+    const timings=window.timings={};
+    document.querySelector('[data-show="calligraphy"]').addEventListener("click",()=>timings.start=performance.now(),true);
+    const watch=new MutationObserver(()=>{
+      if(!wait.hidden && !timings.message){
+        timings.message=performance.now();
+        timings.label=wait.innerText;
+      }
+      if(!v.hidden&&!v.inert && v.querySelector("canvas")){
+        timings.ready=performance.now();watch.disconnect();
+      }
+    });
+    watch.observe(document.body,{attributes:true,childList:true,subtree:true});
+  });
+  await q('[data-show="calligraphy"]').tap();
+  await q("#visit:not([inert]) #stage .walk-stick").waitFor();
+  const {start,message,label,ready}=await page.evaluate(()=>window.timings);
+  assert.match(label,/載入中/);
+  assert(message>=start && message<ready && message-start<400);
+  assert(await q("#portalWait").isHidden());
+  console.log(engine,"click to loading state",Math.round(message-start),"ms, interactive",Math.round(ready-start),"ms");
+  // Delay the renderer to verify that a direct URL also shows feedback.
+  await page.route("**/gallery.js?*",async route=>{
+    await new Promise(resolve=>setTimeout(resolve,900));
+    await route.continue();
+  });
+  await page.goto(base+"?v=entry104#ink-hall",{waitUntil:"commit"});
+  await q("#roomWait:visible").filter({hasText:"載入中"}).waitFor();
+  await q("#stage .walk-stick").waitFor();
+  await q("#roomWait").waitFor({state:"hidden"});
+  assert(await q("#visitorGuide").isHidden());
+  assert.deepEqual(errors,[]);
+  console.log(engine,"PASS welcome, room feedback and direct visit");
+}finally{await browser.close()}

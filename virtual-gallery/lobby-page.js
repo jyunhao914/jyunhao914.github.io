@@ -4,7 +4,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
   const panel=el("lobbyDirectoryPanel"), directory=el("lobbyDirectory"), message=el("lobbyMessage");
   const enter=el("lobbyEnterDoor"), expand=el("lobbyExpand"), home=el("lobbyHome"), retry=el("lobbyRetry");
   let scene, sceneEvents, generation=0, active=false, unavailable=false, fallbackFull=false, quietTimer, zone="grounds";
-  let works=[],previewWork,rooms=[], directoryState="loading", pointer, crossing=false, waitTimer, blend, pendingEntry=false;
+  let works=[],previewWork,rooms=[], directoryState="loading", pointer, crossing=false, blend, pendingEntry=false;
   let hintTimer, reminded=false, arrivalRoute=null, lastBearing="";
   function arrivalHint(){
     if(!active || zone!=="lobby" || !scene || reminded || document.querySelector("dialog[open]"))return;
@@ -114,6 +114,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     document.body.dataset.zone=zone;
     entrance.dataset.zone=zone;
     const outside=zone==="grounds";
+    if(!outside && scene && !navigator.connection?.saveData)prepareRoom();
     enter.hidden=!outside || unavailable;
     el("entranceTitle").textContent=outside ? "美術館園區" : "展場大廳";
     stage.setAttribute("aria-label",outside ? "可步行的美術館園區" : "可步行的 3D 展場大廳");
@@ -146,6 +147,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     enter.querySelector("span").textContent="瀏覽展廳";
     enter.setAttribute("aria-label","開啟選單");
     el("lobbyGrounds").hidden=true;
+    delete message.dataset.loading;
     message.textContent="此裝置可從選單選擇展覽。";
     message.hidden=false;
     if(rooms.length)el("hallStatus").textContent="請從選單選擇展廳。";
@@ -173,10 +175,11 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
     enter.querySelector("span").textContent="進入大廳";
     enter.setAttribute("aria-label","進入展場大廳");
     el("lobbyGrounds").disabled=true;
-    message.textContent=startZone==="lobby" ? "正在開啟展場大廳…" : "正在開啟戶外園區…";message.hidden=false;
+    message.dataset.loading="";
+    message.textContent=startZone==="lobby" ? "大廳載入中…" : "戶外園區載入中…";message.hidden=false;
     el("lobbyHint").hidden=true;
     try {
-      const {createLobby}=await import("./lobby.js?v=corner103");
+      const {createLobby}=await import("./lobby.js?v=entry104");
       if(!active || version!==generation)return;
       const signs=rooms.map(({title,room,show})=>({title,room,showId:show.id}));
       scene=createLobby(stage,signs,index=>{
@@ -205,6 +208,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
       enter.disabled=false;
       el("lobbyGrounds").disabled=false;
       message.hidden=true;
+      if(zone==="lobby" && !navigator.connection?.saveData)prepareRoom();
       el("lobbyHint").hidden=false;
       arrivalHint();
       if(panel.open)scene.setPaused(true);
@@ -215,7 +219,6 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
   }
   retry.onclick=()=>{unavailable=false;panel.close();start(zone);};
   function resetCrossing() {
-    clearTimeout(waitTimer);
     blend?.cancel();
     blend=null;
     crossing=false;
@@ -263,11 +266,10 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone) {
       scene?.setPaused(true);
       stage.inert=true;
       entrance.classList.add("portal-outgoing");
-      waitTimer=setTimeout(()=>{if(crossing)el("portalWait").hidden=false;},900);
+      el("portalWait").hidden=false;
       return fallbackFull;
     },
     async revealRoom() {
-      clearTimeout(waitTimer);
       el("portalWait").hidden=true;
       entrance.classList.add("portal-blending");
       const duration=matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 140;

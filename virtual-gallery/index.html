@@ -5,7 +5,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1,viewport-fit=cover"
   /><title>美術館園區｜虛擬策展工作室</title
-  ><link rel="stylesheet" href="style.css?v=dial101" />
+  ><link rel="stylesheet" href="style.css?v=entry104" />
   <link rel="stylesheet" href="museum.css?v=dial101">
   <link rel="stylesheet" href="typography.css?v=hall34">
   <header>
@@ -31,8 +31,8 @@
           </button>
         </div>
       </div>
-      <p id="lobbyMessage" role="status">正在開啟戶外園區…</p>
-      <div id="portalWait" hidden><span role="status">正在準備展廳</span><button type="button" id="portalBack">返回大廳</button></div>
+      <p id="lobbyMessage" data-loading role="status">戶外園區載入中…</p>
+      <div id="portalWait" hidden><span role="status">展廳載入中…</span><button type="button" id="portalBack">返回大廳</button></div>
       <button type="button" id="lobbyEnterDoor" aria-label="進入展場大廳">
         <span>進入大廳</span><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
       </button>
@@ -73,7 +73,8 @@
       </div>
     </article>
     <section id="visit" class="immersive controls-idle" aria-label="3D 展廳" hidden>
-      <div id="stage" tabindex="-1" aria-label="可行走的 3D 展廳">正在開啟 3D 展廳…</div>
+      <div id="stage" tabindex="-1" aria-label="可行走的 3D 展廳"></div>
+      <div id="roomWait" hidden><span role="status">展廳載入中…</span></div>
       <button type="button" id="tourLaunch" hidden>開始全螢幕導覽</button>
       <button type="button" id="visitMenuShortcut" tabindex="-1" aria-controls="visitMenu">開啟展廳選單</button>
       <div class="museum-head">
@@ -184,6 +185,7 @@
   </dialog>
   <dialog id="visitorGuide" aria-labelledby="guideHeading" aria-describedby="guideDirection">
     <h2 id="guideHeading">參觀操作指引</h2>
+    <p id="welcomeHint" hidden></p>
     <dl class="guide-steps">
       <dt id="guideStep">從戶外入館</dt><dd id="guideDirection">點入口前的「進入大廳」，沿步道走進室內。</dd>
       <dt>移動與轉身</dt>
@@ -274,16 +276,28 @@
       if(!direct && !preview && new URLSearchParams(location.search).get("entry")==="lobby"){
         entrance.dataset.zone="lobby";
         document.getElementById("lobbyEnterDoor").hidden=true;
-        document.getElementById("lobbyMessage").textContent="正在開啟展場大廳…";
+        document.getElementById("lobbyMessage").textContent="大廳載入中…";
       }
-      if(preview || direct && new URLSearchParams(location.search).get("view")!=="works") {
+      const visiting=new URLSearchParams(location.search).get("view")!=="works";
+      if(visiting && !["#works","#exhibits"].includes(location.hash)){
+        // Start the two shared WebGL dependencies in parallel with the first route.
+        for(const href of ["./vendor/three.core.js","./vendor/three.module.js"]){
+          const link=document.createElement("link");
+          link.rel="modulepreload";link.href=href;document.head.append(link);
+        }
+      }
+      if(preview || direct && visiting) {
         document.getElementById("hallEntrance").hidden=true;
         visit.hidden=false;
+        document.getElementById("roomWait").hidden=false;
+        const preload=document.createElement("link");
+        preload.rel="modulepreload";preload.href="./gallery.js?v=entry104";
+        document.head.append(preload);
         stage.focus({preventScroll:true});
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=corner103";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=entry104";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -327,5 +341,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=garden84"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=corner103"></script>
+  <script type="module" src="app.js?v=entry104"></script>
 </html>

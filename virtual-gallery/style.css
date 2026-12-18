@@ -524,13 +524,27 @@ body:is(.in-lobby,.visiting) > :is(header,footer) {display:none}
 #visit[inert] :is(.museum-head,.reading-hud,.walk-pad) {opacity:0;visibility:hidden}
 #hallEntrance.portal-walking .walk-pad {opacity:.46}
 #hallEntrance.portal-walking.stick-active .walk-pad {opacity:1}
-#portalWait {
-  position:absolute;bottom:max(20px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
-  display:flex;align-items:center;gap:14px;white-space:nowrap;background:#23302de8;
-  color:#fff;padding:4px 6px 4px 14px;border-radius:4px;font-size:.875rem;
+#portalWait,#roomWait {
+  position:absolute;z-index:8;left:50%;top:50%;transform:translate(-50%,-50%);
+  display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100% - 28px);
+  background:#10231ff2;color:#fffaf0;box-shadow:0 3px 22px #0b141640;
+  padding:12px 18px;border:1px solid #fff9da52;border-radius:28px;
+  font-size:1rem;line-height:1.5;pointer-events:none;overflow-wrap:anywhere
 }
-#portalWait[hidden] {display:none}
-#portalWait button {min-height:40px;border:1px solid #fff6;color:inherit;background:transparent}
+#portalWait {padding:5px 6px 5px 17px}
+#portalWait button {
+  min-height:42px;flex:none;border:1px solid #fff4da55;color:inherit;
+  background:#ffffff12;border-radius:23px;pointer-events:auto;padding:0 12px
+}
+#portalWait::before,#roomWait::before,#lobbyMessage[data-loading]::before {
+  content:"";width:16px;height:16px;flex:none;border-radius:50%;
+  border:2px solid #fffaed50;border-top-color:#f4d598;animation:loading-spin .85s linear infinite
+}
+#lobbyMessage[data-loading] {display:flex;align-items:center;gap:10px}
+@keyframes loading-spin {to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){
+  #portalWait::before,#roomWait::before,#lobbyMessage[data-loading]::before {animation:none}
+}
 .lobby-head {
   position:absolute;inset:0 0 auto;display:flex;align-items:center;justify-content:space-between;
   gap:12px;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 24px max(18px,env(safe-area-inset-left));
@@ -682,6 +696,19 @@ header nav a[aria-current="page"] {box-shadow:inset 0 -2px #26445a;font-weight:6
 }
 #visitorGuide::backdrop {background:#11212676}
 #visitorGuide h2 {margin:0 0 1.1rem;font-weight:750;line-height:1.45}
+#visitorGuide.welcome {
+  width:min(21rem,calc(100vw - 36px));padding:24px;text-align:center;
+  color:#243935;background:#faf9f3;border-radius:18px;border:1px solid #fffdf3;
+}
+#visitorGuide.welcome h2 {letter-spacing:.08em!important;
+  font-size:1.32rem!important;margin:0;font-weight:650}
+#visitorGuide.welcome :is(.guide-steps,.guide-reopen,#guideSettings){display:none}
+#visitorGuide.welcome #welcomeHint {margin:8px 0 20px;line-height:1.6;font-size:.95rem;color:#455751}
+#visitorGuide.welcome .guide-actions {display:flex;gap:10px}
+#visitorGuide.welcome .guide-actions button {flex:1;border-radius:24px;padding:0 7px}
+#visitorGuide.welcome #guideDone {background:#1e413a;font-weight:600}
+#visitorGuide.welcome .guide-actions button:focus-visible {outline:2px solid #8a7953;outline-offset:3px}
+#visitorGuide.welcome #guideTour {color:#24443a}
 .guide-steps {margin:0}
 .guide-steps dt {font-weight:700;margin-top:.8rem}
 .guide-steps dd {margin:.2rem 0 0;line-height:1.55;color:#374b51}
