@@ -5,7 +5,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1,viewport-fit=cover"
   /><title>美術館園區｜虛擬策展工作室</title
-  ><link rel="stylesheet" href="style.css?v=move109" />
+  ><link rel="stylesheet" href="style.css?v=size110" />
   <link rel="stylesheet" href="museum.css?v=dial101">
   <link rel="stylesheet" href="typography.css?v=hall34">
   <header>
@@ -214,24 +214,31 @@
             <button type="button" data-pace="5">快走</button><button type="button" data-pace="12">最快</button>
           </div>
         </div>
+        <div class="idle-setting">
+          <span id="dialSizeLabel">控制盤大小</span>
+          <div class="size-options" role="group" aria-labelledby="dialSizeLabel">
+            <button type="button" data-dial-size="small">小</button>
+            <button type="button" data-dial-size="medium">中</button>
+            <button type="button" data-dial-size="large">大</button>
+          </div>
+          <label for="controlLayout">控制配置</label>
+          <select id="controlLayout"><option value="dial">圖示與文字</option><option value="compact">只顯示圖示</option><option value="split">雙手分區（含視角鍵）</option></select>
+          <label for="controlsDelay">閒置隱藏</label>
+          <select id="controlsDelay" aria-label="下方控制鍵隱藏時間">
+            <option value="3" selected>3 秒後隱藏</option>
+            <option value="5">5 秒後隱藏</option><option value="10">10 秒後隱藏</option>
+            <option value="15">15 秒後隱藏</option><option value="30">30 秒後隱藏</option>
+            <option value="60">60 秒後隱藏</option><option value="0">永不隱藏</option>
+            <option value="custom">自訂秒數</option>
+          </select>
+          <label id="customDelayRow" hidden>閒置秒數 <input id="customDelay" type="number" min="1" max="3600" inputmode="numeric" step="1" value="3"></label>
+        </div>
         <div><label for="eyeHeight">觀看高度 <output id="eyeValue" for="eyeHeight"></output></label>
           <input type="range" id="eyeHeight" min="18" max="300" step="1" value="160" disabled></div>
         <div><label for="eyePitch">抬頭與低頭 <output id="pitchValue" for="eyePitch"></output></label>
           <input type="range" id="eyePitch" min="-65" max="65" step="1" value="0" disabled></div>
         <div class="key-speed"><label for="keyboardSpeed">鍵盤行走速度 <output id="keyboardValue" for="keyboardSpeed"></output></label>
           <input type="range" id="keyboardSpeed" min=".5" max="12" step=".5" value="1"></div>
-        <div class="idle-setting">
-          <label for="controlLayout">控制配置</label>
-          <select id="controlLayout"><option value="dial">大字圓盤</option><option value="compact">精簡圖示</option><option value="split">雙手分區（含視角鍵）</option></select>
-          <label for="controlsDelay">閒置隱藏</label>
-          <select id="controlsDelay" aria-label="下方控制鍵隱藏時間">
-            <option value="5">5 秒後隱藏</option><option value="10">10 秒後隱藏</option>
-            <option value="15" selected>15 秒後隱藏</option><option value="30">30 秒後隱藏</option>
-            <option value="60">60 秒後隱藏</option><option value="0">永不隱藏</option>
-            <option value="custom">自訂秒數</option>
-          </select>
-          <label id="customDelayRow" hidden>閒置秒數 <input id="customDelay" type="number" min="1" max="3600" inputmode="numeric" step="1" value="15"></label>
-        </div>
       </div>
       <label class="guide-check"><input type="checkbox" id="showLandmarks" checked> 輕點空牆時短暫提示觀賞點</label>
     </details>
@@ -307,13 +314,13 @@
         visit.hidden=false;
         document.getElementById("roomWait").hidden=false;
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./gallery.js?v=move109";
+        preload.rel="modulepreload";preload.href="./gallery.js?v=size110";
         document.head.append(preload);
         stage.focus({preventScroll:true});
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=move109";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=size110";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -357,5 +364,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=garden84"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=move109"></script>
+  <script type="module" src="app.js?v=size110"></script>
 </html>

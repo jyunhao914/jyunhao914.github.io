@@ -863,14 +863,12 @@ header nav a[aria-current="page"] {box-shadow:inset 0 -2px #26445a;font-weight:6
    surrounding keys share its dimensions and leave the centre open. */
 #hallEntrance,#visit {
   --pad-left:max(16px,env(safe-area-inset-left));--pad-right:max(16px,env(safe-area-inset-right));
-  --pad-bottom:max(14px,env(safe-area-inset-bottom));--dial:clamp(178px,11rem,218px);
+  --pad-bottom:max(14px,env(safe-area-inset-bottom));--dial:var(--dial-size,136px);
   --pad-face:linear-gradient(150deg,#283c38f7,#101e20f5 78%);
   --pad-rim:inset 0 0 0 1.5px #ffefcc9e,0 3px 12px #080e1038;
 }
-@media(max-height:460px),(max-width:350px) {
-  #hallEntrance,#visit {--dial:156px}
-}
-body.compact-controls :is(#visit,#hallEntrance){--dial:134px}
+body[data-control-size=medium] {--dial-size:156px}
+body[data-control-size=large] {--dial-size:clamp(178px,11rem,218px)}
 :is(#stage,#lobbyStage) .walk-pad,#quickControls>#directNavigation .step-controls {
   position:absolute;left:var(--pad-left);bottom:var(--pad-bottom);width:var(--dial);height:var(--dial);
   border-radius:50%;pointer-events:none;
@@ -916,7 +914,8 @@ body.right-hand #quickControls>#directNavigation .step-controls {left:auto;right
 #directNavigation #turnWest {grid-area:west;--bearing:-90deg}
 #directNavigation #turnEast {grid-area:east;--bearing:90deg}
 #directNavigation #stepBack {grid-area:back;--bearing:180deg}
-#quickControls>#directNavigation .move-dial button b {font-size:clamp(1.0625rem,calc(var(--dial) * .10),1.25rem)!important}
+#quickControls>#directNavigation .move-dial svg {width:min(24px,calc(var(--dial)*.14));height:min(24px,calc(var(--dial)*.14))}
+#quickControls>#directNavigation .move-dial button b {font-size:clamp(.9375rem,calc(var(--dial) * .10),1.25rem)!important}
 #directNavigation .move-dial button>span {
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;pointer-events:none
 }
@@ -965,7 +964,7 @@ body.compact-controls #quickControls>#directNavigation .move-dial svg {width:27p
   background:linear-gradient(to right,#f8d598 var(--level),#ffffff40 var(--level));
 }
 /* Optional two-hand layout. Mirror both groups together. */
-body.split-controls :is(#visit,#hallEntrance) {--dial:min(164px,50vw)}
+body.split-controls :is(#visit,#hallEntrance) {--dial:min(var(--dial-size,136px),calc(100vw - var(--pad-left) - var(--pad-right) - 120px))}
 body.split-controls #quickControls>#directNavigation .step-controls {
   left:var(--pad-left);right:var(--pad-right);width:auto;--move-x:calc(var(--dial)/2);--view-x:calc(100% - 56px);
 }
@@ -998,9 +997,10 @@ body.split-controls #quickControls #pitchFeedback {left:var(--view-x)}
 #quickNavSlot #pitchDown{order:2}
 #quickNavSlot #raiseEye{order:3}
 #quickNavSlot #lowerEye{order:4}
+#viewAdjustFields .size-options {display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
 #viewAdjustFields .pace-options {display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:0 0 12px}
-#viewAdjustFields .pace-options button {padding:0;min-height:44px;border:1px solid currentColor;border-radius:9px;color:inherit;background:transparent;font-weight:600}
-#viewAdjustFields .pace-options button[aria-pressed=true] {color:#172725;background:#ffda84;border-color:#ffda84}
+#viewAdjustFields :is(.pace-options,.size-options) button {padding:0;min-height:44px;border:1px solid currentColor;border-radius:9px;color:inherit;background:transparent;font-weight:600}
+#viewAdjustFields :is(.pace-options,.size-options) button[aria-pressed=true] {color:#172725;background:#ffda84;border-color:#ffda84}
 #quickPanel .quick-head {position:sticky;top:-8px;background:#1c3337;padding:0 12px;margin:-8px -12px 8px;z-index:1}
 #quickPanel {scroll-padding-top:50px}
 #quickPanel #quickClose {color:#ffdfa0;font-weight:600}

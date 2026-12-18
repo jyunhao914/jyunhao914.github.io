@@ -1,8 +1,8 @@
 import {experience} from "./experience.js?v=museum99";
 import {lobbyId} from "./lobby-walls.js?v=lobby93";
 import {relatedSections,wing} from "./sections.js?v=studio85";
-import {lobbyPage} from "./lobby-page.js?v=move109";
-import {visitorGuide} from "./visitor-controls.js?v=move109";
+import {lobbyPage} from "./lobby-page.js?v=size110";
+import {visitorGuide} from "./visitor-controls.js?v=size110";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=speed105";
 
 const $ = (id) => document.getElementById(id),
@@ -631,7 +631,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden)syncLobby(
 let collectionReady=false;
 const doors=[];
 let incomingDoor;
-function loadRoomRenderer() {return import("./gallery.js?v=move109");}
+function loadRoomRenderer() {return import("./gallery.js?v=size110");}
 // Reuse a small public wall response only for its own directory revision.
 // A directory refresh creates new row objects, so stale arrivals cannot replace new shows.
 const preparedWalls=new WeakMap();

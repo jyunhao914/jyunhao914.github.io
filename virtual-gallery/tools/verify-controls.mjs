@@ -11,16 +11,26 @@ try{
   page.on("pageerror",e=>errors.push(e.message));
   await page.addInitScript(()=>{
     const key="virtual-gallery.visitor-controls";
-    if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify({welcomed:true}));
+    // Older versions saved even untouched speed and delay defaults.
+    if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify({
+      welcomed:true,joystick:1,controlsDelay:15,keyboard:4
+    }));
   });
   const get=q=>page.locator(q);
   const click=q=>phone ? get(q).tap() : get(q).click();
   const wait=t=>page.waitForTimeout(t);
   const bar="#quickControls>#directNavigation .step-controls";
   const opacity=()=>get(bar).evaluate(el=>Number(getComputedStyle(el).opacity));
-  await page.goto(base+"?v=move109#calligraphy",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?v=size110#calligraphy",{waitUntil:"domcontentloaded"});
   await get(bar).waitFor();
-  async function checkDial(side,layout="dial"){
+  const sizeButton=size=>'[data-dial-size="'+size+'"]';
+  async function checkDial(side,layout="dial",size="small"){
+    const diameter={small:136,medium:156,large:178}[size];
+    const dial=await get(bar+" .move-dial").boundingBox();
+    assert.equal(dial.width,diameter);
+    assert.equal(dial.height,diameter);
+    assert.equal(await get(sizeButton(size)).getAttribute("aria-pressed"),"true");
+    assert.equal(await get('[data-dial-size][aria-pressed="true"]').count(),1);
     const hits=await page.locator("#stage .walk-stick, #lobbyStage .walk-stick, "+bar+" button").evaluateAll(nodes=>nodes.flatMap(el=>{
       const label=el.querySelector("b");
       const target=el.querySelector("span:not(.walk-knob)")||el;
@@ -50,10 +60,10 @@ try{
   assert.equal(await get("#quickToggle").count(),0);
   await page.mouse.move(120,240);
   assert.equal(await opacity(),1);
-  await wait(7000);
+  await wait(1500);
   const midway=await opacity();
   assert(midway<1 && midway>.2);
-  await wait(7300);
+  await wait(900);
   assert(await get(bar).isVisible() && await opacity()>0);
   await wait(1100);
   assert(await get(bar).isHidden() && await get("#stage .walk-pad").isHidden());
@@ -68,8 +78,16 @@ try{
     await get("#quickPanel").waitFor();
   }
   await settings("#menuButton");
-  assert.equal(await get("#controlsDelay").inputValue(),"15");
+  assert.equal(await get("#controlsDelay").inputValue(),"3");
   assert.equal(await get("#joystickSpeed").inputValue(),"2.5");
+  assert.equal(await get('[data-pace="2.5"]').getAttribute("aria-pressed"),"true");
+  assert.equal(await get("#keyboardSpeed").inputValue(),"4");
+  for(const size of ["medium","large"]){
+    await click(sizeButton(size));
+    await click("#quickClose");
+    await checkDial("left","dial",size);
+    await settings("#menuButton");
+  }
   await click('[data-pace="12"]');
   assert.equal(await get("#joystickSpeed").inputValue(),"12");
   assert.equal(await get('[data-pace="12"]').getAttribute("aria-pressed"),"true");
@@ -80,21 +98,21 @@ try{
   }
   await get("#controlLayout").selectOption("compact");
   await get("#controlsDelay").selectOption("custom");
-  await get("#customDelay").fill("3");
+  await get("#customDelay").fill("4");
   await click("#quickClose");
   await page.reload({waitUntil:"domcontentloaded"});
   await get(bar).waitFor();
-  await checkDial("left","compact");
+  await checkDial("left","compact","large");
   assert.equal(await get("#joystickSpeed").inputValue(),"12");
   const r=await get("#turnWest span").boundingBox();
   await page.mouse.move(r.x+r.width/2,r.y+r.height/2);
   await page.mouse.down();
   await get("#turnWest.is-pressed").waitFor();
   await get("#movementFeedback").filter({hasText:"左轉"}).waitFor();
-  await wait(3600);
+  await wait(4600);
   assert.equal(await opacity(),1);
   await page.mouse.up();
-  await wait(3550);
+  await wait(4550);
   assert(await get("#movementFeedback").isHidden());
   assert.equal(await get(".is-pressed").count(),0);
   assert(await get(bar).isHidden());
@@ -102,21 +120,23 @@ try{
   else await page.mouse.wheel(0,-10);
   await get(bar).waitFor();
   assert.equal(await opacity(),1);
-  await page.goto(base+"?v=move109",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?v=size110",{waitUntil:"domcontentloaded"});
   await get(bar).waitFor();
   assert.equal(await get("#lobbyDirectory").getAttribute("aria-label"),"選單");
   await settings("#lobbyDirectory");
-  assert.equal(await get("#customDelay").inputValue(),"3");
+  assert.equal(await get("#controlsDelay").inputValue(),"custom");
+  assert.equal(await get("#customDelay").inputValue(),"4");
   await get("#controlsDelay").selectOption("0");
   await get("#controlLayout").selectOption("split");
+  await click(sizeButton("medium"));
   await click("#quickPanel summary");
   await click("#hand");
   await click("#quickClose");
-  await checkDial("right","split");
+  await checkDial("right","split","medium");
   await click("#lobbyEnterDoor");
   await get('#hallEntrance[data-zone="lobby"]').waitFor();
   await wait(4100);
-  await checkDial("right","split");
+  await checkDial("right","split","medium");
   assert.equal(await opacity(),1);
   await settings("#lobbyDirectory");
   assert.equal(await get("#controlsDelay").inputValue(),"0");
@@ -127,7 +147,7 @@ try{
   await get("#pitchFeedback").filter({hasText:"°"}).waitFor();
   await page.reload({waitUntil:"domcontentloaded"});
   await get(bar).waitFor();
-  await checkDial("right","split");
+  await checkDial("right","split","medium");
   assert.deepEqual(errors,[]);
-  console.log(engine,"PASS dial, compact, split, 12x, tilt and height, feedback, 15s fade, wake, persisted custom delay, hold, never hide, grounds, lobby and room");
+  console.log(engine,"PASS legacy defaults, three sizes, dial, compact, split, 12x, tilt and height, feedback, 3s fade, wake, persisted custom delay, hold, never hide, grounds, lobby and room");
 }finally{await browser.close();}

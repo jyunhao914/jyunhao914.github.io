@@ -1,14 +1,20 @@
 import {directNavigation,heldSpeed} from "./direct-navigation.js?v=move109";
 const storageKey="virtual-gallery.visitor-controls";
-const defaults={keyboard:1,joystick:2.5,controlsDelay:15,layout:"dial",landmarks:true,welcomed:false};
+const defaults={keyboard:1,joystick:2.5,controlsDelay:3,dialSize:"small",layout:"dial",landmarks:true,welcomed:false};
 export const preferences={...defaults};
 try {
   const saved=JSON.parse(localStorage.getItem(storageKey) || "{}");
+  // Before size selection, dismissing the welcome hint also saved the old
+  // pace and 15-second timeout. Adopt the new defaults once for those profiles.
+  const legacy=saved?.dialSize===undefined;
+  if(["small","medium","large"].includes(saved?.dialSize))preferences.dialSize=saved.dialSize;
   for(const name of ["keyboard","joystick"]) {
+    if(legacy && name==="joystick")continue;
     if(Number.isFinite(saved?.[name]))preferences[name]=Math.max(.5,Math.min(12,saved[name]));
   }
   if(["split","compact"].includes(saved?.layout))preferences.layout=saved.layout;
-  if(Number.isInteger(saved?.controlsDelay) && saved.controlsDelay>=0 && saved.controlsDelay<=3600)
+  if(Number.isInteger(saved?.controlsDelay) && saved.controlsDelay>=0 && saved.controlsDelay<=3600 &&
+     !(legacy && saved.controlsDelay===15))
     preferences.controlsDelay=saved.controlsDelay;
   for(const name of ["welcomed","landmarks"]) {
     if(typeof saved?.[name]==="boolean")preferences[name]=saved[name];
@@ -31,6 +37,18 @@ export function visitorGuide(getView,startTour) {
   const direct=directNavigation(getView,()=>preferences.joystick,()=>preferences.controlsDelay);
   const delay=byId("controlsDelay"), seconds=byId("customDelay");
   const layout=byId("controlLayout");
+  const sizes=fields.querySelectorAll("[data-dial-size]");
+  function displaySize(){
+    document.body.dataset.controlSize=preferences.dialSize;
+    for(const button of sizes)button.setAttribute("aria-pressed",String(button.dataset.dialSize===preferences.dialSize));
+  }
+  displaySize();
+  for(const button of sizes)button.onclick=()=>{
+    preferences.dialSize=button.dataset.dialSize;
+    displaySize();
+    save();
+    direct.hint();
+  };
   layout.value=preferences.layout;
   applyLayout();
   function applyLayout(){
