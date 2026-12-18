@@ -2,6 +2,7 @@
 export function lobbyPage(enterRoom,prepareRoom,recordZone,music) {
   const el=id=>document.getElementById(id), entrance=el("hallEntrance"), stage=el("lobbyStage");
   const panel=el("lobbyDirectoryPanel"), directory=el("lobbyDirectory"), message=el("lobbyMessage");
+  const stereoBack=el("stereoBack");
   const enter=el("lobbyEnterDoor"), expand=el("lobbyExpand"), home=el("lobbyHome"), retry=el("lobbyRetry");
   let scene, sceneEvents, generation=0, active=false, unavailable=false, fallbackFull=false, quietTimer, zone="grounds";
   let works=[],previewWork,rooms=[], directoryState="loading", pointer, crossing=false, blend, pendingEntry=false;
@@ -89,9 +90,13 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music) {
     stage.querySelector("canvas")?.focus({preventScroll:true});
   };
   stage.addEventListener("lobbyblanktap",reveal);
+  stereoBack.onclick=()=>{music.close();scene?.leaveStereo();};
   entrance.addEventListener("keydown",e=>{
     if(e.key==="Tab")reveal();
     if(e.key==="Escape" && music.open){e.preventDefault();e.stopPropagation();music.close(true);return;}
+    if(e.key==="Escape" && !stereoBack.hidden && !panel.open){
+      e.preventDefault();e.stopPropagation();scene?.leaveStereo();return;
+    }
     if(e.key==="Escape" && fallbackFull && !panel.open){fallbackFull=false;syncFullscreen();}
   },true);
   stage.addEventListener("pointerdown",e=>{
@@ -179,7 +184,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music) {
     message.textContent=startZone==="lobby" ? "大廳載入中…" : "戶外園區載入中…";message.hidden=false;
     el("lobbyHint").hidden=true;
     try {
-      const {createLobby}=await import("./lobby.js?v=audio113");
+      const {createLobby}=await import("./lobby.js?v=stereo114");
       if(!active || version!==generation)return;
       const signs=rooms.map(({title,room,show})=>({title,room,showId:show.id}));
       scene=createLobby(stage,signs,index=>{
@@ -189,6 +194,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music) {
           if(zone!==value)recordZone(value);
           setZone(value);
         },onDirectory:showDirectory,onEntranceBearing:entranceBearing,
+        onStereoFocus:focused=>{stereoBack.hidden=!focused;},
         onTravel:(walking,arrived)=>{
           if(walking)music.close();
           entrance.classList.toggle("portal-walking",walking);

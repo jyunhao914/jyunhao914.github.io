@@ -8,7 +8,7 @@
   ><link rel="stylesheet" href="style.css?v=studio112" />
   <link rel="stylesheet" href="museum.css?v=dial101">
   <link rel="stylesheet" href="typography.css?v=hall34">
-  <link rel="stylesheet" href="lobby-music.css?v=audio113">
+  <link rel="stylesheet" href="lobby-music.css?v=stereo114">
   <header>
     <strong>虛擬策展工作室</strong>
     <nav aria-label="參觀導覽"><a id="entranceLink" href="./">美術館園區</a><a id="worksLink" href="#works" hidden>展出作品</a></nav>
@@ -36,6 +36,10 @@
           </button>
         </div>
       </div>
+      <button type="button" id="stereoBack" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6v2"/></svg>
+        返回原位
+      </button>
       <aside id="lobbyMusicPanel" aria-label="背景音樂" hidden>
         <div class="music-heading">
           <div class="music-choice">
@@ -327,7 +331,7 @@
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=audio113";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=stereo114";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -371,5 +375,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=garden84"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=audio113"></script>
+  <script type="module" src="app.js?v=stereo114"></script>
 </html>

@@ -1,5 +1,5 @@
-import {lobbyId} from "../lobby-walls.js?v=lobby93";
-import {hasExhibitionContent} from "./publication.js?v=studio112";
+import {lobbyId} from "../lobby-walls.js?v=stereo114";
+import {hasExhibitionContent} from "./publication.js?v=stereo114";
 
 const labels = {
   checking: "讀取上架狀態中", draft: "隱藏", archived: "已隱藏",

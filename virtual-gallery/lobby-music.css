@@ -1,4 +1,24 @@
 /* Only the controls move. Opening them never resizes the 3D view. */
+#hallEntrance #stereoBack:not([hidden]) {
+  position:absolute;left:50%;transform:translateX(-50%);bottom:max(18px,env(safe-area-inset-bottom));
+  z-index:6;display:inline-flex;align-items:center;gap:8px;min-height:44px;
+  padding:0 17px;color:#fffaf0;background:#161e20de;border:1px solid #f1d9a369;
+  border-radius:2rem;box-shadow:0 3px 14px #160f0640;white-space:nowrap;
+}
+#hallEntrance #stereoBack svg {
+  width:19px;height:19px;fill:none;stroke:#f1d9a3;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;
+}
+#hallEntrance #stereoBack:is(:hover,:focus-visible) {background:#152422;border-color:#ffdf9f}
+#hallEntrance #stereoBack:active {background:#3d433b}
+@media(max-width:560px),(max-height:490px){
+  #hallEntrance:has(#stereoBack:not([hidden])) :is(.walk-pad,#directNavigation .step-controls) {display:none}
+}
+@media(max-height:490px) and (orientation:landscape){
+  #hallEntrance:has(#stereoBack:not([hidden])) .lobby-tools button {padding-inline:7px}
+  #hallEntrance:has(#stereoBack:not([hidden])) #lobbyGrounds span {
+    position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden
+  }
+}
 #hallEntrance #lobbyMusic[aria-expanded=true] {background:#f2e2be;color:#162625}
 #hallEntrance #lobbyMusic[data-playing=true]:not([aria-expanded=true]) {color:#ffdfa2}
 #hallEntrance #lobbyMusic[data-playing=true] svg ellipse {fill:currentColor}

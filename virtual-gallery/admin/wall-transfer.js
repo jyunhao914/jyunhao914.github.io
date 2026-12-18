@@ -1,4 +1,4 @@
-import {lobbyWalls} from "../lobby-walls.js?v=lobby93";
+import {lobbyWalls} from "../lobby-walls.js?v=stereo114";
 import {members, bounds, envelope} from "./wall-tools.js?v=touch100";
 
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));

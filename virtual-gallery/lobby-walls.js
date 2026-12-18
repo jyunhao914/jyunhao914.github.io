@@ -1,3 +1,5 @@
+import {corridor} from "./lobby-corridor.js?v=stereo114";
+
 // Local U runs to the right when facing the wall. Y is always height above
 // the finished floor. Origins are on the front surface, in lobby metres.
 export const lobbyId="lobby";
@@ -46,6 +48,27 @@ for(const [side,title] of [[1,"內側"],[-1,"外側"]]){
     const yaw=Math.atan2(-(.03*u*u-.76*t*u-.59*t*t),1.01*u*u+1.32*u*t+.68*t*t)+(side<0?Math.PI:0);
     face("弧形隔牆・"+title+part,side>0?0:2,x+.23*Math.sin(yaw),z+.23*Math.cos(yaw),.88,2.36,.25,1.48,yaw);
   }
+}
+// Past the glass, the two stone reveals interrupt the walls. Keep the rail
+// clear of the sliding leaves, skirting, returns, and perpendicular mounts.
+{
+  const {doorLeft,doorRight,doorZ,firstTurn,secondTurn,nearHead,farHead,
+    farLeft,farRight,returnRight,returnZ,returnDepth,vestibuleBack,backDepth}=corridor;
+  function pair(part,left,right,front,back,head){
+    const z=(front+back)/2,width=front-back,retreat=right-left-.54;
+    face("玻璃門後・左牆"+part,1,left,z,width,head-.22,.22,retreat);
+    face("玻璃門後・右牆"+part,3,right,z,width,head-.22,.22,retreat);
+  }
+  pair("前段",doorLeft,doorRight,doorZ-.72,firstTurn.z+firstTurn.depth/2+.27,nearHead);
+  pair("中段",doorLeft,doorRight,firstTurn.z-firstTurn.depth/2-.20,
+    secondTurn.z+secondTurn.depth/2+.20,nearHead);
+  const end=returnZ+returnDepth/2;
+  pair("後段",farLeft,farRight,secondTurn.z-secondTurn.depth/2-.22,end+.29,farHead);
+  function backWall(name,left,right,z){
+    face("玻璃門後・"+name,0,(left+right)/2,z,right-left,farHead-.22,.22,2.6);
+  }
+  backWall("端景牆",farLeft+.30,returnRight-.10,end);
+  backWall("右側背牆",returnRight+.18,farRight-.30,vestibuleBack+backDepth/2);
 }
 export const lobbyWalls=walls;
 export const wallByName=new Map(walls.map(w=>[w.name,w]));

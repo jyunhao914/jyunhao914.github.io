@@ -1,8 +1,8 @@
 import {experience} from "./experience.js?v=museum99";
-import {lobbyId} from "./lobby-walls.js?v=lobby93";
+import {lobbyId} from "./lobby-walls.js?v=stereo114";
 import {relatedSections,wing} from "./sections.js?v=studio85";
 import {lobbyMusic} from "./lobby-music.js?v=audio113";
-import {lobbyPage} from "./lobby-page.js?v=audio113";
+import {lobbyPage} from "./lobby-page.js?v=stereo114";
 import {visitorGuide} from "./visitor-controls.js?v=studio112";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=speed105";
 

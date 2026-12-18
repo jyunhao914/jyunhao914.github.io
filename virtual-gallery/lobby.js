@@ -1,5 +1,6 @@
-import {hangLobby} from "./lobby-art.js?v=studio112";
-import {wallPoint} from "./lobby-walls.js?v=lobby93";
+import {hangLobby} from "./lobby-art.js?v=stereo114";
+import {wallPoint} from "./lobby-walls.js?v=stereo114";
+import {corridor} from "./lobby-corridor.js?v=stereo114";
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=move109";
@@ -7,7 +8,7 @@ import {elevationKeys,keyboardPace,preferences} from "./visitor-controls.js?v=st
 import {footsteps} from "./soundscape.js?v=museum98";
 import { buildMuseumGrounds } from "./museum-grounds.js?v=museum98";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=museum98";
-import { buildLobby } from "./lobby-interior.js?v=audio113";
+import { buildLobby } from "./lobby-interior.js?v=stereo114";
 
 import {gardenLighting} from "./garden-lighting.js?v=garden84";
 import {museumPassage,passageGaze,receptionView} from "./entrance-walk.js?v=entry73";
@@ -56,6 +57,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   let disposed = false, paused = false, entering = false, space = false;
   let drag = null, dirty = true, frame = 0, last = 0;
   let approach = null, hoverPosition=null, hovered=null;
+  let stereoOrigin=null, stereoBlend=0;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
   function invalidate() {
@@ -77,7 +79,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   function setPaused(value) {
     if (disposed) return;
     clearInput();
-    if (value) cancelApproach();
+    if (value && !stereoOrigin) cancelApproach();
     clearTimeout(weatherTimer);
     paused = Boolean(value);
     if (frame) cancelAnimationFrame(frame);
@@ -100,11 +102,17 @@ export function createLobby(host, doors, onEnter, options = {}) {
     // Keep the nearby directory legible on a tall screen as the forecourt opens into the foyer.
     const interiorWidth=clamp(T.MathUtils.radToDeg(2*Math.atan(.79/camera.aspect)),62,65);
     const inside=1-T.MathUtils.smoothstep(camera.position.z-plan.halfDepth,-1.4,3.4);
-    const fov=T.MathUtils.lerp(T.MathUtils.lerp(61,wide,blend),interiorWidth,inside);
+    const normal=T.MathUtils.lerp(T.MathUtils.lerp(61,wide,blend),interiorWidth,inside);
+    const fov=stereoBlend ? T.MathUtils.lerp(normal,interior.stereo.view.fov,stereoBlend) : normal;
     if(Math.abs(fov-camera.fov)>.005) { camera.fov=fov; camera.updateProjectionMatrix(); }
   }
   function cancelApproach() {
     looking=null;
+    if(stereoOrigin){
+      stereoOrigin=null;
+      options.onStereoFocus?.(false);
+      invalidate();
+    }
     if (!approach) return;
     approach = null;
     options.onTravel?.(false);
@@ -166,6 +174,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     dirty = true;
   }
   function resetView(outdoors) {
+    stereoBlend=0;
     if (outdoors) {
       const phone=matchMedia("(max-width:700px), (pointer:coarse) and (max-height:550px)").matches;
       camera.position.set(phone ? -1.22 : 7.5,eyeHeight,plan.halfDepth+(phone ? 16.8 : 20.3));
@@ -195,10 +204,15 @@ export function createLobby(host, doors, onEnter, options = {}) {
     camera.updateMatrixWorld();
     invalidate();
   }
+  function eyeLimit({x,z}){
+    if(x<=.42)return 2.90;
+    // Ease a raised viewpoint down before the track and the stone lintels.
+    return T.MathUtils.lerp(corridor.firstTurn.head-.18,2.90,T.MathUtils.smoothstep(z-corridor.doorZ,.36,1.56));
+  }
   function setEyeLevel(value) {
     if(!Number.isFinite(value) || disposed)return;
     cancelApproach();
-    camera.position.y=clamp(value,.18,2.90);
+    camera.position.y=clamp(value,.18,eyeLimit(camera.position));
     invalidate();
   }
   function setViewAngles(pitch,yawStep=0) {
@@ -227,7 +241,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       pos.x=x;pos.z=z;syncZone();invalidate();return;
     }
     const nextX=clamp(x,-plan.halfWidth+.33,plan.halfWidth-.33);
-    const nextZ=clamp(z,-plan.halfDepth-4+.27,plan.halfDepth-.33);
+    const nextZ=clamp(z,corridor.vestibuleBack+.28,plan.halfDepth-.33);
     const next=interior.constrainLobbyStep?.(pos.x,pos.z,nextX,nextZ) || {x:nextX,z:nextZ};
     pos.x=next.x;pos.z=next.z;
     invalidate();
@@ -246,11 +260,46 @@ export function createLobby(host, doors, onEnter, options = {}) {
   }
   function setWorks(works){
     if(disposed)return;
-    looking=null;
+    if(!stereoOrigin && !looking?.crossing)looking=null;
     if(drag?.action?.startsWith("work:"))drag.action=null;
     artwork?.dispose();
     artwork=works.length ? hangLobby(scene,renderer,works,invalidate,options.resolveSource) : null;
     invalidate();
+  }
+  function viewRoute(end){
+    const start=camera.position.clone();
+    const points=[start,...interior.lobbyRoute(start,end).map(o=>new T.Vector3(o.x,start.y,o.z)),end];
+    const route=new T.CurvePath();
+    for(let i=1;i<points.length;i++)route.add(new T.LineCurve3(points[i-1],points[i]));
+    return route;
+  }
+  function approachStereo(back=false){
+    if(disposed || paused || entering || zone!=="lobby" || back!==Boolean(stereoOrigin) || looking?.to===0)return false;
+    if(!back){
+      cancelApproach();
+      artwork?.clearFocus();
+      stereoOrigin={position:camera.position.clone(),quaternion:camera.quaternion.clone()};
+      options.onStereoFocus?.(true);
+    }
+    clearInput();
+    canvas.focus({preventScroll:true});
+    const destination=back?stereoOrigin:interior.stereo.view;
+    looking={route:viewRoute(destination.position),start:camera.quaternion.clone(),target:destination.quaternion,
+      time:0,seconds:back ? .38 : .46,instant:reducedMotion.matches,from:stereoBlend,to:back?0:1};
+    invalidate();
+    return true;
+  }
+  function crossCorridor(){
+    if(paused || disposed || entering || looking?.crossing)return false;
+    cancelApproach();clearInput();artwork?.clearFocus();
+    const ahead=camera.position.z>=corridor.doorZ;
+    const destination=new T.Vector3(corridor.doorX,eyeHeight,corridor.doorZ+(ahead?-2.57:2.28));
+    const route=viewRoute(destination);
+    const target=new T.Quaternion().setFromEuler(new T.Euler(0,ahead?0:Math.PI,0,"YXZ"));
+    looking={crossing:true,route,start:camera.quaternion.clone(),target,time:0,
+      instant:reducedMotion.matches,seconds:clamp(.48+.05*route.getLength(),.64,1.2)};
+    invalidate();
+    return true;
   }
   function approachArt(index,instant=false){
     const entry=artwork?.entries[index];
@@ -263,11 +312,9 @@ export function createLobby(host, doors, onEnter, options = {}) {
     const distance=clamp(reach,seat?2.35:.95,w.retreat);
     const p=wallPoint(w,a.x+(s.left+s.right)/2,seat?Math.max(1.32,mid):mid,distance);
     const end=interior.constrainLobbyStep(p.x,p.z,p.x,p.z);
-    end.z=clamp(end.z,-plan.halfDepth-3.73,plan.halfDepth-.33);
-    const start=camera.position.clone();
-    const points=[start,...interior.lobbyRoute(start,end).map(o=>new T.Vector3(o.x,start.y,o.z)),new T.Vector3(end.x,p.y,end.z)];
-    const route=new T.CurvePath();
-    for(let i=1;i<points.length;i++)route.add(new T.LineCurve3(points[i-1],points[i]));
+    end.z=clamp(end.z,corridor.vestibuleBack+.28,plan.halfDepth-.33);
+    p.y=Math.min(p.y,eyeLimit(end));
+    const route=viewRoute(new T.Vector3(end.x,p.y,end.z));
     const target=new T.Quaternion().setFromEuler(new T.Euler(Math.atan2(mid-p.y,distance),w.yaw,0,"YXZ"));
     looking={route,start:camera.quaternion.clone(),target,time:0,instant:instant||reducedMotion.matches,seconds:clamp(.36+route.getLength()*.085,.48,1.35)};
     artwork.detail(entry);
@@ -289,12 +336,21 @@ export function createLobby(host, doors, onEnter, options = {}) {
     }
     if(looking){
       const move=looking;
-      move.time+=Math.min(.09,elapsed);
+      move.time+=stereoOrigin?elapsed:Math.min(.09,elapsed);
       const t=move.instant?1:T.MathUtils.smoothstep(move.time,0,move.seconds);
       if(move.route.getLength()>.00001)move.route.getPoint(t,camera.position);
       camera.quaternion.slerpQuaternions(move.start,move.target,t);
+      if(stereoOrigin){
+        stereoBlend=T.MathUtils.lerp(move.from,move.to,t);
+        if(t===1 && move.to===0)cancelApproach();
+      }
       dirty=true;
       if(t===1)looking=null;
+    }
+    // Walking or dragging releases the close-up lens without a sudden jump.
+    if(!stereoOrigin && stereoBlend){
+      stereoBlend=reducedMotion.matches?0:Math.max(0,stereoBlend-elapsed/.20);
+      dirty=true;
     }
     if (approach) advanceApproach(Math.min(.12,elapsed));
     let side = 0, forward = 0;
@@ -331,6 +387,9 @@ export function createLobby(host, doors, onEnter, options = {}) {
     }
     if (disposed || paused) { frame = 0; return; }
     const still=reducedMotion.matches;
+    if(!editView)camera.position.y=Math.min(camera.position.y,eyeLimit(camera.position));
+    const sliding=interior.corridorDoor.update(camera.position,still || Boolean(editView),elapsed);
+    if(sliding)dirty=true;
     daylight.frame(now,still);
     if(grounds.frame(camera.position,now,still))dirty=true;
     const flying=grounds.birds.frame(still);
@@ -366,7 +425,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
         host.classList.remove("garden-opening");
       }
     }
-    const needsFrame=dirty || looking || approach || keys.size || joy?.lengthSq();
+    const needsFrame=dirty || sliding || looking || (!stereoOrigin && stereoBlend) || approach || keys.size || joy?.lengthSq();
     frame = !disposed && !paused && !document.hidden && needsFrame ? requestAnimationFrame(tick) : 0;
     clearTimeout(weatherTimer);
     if(!frame && animated && !disposed && !paused && !document.hidden)
@@ -380,12 +439,13 @@ export function createLobby(host, doors, onEnter, options = {}) {
     const rect=host.getBoundingClientRect();
     if (!rect.width || !rect.height || rect.bottom<=0 || rect.top>=innerHeight) return;
     if(movementKeys.has(e.code) || e.code==="Space" || e.code==="Enter")setPointerHighlight(null);
-    if (looking && movementKeys.has(e.code))looking=null;
+    if (e.code==="Escape" && stereoOrigin){e.preventDefault();approachStereo(true);return;}
+    if ((looking || stereoOrigin) && movementKeys.has(e.code))cancelApproach();
     if (approach && movementKeys.has(e.code)) {
       if (e.repeat) {e.preventDefault();return;}
       cancelApproach();
     }
-    if (e.code === "Escape" && approach) {e.preventDefault();cancelApproach();return;}
+    if (e.code === "Escape" && (approach || looking?.crossing)) {e.preventDefault();cancelApproach();return;}
     if (e.code === "Space") {
       e.preventDefault();
       space = true;
@@ -432,25 +492,28 @@ export function createLobby(host, doors, onEnter, options = {}) {
     return pickAt(point.set(2 * (e.clientX - bounds.left) / bounds.width - 1, 1 - 2 * (e.clientY - bounds.top) / bounds.height));
   }
   function pickAt(screenPoint) {
+    if(stereoOrigin && looking)return null;
     camera.updateMatrixWorld();
     raycaster.setFromCamera(screenPoint, camera);
-    const targets=zone==="grounds" ? grounds.hits : interior.signHits.concat(artwork?.targets || [],interior.stereo.hits);
+    const targets=zone==="grounds" ? grounds.hits : interior.signHits.concat(artwork?.targets || [],interior.stereo.hits,interior.corridorDoor.hit);
     const hit=raycaster.intersectObjects(targets,false)[0];
     if(!hit || blockedAt(hit.distance))return null;
     if(interior.stereo.hits.includes(hit.object)){
       const focalPixels=canvas.clientHeight*camera.projectionMatrix.elements[5]/2;
-      return "stereo:"+interior.stereo.pick(hit,camera.position,focalPixels);
+      const control=interior.stereo.pick(hit,camera.position,focalPixels,Boolean(stereoOrigin));
+      return control?"stereo:"+control:null;
     }
     return zone==="grounds" ? "entrance" : hit.object.userData.signAction;
   }
   function activate(action) {
     if(action?.startsWith("stereo:") && zone==="lobby" && !options.editor){
+      if(action==="stereo:focus")return approachStereo();
       host.dispatchEvent(new CustomEvent("lobbystereo",{detail:{action:action.slice(7)}}));
       return true;
     }
     if(action?.startsWith("work:"))return approachArt(Number(action.slice(5)));
     if(action==="entrance")return enterMuseum();
-    if(action==="first-hall")return enter(0);
+    if(action==="corridor")return crossCorridor();
     if(action==="directory"){options.onDirectory?.();return true;}
     if(action?.startsWith("sign:"))return enter(Number(action.slice(5)));
     return false;
@@ -513,6 +576,8 @@ export function createLobby(host, doors, onEnter, options = {}) {
     const previous=renderer.getSize(new T.Vector2());
     if(previous.x!==width || previous.y!==height)renderer.setSize(width,height,false);
     camera.aspect = width / height;
+    interior.stereo.view.resize(camera.aspect,height);
+    if(stereoOrigin && !looking)camera.quaternion.copy(interior.stereo.view.quaternion);
     fitView();camera.updateProjectionMatrix();editView?.resize();
     invalidate();
   }
@@ -545,7 +610,8 @@ export function createLobby(host, doors, onEnter, options = {}) {
     opaqueMeshes.length=0;
     scene.updateMatrixWorld(true);
     scene.traverseVisible(mesh=>{
-      for(let parent=mesh;parent;parent=parent.parent)if(parent.name==="lobby-exhibition")return;
+      for(let parent=mesh;parent;parent=parent.parent)
+        if(parent.name==="lobby-exhibition" || parent.name==="lobby-corridor-door")return;
       if(!mesh.isMesh || !mesh.geometry || !camera.layers.test(mesh.layers))return;
       const materials=Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       if(!materials.every(m=>m?.visible && !m.transparent && m.opacity>0))return;
@@ -556,8 +622,8 @@ export function createLobby(host, doors, onEnter, options = {}) {
     });
   }
   function setDoors(next,state="ready"){
-    if(drag?.action==="first-hall" || drag?.action?.startsWith("sign:")){
-      const index=drag.action==="first-hall"?0:Number(drag.action.slice(5));
+    if(drag?.action?.startsWith("sign:")){
+      const index=Number(drag.action.slice(5));
       const from=doors[index],to=next[index];
       if(!from || !to || from.showId!==to.showId || from.room!==to.room)drag.action=null;
     }
@@ -595,9 +661,10 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if(options.editor){
       // The invisible button hit areas must never catch a wall-placement ray.
       for(const sensor of interior.stereo.hits)sensor.layers.disableAll();
+      interior.corridorDoor.hit.layers.disableAll();
       editView=options.editor({host,canvas,camera,artwork,listen,invalidate,interior,architecture:scene.getObjectByName('lobby-interior')});
     }else{
-      stick = mobileControls(host, turn, () => paused || disposed || Boolean(approach), {
+      stick = mobileControls(host, turn, () => paused || disposed || Boolean(approach || stereoOrigin), {
         toggle: document.getElementById("lobbyGyro"),
         status: document.getElementById("lobbyGyroStatus")
       }, () => space ? "轉動視角" : preferences.joystick);
@@ -626,11 +693,11 @@ export function createLobby(host, doors, onEnter, options = {}) {
       listen(host, "pointermove", e => { if (e.target.closest(".walk-stick") && e.buttons) invalidate(); });
       listen(window, "keydown", keydown);
       listen(window, "keyup", keyup);
-      listen(window, "blur", () => { clearInput(); cancelApproach(); });
+      listen(window, "blur", () => { clearInput(); if(!stereoOrigin)cancelApproach(); });
     }
     listen(document, "visibilitychange", () => {
       clearInput();
-      if (document.hidden) { cancelApproach(); cancelAnimationFrame(frame); frame = 0; }
+      if (document.hidden) { if(!stereoOrigin)cancelApproach(); cancelAnimationFrame(frame); frame = 0; }
       else invalidate();
     });
     listen(reducedMotion,"change",invalidate);
@@ -648,6 +715,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     throw error;
   }
   return { dispose,setWorks,editView,setDoors,setPaused,enterDoor:enter,enterMuseum,exitMuseum,home,setEyeLevel,setViewAngles,
+    leaveStereo(){return approachStereo(true);},
     stepView(distance){if(!paused && !disposed && Number.isFinite(distance)){cancelApproach();moveOrTurn(0,distance,1,false);}},
-    get eyeLevel(){return {value:camera.position.y,min:.18,max:2.90,pitch:T.MathUtils.radToDeg(camera.rotation.x),pitchLimit:65};} };
+    get eyeLevel(){return {value:camera.position.y,min:.18,max:eyeLimit(camera.position),pitch:T.MathUtils.radToDeg(camera.rotation.x),pitchLimit:65};} };
 }

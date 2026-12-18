@@ -1,4 +1,4 @@
-import {buildStereo,stereoFootprint} from "./lobby-stereo.js?v=audio113";
+import {buildStereo,stereoFootprint} from "./lobby-stereo.js?v=stereo114";
 
 // All sizes are metres. The same footprints are used to build the furniture,
 // its contact with the floor, and the clearance used by the first-person visitor.

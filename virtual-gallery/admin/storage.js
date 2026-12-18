@@ -1,8 +1,8 @@
 import {validateSpaces} from "../space-model.js?v=museum98";
 import {access,cloud,cloudRead,cloudWrite,setOwner,resolveMedia,comparisonMedia} from "./cloud.js?v=studio112";
 export {cachedMedia,resolveMedia,isPendingMedia,mediaTypeOf} from "./cloud.js?v=studio112";
-import {lobbyId} from "../lobby-walls.js?v=lobby93";
-import {lobbyIssues} from "./lobby-placement.js?v=touch100";
+import {lobbyId} from "../lobby-walls.js?v=stereo114";
+import {lobbyIssues} from "./lobby-placement.js?v=stereo114";
 import {indexPhotos,comparisonView,splitImages,commitImages} from "./public-images.js?v=speed105";
 import {classify} from "./collection.js?v=touch100";
 import {packDraft, expandDraft} from "./private-media.js?v=frame86";
@@ -10,7 +10,7 @@ import {resolveMount} from "./auto-mount.js?v=touch100";
 import {packCatalogue,inlinePhoto} from "../visitor-catalogue.js?v=speed105";
 import {prepareWallImages} from "./wall-images.js?v=speed105";
 import { mountFields, validateMount } from "../mount-fields.js?v=touch100";
-import { blobId, describePublication, hasExhibitionContent, lobbyAudio, listChanges, readPages, requireCatalogue, samePublication } from "./publication.js?v=studio112";
+import { blobId, describePublication, hasExhibitionContent, lobbyAudio, listChanges, readPages, requireCatalogue, samePublication } from "./publication.js?v=stereo114";
 
 const owner = "jyunhao914",
   privateRepo = "virtual-gallery-private",

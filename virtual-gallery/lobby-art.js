@@ -2,7 +2,7 @@ import * as T from "./vendor/three.module.js";
 import {mountRenderer,disposeMount} from "./mount-render.js?v=touch100";
 import {artworkSource} from "./art-surface.js?v=studio112";
 import {makeLabel,placeLabels} from "./wall-label.js?v=paper96";
-import {wallByName,wallPoint} from "./lobby-walls.js?v=lobby93";
+import {wallByName,wallPoint} from "./lobby-walls.js?v=stereo114";
 
 const font=(size,weight)=>weight+" "+size+"px system-ui, sans-serif";
 function lines(ctx,text,x,y,width,step,limit){

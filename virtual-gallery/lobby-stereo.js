@@ -139,22 +139,46 @@ export function buildStereo(T,{group,add,block,slab,finish,floorContact,batchJoi
     map.needsUpdate=true;
   }
   draw();
-  // A tap from the lobby opens the full controls. Individual controls only
-  // take over at arm's length when their projected area is large enough.
+  // Aim slightly below the display so both the wood top and the shelf stay
+  // visible. Frame the cabinet in its own coordinates, including its depth.
+  const tilt=.366,range=1.30,aim=mid-.03;
+  const eye=new T.Vector3(0,aim+range*Math.sin(tilt),.19+range*Math.cos(tilt));
+  base.localToWorld(eye);
+  const orientation=base.getWorldQuaternion(new T.Quaternion());
   const sensor=finish({visible:false});
   const body=add(base,new T.BoxGeometry(.89,.35,.40),sensor,0,mid-.016,0);
   const ledge=add(base,new T.BoxGeometry(.96,.077,.50),sensor,0,.868,0);
+  // The plinth and the patch just in front share the cabinet's local axes.
+  // No floor graphic, and no extra target outside the listening position.
+  const stand=add(base,new T.BoxGeometry(.83,.84,.41),sensor,0,.42,0);
+  const floor=add(base,new T.PlaneGeometry(1.50,1.56),sensor,0,.004,1.03);
+  floor.rotation.x=-Math.PI/2;
   const local=new T.Vector3(),centre=new T.Vector3(0,keyY,.194);
   base.localToWorld(centre);
   return {
-    hits:[body,ledge],
-    pick(hit,eye,focalPixels){
-      // Do not split the controls between two interaction modes at an angle.
-      const distance=centre.distanceTo(eye);
-      if(hit.object!==body || hit.face.normal.z<.9 || distance>1.55 || pitch*focalPixels/distance<24)return "open";
+    hits:[body,ledge,stand,floor],
+    view:{position:eye,quaternion:new T.Quaternion(),resize(aspect,height){
+      const fill=T.MathUtils.lerp(.97,.855,T.MathUtils.smoothstep(aspect,.75,1.45));
+      const rise=mid+.153-aim,depth=.36;
+      const horizontal=.445/(range-rise*Math.sin(tilt));
+      const vertical=(rise*Math.cos(tilt)+depth*Math.sin(tilt))/(range+depth*Math.cos(tilt)-rise*Math.sin(tilt));
+      const half=Math.max(horizontal/(fill*aspect),vertical/.85);
+      this.fov=T.MathUtils.radToDeg(2*Math.atan(half));
+      // Reserve headroom for the toolbar on a landscape phone.
+      const limit=Math.max(.62,1-2*72/height);
+      const lift=Math.max(0,Math.atan(vertical)-Math.atan(half*limit));
+      this.quaternion.setFromEuler(new T.Euler(lift-tilt,0,0)).premultiply(orientation);
+    }},
+    pick(hit,position,focalPixels,focused){
+      const distance=centre.distanceTo(position);
+      const bodyTap=focused?null:"focus";
+      if(hit.object!==body || hit.face.normal.z<.9)return bodyTap;
+      if(!focused && (distance>1.55 || pitch*focalPixels/distance<24))return "focus";
       base.worldToLocal(local.copy(hit.point));
       const i=Math.round(local.x/pitch)+2;
-      return Math.abs(local.y-keyY)<.038 && commands[i] || "open";
+      if(commands[i] && local.y>=keyY-.064 && local.y<keyY+.044)return commands[i];
+      if(Math.abs(local.x)<.16 && Math.abs(local.y-mid-.036)<.062)return "open";
+      return bodyTap;
     },
     update(next){
       if(state.index===next.index && state.playing===next.playing && state.title===next.title &&

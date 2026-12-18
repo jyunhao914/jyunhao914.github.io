@@ -1,7 +1,8 @@
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
 import {buildSkylight} from "./lobby-skylight.js?v=museum98";
 import {mountPierLetters} from "./pier-lettering.js?v=real82";
-import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=audio113";
+import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=stereo114";
+import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=stereo114";
 
 // One sampled centreline is shared by the masonry, the contact shadow, and walking.
 function partitionPlan(w,d,obstacles){
@@ -80,8 +81,10 @@ function partitionPlan(w,d,obstacles){
   guides.push({x:tip.x+.80*tip.tx,z:tip.z+.80*tip.tz});
   for(const ob of blocks)for(const dx of [-1,1])for(const dz of [-1,1]){
     const lx=dx*(ob.width/2+.24),lz=dz*(ob.depth/2+.24),x=ob.x+lx*ob.c+lz*ob.s,z=ob.z-lx*ob.s+lz*ob.c;
-    if(x>-w+.20 && x<w-.20 && z>-d-3.78 && z<d-.18 && clearPath({x,z},{x,z}))guides.push({x,z});
+    if(x>-w+.20 && x<w-.20 && z>corridor.vestibuleBack+.28 && z<d-.18 && clearPath({x,z},{x,z}))guides.push({x,z});
   }
+  for(const z of [corridor.doorZ,corridor.firstTurn.z,corridor.secondTurn.z])
+    for(const offset of [-.65,.65])guides.push({x:corridor.doorX,z:z+offset});
   // Only automatic travel needs waypoints. Test each straight segment against the
   // same inflated masonry and choose the shortest clear route around its round end.
   function lobbyRoute(start,end){
@@ -115,7 +118,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   let disposed=false;
   const loading=new T.TextureLoader();
   const world={x:0,z:0,yaw:0};
-  const arcRadius=.62,wallNorth=-d-4.0,westStart=-d+1.00,westEnd=d-.34;
+  const arcRadius=.62,wallNorth=corridor.wallNorth,westStart=-d+1.00,westEnd=d-.34;
   const pitchStart=-5.39,northRoof=6.42;
   function roofHeight(z){
     return H+(northRoof-H)*Math.min(1,Math.max(0,(pitchStart-z)/(pitchStart-wallNorth)));
@@ -187,17 +190,14 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     piece("lobby-gallery-mid-return",(w+5.40)/2,midZ-.80,w-5.40,1.84,3.15),
     piece("lobby-gallery-far-return",.51,wallNorth+1.52,.13,2.27,3.15)
   ];
-  // The door and its opening share the same clear width. Walking stops at the
-  // closed assembly, and activating either leaf enters the first exhibition.
-  const doorLeft=.90,doorRight=w-.72,doorHead=2.82,doorZ=wallNorth+.22;
-  const doorSpan=doorRight-doorLeft,doorX=(doorLeft+doorRight)/2;
-  const rearBarrier=piece("lobby-gallery-glass-threshold",(.48+w)/2,doorZ,w-.48,.08,doorHead);
+  const {doorLeft,doorRight,doorHead,doorZ,doorX}=corridor;
+  const doorSpan=doorRight-doorLeft;
   // Metres. The recessed stones and the masonry opening share one datum.
   const directorySlab=piece("lobby-directory-facing",.10,entryZ-.037,1.60,.028,1.85);
   const jambs=[galleryLeft+.026,galleryRight-.026].map(x=>piece("jamb",x,entryZ-.365,.052,.31,head));
-  const partition=partitionPlan(w,d,[...piers,directorySlab,...cheeks,...galleryLeaves,rearBarrier,...jambs,...furnitureObstacles]),gardenBays=[];
+  const partition=partitionPlan(w,d,[...piers,directorySlab,...cheeks,...galleryLeaves,...corridorObstacles(w),...jambs,...furnitureObstacles]),gardenBays=[];
   const openingLeft=-w+.81,openingRight=w-.82,northSill=3.19,northHead=5.97;
-  const slotDepth=.39,outerSill=3.30,outerHead=5.90;
+  const slotDepth=wallNorth-corridor.exterior,outerSill=3.30,outerHead=5.90;
   const slabHeight=t=>2.90-.36*t*t*(3-2*t);
   const partitionOcclusion=`float partitionVisibility(vec3 o,vec3 r,float limit){
     float light=1.;
@@ -566,12 +566,11 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   }
   for(const [z,sill,head] of [[frontZ,northSill,northHead],[exterior,outerSill,outerHead]]){
     cross(z,0,doorHead,openingLeft,doorLeft);
-    cross(z,0,doorHead,doorRight,openingRight);
+    if(doorRight<openingRight)cross(z,0,doorHead,doorRight,openingRight);
     cross(z,doorHead,sill);
     cross(z,head,northRoof+.02);
   }
-  for(const x of [doorLeft,doorRight])
-    slotQuad([x,0,frontZ],[x,doorHead,frontZ],[x,doorHead,exterior],[x,0,exterior]);
+  // The passage side walls already form both jambs through this opening.
   slotQuad([doorLeft,doorHead,frontZ],[doorRight,doorHead,frontZ],
     [doorRight,doorHead,exterior],[doorLeft,doorHead,exterior]);
   for(const [low,high] of [[northSill,outerSill],[northHead,outerHead]]){
@@ -655,9 +654,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   }
   // The passage beyond the glazing narrows at a deep stone reveal, then
   // changes axis again before turning out of sight. All reveals have returns.
-  const firstTurn={z:exterior-7.02,left:1.49,right:4.28,head:2.64};
-  const secondTurn={z:exterior-9.13,left:2.28,right:doorRight+.08,head:2.72};
-  const vestibuleBack=exterior-11.85,nearHead=2.98,farHead=3.14;
+  const {firstTurn,secondTurn,vestibuleBack,nearHead,farHead,farLeft,farRight,returnZ,returnRight}=corridor;
   const vestibuleWalls=standard({map:plasterMap,normalMap:plasterNormal,
     normalScale:new T.Vector2(.16,.16),color:0xa39885,roughness:.88});
   const passageStone=standard({map:stoneMap,normalMap:stoneNormal,
@@ -665,6 +662,24 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   const returnWall=standard({map:plasterMap,color:0x5e645e,roughness:.91});
   const ceilingFinish=standard({map:plasterMap,normalMap:plasterNormal,
     normalScale:new T.Vector2(.09,.09),color:0x82786b,roughness:.86});
+  // Diffuse bounce from the recessed lamps and the three illuminated returns.
+  // Keep it local to the passage without adding lights to every gallery material.
+  for(const mat of [vestibuleWalls,passageStone,returnWall,ceilingFinish]){
+    mat.onBeforeCompile=shader=>{
+      shader.vertexShader="varying vec3 passagePoint;\n"+shader.vertexShader.replace("#include <begin_vertex>",
+        "#include <begin_vertex>\npassagePoint=(modelMatrix*vec4(position,1.)).xyz;");
+      shader.fragmentShader="varying vec3 passagePoint;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",`
+        #include <lights_fragment_end>
+        float h=passagePoint.y;
+        float edges=(.6+.4*smoothstep(.02,.5,h))*(1.-.28*smoothstep(2.55,3.,h));
+        float d=min(distance(passagePoint.xz,vec2(${firstTurn.left},${firstTurn.z-.09})),
+                    distance(passagePoint.xz,vec2(${secondTurn.left},${secondTurn.z-.09})));
+        d=min(d,distance(passagePoint.xz,vec2(${returnRight},${returnZ-.123})));
+        float spill=(1.-smoothstep(1.06,1.55,abs(h-1.40)))/(1.+12.*d*d);
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.825,.66)*(.42*edges+.87*spill);
+      `);
+    };
+  }
   const jambFinish=standard({color:0x34312d,metalness:.41,roughness:.43});
   const pullFinish=standard({color:0xb6a188,metalness:.59,roughness:.33});
   const lightLens=standard({color:0xdec9aa,emissive:0xffdda6,
@@ -672,7 +687,6 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   const floorName="lobby-reflective-black-stone";
   const floorStart=wallNorth-.08;
   box(world,stone,doorSpan+.16,.16,floorStart-secondTurn.z,doorX,-.08,(floorStart+secondTurn.z)/2,floorName);
-  const farLeft=1.74,farRight=doorRight+.19;
   box(world,stone,farRight-farLeft+.16,.16,secondTurn.z-vestibuleBack+.08,(farLeft+farRight)/2,-.08,
     (secondTurn.z+vestibuleBack-.08)/2,floorName);
 
@@ -687,20 +701,19 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   wallRun(doorLeft,doorRight,doorZ,secondTurn.z-.10,nearHead,vestibuleWalls);
   wallRun(farLeft,farRight,secondTurn.z-.10,vestibuleBack,farHead,passageStone);
 
-  function reveal({z,left,right,head},outerLeft,outerRight,ceiling,depth,name){
+  function reveal({z,left,right,head,depth},outerLeft,outerRight,ceiling,name){
     for(const [a,b] of [[outerLeft,left],[right,outerRight]])
       box(world,passageStone,b-a,head,depth,(a+b)/2,head/2,z,name);
     box(world,passageStone,outerRight-outerLeft,ceiling-head,depth,
       (outerRight+outerLeft)/2,(head+ceiling)/2,z,name);
     for(const x of [left,right])box(world,jambFinish,.017,head-.016,.042,x,head/2,z+depth/2+.005);
   }
-  reveal(firstTurn,doorLeft,doorRight,nearHead,.46,"lobby-vestibule-first-reveal");
-  reveal(secondTurn,doorLeft,farRight,farHead,.53,"lobby-vestibule-second-reveal");
+  reveal(firstTurn,doorLeft,doorRight,nearHead,"lobby-vestibule-first-reveal");
+  reveal(secondTurn,doorLeft,farRight,farHead,"lobby-vestibule-second-reveal");
   // The short return is separated from the back face by a real setback.
-  const returnZ=vestibuleBack+.68,returnRight=3.59;
-  box(world,returnWall,returnRight-farLeft,farHead,.29,(farLeft+returnRight)/2,farHead/2,returnZ,
+  box(world,returnWall,returnRight-farLeft,farHead,corridor.returnDepth,(farLeft+returnRight)/2,farHead/2,returnZ,
     "lobby-glass-vestibule-return");
-  box(world,returnWall,farRight-farLeft,farHead,.19,(farLeft+farRight)/2,farHead/2,vestibuleBack,
+  box(world,returnWall,farRight-farLeft,farHead,corridor.backDepth,(farLeft+farRight)/2,farHead/2,vestibuleBack,
     "lobby-glass-vestibule-rear");
 
   function ceilingBay(left,right,front,back,height,trackX){
@@ -710,12 +723,13 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     box(world,jambFinish,2*halfSlot,.027,length,trackX,height+.076,mid);
     for(const x of [trackX-halfSlot,trackX+halfSlot])
       box(world,jambFinish,.011,.073,length,x,height+.036,mid);
+    for(const z of [front-.016,back+.016])
+      box(world,jambFinish,2*halfSlot,.07,.032,trackX,height+.035,z);
   }
   ceilingBay(doorLeft,doorRight,doorZ,firstTurn.z+.22,nearHead,doorX-.33);
-  // A closed stone end cap finishes the lighting recess behind the door head.
-  box(world,ceilingFinish,.136,.15,.42,doorX-.33,nearHead+.075,doorZ-.21);
   ceilingBay(doorLeft,doorRight,firstTurn.z+.22,secondTurn.z+.25,nearHead,doorX+.18);
   ceilingBay(farLeft,farRight,secondTurn.z+.25,vestibuleBack,farHead,3.82);
+  box(world,ceilingFinish,.136,.15,.16,3.82,farHead+.075,vestibuleBack+.08);
   const backlight=standard({color:0xd5ac7a,emissive:0xeec896,emissiveIntensity:1.1,roughness:.6});
   // Reveal the direction of the second turn without a graphic on the wall.
   box(world,backlight,.023,farHead-.33,.022,returnRight+.006,farHead/2,returnZ-.123,"indirect-end-light");
@@ -769,34 +783,13 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         #include <colorspace_fragment>
       }`
   });
-  const leafLeft=doorX-1.095,leafRight=doorX+1.095;
-  const paneEdges=[doorLeft+.040,leafLeft,doorX,leafRight,doorRight-.040];
-  for(let i=0;i<paneEdges.length-1;i++){
-    const x=(paneEdges[i]+paneEdges[i+1])/2;
-    const pane=new T.Mesh(new T.PlaneGeometry(paneEdges[i+1]-paneEdges[i]-.018,doorHead-.11),glassMat);
-    pane.position.set(x,doorHead/2+.018,doorZ);pane.name="lobby-first-hall-glazing";root.add(pane);
-  }
-  for(const x of paneEdges)
-    box(world,jambFinish,x===doorX?.026:.042,doorHead,.058,x,doorHead/2,doorZ);
-  box(world,jambFinish,doorSpan,.064,.084,doorX,doorHead-.031,doorZ);
-  box(world,jambFinish,doorSpan,.023,.133,doorX,.012,doorZ);
-  for(const x of [doorX-.55,doorX+.55])
-    box(world,jambFinish,1.067,.027,.047,x,.038,doorZ);
-  for(const x of [doorX-.115,doorX+.115]){
-    for(const side of [-1,1]){
-      const handle=new T.Mesh(new T.CapsuleGeometry(.014,.41,4,10),pullFinish);
-      handle.position.set(x,1.09,doorZ+side*.089);handle.name="lobby-glass-door-pull";root.add(handle);
-    }
-    for(const y of [.935,1.245])box(world,pullFinish,.022,.021,.166,x,y,doorZ);
-  }
-  // Two narrow, translucent ceramic stripes make a clear full-height leaf
-  // legible without covering the room beyond it.
-  const frit=material(T.MeshBasicMaterial,{color:0xe5e0d6,transparent:true,
-    opacity:.55,side:T.DoubleSide,depthWrite:false});
-  for(const y of [1.412,1.444]){
-    const stripe=new T.Mesh(new T.PlaneGeometry(doorSpan-.089,.010),frit);
-    stripe.position.set(doorX,y,doorZ+.003);stripe.renderOrder=2;root.add(stripe);
-  }
+  box(world,jambFinish,doorSpan,.085,.25,doorX,doorHead-.031,doorZ-.057);
+  box(world,jambFinish,doorSpan,.012,.24,doorX,.006,doorZ-.057);
+  const corridorDoor=buildCorridorDoor(T,root,{
+    glass:glassMat,metal:jambFinish,pull:pullFinish,
+    frit:material(T.MeshBasicMaterial,{color:0xe5e0d6,transparent:true,opacity:.55,side:T.DoubleSide,depthWrite:false}),
+    sensor:material(T.MeshBasicMaterial,{visible:false})
+  });
 
   // The open bay carries the timber rhythm of the entrance above the seat.
   const warmPiers=(length,place)=>{
@@ -1038,11 +1031,6 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
       hit.position.set(pier.x,y,plaqueFront+.005);signGroup.add(hit);signHits.push(hit);
       signRows.push({action,face,base:face.emissive.getHex()});
     });
-    if(hasDoors){
-      const endHit=new T.Mesh(new T.PlaneGeometry(doorSpan-.045,doorHead-.055),hitMat);
-      endHit.name="lobby-first-hall-screen";endHit.userData.signAction="first-hall";
-      endHit.position.set(doorX,doorHead/2,doorZ+.11);signGroup.add(endHit);signHits.push(endHit);
-    }
     return true;
   }
   mountDirectory(initialDoors,directoryState);
@@ -1063,7 +1051,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     bounce.intensity=.46*sample.ambientPower;
   }
   root.updateMatrixWorld(true);
-  return {stereo,signHits,mountDirectory,highlightSign,setDaylight,reflectionFloor,floorMaterial:stone,panorama,garden,constrainLobbyStep:partition.constrainLobbyStep,lobbyRoute:partition.lobbyRoute,dispose(){
+  return {stereo,corridorDoor,signHits,mountDirectory,highlightSign,setDaylight,reflectionFloor,floorMaterial:stone,panorama,garden,constrainLobbyStep:partition.constrainLobbyStep,lobbyRoute:partition.lobbyRoute,dispose(){
     disposed=true;clearDirectory();root.removeFromParent();
     root.traverse(node=>node.geometry?.dispose());
     materials.forEach(mat=>mat.dispose());textures.forEach(tex=>tex.dispose());

@@ -1,6 +1,6 @@
-import {lobbyId} from "../lobby-walls.js?v=lobby93";
-import {hasExhibitionContent} from "./publication.js?v=studio112";
-import {lobbyIssues} from "./lobby-placement.js?v=touch100";
+import {lobbyId} from "../lobby-walls.js?v=stereo114";
+import {hasExhibitionContent} from "./publication.js?v=stereo114";
+import {lobbyIssues} from "./lobby-placement.js?v=stereo114";
 import {resolveMount} from "./auto-mount.js?v=touch100";
 import { roomSize } from "../room-size.js?v=touch100";
 import { bounds } from "./wall-tools.js?v=touch100";
