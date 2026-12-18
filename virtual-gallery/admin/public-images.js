@@ -3,6 +3,14 @@ import {inlinePhoto,wallImage,readingImage,isPublishedPreview,wallThumbnail,reme
 // A reference is the digest of the full original, including its MIME header.
 // Never expose a private repository path, revision, or media reference.
 const keys=new Map();
+// Publish each movie as a normal, seekable media file. Keep the digest
+// contract identical to the photo index for draft / live comparisons.
+const moviePath=/^media\/published\/([0-9a-f]{64})\.(mp4|webm)$/;
+function movieHeader(work){
+  return work.type==="影片" && typeof work.src==="string" &&
+    /^data:video\/(mp4|webm);base64,/i.exec(work.src);
+}
+export const inlineMedia=work=>Boolean(movieHeader(work) || inlinePhoto(work));
 const partLength=4*512*1024; // 1.5 MiB of binary. Split only at base64 boundaries.
 async function digest(src){
   const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(src));
@@ -10,7 +18,7 @@ async function digest(src){
 }
 export async function indexPhotos(arts){
   for(const work of arts){
-    if(!inlinePhoto(work)||keys.has(work.src))continue;
+    if(!inlineMedia(work)||keys.has(work.src))continue;
     keys.set(work.src,await digest(work.src));
   }
 }
@@ -18,7 +26,7 @@ export function comparisonView(show){
   if(!show)return show;
   return {...show,works:show.works.map(work=>{
     const {galleryOriginal, ...rest}=work;
-    const key=galleryOriginal?.key || keys.get(work.src);
+    const key=galleryOriginal?.key || keys.get(work.src) || moviePath.exec(work.src)?.[1];
     return key ? {...rest,src:"sha256:"+key} : work;
   })};
 }
@@ -31,7 +39,7 @@ function references(shows){
   for(const show of shows)for(const work of show.works){
     for(const path of paths(work.galleryOriginal))files.add(path);
     for(const path of [work.src,work.galleryOriginal?.reading])
-      if(isPublishedPreview(path))files.add("virtual-gallery/"+path);
+      if(isPublishedPreview(path) || moviePath.test(path))files.add("virtual-gallery/"+path);
   }
   return files;
 }
@@ -39,6 +47,13 @@ export async function splitImages(shows,previous){
   const before=references(previous),add=new Map();
   for(const s of shows)await indexPhotos(s.works);
   const items=shows.map(s=>({...s,works:s.works.map(work=>{
+    const movie=movieHeader(work);
+    if(movie && !previous.includes(s)){
+      const path="media/published/"+keys.get(work.src)+"."+movie[1].toLowerCase();
+      const file="virtual-gallery/"+path;
+      if(!before.has(file))add.set(file,work.src.slice(movie[0].length));
+      return {...work,src:path};
+    }
     const media=inlinePhoto(work),preview=wallImage(work);
     if(!media)return work;
     const prior=previous.find(x=>x.id===s.id)?.works.find(w=>w.id===work.id);
@@ -90,7 +105,7 @@ export async function commitImages({api,expected,add,remove,path,content,message
   const queue=[...add];
   async function blob(path,content){
     const {sha}=await api("/git/blobs",{method:"POST",body:{content,encoding:"base64"}});
-    if(!/^[a-f0-9]{40}$/.test(sha))throw Error("GitHub 未確認圖檔。");
+    if(!/^[a-f0-9]{40}$/.test(sha))throw Error("GitHub 未確認檔案。");
     entries.push({path,mode:"100644",type:"blob",sha});
   }
   async function worker(){
@@ -102,7 +117,7 @@ export async function commitImages({api,expected,add,remove,path,content,message
         if(error.status && error.status<500)throw error;
         await blob(name,data);
       }
-      progress("作品圖檔已傳送 "+(++done)+" / "+add.size+" 個");
+      progress("作品檔案已傳送 "+(++done)+" / "+add.size+" 個");
     }
   }
   const uploads=await Promise.allSettled([worker(),worker()]);

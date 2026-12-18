@@ -102,7 +102,7 @@ export function makeRulers(T,host,works,groups,cam) {
     const normal=groups[index].userData.wallYaw ?? (a.wall===3?-1:a.wall)*Math.PI/2, co=Math.cos(normal),si=Math.sin(normal);
     const g=groups[index];
     function project([x,y]) {
-      point.set(g.position.x+(x-a.x)*co+si*front,y,g.position.z-(x-a.x)*si+co*front).project(cam);
+      point.set(g.position.x+(x-a.x)*co+si*front,g.position.y+(y-a.y),g.position.z-(x-a.x)*si+co*front).project(cam);
       return {x:(point.x+1)*w/2,y:(1-point.y)*h/2,z:point.z};
     }
     svg.replaceChildren();

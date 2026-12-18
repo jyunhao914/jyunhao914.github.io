@@ -14,8 +14,8 @@ import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
 import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=touch100";
-import { architecture } from "./architecture.js?v=museum98";
-import { createFloorReflection } from "./lobby-floor-reflection.js?v=museum98";
+import { architecture } from "./architecture.js?v=stairs115";
+import { createFloorReflection } from "./lobby-floor-reflection.js?v=stairs115";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 export function gallery(host, works, onPick, onMove, onRead = () => {}, tools, portalEntry = false, reuseCanvas = false) {
@@ -98,9 +98,13 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   },design);
   const fixtures=design?.items||[];
   furnishing(scene,box,design,roomHeight,halfWidth,halfDepth);
-  const walking=circulation(size,fixtures);
+  // The built-in bench also belongs to the route graph when the room has
+  // custom partitions. Its padded bounds match the keyboard walking limits.
+  const walkFixtures=hasBench ? [...fixtures,{kind:"長椅",x:0,z:-1.2,w:2.8,d:.62,angle:0}] : fixtures;
+  const walking=circulation(size,walkFixtures);
   const obstacles=scene.children.filter(o=>o.name.startsWith("fixture-"))
     .flatMap(group=>group.children.filter(m=>m.isMesh && m.position.y>.005));
+  if(building.bench)obstacles.push(...building.bench);
   function visibleHit(objects,caster=ray){
     const target=caster.intersectObjects(objects,false)[0];
     if(target && obstacles.length && caster.intersectObjects(obstacles,false)[0]?.distance<target.distance)return;
@@ -1008,9 +1012,9 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       }
     } else if (drag.obj) onMove(drag.obj.userData.a,drag.members ?? [drag.obj.userData.a]);
     else if (isTap && !onMove && !hit(e)) {
-      const floorHit = ray.intersectObject(building.floor)[0];
+      const floorHit = visibleHit([building.floor]);
       if (floorHit && !tour) {
-        remember();stopInspection();
+        remember();stopInspection();hideWaypoints();
         navigate(floorHit.point);
       } else if(e.button===0 && e.timeStamp-drag.started<600) {
         host.dispatchEvent(new Event("galleryblanktap",{cancelable:true}));
@@ -1102,7 +1106,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   const turning={ArrowUp:"抬頭",ArrowDown:"低頭",ArrowLeft:"左轉",ArrowRight:"右轉"};
   const actionFor=code=>(spaceHeld && turning[code]) || shortcuts[code];
   function blocked(x, z) {
-    return walking.blocked(x,z) || hasBench && Math.abs(x) < 1.67 && z > -1.78 && z < -0.62;
+    return walking.blocked(x,z);
   }
   let walked=false,nextDetailCheck=0;
   const inspectRay=new T.Raycaster(),nearAim=new T.Vector2();
@@ -1117,7 +1121,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   const marker = new T.Mesh(
     new T.RingGeometry(0.12, 0.17, 40),
     new T.MeshBasicMaterial({
-      color: 0x244e62,
+      color: 0xffedc8,
       transparent: true,
       opacity: 0.72,
       depthWrite: false,
@@ -1136,49 +1140,22 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     if(dx<Math.min(front,back))eye.x=eye.x<0 ? -1.79 : 1.79;
     else eye.z=front<back ? -.49 : -1.91;
   }
-  // For a rectangular bench the shortest unobstructed path uses at most two corners.
-  function benchDetour(start,end) {
-    if(fixtures.length){
-      const points=walking.route(start,end);
-      if(!points)return false;
-      if(points.length===1)return null;
-      const curve=new T.CurvePath();let prev=start;
-      points.forEach(({x,z},i)=>{
-        const to=new T.Vector3(x,T.MathUtils.lerp(start.y,end.y,(i+1)/points.length),z);
-        curve.add(new T.LineCurve3(prev,to));prev=to;
-      });
-      return curve;
-    }
-    if(!hasBench || start.equals(end))return null;
-    const ray=new T.Ray(),intersection=new T.Vector3();
-    function clear(a,b) {
-      const length=a.distanceTo(b);
-      if(length<.001)return true;
-      ray.origin.copy(a);ray.direction.subVectors(b,a).divideScalar(length);
-      return !ray.intersectBox(benchBounds,intersection) || a.distanceTo(intersection)>=length;
-    }
-    if(clear(start,end))return null;
-    const corners=[[-1.84,-1.95],[1.84,-1.95],[1.84,-.45],[-1.84,-.45]]
-      .map(([x,z])=>new T.Vector3(x,start.y,z));
-    let best=null,shortest=Infinity;
-    const span=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-    for(const first of corners) {
-      if(!clear(start,first))continue;
-      for(const last of corners) {
-        if(!clear(first,last) || !clear(last,end))continue;
-        const total=span(start,first)+span(first,last)+span(last,end);
-        if(total<shortest){shortest=total;best=first===last?[first]:[first,last];}
-      }
-    }
-    if(!best)return null;
+  function walkingDetour(start,end) {
+    const path=walking.route(start,end);
+    if(!path)return false;
+    if(path.length===1)return null;
+    // Use one path for built-in seating and curator-added fixtures, and
+    // interpolate eye level over the actual length rather than at each bend.
     const curve=new T.CurvePath();
+    const span=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+    const length=path.reduce((sum,p,i)=>sum+span(path[i-1]||start,p),0);
     let previous=start,covered=0;
-    for(const corner of best){
-      covered+=span(previous,corner);
-      corner.y=T.MathUtils.lerp(start.y,end.y,covered/shortest);
-      curve.add(new T.LineCurve3(previous,corner));previous=corner;
+    for(const p of path){
+      covered+=span(previous,p);
+      const next=p===end ? end : new T.Vector3(p.x,T.MathUtils.lerp(start.y,end.y,covered/length),p.z);
+      if(!previous.equals(next))curve.add(new T.LineCurve3(previous,next));
+      previous=next;
     }
-    curve.add(new T.LineCurve3(previous,end));
     return curve;
   }
   function routeBlocked(){
@@ -1194,14 +1171,15 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       look ? point.y : cam.position.y,
       T.MathUtils.clamp(point.z, -halfDepth + .4, halfDepth - .4),
     );
-    if(fixtures.length && blocked(end.x,end.z) && !walking.free(end))return routeBlocked();
-    if (blocked(end.x, end.z)) end.z = cam.position.z > -1.2 ? -0.54 : -1.86;
+    // A visible patch of floor may be too close to a bench or partition
+    // for the visitor's clearance. Choose the nearest safe spot on that side.
+    if(blocked(end.x,end.z) && !walking.free(end))return routeBlocked();
+    const start=cam.position.clone(),path=walkingDetour(start,end);
+    if(path===false)return routeBlocked();
     marker.position.set(end.x, 0.014, end.z);
     marker.visible = !look;
-    const start=cam.position.clone(),path=benchDetour(start,end);
-    if(path===false)return routeBlocked();
     const curve=path || new T.CurvePath();
-    if(!curve.curves.length && start.distanceToSquared(end)>1e-6)curve.add(new T.LineCurve3(start,end));
+    if(!path && start.distanceToSquared(end)>1e-6)curve.add(new T.LineCurve3(start,end));
     // At the viewing position a second click may only need to turn the camera.
     const distance=curve.curves.length ? curve.getLength() : 0;
     travel = {
@@ -1211,7 +1189,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       started: performance.now(),
       duration: look
         ? Math.min(2800, Math.max(750, distance*250))
-        : Math.max(420, Math.min(5600,distance*630/preferences.keyboard)),
+        : reducedMotion.matches ? 1 : T.MathUtils.clamp(280+distance*125/Math.sqrt(preferences.keyboard),400,1300),
       rotation: cam.quaternion.clone(),savedRotation,
     };
   }
@@ -1301,6 +1279,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   window.addEventListener("keydown", key, {signal});
   window.addEventListener("keyup", key, {signal});
   let blur = () => {
+    if(travel && !travel.look)travel=null;
     cancelDrag();
     fingers.clear();multiTouch=false;pinch=null;wheelZoom=null;
     keys.clear();
@@ -1860,7 +1839,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         startTourRoll(tour.roll*Infinity,!reducedMotion.matches);
       }else{
         tour.phase="view";
-        tour.sequence=artworkSequence(tour.frame,reducedMotion.matches,benchDetour);
+        tour.sequence=artworkSequence(tour.frame,reducedMotion.matches,walkingDetour);
         if(tour.sequence.legs.some(leg=>leg.path===false))return routeBlocked();
       }
       return;
@@ -1892,7 +1871,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     get touring(){return Boolean(tour);},
     get inspecting(){return guide>=0;},
     neighbours,visitNeighbour,stepView,
-    size,pose,facingWork,original:details.original,fixtures:hasBench?[{kind:"長椅",x:0,z:-1.2,w:2.8,d:.62,angle:0}]:fixtures,
+    size,pose,facingWork,original:details.original,fixtures:walkFixtures,
     get canBack(){return history.length>0;},
     back(){return restore(history.pop());},
     resume(p){remember();return restore(p);},

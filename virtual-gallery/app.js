@@ -1,8 +1,8 @@
 import {experience} from "./experience.js?v=museum99";
-import {lobbyId} from "./lobby-walls.js?v=stereo114";
+import {lobbyId} from "./lobby-walls.js?v=stairs115";
 import {relatedSections,wing} from "./sections.js?v=studio85";
 import {lobbyMusic} from "./lobby-music.js?v=audio113";
-import {lobbyPage} from "./lobby-page.js?v=stereo114";
+import {lobbyPage} from "./lobby-page.js?v=stairs115";
 import {visitorGuide} from "./visitor-controls.js?v=studio112";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=speed105";
 
@@ -14,7 +14,7 @@ const $ = (id) => document.getElementById(id),
   };
 let shows = [],
   current,
-  viewer, viewerEvents,
+  viewer, viewerEvents,screening,
   seq = 0;
 const music=lobbyMusic();
 function today() {
@@ -99,6 +99,11 @@ $("detail").onclose = () => {
   $("content").replaceChildren();
 };
 function disposeViewer(){
+  screening?.dispose();
+  screening=null;
+  $("visit").classList.remove("screening");
+  $("stage").setAttribute("aria-label","可行走的 3D 展廳");
+  $("visit").setAttribute("aria-label","3D 展廳");
   viewerEvents?.abort();
   viewerEvents=null;
   viewer?.dispose();
@@ -161,11 +166,12 @@ function drawCatalogue() {
     const card = node("article"), visitButton = node("button"), info = node("button","作品資料");
     card.className="card";
     visitButton.className="card-visit";
-    visitButton.setAttribute("aria-label","到展牆看《"+a.title+"》");
+    const invitation=current.id==="cinema"?"前往放映":"到展牆看";
+    visitButton.setAttribute("aria-label",invitation+"《"+a.title+"》");
     const caption=node("span");
     caption.className="card-caption";
     caption.append(node("small",[a.room,a.category || a.type].filter(Boolean).join(" · ")),
-      node("strong",a.title),node("span","到展牆看 →"));
+      node("strong",a.title),node("span",invitation+" →"));
     visitButton.append(media(a,true),caption);
     visitButton.onclick=()=>openRoom(current,a.room,a.id);
     info.className="card-info";
@@ -229,6 +235,29 @@ async function enter(workId,throughDoor=false) {
     $("visit").inert=false;
   }
   try {
+    if(current.id==="cinema"){
+      visit.classList.add("screening");
+      $("visit").setAttribute("aria-label","影音館");
+      $("stage").setAttribute("aria-label","影音館放映區");
+      $("museumMap").hidden=true;
+      if(!$("quickPanel").hidden)$("quickClose").click();
+      const {cinema}=await loadRoomRenderer(current);
+      if(n!==seq)return;
+      const films=current.works.filter(a=>a.type==="影片");
+      screening=cinema($("stage"),films,{onPlay:()=>$("music").pause()});
+      if(target && films.includes(target))screening.select(films.indexOf(target));
+      await screening.ready;
+      if(n!==seq)return;
+      $("roomWait").hidden=true;
+      if(throughDoor){
+        await lobby.revealRoom();
+        if(n!==seq)return;
+        releaseDoor();
+      }
+      $("stage").focus({preventScroll:true});
+      revealControls();
+      return;
+    }
     // Paint the loading status before WebGL construction, even on a warm cache.
     const [{gallery}]=await Promise.all([loadRoomRenderer(),
       new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))]);
@@ -345,7 +374,7 @@ function fullView() {
 function revealControls() {
   clearTimeout(idleTimer);
   visit.classList.remove("controls-idle");
-  if(touchUI.matches || activePointers.size || !$("visitMenu").hidden)return;
+  if(screening || touchUI.matches || activePointers.size || !$("visitMenu").hidden)return;
   idleTimer=setTimeout(()=>{
     if(keyboardFocus && visit.contains(document.activeElement) &&
        document.activeElement.matches("button,input,select,summary,a"))return;
@@ -360,7 +389,7 @@ function quietNavigation() {
   $("visitMenu").hidden=true;
   $("visitOffice").open=false;
   $("menuButton").setAttribute("aria-expanded","false");
-  visit.classList.toggle("controls-idle",!touchUI.matches);
+  visit.classList.toggle("controls-idle",!screening && !touchUI.matches);
 }
 visit.addEventListener("pointerdown",e=>{
   keyboardFocus=false;
@@ -596,7 +625,9 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden)syncLobby(
 let collectionReady=false;
 const doors=[];
 let incomingDoor;
-function loadRoomRenderer() {return import("./gallery.js?v=studio112");}
+function loadRoomRenderer(show) {
+  return show?.id==="cinema"?import("./cinema.js?v=stairs115"):import("./gallery.js?v=stairs115");
+}
 // Reuse a small public wall response only for its own directory revision.
 // A directory refresh creates new row objects, so stale arrivals cannot replace new shows.
 const preparedWalls=new WeakMap();
@@ -705,7 +736,7 @@ async function applyRoute() {
     showEntrance();return;
   }
   if(!Array.isArray(show.works)){
-    if(!catalogueAnchor && params.get("view")!=="works")loadRoomRenderer().catch(()=>{});
+    if(!catalogueAnchor && params.get("view")!=="works")loadRoomRenderer(show).catch(()=>{});
     const fromLobby=Boolean(incomingDoor);
     const wait=fromLobby ? $("portalWait") : $("roomWait");
     const loading=(params.get("room") || show.title)+"載入中…";
@@ -766,7 +797,7 @@ function drawEntrance() {
     if(sections.length){
       const room=sections[0][0],name=show.title;
       const count=sections.reduce((total,entry)=>total+entry[1],0);
-      const subtitle=count+" 件作品"+(sections.length>1?" · "+sections.length+" 個分區":"");
+      const subtitle=show.id==="cinema"?count+" 部影片":count+" 件作品"+(sections.length>1?" · "+sections.length+" 個分區":"");
       doors.push({show,room,title:name,subtitle});
       const card=node("a"), caption=node("div");
       card.className="hall-door";card.dataset.show=show.id;card.dataset.room=room || "";
@@ -904,7 +935,7 @@ async function openCollection() {
         return;
       }
       // Draft previews also include exhibitions outside their public dates.
-      shows=local.filter(show=>show.works?.length);
+      shows=local.filter(show=>show.works?.length || show.id==="cinema");
       collectionReady=true;
       if(!shows.length){collectionStatus("目前休展",false);return;}
       $("collection-status")?.remove();
@@ -988,7 +1019,9 @@ function openTourRoom() {
 $("museumTour").onclick=()=>{
   if(!doors.length)return;
   dismissLaunch();
-  museumTrip={rooms:doors.flatMap(d=>roomsOf(d.show).map(([room])=>({id:d.show.id,room}))),index:0};
+  const rooms=doors.filter(d=>d.show.id!=="cinema").flatMap(d=>roomsOf(d.show).map(([room])=>({id:d.show.id,room})));
+  if(!rooms.length)return void lobby.choose(0);
+  museumTrip={rooms,index:0};
   tourFullscreen();
   const trip=museumTrip;
   if(!lobby.walkToFirstRoom(()=>{if(museumTrip===trip)openTourRoom();},finishTourPresentation))openTourRoom();
@@ -1030,11 +1063,12 @@ $("stage").addEventListener("gallerytour",({detail:{state,index,position=index,c
   }
 });
 const guide=visitorGuide(()=>{
+  if(!visit.hidden && visit.classList.contains("screening"))return {zone:"catalogue"};
   if(!collectionReady && (["#exhibits","#works"].includes(location.hash) || new URLSearchParams(location.search).get("view")==="works"))return {zone:"catalogue"};
   if(!visit.hidden && !visit.inert)return {zone:"room",controller:viewer,tourAvailable:!$("startRoomTour").disabled};
   if(!$("hallEntrance").hidden)return {zone:$("hallEntrance").dataset.zone,controller:lobby.controller,tourAvailable:doors.length>0};
   return {zone:"catalogue"};
 },zone=>(zone==="room" ? $("startRoomTour") : $("museumTour")).click());
 applyRoute();
-if(!invitedUrl && !privatePreview && !launchQuery.has("studio-preview"))guide.welcome();
+if(!invitedUrl && !privatePreview && !launchQuery.has("studio-preview") && location.hash!=="#cinema")guide.welcome();
 openCollection();

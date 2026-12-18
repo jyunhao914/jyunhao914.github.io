@@ -49,25 +49,36 @@ function cutLetters(T,mask,width,height,depth) {
   return geo;
 }
 
-export function mountPierLetters(T,root,{title,ordinal,isHeader,arrow=isHeader,width,height,x,y,z,family,face,edge,materials,textures}){
+export function mountPierLetters(T,root,{title,isHeader,arrow=isHeader,width,height,x,y,z,family,face,edge,materials,textures}){
   const mask=document.createElement("canvas");mask.width=750;mask.height=Math.round(mask.width*height/width);
   const ctx=mask.getContext("2d",{willReadFrequently:true});
-  const h=mask.height,baseline=h*.49,nameX=isHeader?14:mask.width*.188;
-  const available=mask.width-nameX-(arrow?h*.89:14);
+  // Align visible strokes to the ends of the bronze rule, independent of
+  // glyph side bearings and of the number of exhibitions on the pier.
+  const h=mask.height,baseline=h/2,inset=10;
+  const available=mask.width-2*inset-(arrow?h*.64:0);
   let size=Math.floor(h*(isHeader ? .435 : .60));
-  ctx.textBaseline="middle";ctx.fillStyle="white";
-  if(ordinal){
-    ctx.font="450 "+Math.round(h*.385)+"px "+family;
-    ctx.fillText(ordinal,14,baseline);
-  }
-  const glyphs=Array.from(title);let label=title;
+  ctx.fillStyle="white";
   const setFont=()=>{ctx.font="500 "+size+"px "+family;};
   setFont();
-  while(size>h*.42&&ctx.measureText(label).width>available){size--;setFont();}
-  while(glyphs.length&&ctx.measureText(label).width>available){glyphs.pop();label=glyphs.join("")+"…";}
-  ctx.fillText(label,nameX,baseline);
+  const textWidth=ctx.measureText(title).width;
+  let lines=[title];
+  if(textWidth>available){
+    const fit=Math.floor(size*available/textWidth);
+    if(fit>=h*.42)size=fit;
+    else {
+      const glyphs=Array.from(title),mid=Math.ceil(glyphs.length/2);
+      lines=[glyphs.slice(0,mid).join(""),glyphs.slice(mid).join("")];
+      size=Math.floor(h*.38);
+    }
+    setFont();
+  }
+  lines.forEach((line,i)=>{
+    const m=ctx.measureText(line);
+    const center=lines.length===1?baseline:h*(.26+.48*i);
+    ctx.fillText(line,inset+m.actualBoundingBoxLeft,center+(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2,available);
+  });
   if(arrow){
-    const x=mask.width-h*.16,arm=h*.119;
+    const x=mask.width-inset-h*.02,arm=h*.119;
     ctx.lineWidth=h*.031;ctx.strokeStyle="white";ctx.lineJoin="round";
     ctx.beginPath();ctx.moveTo(x-arm*2.7,baseline);ctx.lineTo(x,baseline);
     ctx.moveTo(x-arm,baseline-arm);ctx.lineTo(x,baseline);ctx.lineTo(x-arm,baseline+arm);ctx.stroke();

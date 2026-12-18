@@ -9,7 +9,7 @@ const hooks=registerHooks({load(url,context,next){
     return next(url,{...context,format:"module"});
   return next(url,context);
 }});
-const {splitImages,comparisonView}=await import("../admin/public-images.js?v=speed105");
+const {splitImages,comparisonView}=await import("../admin/public-images.js?v=stairs115");
 const {packCatalogue,withoutDirectory,rememberWallImage,rememberReadingImage,rememberWallThumbnail,fetchDirectory,fetchShow}=await import("../visitor-catalogue.js?v=speed105");
 hooks.deregister();
 

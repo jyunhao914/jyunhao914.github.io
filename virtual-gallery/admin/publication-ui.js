@@ -1,5 +1,6 @@
-import {lobbyId} from "../lobby-walls.js?v=stereo114";
-import {hasExhibitionContent} from "./publication.js?v=stereo114";
+import {lobbyId} from "../lobby-walls.js?v=stairs115";
+import {cinemaId} from "./cinema-program.js?v=stairs115";
+import {hasExhibitionContent} from "./publication.js?v=stairs115";
 
 const labels = {
   checking: "讀取上架狀態中", draft: "隱藏", archived: "已隱藏",
@@ -21,7 +22,7 @@ const checkedTime = new Intl.DateTimeFormat("zh-TW", {
 
 function blocker(show) {
   if (!hasExhibitionContent(show)) return {key:"works",
-    text:show.id===lobbyId?"請加入作品或上傳大廳音樂。":"請從典藏庫加入作品。"};
+    text:show.id===cinemaId?"請從典藏庫選片或上傳影片。":show.id===lobbyId?"請加入作品或上傳大廳音樂。":"請從典藏庫加入作品。"};
   if (show.start && show.end && show.start > show.end) return {key:"schedule", text:"結束日早於開展日。"};
   const today = taipeiDate.format(new Date());
   if (show.start && today < show.start) return {key:"schedule", text:"可在 " + show.start + " 開展當天上架。"};
@@ -39,6 +40,7 @@ function setText(node, text) {
 }
 
 export function createPublicationControls({host, show, onHide, onConfirm, onRefresh, onResolve}) {
+  const cinema=show.id===cinemaId;
   const bar = document.createElement("section");
   bar.className = "publication-bar";
   bar.dataset.publicationBar = "";
@@ -91,13 +93,13 @@ export function createPublicationControls({host, show, onHide, onConfirm, onRefr
         const item = document.createElement("li");
         if (typeof value==="string") item.textContent=value;
         else {
-          item.append(value.label+" "+value.works.length+" 件　");
+          item.append(value.label+" "+value.works.length+(cinema?" 部影片　":" 件　"));
           for(const work of value.works) {
             const button=document.createElement("button");
             button.type="button";
             button.dataset.editWork=work.id;
             button.textContent="《"+work.title+"》";
-            button.setAttribute("aria-label","調整掛位 "+work.title);
+            button.setAttribute("aria-label",(cinema?"查看片單 ":"調整掛位 ")+work.title);
             button.onclick=()=>onResolve("position",work.id);
             item.append(button);
           }
@@ -122,21 +124,22 @@ export function createPublicationControls({host, show, onHide, onConfirm, onRefr
     bar.dataset.state = state;
     setText(status, publicationTitle(model));
     const isLobby=show.id===lobbyId;
-    const draft=isLobby?lobbyCount(show.ids.length,show.playlist?.length):show.ids.length+" 件";
-    const live=isLobby?lobbyCount(model.liveCount,model.liveTrackCount):model.liveCount+" 件";
-    setText(count, state==="live" ? (isLobby?draft:draft+"作品") :
+    const unit=cinema?" 部影片":" 件";
+    const draft=isLobby?lobbyCount(show.ids.length,show.playlist?.length):show.ids.length+unit;
+    const live=isLobby?lobbyCount(model.liveCount,model.liveTrackCount):model.liveCount+unit;
+    setText(count, state==="live" ? (isLobby || cinema?draft:draft+"作品") :
       "草稿 "+draft+(model.liveCount!=null && state!=="unknown" ? " · 正式站 "+live : ""));
     remedy = verificationNeeded ? "refresh" : block?.key;
     resolve.hidden = !remedy;
     resolve.disabled = remedy === "refresh" && !model.canRefresh;
-    setText(resolve, remedy === "works" ? "加入作品" : remedy === "schedule" ? "調整展期" : "重新確認");
+    setText(resolve, remedy === "works" ? (cinema?"加入影片":"加入作品") : remedy === "schedule" ? "調整展期" : "重新確認");
     publish.hidden = !ready || Boolean(remedy) || state === "error" && model.operation === "end";
     publish.disabled = publish.hidden || !model.canPublish || sending;
     conceal.hidden=!(model.hasSource && model.canArchive);
     conceal.disabled=sending || !model.canArchive;
     setText(publish, state === "error" ? "重新上架" : model.hasLive || model.hasSource ? "發布更新" : "公開展覽");
     publish.setAttribute("aria-label", publish.textContent + "「" + show.title + "」");
-    publish.title = isLobby ? "公開大廳的 "+draft : "公開本展的 " + show.ids.length + " 件作品";
+    publish.title = cinema ? "公開影音館的 "+draft : isLobby ? "公開大廳的 "+draft : "公開本展的 " + show.ids.length + " 件作品";
     const message = model.detail || block?.text ||
       (state === "checking" ? "正在核對公開版本，可先編輯或預覽。" :
        state === "changed" ? "上架後，這份草稿會取代目前的公開展覽。" :

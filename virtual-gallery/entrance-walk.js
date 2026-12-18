@@ -22,7 +22,7 @@ function clearSegment(a,b,canStand) {
   }
   return true;
 }
-function outsidePath(start,end,doorZ,canStand){
+export function outsidePath(start,end,doorZ,canStand){
   if(clearSegment(start,end,canStand))return [end];
   // A visitor can start behind a supporting pier after walking around the building.
   // Connect only mutually visible points across the open apron.
@@ -96,7 +96,9 @@ export function museumPassage(start,entering,doorZ,reception,grounds,interior){
     if(reception.x<-1.8)points.push(point(reception.x+.15,doorZ-2.62));
     points.push(point(reception.x,reception.z));
   }else{
-    for(const p of interior.lobbyRoute(start,insidePortal))points.push(point(p.x,p.z));
+    const route=interior.lobbyRoute(start,insidePortal);
+    if(!route)return null;
+    for(const p of route)points.push(point(p.x,p.z));
     points.push(insidePortal,gardenPortal,point(-.65,doorZ+3.78),point(1.10,doorZ+7.20),point(4.60,doorZ+10.8));
   }
   const compact=points.filter((p,i)=>i===0||p.distanceTo(points[i-1])>.015);

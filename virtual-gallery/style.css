@@ -657,15 +657,14 @@ body:is(.in-lobby,.visiting) > :is(header,footer) {display:none}
 #lobbyDirectoryClose svg {width:24px;height:24px}
 #lobbyDirectoryPanel #hallStatus {margin:0 0 15px;color:#cadbd8}
 #lobbyDirectoryPanel #hallStatus:empty {display:none}
-#hallList {display:grid;gap:0;margin:0;counter-reset:door;overflow:visible}
+#hallList {display:grid;gap:0;margin:0;overflow:visible}
 .hall-door {
-  counter-increment:door;display:flex;align-items:center;gap:14px;min-height:66px;padding:10px 0;
+  display:flex;align-items:center;gap:14px;min-height:66px;padding:10px 0;
   text-decoration:none;color:inherit;border-top:1px solid var(--line);
 }
-.hall-door::before {content:counter(door,decimal-leading-zero);font-variant-numeric:tabular-nums;color:var(--accent);font-weight:500}
 .hall-caption {flex:1;min-width:0;display:flex;align-items:baseline;justify-content:space-between;gap:4px 10px;flex-wrap:wrap}
 .hall-caption strong,.hall-caption span {display:block;overflow-wrap:anywhere;line-height:1.45}
-.hall-caption strong {font-weight:600;font-size:1.125rem!important}
+.hall-caption strong {font-weight:600;font-size:1.125rem!important;text-wrap:balance}
 .hall-caption span {color:#c1d1ce;font-size:.9375rem!important}
 .door-action {flex:none;width:9px;height:9px;margin:0 5px 0 0;border-top:1.5px solid;border-right:1.5px solid;transform:rotate(45deg)}
 #lobbyDirectoryPanel .visit-options {display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 17px}

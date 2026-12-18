@@ -572,11 +572,14 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
   scene.add(top);
   bake(top, 0);
   top.material.lightMapIntensity = top.material.userData.dayMap = 10;
+  const bench=[top];
   for (const x of [-0.98, 0.98]) {
-    box(scene, 0.084, 0.395, 0.44, 0x393632, x, 0.2, -1.2, {
+    const leg=box(scene, 0.084, 0.395, 0.44, 0x393632, x, 0.2, -1.2, {
       metalness: 0.52,
       roughness: 0.43,
-    }).castShadow = true;
+    });
+    leg.castShadow=true;
+    bench.push(leg);
   }
   const c = document.createElement("canvas");
   c.width = c.height = 128;
@@ -627,7 +630,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     key.color.setHex(light.sun);
     key.intensity=.035+.44*light.sunPower*(1-light.night);
   }
-  return { floor, height:5.26, textures, wood, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(arrivals), ready: Promise.all(loads) };
+  return { floor, bench, height:5.26, textures, wood, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(arrivals), ready: Promise.all(loads) };
 }
 
 // The west wall of the calligraphy study overlooks one continuous planted court.

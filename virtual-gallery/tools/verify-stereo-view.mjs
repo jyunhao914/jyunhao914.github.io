@@ -68,15 +68,16 @@ try{
   await page.waitForFunction(()=>window.stereoView && !document.getElementById("lobbyMusic").hidden);
   const start=await page.evaluate(()=>window.stereoView);
   assert(start.fill<.3 && await back.isHidden());
-  // A tap in the aisle beside the stereo must still reach the plain floor.
-  // Verify the canvas receives it so an off-screen tap cannot pass the test.
-  await page.evaluate(()=>{
-    window.blankTaps=0;
-    document.getElementById("lobbyStage").addEventListener("lobbyblanktap",()=>window.blankTaps++);
-  });
+  // The aisle now moves the visitor to the tapped spot. Only the cabinet and
+  // the short strip directly in front of it should activate the stereo view.
   await hit(start.sideFloor);
-  assert.equal(await page.evaluate(()=>window.blankTaps),1,"the aisle isn't part of the stereo");
+  await page.waitForFunction(([x,,z])=>{
+    const {pose,movedAt}=window.stereoView;
+    return Math.hypot(pose[0]-x,pose[2]-z)>.45 && performance.now()-movedAt>140;
+  },start.pose,{timeout:3500});
   assert(await back.isHidden() && await panel.isHidden());
+  await page.keyboard.press("r");
+  await returned(start.pose);
   const fromFloor=await approach(start.frontFloor);
   assert(await audio.evaluate(a=>a.paused),"the floor shortcut must not start playback");
   await press("#stereoBack");

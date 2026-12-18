@@ -1,6 +1,6 @@
 import {bindPreviewSource,isImagePreview} from "./art-preview.js?v=studio112";
-import {paintWallMount} from "./mount-editor.js?v=touch100";
-import {bounds} from "./wall-tools.js?v=touch100";
+import {paintWallMount} from "./mount-editor.js?v=stairs115";
+import {bounds} from "./wall-tools.js?v=stairs115";
 
 // Draw the original image at layout size. No canvas resampling, preview JPEG
 // or enlarged WebGL screenshot. The frame uses the same units as the wall.

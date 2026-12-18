@@ -15,9 +15,9 @@ try{
     '<!doctype html><input id="name"><canvas tabindex="0"></canvas><fieldset id="mount-controls"><legend>裝裱</legend></fieldset>'}));
   await page.goto(url);
   await page.evaluate(async()=>{
-    const {mountEditor,mountShortcut}=await import("./mount-editor.js?v=touch100");
-    const {mountTemplates}=await import("./mount-templates.js?v=touch100");
-    const {resolveMount}=await import("./auto-mount.js?v=touch100");
+    const {mountEditor,mountShortcut}=await import("./mount-editor.js?v=stairs115");
+    const {mountTemplates}=await import("./mount-templates.js?v=stairs115");
+    const {resolveMount}=await import("./auto-mount.js?v=stairs115");
     document.addEventListener("keydown",mountShortcut);
     const host=document.querySelector("fieldset");
     const original={category:"書法",mount:"掛軸",frame:"無框",width:.5,height:1.6};

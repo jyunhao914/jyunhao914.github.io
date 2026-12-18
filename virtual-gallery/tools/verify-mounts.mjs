@@ -46,7 +46,7 @@ try {
     add('貼牆薄板','無框板裱',{wallStandoff:0,boardThickness:.001});
     // No ID, title or dimension is tied to the public catalogue. Exercise
     // automatic mounting, then remount the same new work after resizing.
-    const {resolveMount}=await import('./admin/auto-mount.js?v=touch100');
+    const {resolveMount}=await import('./admin/auto-mount.js?v=stairs115');
     const future=[
       ['書法',.43,1.75],['水墨',12.73,.51],['書法',2.424,.96],['攝影',.28,.21],
       ['油畫',1.6,1.6],['設計',.53,.88],['影片',1.92,1.08],['其他',.095,.122]

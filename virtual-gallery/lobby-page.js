@@ -61,6 +61,11 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music) {
     }
   }
   directory.onclick=showDirectory;
+  // Signs act on pointerup. WebKit can then send a synthetic click to the
+  // newly opened list or to the return button on the room loading screen.
+  stage.addEventListener("touchend",event=>{
+    if((panel.open || crossing) && event.cancelable)event.preventDefault();
+  },{passive:false});
   el("lobbyDirectoryClose").onclick=()=>panel.close();
   panel.addEventListener("click",event=>{
     if(event.target!==panel || (unavailable && zone==="lobby"))return;
@@ -184,7 +189,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music) {
     message.textContent=startZone==="lobby" ? "大廳載入中…" : "戶外園區載入中…";message.hidden=false;
     el("lobbyHint").hidden=true;
     try {
-      const {createLobby}=await import("./lobby.js?v=stereo114");
+      const {createLobby}=await import("./lobby.js?v=stairs115");
       if(!active || version!==generation)return;
       const signs=rooms.map(({title,room,show})=>({title,room,showId:show.id}));
       scene=createLobby(stage,signs,index=>{

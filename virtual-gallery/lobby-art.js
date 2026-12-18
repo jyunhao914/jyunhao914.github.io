@@ -1,8 +1,8 @@
 import * as T from "./vendor/three.module.js";
 import {mountRenderer,disposeMount} from "./mount-render.js?v=touch100";
 import {artworkSource} from "./art-surface.js?v=studio112";
-import {makeLabel,placeLabels} from "./wall-label.js?v=paper96";
-import {wallByName,wallPoint} from "./lobby-walls.js?v=stereo114";
+import {makeLabel,placeLabels,refreshLabel} from "./wall-label.js?v=paper96";
+import {wallByName,wallPoint} from "./lobby-walls.js?v=stairs115";
 
 const font=(size,weight)=>weight+" "+size+"px system-ui, sans-serif";
 function lines(ctx,text,x,y,width,step,limit){
@@ -71,7 +71,10 @@ export function hangLobby(scene,renderer,works,invalidate,resolveSource){
   }
   function makeMount(entry){
     const {g,a,face,hit}=entry;
-    if(entry.mount)disposeMount(entry.mount);
+    if(entry.mount){
+      disposeMount(entry.mount);
+      refreshLabel(entry.plaque,a,entry.plaque.userData.number,font,lines);
+    }
     const mount=entry.mount=mounts.build(a),s=mount.userData.spec;
     g.add(mount);
     face.scale.set(s.w,s.h,1);face.position.z=s.faceZ;
@@ -80,7 +83,7 @@ export function hangLobby(scene,renderer,works,invalidate,resolveSource){
   }
   function track(w){
     if(!byWall.has(w)){
-      const rail=new T.Group();rail.position.set(w.x,0,w.z);rail.rotation.y=w.yaw;root.add(rail);
+      const rail=new T.Group();rail.position.set(w.x,w.floor||0,w.z);rail.rotation.y=w.yaw;root.add(rail);
       block(rail,"lobby-hanging-track",0,w.top+.045,.014,w.width,.023,.026);
       byWall.set(w,{rail,list:[]});
     }

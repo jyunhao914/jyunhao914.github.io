@@ -10,7 +10,10 @@ try {
   const page=await browser.newPage(mobile?devices["iPhone 13"]:{viewport:{width:1320,height:810}});
   const errors=[];
   page.on("pageerror",e=>errors.push(e.message));
-  page.setDefaultTimeout(10000);
+  page.on("console",m=>{
+    if(m.type()==="error" && /Shader Error|WebGL: INVALID_OPERATION/.test(m.text()) && errors.length<4)errors.push(m.text());
+  });
+  page.setDefaultTimeout(20000);
   // Only this browser sees the temporary exhibition. No write to the catalogue.
   const shows=JSON.parse(await readFile(new URL("../exhibitions.json",import.meta.url)));
   shows.find(s=>s.id==="lobby").works=[{
@@ -36,15 +39,16 @@ try {
         const {x,y}=p.clone().project(camera),r=canvas.getBoundingClientRect();
         return [r.left+(1+x)*r.width/2,r.top+(1-y)*r.height/2];
       };
-      const {x,z}=camera.position,yaw=camera.rotation.y,pitch=camera.rotation.x;
+      const {x,y,z}=camera.position,yaw=camera.rotation.y,pitch=camera.rotation.x;
+      if(window.stairTrace)window.stairTrace.push({x,y,z});
       const last=window.corridorPose;
-      const moved=last && last.x===x && last.z===z && last.yaw===yaw && last.pitch===pitch?last.moved:performance.now();
+      const moved=last && last.x===x && last.y===y && last.z===z && last.yaw===yaw && last.pitch===pitch?last.moved:performance.now();
       const assembly=scene.getObjectByName("lobby-corridor-door");
       const leaves=assembly.children.filter(p=>p.isGroup);
       const gap=leaves[1].position.x-leaves[0].position.x;
       if(Math.abs(z-assembly.position.z)<.4)window.apertures.push(gap);
       const door=project(assembly.position.clone().add(new Vector3(-.2,1.60,0)));
-      window.corridorPose={x,z,yaw,pitch,moved,work,art:project(work),door,gap};
+      window.corridorPose={x,y,z,yaw,pitch,moved,work,art:project(work),door,gap};
     };
   },base);
   const pose=()=>page.evaluate(()=>window.corridorPose);
@@ -73,10 +77,36 @@ try {
     }
     assert.fail("could not turn by dragging the wall");
   }
-  async function walk(key,done){
+  async function walk(key,done,timeout=10000){
     await page.keyboard.down(key);
-    try{await page.waitForFunction(done);}
+    try{await page.waitForFunction(done,null,{timeout});}
     finally{await page.keyboard.up(key);}
+  }
+  async function traverseStairs(up){
+    // Compare both walks in the same direction, from the lobby to the upper floor.
+    await page.evaluate(()=>{window.stairTrace=[];});
+    await walk("w",up?()=>window.corridorPose.z< -36.5:()=>window.corridorPose.z> -7,30000);
+    const trace=await page.evaluate(()=>{
+      const trace=window.stairTrace;
+      delete window.stairTrace;
+      return trace;
+    });
+    if(!up)trace.reverse();
+    assert(trace.length>2 && trace[0].z> -9.68 && trace.at(-1).z< -36.4,"span both floors");
+    assert(Math.abs(trace[0].y-1.60)<.02 && Math.abs(trace.at(-1).y-5.20)<.02,"match both finished floor heights");
+    for(let i=1;i<trace.length;i++){
+      const a=trace[i-1],b=trace[i],dz=a.z-b.z,dy=b.y-a.y;
+      if(b.y>1.61 && b.y<5.19)assert(Math.abs(b.x-2.84)<1.20,"remain inside the stair opening");
+      assert(dz>=-.001 && dz<.26,"walk continuously through the door, both flights and the landing");
+      assert(dy>=-.001 && dy<.15,"smooth eye movement without jumps or bouncing");
+    }
+    const flatRun=y=>{
+      const level=trace.filter(p=>Math.abs(p.y-y)<.02);
+      return level.length?level[0].z-level.at(-1).z:0;
+    };
+    assert(flatRun(3.40)>.6,"walk across the intermediate landing");
+    assert(flatRun(5.20)>1,"keep walking on level ground upstairs");
+    await inLobby();
   }
   await page.goto(base+"?entry=lobby",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.corridorPose);
@@ -115,14 +145,13 @@ try {
     await walk("w",()=>Math.abs(window.corridorPose.x-2.94)<.20);
   }
   await turnTo(0);
-  await walk("w",()=>window.corridorPose.z< -20.7);
-  assert((await pose()).z> -21.32,"stay in front of the return wall at the far end");
+  await traverseStairs(true);
   await turnTo(Math.PI);
-  await walk("w",()=>window.corridorPose.z> -7);
+  await traverseStairs(false);
   await page.waitForFunction(()=>window.corridorPose.gap===0);
   const openings=await page.evaluate(()=>window.apertures);
   assert(openings.length && openings.every(gap=>gap>1.5),"both glass leaves must slide clear at the threshold");
   await inLobby();
   assert.deepEqual(errors,[]);
-  console.log(engine,"PASS glass door, corridor artwork, manual walk and exit");
+  console.log(engine,"PASS glass door, corridor artwork, stair flights, landing, upper floor walk and return");
 }finally{await browser.close();}

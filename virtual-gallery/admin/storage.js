@@ -1,16 +1,17 @@
 import {validateSpaces} from "../space-model.js?v=museum98";
+import {cinemaId,cinemaRoom,ensureCinema,filmProblem} from "./cinema-program.js?v=stairs115";
 import {access,cloud,cloudRead,cloudWrite,setOwner,resolveMedia,comparisonMedia} from "./cloud.js?v=studio112";
 export {cachedMedia,resolveMedia,isPendingMedia,mediaTypeOf} from "./cloud.js?v=studio112";
-import {lobbyId} from "../lobby-walls.js?v=stereo114";
-import {lobbyIssues} from "./lobby-placement.js?v=stereo114";
-import {indexPhotos,comparisonView,splitImages,commitImages} from "./public-images.js?v=speed105";
+import {lobbyId} from "../lobby-walls.js?v=stairs115";
+import {lobbyIssues} from "./lobby-placement.js?v=stairs115";
+import {indexPhotos,comparisonView,splitImages,commitImages,inlineMedia} from "./public-images.js?v=stairs115";
 import {classify} from "./collection.js?v=touch100";
 import {packDraft, expandDraft} from "./private-media.js?v=frame86";
-import {resolveMount} from "./auto-mount.js?v=touch100";
-import {packCatalogue,inlinePhoto} from "../visitor-catalogue.js?v=speed105";
+import {resolveMount} from "./auto-mount.js?v=stairs115";
+import {packCatalogue} from "../visitor-catalogue.js?v=speed105";
 import {prepareWallImages} from "./wall-images.js?v=speed105";
 import { mountFields, validateMount } from "../mount-fields.js?v=touch100";
-import { blobId, describePublication, hasExhibitionContent, lobbyAudio, listChanges, readPages, requireCatalogue, samePublication } from "./publication.js?v=stereo114";
+import { blobId, describePublication, hasExhibitionContent, lobbyAudio, listChanges, readPages, requireCatalogue, samePublication } from "./publication.js?v=stairs115";
 
 const owner = "jyunhao914",
   privateRepo = "virtual-gallery-private",
@@ -231,6 +232,7 @@ function validate(s) {
   }
   s.arts.forEach(validateMount);
   classify(s);
+  ensureCinema(s,access);
   let ids = new Set(s.arts.map((a) => a.id));
   for (let x of s.shows) {
     if (
@@ -317,9 +319,11 @@ export function exhibition(s, x) {
       x,
       "id title description start end playlist volume fade spaces".split(" "),
     ),
-    works: x.ids.map((id) =>
-      pick(resolveMount({ ...s.arts.find((a) => a.id === id), ...x.layout[id] }), workFields),
-    ),
+    works: x.ids.map(id=>{
+      const work={...s.arts.find(a=>a.id===id),...x.layout[id]};
+      if(x.id===cinemaId)return pick({...work,room:cinemaRoom},workFields);
+      return pick(resolveMount(work),workFields);
+    }),
   };
 }
 let sourceFile, pagesFile, lastRead, reading, epoch = 0;
@@ -406,7 +410,7 @@ export function publicationState(db, show, snapshot) {
   const normalized=comparisonView(copy);
   // The original may have finished downloading just before indexPhotos()
   // recorded its public key. Don't cache a false change during that gap.
-  if(snapshot.source && (missing || access.drive && normalized.works.some(inlinePhoto))){
+  if(snapshot.source && (missing || access.drive && normalized.works.some(inlineMedia))){
     return {state:"checking",hasSource:true,hasLive:Boolean(snapshot.live),checkedAt:snapshot.checkedAt};
   }
   return describePublication(normalized,show,{...snapshot,source:comparisonView(snapshot.source),live:comparisonView(snapshot.live)},taipeiDate.format());
@@ -468,6 +472,10 @@ export async function post(op, input, approvedSource, progress=()=>{}) {
     const issue=lobbyIssues(projection.works)[0];
     if(issue)throw Error(issue.text);
   }
+  if(projection?.id===cinemaId){
+    const issue=projection.works.map(filmProblem).find(Boolean);
+    if(issue)throw Error(issue);
+  }
   if (!samePublication(comparisonView(previous[index] ?? null),comparisonView(projection))) {
     if (approvedSource !== undefined && !samePublication(previous[index] ?? null, approvedSource)) {
       throw Object.assign(Error("此展的公開版本已變更，請重新核對再送出。"), {reviewRequired:true});
@@ -476,7 +484,7 @@ export async function post(op, input, approvedSource, progress=()=>{}) {
     if (index < 0) items.unshift(projection);
     else if (projection) items[index] = projection;
     else items.splice(index, 1);
-    progress("正在準備公開展牆的預覽圖，可繼續佈展。");
+    progress(x.id===cinemaId?"正在準備公開片單…":"正在準備公開展牆的預覽圖，可繼續佈展。");
     await prepareWallImages(items,previous);
     const order=new Map(s.shows.map((show,i)=>[show.id,i]));
     items.sort((a,b)=>(order.get(a.id)??Infinity)-(order.get(b.id)??Infinity));

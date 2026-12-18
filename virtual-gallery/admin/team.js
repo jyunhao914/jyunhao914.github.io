@@ -1,5 +1,5 @@
 import {access,cloud} from "./cloud.js?v=studio112";
-import {activateDrive} from "./storage.js?v=stereo114";
+import {activateDrive} from "./storage.js?v=stairs115";
 
 export function openTeam(flush){
   if(!access.owner)return;

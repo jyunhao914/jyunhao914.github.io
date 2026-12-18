@@ -1,0 +1,107 @@
+.cinema-room {
+  --brass:#efd3a3;
+  position:absolute;inset:0;background:#100d0d;color:#fffaf1;color-scheme:dark;
+  overflow:hidden;isolation:isolate;user-select:none;-webkit-user-select:none;
+  font:16px/1.35 system-ui,sans-serif;
+}
+.cinema-room [hidden] {display:none!important}
+#stage .cinema-room canvas {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;cursor:default}
+.cinema-screen {position:absolute;display:grid;place-items:center;background:#040405;overflow:hidden}
+.cinema-screen video {position:absolute;inset:0;width:100%;height:100%;object-fit:contain;cursor:pointer}
+.cinema-slate {
+  position:absolute;inset:0;display:grid;justify-items:center;align-content:center;gap:clamp(16px,3vh,30px);
+  background:radial-gradient(ellipse at 50% 135%,#474039 0%,#232425 48%,#101113 100%);
+  text-shadow:0 2px 10px #0009;
+}
+.cinema-slate::before,.cinema-slate::after {
+  content:"";position:absolute;inset:0;
+  background:repeating-radial-gradient(ellipse 76% 78% at -10% 110%,#dfb27454 0px,transparent 1.5px 9px);
+  mask-image:linear-gradient(22deg,#000,transparent 50%);
+}
+.cinema-slate::after {transform:rotate(180deg)}
+.cinema-slate strong {font:500 clamp(28px,min(6vw,9vh),80px)/1.2 "Songti TC","Noto Serif TC",serif!important;letter-spacing:.3em!important;text-indent:.3em}
+.cinema-slate span {color:var(--brass);letter-spacing:.23em!important;text-indent:.23em;font-size:clamp(14px,1.5vw,20px)!important}
+.cinema-room button {
+  display:grid;place-items:center;flex:none;padding:0;border:0;margin:0;background:transparent;
+  color:inherit;width:44px;height:44px;border-radius:50%;touch-action:manipulation;
+}
+.cinema-room button:disabled {opacity:.4}
+.cinema-room button:hover {background:#ffffff1f}
+.cinema-room button:active {background:#ffffff32;transform:scale(.95)}
+.cinema-room :is(button,input):focus-visible {outline:2px solid var(--brass);outline-offset:2px}
+.cinema-room button svg {display:block;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+.cinema-room button:is(.cinema-start,[data-key="play"]) svg {fill:currentColor;stroke-width:1}
+.cinema-room button.cinema-start {
+  z-index:1;color:#fff7e3;background:#0b0c0db5;border:1px solid #fff2d7aa;
+  width:clamp(54px,min(9vw,12vh),84px);height:auto;aspect-ratio:1;box-shadow:0 2px 20px #0004;
+}
+.cinema-start svg {min-width:40%;min-height:40%}
+.cinema-room button.cinema-start:hover {color:#251b0e;background:var(--brass)}
+.cinema-status:empty {display:none}
+.cinema-status:not(:empty) {position:absolute;bottom:8%;max-width:94%;background:#111d;border-radius:8px;padding:5px 12px;text-align:center}
+.cinema-controls {
+  position:absolute;bottom:max(20px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+  width:min(780px,calc(100% - 22px - env(safe-area-inset-right) - env(safe-area-inset-left)));
+  display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:32px 44px;
+  column-gap:22px;align-items:center;padding:3px 15px 9px;
+  background:#111315ed;box-shadow:0 8px 28px #0005;border-radius:17px;border:1px solid #fbe1b63b;
+  transition:opacity .26s ease;
+}
+.cinema-title {display:flex;align-items:center;padding-inline-start:5px;min-width:0}
+.cinema-title span:not(:empty) {margin-right:12px;font-size:14px;color:var(--brass);white-space:nowrap}
+.cinema-title strong {font-size:17px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cinema-timeline {
+  display:flex;align-items:center;gap:12px;grid-area:1/1/2/-1;
+  font-size:14px;font-variant-numeric:tabular-nums;color:#f6ecdd;
+}
+.cinema-buttons {display:flex;align-items:center;gap:3px}
+.cinema-buttons button[data-key="play"] {background:var(--brass);color:#17140e}
+.cinema-buttons button[data-key="play"]:hover {background:#fff3cf}
+.cinema-buttons button[data-key="cc"][aria-pressed="true"] {color:var(--brass);background:#f3e2a91c}
+.cinema-buttons button[data-key="sound"] {margin-left:10px}
+.cinema-controls input {
+  accent-color:var(--brass);appearance:none;background:none;padding:0;border:0;cursor:pointer;
+  width:clamp(70px,10vw,105px);height:32px;margin:0;min-width:0;touch-action:none;
+}
+.cinema-timeline input {flex:1}
+.cinema-controls input::-webkit-slider-runnable-track {height:4px;border-radius:2px;background:linear-gradient(to right,var(--brass) var(--played),#ffffff40 var(--played))}
+.cinema-controls input::-webkit-slider-thumb {appearance:none;margin-top:-5px;width:14px;height:14px;border-radius:50%;background:var(--brass)}
+.cinema-controls input::-moz-range-thumb {background:var(--brass);border:0}
+.cinema-controls input::-moz-range-track {background:#fff4}
+.cinema-controls input::-moz-range-progress {background:var(--brass)}
+.cinema-controls input:disabled {opacity:.5;cursor:default}
+.cinema-room:fullscreen .cinema-screen,.cinema-expanded .cinema-screen {inset:0!important;width:100%!important;height:100%!important}
+.cinema-expanded canvas {display:none!important}
+#visit:has(.cinema-expanded) .museum-head {visibility:hidden}
+.cinema-room.cinema-idle .cinema-controls:not(:has(:focus-visible)) {opacity:0;pointer-events:none}
+.cinema-room.cinema-idle.cinema-expanded video {cursor:none}
+@media(max-width:680px) and (min-height:511px) {
+  .cinema-controls {grid-template-columns:1fr;grid-template-rows:auto 36px 44px;gap:1px;padding:10px 10px 12px}
+  .cinema-timeline {grid-row:2}
+  .cinema-title {justify-content:center}
+  .cinema-buttons {justify-content:space-evenly;gap:0}
+  .cinema-buttons button[data-key="sound"] {margin-left:0}
+  .cinema-buttons input {width:20%;max-width:110px;flex:1}
+}
+@media(max-height:510px) {
+  .cinema-controls {bottom:max(3px,env(safe-area-inset-bottom));padding:0 8px 3px;grid-template-rows:26px 44px;column-gap:5px}
+  .cinema-title strong {font-size:14px}
+  .cinema-buttons {gap:0}
+  .cinema-buttons button[data-key="sound"] {margin:0}
+}
+@media(max-width:355px) {
+  .cinema-buttons button {width:40px}
+  .cinema-controls {width:calc(100% - 12px);padding-inline:6px}
+}
+@media(max-width:585px) and (max-height:510px){
+  .cinema-controls {grid-template-columns:1fr}
+  .cinema-title {display:none}
+  .cinema-buttons {justify-content:space-evenly}
+}
+@media(prefers-reduced-motion:reduce) {.cinema-controls {transition:none}}
+
+/* During a screening the film has its own volume and fullscreen controls. */
+#visit.screening :is(#startRoomTour,.study-actions,[data-music-open],.work-picker,.touch-motion,
+  [data-visitor-guide],#visitOffice>div,#quickControls,#expand,.reading-hud,.walk-pad,
+  #tourLaunch,#nextStop,#sectionNav,.work-summary,#museumMap,#lobbyMusicPanel) {display:none!important}
+#visit.screening #visitMenu .visit-options {grid-template-columns:1fr}

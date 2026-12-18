@@ -19,11 +19,11 @@ try{
     '<div class="mount-options" style="overflow:auto;height:100%"><fieldset id="mount-controls"></fieldset></div></div></main>'}));
   await p.goto(url);
   await p.evaluate(async()=>{
-    const {mountEditor,mountShortcut}=await import("./mount-editor.js?v=touch100");
-    const {mountTemplates}=await import("./mount-templates.js?v=touch100");
+    const {mountEditor,mountShortcut}=await import("./mount-editor.js?v=stairs115");
+    const {mountTemplates}=await import("./mount-templates.js?v=stairs115");
     const {mountChoices,validateMount,mountFields}=await import("../mount-fields.js?v=touch100");
-    const {gallery}=await import("../gallery.js?v=studio112");
-    const wall=await import("./wall-tools.js?v=touch100");
+    const {gallery}=await import("../gallery.js?v=stairs115");
+    const wall=await import("./wall-tools.js?v=stairs115");
     document.addEventListener("keydown",mountShortcut);
     const original={...(await (await fetch("../exhibitions.json")).json())[0].works[0],
       room:"裝裱預覽",id:"frame-test",src:"../media/ink/wind-bamboo.webp",width:.72,height:1.05,

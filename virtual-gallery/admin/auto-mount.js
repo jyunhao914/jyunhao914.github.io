@@ -6,6 +6,18 @@ const clamp=(v,a,b)=>+Math.max(a,Math.min(b,v)).toFixed(3);
 export function recommendMount(art) {
   const w=Number(art.width),h=Number(art.height);
   if(!(Number.isFinite(w)&&Number.isFinite(h)&&w>0&&h>0))return null;
+  // Scale the original recommendation, including the scroll starts and ends.
+  // Reapplying the normal full-size minima can make even a tiny image too wide.
+  const ref=art.fitMount;
+  if(ref?.width>w && ref.height>0){
+    const choice=recommendMount({...art,fitMount:null,width:ref.width,height:ref.height});
+    if(!choice)return null;
+    for(const key of ["frameWidth","mat","headLength","tailLength","topBorder","bottomBorder","rodDiameter"]){
+      const value=choice.settings[key];
+      if(value!=null)choice.settings[key]=Math.max(key==="rodDiameter" ? .01 : 0,+(value*w/ref.width).toFixed(8));
+    }
+    return choice;
+  }
   const type=art.type||"", category=String(art.category||"").trim() || art.room || "";
   const small=Math.min(w,h), large=Math.max(w,h);
   const trim=clamp(small*.096,.032,.109), rail=clamp(large*.017,.016,.044);

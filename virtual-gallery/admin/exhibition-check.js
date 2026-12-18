@@ -1,9 +1,10 @@
-import {lobbyId} from "../lobby-walls.js?v=stereo114";
-import {hasExhibitionContent} from "./publication.js?v=stereo114";
-import {lobbyIssues} from "./lobby-placement.js?v=stereo114";
-import {resolveMount} from "./auto-mount.js?v=touch100";
+import {lobbyId} from "../lobby-walls.js?v=stairs115";
+import {hasExhibitionContent} from "./publication.js?v=stairs115";
+import {cinemaId,filmProblem} from "./cinema-program.js?v=stairs115";
+import {lobbyIssues} from "./lobby-placement.js?v=stairs115";
+import {resolveMount} from "./auto-mount.js?v=stairs115";
 import { roomSize } from "../room-size.js?v=touch100";
-import { bounds } from "./wall-tools.js?v=touch100";
+import { bounds } from "./wall-tools.js?v=stairs115";
 
 import {spaceWarnings} from "../space-model.js?v=museum98";
 const taipeiDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei" });
@@ -27,11 +28,17 @@ export function exhibitionCheck(db, show) {
   const rooms = new Map();
   let reviewed = 0;
   if (!hasExhibitionContent(show)) issues.push({ kind: "members",
-    text: show.id===lobbyId ? "請加入作品或上傳大廳音樂。" : "尚未選擇這次展出的作品。" });
+    text: show.id===cinemaId ? "請加入要放映的影片。" : show.id===lobbyId ? "請加入作品或上傳大廳音樂。" : "尚未選擇這次展出的作品。" });
   for (const workId of ids) {
     const original = arts.get(workId);
     if (!original) {
       issues.push({ kind: "members", text: "清單中有作品已不在資料庫，請重新選件。" });
+      continue;
+    }
+    if(show.id===cinemaId){
+      const issue=filmProblem({...original,...show.layout?.[workId]});
+      if(issue)issues.push({kind:"members",workId,preflight:true,text:issue});
+      else reviewed++;
       continue;
     }
     const work = resolveMount({ ...original, ...show.layout?.[workId] });

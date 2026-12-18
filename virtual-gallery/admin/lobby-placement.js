@@ -1,5 +1,5 @@
-import {wallByName,lobbyWalls} from "../lobby-walls.js?v=stereo114";
-import {bounds,envelope} from "./wall-tools.js?v=touch100";
+import {wallByName,lobbyWalls} from "../lobby-walls.js?v=stairs115";
+import {bounds,envelope} from "./wall-tools.js?v=stairs115";
 
 export function lobbyIssues(works){
   const issues=[],boxes=[];
@@ -20,14 +20,14 @@ export function lobbyIssues(works){
 
 // Find the closest legal centre to eye height. Include the full mount and
 // keep existing works exactly where the curator put them.
-export function lobbyPosition(work,others,group=[work],auto=false){
+export function lobbyPosition(work,others,group=[work],auto=false,margin=0){
   const box=envelope(group.map(a=>({...a,x:a.x-work.x,y:a.y-work.y})));
   const selected=wallByName.get(work.room);
   const candidates=auto?[selected,...lobbyWalls.filter(w=>w!==selected)]:[selected];
   for(const w of candidates){
     if(!w)continue;
-    const min=-w.width/2-box.left,max=w.width/2-box.right;
-    const floor=w.bottom-box.bottom,ceiling=w.top-box.top;
+    const min=-w.width/2-box.left+margin,max=w.width/2-box.right-margin;
+    const floor=w.bottom-box.bottom+margin,ceiling=w.top-box.top-margin;
     if(min>max || floor>ceiling)continue;
     const occupied=others.filter(o=>o.room===w.name).map(bounds);
     const centre=-(box.left+box.right)/2,level=1.56-(box.top+box.bottom)/2;
@@ -47,6 +47,5 @@ export function lobbyPosition(work,others,group=[work],auto=false){
       }
     }
   }
-  const width=Math.ceil((box.right-box.left)*100),height=Math.ceil((box.top-box.bottom)*100);
-  throw Error("裝裱後需要 "+width+" × "+height+" 公分，這裡空間不足。請換另一面牆或調整裝裱。");
+  return null;
 }

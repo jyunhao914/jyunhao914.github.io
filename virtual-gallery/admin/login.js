@@ -20,21 +20,21 @@ async function show(value,provider) {
     const link=document.createElement("link");
     link.id="studio-preload";
     link.rel="modulepreload";
-    link.href="./studio.js?v=stereo114";
+    link.href="./studio.js?v=stairs115";
     document.head.append(link);
   }
   if(access.owner){
-    const {login}=await import("./storage.js?v=stereo114");
+    const {login}=await import("./storage.js?v=stairs115");
     await login(value,provider);
   }
   $("key").value = "";
   opening=true;
   progress("正在讀取作品清單…");
-  studio=await import("./studio.js?v=stereo114");
+  studio=await import("./studio.js?v=stairs115");
   $("login").hidden = true;
   if(access.owner){
     $("team").hidden=false;
-    $("team").onclick=async()=>{const {openTeam}=await import("./team.js?v=stereo114");openTeam(studio.saveBeforeLogout);};
+    $("team").onclick=async()=>{const {openTeam}=await import("./team.js?v=stairs115");openTeam(studio.saveBeforeLogout);};
   }
   $("logout").hidden = false;
   $("status").textContent = deviceSaveFailed ? "已登入，瀏覽器未允許記住裝置。" : "草稿已儲存";

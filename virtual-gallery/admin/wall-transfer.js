@@ -1,5 +1,6 @@
-import {lobbyWalls} from "../lobby-walls.js?v=stereo114";
-import {members, bounds, envelope} from "./wall-tools.js?v=touch100";
+import {lobbyWalls} from "../lobby-walls.js?v=stairs115";
+import {members, bounds, envelope} from "./wall-tools.js?v=stairs115";
+import {shrinkToFit} from "./display-fit.js?v=stairs115";
 
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const overlaps=(a,b)=>a.left<b.right-.0001 && a.right>b.left+.0001 &&
@@ -34,7 +35,8 @@ function intersect(ray,w,out=0){
   if(dot>=-1e-5)return null;
   const t=((w.x-o.x)*s+(w.z-o.z)*c+out)/dot;
   if(t<=0)return null;
-  return {w,t,u:(o.x+t*d.x-w.x)*c-(o.z+t*d.z-w.z)*s,y:o.y+t*d.y};
+  // Wall placements, including the grab offset, use heights above the local floor.
+  return {w,t,u:(o.x+t*d.x-w.x)*c-(o.z+t*d.z-w.z)*s,y:o.y+t*d.y-(w.floor||0)};
 }
 export function wallHit(ray,walls){
   let hit=null;
@@ -47,32 +49,60 @@ export function wallHit(ray,walls){
 
 export function placement(works,art,walls,grab){
   const group=members(works,art),source=walls.find(w=>w.wall===art.wall && w.name===art.room);
-  const original=group.map(a=>({a,x:a.x,y:a.y,room:a.room,wall:a.wall}));
-  const box=envelope(group),x0=art.x,y0=art.y;
+  const original=group.map(a=>({...a})),anchor=original[group.indexOf(art)];
+  const box=envelope(group),x0=art.x,y0=art.y,cache=new Map();
   const other=works.filter(a=>!group.includes(a)).map(a=>({...bounds(a),room:a.room,wall:a.wall}));
   const grabU=grab ? grab.u-x0 : (box.left+box.right)/2-x0;
   const grabY=grab ? grab.y-y0 : (box.top+box.bottom)/2-y0;
-  const restore=()=>original.forEach(({a,...p})=>Object.assign(a,p));
+  function copy(items){
+    group.forEach((a,i)=>{
+      for(const key of Object.keys(a))if(!Object.hasOwn(items[i],key))delete a[key];
+      Object.assign(a,items[i]);
+    });
+  }
+  const restore=()=>copy(original);
   function preview(hit){
     if(!hit)return "請移到可掛的牆面";
     const {w,u,y}=hit;
     const changed=w!==source;
     // Leave enough clearance for the adjoining wall and the hanging rail.
     const inset=w.windows && changed ? .15 : 0, half=w.width/2-inset;
-    const left=-half-box.left,right=half-box.right,low=w.bottom-box.bottom,high=w.top-inset-box.top;
-    if(left>right || low>high)return "這面牆放不下整件作品";
-    const dx=clamp(u-grabU-x0,left,right),dy=clamp(y-grabY-y0,low,high);
-    const dest={left:box.left+dx,right:box.right+dx,bottom:box.bottom+dy,top:box.top+dy};
+    if(!cache.has(w)){
+      const fits=(b,margin)=>b.right-b.left<=half*2-margin && b.top-b.bottom<=w.top-inset-w.bottom-margin;
+      const plan=fits(box,0) ? {items:original,target:box,factor:1} :
+        shrinkToFit(original,anchor,items=>{
+          const b=envelope(items);
+          return fits(b,.024) && b;
+        });
+      cache.set(w,plan);
+    }
+    const plan=cache.get(w);
+    if(!plan)return "這面牆放不下整件作品";
+    const {items,target:b,factor}=plan;
+    const margin=factor<1 ? .012 : 0;
+    const dx=clamp(u-grabU*factor-x0,-half-b.left+margin,half-b.right-margin);
+    const dy=clamp(y-grabY*factor-y0,w.bottom-b.bottom+margin,w.top-inset-b.top-margin);
+    const dest={left:b.left+dx,right:b.right+dx,bottom:b.bottom+dy,top:b.top+dy};
     if(w.windows?.some(b=>overlaps(dest,b)))return "這裡有窗，請移到實牆";
     if(other.some(b=>b.wall===w.wall && b.room===w.name && overlaps(dest,b)))return "這裡已有作品，請移到空位";
-    for(const {a,x,y} of original)Object.assign(a,{room:w.name,wall:w.wall,x:x+dx,y:y+dy});
+    copy(items);
+    for(const a of group)Object.assign(a,{room:w.name,wall:w.wall,x:a.x+dx,y:a.y+dy});
     return "";
   }
   return {group,source,preview,restore};
 }
 
-export function wallTransfer({host,canvas,camera,works,size,cast,refresh,selected,select,commit,canMove,obstruction}){
+export function wallTransfer({host,canvas,camera,works,size,cast,refresh,selected,select,commit,canMove,obstruction,resize}){
   const walls=surfaces(works[0].room,size);
+  const widths=new Map(works.map(a=>[a,a.width]));
+  function redraw(group){
+    for(const a of group){
+      if(widths.get(a)===a.width)continue;
+      widths.set(a,a.width);
+      resize?.(a);
+    }
+    refresh(group);
+  }
   const toggle=document.createElement("button"),note=document.createElement("div");
   toggle.className="wall-aim";toggle.type="button";
   note.className="wall-feedback";note.setAttribute("role","status");
@@ -105,9 +135,9 @@ export function wallTransfer({host,canvas,camera,works,size,cast,refresh,selecte
   function begin(i,point3){
     const a=works[i],w=walls.find(w=>w.wall===a.wall && w.name===a.room);
     const c=Math.cos(w.yaw),s=Math.sin(w.yaw);
-    const grab=point3 && {u:(point3.x-w.x)*c-(point3.z-w.z)*s,y:point3.y,
+    const grab=point3 && {u:(point3.x-w.x)*c-(point3.z-w.z)*s,y:point3.y-(w.floor||0),
       out:(point3.x-w.x)*s+(point3.z-w.z)*c};
-    active={...placement(works,a,walls,grab),grab,i};
+    active={...placement(works,a,walls,grab),grab,i,width:a.width};
     blocked="";
   }
   function draw(e){
@@ -117,8 +147,9 @@ export function wallTransfer({host,canvas,camera,works,size,cast,refresh,selecte
     blocked=active.preview(p || h);
     if(blocked)active.restore();
     const other=h && h.w!==active.source;
-    message(blocked || (other?"放開移到這面牆":""),!!blocked);
-    refresh(active.group);
+    const reduced=works[active.i].width<active.width;
+    message(blocked || (reduced?"放開等比縮小並移掛":other?"放開移到這面牆":""),!!blocked);
+    redraw(active.group);
   }
   function stopEdge(){
     cancelAnimationFrame(edgeFrame);edge=0;
@@ -148,7 +179,7 @@ export function wallTransfer({host,canvas,camera,works,size,cast,refresh,selecte
   }
   function cancel(){
     stopEdge();
-    if(active){active.restore();refresh(active.group);active=null;}
+    if(active){active.restore();redraw(active.group);active=null;}
     aim(false);
   }
   function finish(e){

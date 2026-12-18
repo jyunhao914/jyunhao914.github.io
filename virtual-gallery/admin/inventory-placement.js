@@ -1,11 +1,13 @@
-import {arrangeWall} from "./arrange-wall.js?v=stereo114";
-import {wallByName} from "../lobby-walls.js?v=stereo114";
-import {lobbyId,lobbyWalls} from "../lobby-walls.js?v=stereo114";
-import {lobbyPosition} from "./lobby-placement.js?v=stereo114";
+import {arrangeWall} from "./arrange-wall.js?v=stairs115";
+import {wallByName} from "../lobby-walls.js?v=stairs115";
+import {lobbyId,lobbyWalls} from "../lobby-walls.js?v=stairs115";
+import {lobbyPosition} from "./lobby-placement.js?v=stairs115";
 import {roomSize} from "../room-size.js?v=touch100";
-import {bounds,members as panels,envelope} from "./wall-tools.js?v=touch100";
+import {bounds,members as panels,envelope} from "./wall-tools.js?v=stairs115";
 import {wing,sectionName,relatedSections} from "../sections.js?v=studio85";
-import {resolveMount} from "./auto-mount.js?v=touch100";
+import {resolveMount} from "./auto-mount.js?v=stairs115";
+import {shrinkToFit,sizeChanges} from "./display-fit.js?v=stairs115";
+import {cinemaId,cinemaRoom,addFilm} from "./cinema-program.js?v=stairs115";
 
 const perSection=10, corner=.36, spacing=.56;
 const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
@@ -40,6 +42,7 @@ function wallPosition(work,roomWorks,size,mount) {
 const namedRooms=new Map([["calligraphy","書法展廳"],["ink-hall","水墨畫展廳"],["handscroll","長卷展廳"]]);
 const standardRooms=["主展廳","書法展廳","水墨畫展廳","映像廳","長卷展廳"];
 export function defaultRoom(show,works,fallback="主展廳") {
+  if(show.id===cinemaId)return cinemaRoom;
   if(show.id===lobbyId)return lobbyWalls[0].name;
   const named=namedRooms.get(show.id) || standardRooms.find(name=>name===show.title);
   const counts=new Map();
@@ -48,6 +51,7 @@ export function defaultRoom(show,works,fallback="主展廳") {
 }
 
 export function roomChoices(show,works) {
+  if(show.id===cinemaId)return [cinemaRoom];
   if(show.id===lobbyId)return lobbyWalls.map(w=>w.name);
   const rooms=new Set([defaultRoom(show,works),...works.map(a=>a.room)].filter(Boolean));
   // Do not offer an unused main room in the calligraphy exhibition.
@@ -62,7 +66,7 @@ function targetWall(works,room,fallback) {
   return [...counts].sort((a,b)=>b[1]-a[1])[0]?.[0] ?? fallback ?? 0;
 }
 
-function locate(work,works,group=[work],exact=false) {
+function locate(work,works,group,exact,spaces) {
   const sections=new Map();
   for(const other of works) {
     const name=other.room||"主展廳";
@@ -88,13 +92,30 @@ function locate(work,works,group=[work],exact=false) {
     for(const wall of order) {
       if(wall===1&&!solid)continue;
       const candidate={...work,room,wall};
-      const size=roomSize([...local.map(w=>({...w,room,wall,y:w.y+work.y})),...members]);
+      const design=spaces?.[room];
+      const size=design?{width:design.width/2,depth:design.depth/2,height:design.height,theme:"main"}:
+        roomSize([...local.map(w=>({...w,room,wall,y:w.y+work.y,space:null})),...members]);
       if(members.length && (size.theme==="panorama")!==(roomSize(members).theme==="panorama"))continue;
       const placement=wallPosition(candidate,members,size,artBox);
       if(placement)return {room,wall,...placement};
     }
   }
-  throw Error(exact ? "這個展間沒有足夠的連續牆面，請選擇其他展間或新增分區。" : "這件作品的裝裱超出可用展牆，請確認作品尺寸。");
+  return null;
+}
+
+function fitPlacement(show,work,others,group,exact,auto=false){
+  const lobby=show.id===lobbyId;
+  const test=(items,anchor,margin=0)=>{
+    const candidate={...anchor,room:work.room,wall:work.wall};
+    return lobby ? lobbyPosition(candidate,others,items,auto,margin) :
+      locate(candidate,others,items,exact,show.spaces);
+  };
+  const placed=test(group,work);
+  if(placed)return {items:group,target:placed};
+  const anchor=group.find(a=>a.id===work.id);
+  const fit=shrinkToFit(group,anchor,(items,a)=>test(items,a,.012));
+  if(!fit)throw Error("縮小後仍沒有可用的掛位，請換一面牆或先移開其他作品。");
+  return fit;
 }
 
 export function moveToRoom(show,works,id,room) {
@@ -105,10 +126,10 @@ export function moveToRoom(show,works,id,room) {
   const group=panels(works,work);
   const others=works.filter(w=>!group.includes(w));
   const target={...work,room,wall:targetWall(others,room,work.wall)};
-  const placed=show.id===lobbyId ? lobbyPosition(target,others,group) : locate(target,others,group,true);
+  const {items,target:placed}=fitPlacement(show,target,others,group,true);
   show.layout??={};
-  for(const item of group) {
-    const placement={...placed,x:+(placed.x+item.x-work.x).toFixed(5),y:+(placed.y+item.y-work.y).toFixed(5),reviewed:false};
+  for(const [i,item] of items.entries()) {
+    const placement={...placed,...sizeChanges(group[i],item),x:+(placed.x+item.x-work.x).toFixed(5),y:+(placed.y+item.y-work.y).toFixed(5),reviewed:false};
     show.layout[item.id]={...show.layout[item.id],...placement};
   }
   return true;
@@ -131,6 +152,7 @@ function rowSlot(work,works,lobby) {
 
 export function addToExhibition(show,art,works,anchor,requestedRoom,autoArrange=false) {
   if(art.libraryState==="editing")throw Error("請先完成入藏。");
+  if(show.id===cinemaId)return addFilm(show,art);
   if(show.ids.includes(art.id))return false;
   const layout=show.layout??={};
   const previous=Object.hasOwn(layout,art.id) ? layout[art.id] : null;
@@ -144,7 +166,11 @@ export function addToExhibition(show,art,works,anchor,requestedRoom,autoArrange=
   const work=resolveMount({...art,...previous,room,wall:wall??0,
     x:previous?.x??art.x??0,y:previous?.y??art.y??1.7});
   const slot=autoArrange && rowSlot(work,works,show.id===lobbyId);
-  const placement=slot || (show.id===lobbyId ? {...lobbyPosition(work,works,[work],!requestedRoom),z:0,groupId:null} : locate(work,works));
+  let placement=slot;
+  if(!slot){
+    const {items,target}=fitPlacement(show,work,works,[work],!!show.spaces?.[room],!requestedRoom);
+    placement={...target,...sizeChanges(work,items[0]),...(show.id===lobbyId?{z:0,groupId:null}:{})};
+  }
   const override={...previous,...placement};
   if(art.reviewed || previous?.reviewed)override.reviewed=false;
   if(previous?.groupId && (previous.room!==placement.room || previous.wall!==placement.wall))override.groupId=null;

@@ -222,7 +222,9 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
     turfPoints.setY(i,-.09+rise*swell);turfUV.setXY(i,x/1.67,z/1.67);
   }
   turf.setAttribute("color",new T.BufferAttribute(tones,3));turf.computeVertexNormals();
-  root.add(new T.Mesh(turf,lawn));
+  const grass=new T.Mesh(turf,lawn);
+  root.add(grass);
+  const floors=[grass];
 
   // The walk follows the lawn before broadening under the lifted gallery.
   const pathCenter=z=>.28-2.65*T.MathUtils.smoothstep(z,1,14);
@@ -357,7 +359,9 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
     const g=new T.BufferGeometry();
     for(const [name,data,size] of [["position",b.p,3],["normal",b.n,3],["uv",b.uv,2],["color",b.color,3]])
       g.setAttribute(name,new T.Float32BufferAttribute(data,size));
-    g.setIndex(b.idx);g.computeBoundingSphere();root.add(new T.Mesh(g,m));
+    g.setIndex(b.idx);g.computeBoundingSphere();
+    const mesh=new T.Mesh(g,m);root.add(mesh);
+    if(m===pale)floors.push(mesh);
   }
   const hitMaterial=new T.MeshBasicMaterial({visible:false,side:T.DoubleSide});materials.push(hitMaterial);
   const hit=new T.Mesh(new T.PlaneGeometry(4.80,3.64),hitMaterial);
@@ -371,7 +375,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
       return dx*dx+dz*dz<radius*radius;
     });
   }
-  return {hits:[hit],canWalk,precipitation,birds,frame(position,now,reduced){
+  return {hits:[hit],floors,canWalk,precipitation,birds,frame(position,now,reduced){
     const delta=Math.min(120,Math.max(0,(now-(wetTime??now))/1000));wetTime=now;
     const dry=targetMoisture<moisture.value;
     moisture.value+=(targetMoisture-moisture.value)*(1-Math.exp(-delta/(dry?52:3.2)));

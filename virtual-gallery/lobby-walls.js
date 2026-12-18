@@ -1,11 +1,12 @@
-import {corridor} from "./lobby-corridor.js?v=stereo114";
+import {corridor} from "./lobby-corridor.js?v=stairs115";
+import {stairs} from "./lobby-stairs.js?v=stairs115";
 
 // Local U runs to the right when facing the wall. Y is always height above
 // the finished floor. Origins are on the front surface, in lobby metres.
 export const lobbyId="lobby";
 const walls=[];
-function face(name,wall,x,z,width,top=2.95,bottom=.22,retreat=4,yaw=wall*Math.PI/2){
-  walls.push({name,wall,x,z,width,top,bottom,retreat,yaw});
+function face(name,wall,x,z,width,top=2.95,bottom=.22,retreat=4,yaw=wall*Math.PI/2,floor=0){
+  walls.push({name,wall,x,z,width,top,bottom,retreat,yaw,floor});
 }
 // The slatted screen and the two recesses stand proud of the masonry.
 // Keep the lower edges clear of glazing and the stone skirting. Benches can overlap the view.
@@ -53,7 +54,7 @@ for(const [side,title] of [[1,"內側"],[-1,"外側"]]){
 // clear of the sliding leaves, skirting, returns, and perpendicular mounts.
 {
   const {doorLeft,doorRight,doorZ,firstTurn,secondTurn,nearHead,farHead,
-    farLeft,farRight,returnRight,returnZ,returnDepth,vestibuleBack,backDepth}=corridor;
+    farLeft,farRight}=corridor;
   function pair(part,left,right,front,back,head){
     const z=(front+back)/2,width=front-back,retreat=right-left-.54;
     face("玻璃門後・左牆"+part,1,left,z,width,head-.22,.22,retreat);
@@ -62,13 +63,25 @@ for(const [side,title] of [[1,"內側"],[-1,"外側"]]){
   pair("前段",doorLeft,doorRight,doorZ-.72,firstTurn.z+firstTurn.depth/2+.27,nearHead);
   pair("中段",doorLeft,doorRight,firstTurn.z-firstTurn.depth/2-.20,
     secondTurn.z+secondTurn.depth/2+.20,nearHead);
-  const end=returnZ+returnDepth/2;
-  pair("後段",farLeft,farRight,secondTurn.z-secondTurn.depth/2-.22,end+.29,farHead);
-  function backWall(name,left,right,z){
-    face("玻璃門後・"+name,0,(left+right)/2,z,right-left,farHead-.22,.22,2.6);
+  // Preserve the existing rail lengths and wall names when the stair foyer
+  // replaces the old end wall. The two end rails flank the stair opening.
+  const rear=secondTurn.z-secondTurn.depth/2-.22;
+  pair("後段",farLeft,farRight,rear,rear-1.12,farHead);
+  const {foyerLeft,foyerRight,left,right,lowerWall}=stairs;
+  face("玻璃門後・端景牆",0,(foyerLeft+left)/2,lowerWall,1.45,farHead-.22,.22,2.6);
+  face("玻璃門後・右側背牆",0,(right+foyerRight)/2,lowerWall,1.10,farHead-.22,.22,2.6);
+}
+{
+  const {upperLeft,upperRight,upperBack,top,upperHead,rise,left}=stairs;
+  const width=upperRight-upperLeft,depth=top-upperBack;
+  function upper(name,wall,x,z,length){
+    const retreat=(wall%2 ? width : depth)-.60;
+    face("二樓・"+name,wall,x,z,length,upperHead-.25,.22,retreat,wall*Math.PI/2,rise);
   }
-  backWall("端景牆",farLeft+.30,returnRight-.10,end);
-  backWall("右側背牆",returnRight+.18,farRight-.30,vestibuleBack+backDepth/2);
+  upper("左牆",1,upperLeft,(top+upperBack)/2,depth-.80);
+  upper("右牆",3,upperRight,(top+upperBack)/2,depth-.80);
+  upper("端景牆",0,(upperLeft+upperRight)/2,upperBack,width-.80);
+  upper("樓梯旁長牆",2,(upperLeft+left)/2,top,left-upperLeft-.80);
 }
 export const lobbyWalls=walls;
 export const wallByName=new Map(walls.map(w=>[w.name,w]));
@@ -76,6 +89,6 @@ export function wallCaption(w){
   return w.name+"　"+Math.round(w.width*100)+" × "+Math.round((w.top-w.bottom)*100)+" cm";
 }
 export const wallPoint=(w,u,y,out=0)=>({
-  x:w.x+Math.cos(w.yaw)*u+Math.sin(w.yaw)*out,y,
+  x:w.x+Math.cos(w.yaw)*u+Math.sin(w.yaw)*out,y:y+(w.floor||0),
   z:w.z-Math.sin(w.yaw)*u+Math.cos(w.yaw)*out
 });

@@ -189,6 +189,9 @@ body.working {height:100vh;height:100dvh;display:grid;grid-template-rows:auto mi
 .no-library #app :is([data-act="edit-work"],[data-act="create"],#desk-edit,[data-act=to-library],.roster-actions button:first-child),.no-layout #app #library-mount-destination,
 .guest-admin #app :is([data-act=publish],[data-act=end],[data-act=hide-show]){display:none!important}
 .guest-admin #tabs:not(:empty){display:flex}
+@media(max-width:700px) {
+  .guest-admin #tabs button {flex:1 0 auto;padding-inline:6px}
+}
 @media(max-width:1020px){.working .studio-header .studio-brand{display:none}}
 @media(max-width:740px){.working #team{font-size:13px!important;min-height:32px}.working header #save-state #status{font-size:12px!important}.working #app .manage-desk .catalog-heading h1{margin-right:0}}
 
@@ -278,6 +281,15 @@ body.working {height:100vh;height:100dvh;display:grid;grid-template-rows:auto mi
 .working #app .mounted-stage>.mount-corner {top:7px;bottom:auto;right:7px}
 
 .working #app .show-mode.with-music {grid-template-columns:repeat(5,1fr)}
+.working #app .cinema-actions {display:flex;gap:6px}
+.working #app .film-hint {margin-left:auto;color:#536c76;line-height:1.45;text-align:right}
+.working #app .cinema-actions button:last-child {color:#874535}
+.working #app .roster-work:has(input) span {flex:1;min-width:0}
+.working #app .roster-work input {width:100%;min-width:0}
+.working #app .roster-work video {aspect-ratio:16/9;object-fit:contain;background:#112431}
+@media(max-width:700px){
+  .working #app .cinema-actions {grid-column:2}
+}
 .working #app #form>#show-music {overflow:auto;min-height:0;border:0;margin:0;padding:16px 0}
 .working #app #form>#show-music>summary {display:none}
 .working #tracksList {padding-left:1.5em;margin:0 1rem}

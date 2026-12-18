@@ -1,8 +1,9 @@
 import * as T from "../vendor/three.module.js";
 import {mountCorner} from "../mount-render.js?v=touch100";
-import {createLobby} from "../lobby.js?v=stereo114";
-import {wallPoint,wallByName} from "../lobby-walls.js?v=stereo114";
-import {corridor} from "../lobby-corridor.js?v=stereo114";
+import {createLobby} from "../lobby.js?v=stairs115";
+import {wallPoint,wallByName} from "../lobby-walls.js?v=stairs115";
+import {corridor} from "../lobby-corridor.js?v=stairs115";
+import {stairs} from "../lobby-stairs.js?v=stairs115";
 
 // Use the actual lobby, including its furniture. All editing takes place in
 // wall coordinates, so the same gesture also works on the curved returns.
@@ -33,20 +34,30 @@ export function gallery(host,works,onPick,onMove,unused,tools){
       // The glass corridor continues past the former north limit. An editor
       // can jump straight to a wall, so constrain the whole preview position
       // before applying the same pier and reveal clearances used for walking.
+      const clamp=T.MathUtils.clamp;
+      if(wall.floor){
+        p.set(clamp(p.x,stairs.upperLeft+.22,stairs.upperRight-.22),
+          clamp(p.y,wall.floor+.22,wall.floor+stairs.upperHead-.16),
+          clamp(p.z,stairs.upperBack+.22,stairs.top-.22));
+        return;
+      }
+      if(wall.z<=corridor.vestibuleBack){
+        p.set(clamp(p.x,stairs.foyerLeft+.22,stairs.foyerRight-.22),
+          clamp(p.y,.22,corridor.farHead-.16),clamp(p.z,stairs.lowerWall+.22,corridor.vestibuleBack-.22));
+        return;
+      }
       const passage=wall.z<corridor.doorZ && wall.x>=corridor.doorLeft;
       if(passage){
         const far=p.z<corridor.secondTurn.z;
         const left=far?corridor.farLeft:corridor.doorLeft;
         const right=far?corridor.farRight:corridor.doorRight;
-        p.x=T.MathUtils.clamp(p.x,left+.2,right-.2);
-        const back=p.x<corridor.returnRight+.2 ? corridor.returnZ+corridor.returnDepth/2 :
-          corridor.vestibuleBack+corridor.backDepth/2;
-        p.z=T.MathUtils.clamp(p.z,back+.2,corridor.doorZ-.25);
-        p.y=T.MathUtils.clamp(p.y,.22,(far?corridor.farHead:corridor.nearHead)-.16);
+        p.x=clamp(p.x,left+.2,right-.2);
+        p.z=clamp(p.z,corridor.vestibuleBack+.2,corridor.doorZ-.25);
+        p.y=clamp(p.y,.22,(far?corridor.farHead:corridor.nearHead)-.16);
       }
       const safe=interior.constrainLobbyStep(p.x,p.z,p.x,p.z);
       if(passage)p.set(safe.x,p.y,safe.z);
-      else p.set(T.MathUtils.clamp(safe.x,-5.48,5.48),T.MathUtils.clamp(p.y,.22,3.4),T.MathUtils.clamp(safe.z,corridor.wallNorth+.34,5.6));
+      else p.set(clamp(safe.x,-5.48,5.48),clamp(p.y,.22,3.4),clamp(safe.z,corridor.wallNorth+.34,5.6));
     }
     const pointers=new Map();
     let selected=0,drag,pinch;

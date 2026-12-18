@@ -1,6 +1,6 @@
 import {veneers,grainTile,railColor} from "../frame-material.js?v=touch100";
 import {mountHistory} from "./mount-history.js?v=touch100";
-import {recommendMount,resolveMount} from "./auto-mount.js?v=touch100";
+import {recommendMount,resolveMount} from "./auto-mount.js?v=stairs115";
 import { mountChoices, mountFields } from "../mount-fields.js?v=touch100";
 import { mountSpec, mountKind, frameProfiles, scrollBands, handscrollBands, albumPanels, mirrorBands } from "../mount-spec.js?v=touch100";
 

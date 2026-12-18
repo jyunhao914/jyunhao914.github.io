@@ -11,7 +11,7 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
   mirror.name=name+"-camera";
   const textureMatrix=new T.Matrix4(),size=new T.Vector2(),pixel=new T.Vector2(),look=new T.Vector3(),up=new T.Vector3();
   const plane=new T.Plane(),normal=new T.Vector3(0,1,0),point=new T.Vector3(0,.006,0);
-  const clip=new T.Vector4(),q=new T.Vector4(),enabled={value:0};
+  const clip=new T.Vector4(),q=new T.Vector4(),enabled={value:0},level={value:0};
   const bounds=new T.Box3().setFromObject(floor);
   const edgeBounds=new T.Vector4(bounds.min.x,bounds.min.z,bounds.max.x,bounds.max.z);
   const material=floor.material,compile=material.onBeforeCompile,originalKey=material.customProgramCacheKey.bind(material);
@@ -20,14 +20,14 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
   material.onBeforeCompile=function(shader,r){
     compile.call(this,shader,r);
     Object.assign(shader.uniforms,{floorMirror:{value:target.texture},floorProjection:{value:textureMatrix},
-      reflectionPixel:{value:pixel},reflectionEnabled:enabled,reflectionStrength:{value:strength},
+      reflectionPixel:{value:pixel},mirrorLevel:level,reflectionEnabled:enabled,reflectionStrength:{value:strength},
       floorEdgeBounds:{value:edgeBounds},floorEdgeFade:{value:edgeFade}});
-    shader.vertexShader="uniform mat4 floorProjection; varying vec4 floorImage; varying vec2 floorPoint;\n"+shader.vertexShader.replace("#include <project_vertex>",
-      "#include <project_vertex>\nvec4 reflectiveWorldPoint=modelMatrix*vec4(transformed,1.);\nfloorImage=floorProjection*reflectiveWorldPoint;\nfloorPoint=reflectiveWorldPoint.xz;");
-    shader.fragmentShader="uniform sampler2D floorMirror; uniform vec2 reflectionPixel; uniform float reflectionEnabled,reflectionStrength,floorEdgeFade; uniform vec4 floorEdgeBounds; varying vec4 floorImage; varying vec2 floorPoint;\n"+
+    shader.vertexShader="uniform mat4 floorProjection; varying vec4 floorImage; varying vec3 floorPoint;\n"+shader.vertexShader.replace("#include <project_vertex>",
+      "#include <project_vertex>\nvec4 reflectiveWorldPoint=modelMatrix*vec4(transformed,1.);\nfloorImage=floorProjection*reflectiveWorldPoint;\nfloorPoint=reflectiveWorldPoint.xyz;");
+    shader.fragmentShader="uniform sampler2D floorMirror; uniform vec2 reflectionPixel; uniform float mirrorLevel,reflectionEnabled,reflectionStrength,floorEdgeFade; uniform vec4 floorEdgeBounds; varying vec4 floorImage; varying vec3 floorPoint;\n"+
       shader.fragmentShader.replace("#include <opaque_fragment>",`
         vec2 projected=floorImage.xy/max(.0001,floorImage.w);
-        if(reflectionEnabled>.5 && floorImage.w>0. && all(greaterThan(projected,vec2(0.))) && all(lessThan(projected,vec2(1.)))){
+        if(reflectionEnabled>.5 && abs(floorPoint.y-mirrorLevel)<.05 && floorImage.w>0. && all(greaterThan(projected,vec2(0.))) && all(lessThan(projected,vec2(1.)))){
           float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
           // Combine prefiltered reflection levels instead of ghosting five
           // sharp duplicates of the directory, lettering and spotlights.
@@ -39,7 +39,7 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
           field+=(textureLod(floorMirror,projected+blur*vec2(.32,1.),lod).rgb+
                   textureLod(floorMirror,projected-blur*vec2(.32,1.),lod).rgb)*.25;
           float fresnel=(.048+.52*pow(1.-facing,4.))*(1.-.42*roughnessFactor)*reflectionStrength;
-          vec2 edge=min(floorPoint-floorEdgeBounds.xy,floorEdgeBounds.zw-floorPoint);
+          vec2 edge=min(floorPoint.xz-floorEdgeBounds.xy,floorEdgeBounds.zw-floorPoint.xz);
           float contact=floorEdgeFade>0. ? smoothstep(.035,floorEdgeFade,min(edge.x,edge.y)) : 1.;
           outgoingLight=mix(outgoingLight,field,min(.76,fresnel*contact));
         }
@@ -47,12 +47,12 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
   };
   material.needsUpdate=true;
   let last=-Infinity,pending=0,forceNext=false;
-  function render(camera,inside,now){
+  function render(camera,inside,now,height=0){
     enabled.value=Number(inside);
     if(!inside){clearTimeout(pending);pending=0;forceNext=false;return false;}
     // Texture loads, the last step of a walk and the final card transition may
     // arrive inside the rate limit. Always capture their settled state once.
-    if(!forceNext && now-last<28){
+    if(!forceNext && level.value===height && now-last<28){
       if(invalidate && !pending)pending=setTimeout(()=>{pending=0;forceNext=true;invalidate();},Math.ceil(29-(now-last)));
       return false;
     }
@@ -61,7 +61,9 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
     const scale=Math.min(.46,maxSize/Math.max(size.x,size.y)),w=Math.max(2,Math.round(size.x*scale)),h=Math.max(2,Math.round(size.y*scale));
     if(target.width!==w||target.height!==h)target.setSize(w,h);
     pixel.set(1/w,1/h);
-    mirror.position.copy(camera.position);mirror.position.y=-mirror.position.y;
+    // Only the visible landing needs a reflection buffer.
+    level.value=height;point.y=height+.006;
+    mirror.position.copy(camera.position);mirror.position.y=2*height-mirror.position.y;
     camera.getWorldDirection(look);look.y=-look.y;look.add(mirror.position);
     up.set(0,1,0).applyQuaternion(camera.quaternion);up.y=-up.y;
     mirror.layers.mask=camera.layers.mask;
