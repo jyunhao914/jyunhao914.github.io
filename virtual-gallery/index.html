@@ -5,7 +5,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1,viewport-fit=cover"
   /><title>美術館園區｜虛擬策展工作室</title
-  ><link rel="stylesheet" href="style.css?v=entry104" />
+  ><link rel="stylesheet" href="style.css?v=hint108" />
   <link rel="stylesheet" href="museum.css?v=dial101">
   <link rel="stylesheet" href="typography.css?v=hall34">
   <header>
@@ -183,10 +183,14 @@
     <button id="close">關閉展籤</button>
     <section id="content"></section>
   </dialog>
-  <dialog id="visitorGuide" class="welcome" aria-labelledby="guideHeading" aria-describedby="welcomeHint">
-    <h2 id="guideHeading">虛擬美術館</h2>
-    <p id="welcomeHint"></p>
-    <div class="guide-actions"><button type="button" id="guideDone" autofocus>開始參觀</button><button type="button" id="guideTour" disabled>自動導覽</button></div>
+  <aside id="welcomeBar" aria-label="參觀提示" hidden>
+    <span id="welcomeHint" role="status"></span>
+    <button type="button" id="welcomeTour" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5L13 8l-9 5.5z" fill="currentColor"/></svg>自動導覽</button>
+    <button type="button" id="welcomeClose" aria-label="關閉提示"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.5"/></svg></button>
+  </aside>
+  <dialog id="visitorGuide" aria-labelledby="guideHeading" aria-describedby="guideDirection">
+    <h2 id="guideHeading">參觀操作指引</h2>
+    <div class="guide-actions"><button type="button" id="guideDone" autofocus>返回參觀</button><button type="button" id="guideTour" disabled>全螢幕自動導覽</button></div>
   </dialog>
   <template id="guideInstructions">
     <dl class="guide-steps">
@@ -297,13 +301,13 @@
         visit.hidden=false;
         document.getElementById("roomWait").hidden=false;
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./gallery.js?v=welcome107";
+        preload.rel="modulepreload";preload.href="./gallery.js?v=hint108";
         document.head.append(preload);
         stage.focus({preventScroll:true});
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=welcome107";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=hint108";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -347,5 +351,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=garden84"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=welcome107"></script>
+  <script type="module" src="app.js?v=hint108"></script>
 </html>

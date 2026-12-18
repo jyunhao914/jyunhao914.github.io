@@ -9,13 +9,14 @@ try{
   const errors=[];
   page.on("pageerror",e=>errors.push(e.message));
   const q=s=>page.locator(s);
-  await page.goto(base+"?v=welcome107&entry=lobby",{waitUntil:"domcontentloaded"});
-  await q("#visitorGuide[open] #welcomeHint").waitFor();
+  await page.goto(base+"?v=hint108&entry=lobby",{waitUntil:"domcontentloaded"});
+  await q("#welcomeBar #welcomeHint").waitFor();
   assert.equal(await q(".guide-steps, #visitorGuide #guideSettings").count(),0);
-  assert.deepEqual(await q("#visitorGuide button").allTextContents(),["開始參觀","自動導覽"]);
+  assert.equal(await q("dialog[open]").count(),0);
+  assert.equal(await q("#welcomeHint").innerText(),"拖曳環顧，點廳名進入。");
   await q("#lobbyStage .walk-stick").waitFor();
-  await q("#guideDone").tap();
   await q("#lobbyDirectory").tap();
+  assert(await q("#welcomeBar").isHidden());
   await q('[data-show="calligraphy"]').waitFor();
   await page.evaluate(()=>{
     const wait=document.getElementById("portalWait"),v=document.getElementById("visit");
@@ -51,7 +52,7 @@ try{
     await new Promise(resolve=>setTimeout(resolve,900));
     await route.continue();
   });
-  await page.goto(base+"?v=welcome107#ink-hall",{waitUntil:"commit"});
+  await page.goto(base+"?v=hint108#ink-hall",{waitUntil:"commit"});
   await q("#roomWait:visible").filter({hasText:"載入中"}).waitFor();
   await q("#stage .walk-stick").waitFor();
   await q("#roomWait").waitFor({state:"hidden"});

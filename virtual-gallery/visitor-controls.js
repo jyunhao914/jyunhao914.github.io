@@ -83,7 +83,6 @@ export function visitorGuide(getView,startTour) {
     byId("guideTour").disabled=!tourAvailable;
     byId("guideTour").hidden=zone==="catalogue";
     if(zone!==lastZone){
-      byId("welcomeHint").textContent=hints[zone];
       if(byId("guideStep")){
         const [title,tip]=steps[zone];
         byId("guideStep").textContent=title;
@@ -180,8 +179,7 @@ export function visitorGuide(getView,startTour) {
     if(dialog.open)return;
     closeQuick();
     opener=button;
-    const welcome=!button;
-    if(!welcome && !dialog.contains(settings)){
+    if(!dialog.contains(settings)){
       // Instantiate the full guide only on an explicit request from the menu.
       const instructions=byId("guideInstructions");
       dialog.querySelector(".guide-actions").before(instructions.content,settings);
@@ -189,16 +187,10 @@ export function visitorGuide(getView,startTour) {
       settings.hidden=false;
       lastZone=null;
     }
-    dialog.classList.toggle("welcome",welcome);
-    dialog.setAttribute("aria-describedby",welcome?"welcomeHint":"guideDirection");
-    byId("welcomeHint").hidden=!welcome;
-    byId("guideHeading").textContent=welcome?"虛擬美術館":"參觀操作指引";
-    byId("guideTour").textContent=welcome?"自動導覽":"全螢幕自動導覽";
     settings.open=adjust;
     const full=document.fullscreenElement;
     (full && full!==document.documentElement ? full : document.body).append(dialog);
     sync();
-    close.textContent=button ? "返回參觀" : "開始參觀";
     dialog.showModal();
     if(adjust)byId("keyboardSpeed").focus({preventScroll:true});
     refreshTimer=setInterval(sync,220);
@@ -225,5 +217,45 @@ export function visitorGuide(getView,startTour) {
   });
   for(const button of document.querySelectorAll("[data-visitor-guide]"))
     button.onclick=()=>open(button,button.hasAttribute("data-adjust"));
-  return {welcome(){if(!preferences.welcomed)open(null);}};
+  // Keep the first scene interactive. Start the countdown only once it can be used.
+  function welcome(){
+    if(preferences.welcomed)return;
+    const bar=byId("welcomeBar"), tour=byId("welcomeTour");
+    document.body.classList.add("welcoming");
+    const events=new AbortController(), options={capture:true,signal:events.signal};
+    let remaining=8000, last=performance.now();
+    function dismiss(){
+      clearInterval(timer);
+      events.abort();
+      bar.hidden=true;
+      document.body.classList.remove("welcoming");
+      preferences.welcomed=true;
+      save();
+    }
+    function update(){
+      const {zone,controller,tourAvailable}=getView(), now=performance.now();
+      if(!bar.hidden && !document.hidden && !bar.matches(":focus-within,:hover"))remaining-=now-last;
+      last=now;
+      if(remaining<=0){dismiss();return;}
+      if(!controller && zone!=="catalogue")return;
+      const hint=byId("welcomeHint");
+      if(hint.textContent!==hints[zone])hint.textContent=hints[zone];
+      tour.hidden=!tourAvailable || zone==="catalogue";
+      bar.hidden=false;
+    }
+    const timer=setInterval(update,200);
+    document.addEventListener("pointerdown",e=>{if(!bar.contains(e.target))dismiss();},options);
+    document.addEventListener("wheel",dismiss,{...options,passive:true});
+    document.addEventListener("keydown",e=>{
+      if(e.key==="Escape" || (!bar.contains(e.target) && e.key!=="Tab" && !e.shiftKey))dismiss();
+    },options);
+    byId("welcomeClose").addEventListener("click",dismiss,options);
+    tour.addEventListener("click",()=>{
+      const {zone,tourAvailable}=getView();
+      dismiss();
+      if(tourAvailable)startTour(zone);
+    },options);
+    update();
+  }
+  return {welcome};
 }
