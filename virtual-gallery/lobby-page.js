@@ -189,13 +189,13 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music) {
     message.textContent=startZone==="lobby" ? "大廳載入中…" : "戶外園區載入中…";message.hidden=false;
     el("lobbyHint").hidden=true;
     try {
-      const {createLobby}=await import("./lobby.js?v=stairs115");
+      const {createLobby}=await import("./lobby.js?v=orbit116");
       if(!active || version!==generation)return;
       const signs=rooms.map(({title,room,show})=>({title,room,showId:show.id}));
       scene=createLobby(stage,signs,index=>{
         if(active && !panel.open && rooms[index])enterRoom(rooms[index]);
       },{
-        startZone,directoryState,works,previewWork,onZone:value=>{
+        startZone,gardenView:new URLSearchParams(location.search).get("view"),directoryState,works,previewWork,onZone:value=>{
           if(zone!==value)recordZone(value);
           setZone(value);
         },onDirectory:showDirectory,onEntranceBearing:entranceBearing,

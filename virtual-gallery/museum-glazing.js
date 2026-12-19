@@ -18,7 +18,7 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
   }
   const metal=finish({color:0x3b3931,metalness:.29,roughness:.47});
   const flashing=finish({color:0x545950,metalness:.36,roughness:.45});
-  const roof=finish({color:0x89958e,roughness:.64,metalness:.21});
+  const roof=finish({color:0x626961,roughness:.64,metalness:.21});
   const lead=finish({color:0x61706b,roughness:.63,metalness:.28});
 
   // One reflection sample per window fragment. Schlick reflectance changes with the viewing
@@ -127,6 +127,15 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
   roofDeck(-w,w,frontOfCourt,zFront);
   roofDeck(-w,-clearance,backOfCourt,frontOfCourt);
   roofDeck(clearance,w,backOfCourt,frontOfCourt);
+  // Standing seams around the light well terminate against its continuous upstand.
+  for(let i=-9;i<=9;i++){
+    const x=i*.59,stop=Math.abs(x)<clearance?frontOfCourt:backOfCourt;
+    block(flashing,x,roofHeight+.017,(stop+zFront)*.5,.022,.039,zFront-stop-.04);
+  }
+  for(const side of [-1,1]){
+    block(lead,side*clearance,4.36,(frontOfCourt+backOfCourt)/2,.052,.064,frontOfCourt-backOfCourt);
+  }
+  block(lead,0,4.36,frontOfCourt,2*clearance,.064,.06);
   // The upper gallery is lifted clear of the recessed ground-floor glazing.
   // Its black folded fascia and pale concrete blades stay distinct in silhouette.
   const pavilion=pavilionProfile(w), back=pavilion.depth;
@@ -155,7 +164,19 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
     const left=L-projection,right=R+projection,rear=-back-projection,front=projection;
     const point=(x,z,dy=0)=>[x,baseFn(x,z)+dy,face(x)+z];
     strip(skin,left,right,x=>point(x,front),x=>point(x,rear));
-    strip(black,left,right,x=>point(x,front,thickness),x=>point(x,rear,thickness));
+    const high=baseFn===roofAt;
+    strip(high?roof:black,left,right,x=>point(x,front,thickness),x=>point(x,rear,thickness));
+    if(high){
+      // A continuous fall and folded seams follow the skewed plan of the lifted bar.
+      const folds=36;
+      for(let i=0;i<=folds;i++){
+        const x=left+.02+(right-left-.04)*i/folds;
+        const lip=(u,v)=>[x+u,roofAt(x+u,v)+thickness+.043,face(x+u)+v];
+        strip(edge,rear,front,v=>point(x-.014,v,thickness),v=>lip(0,v));
+        strip(edge,rear,front,v=>lip(0,v),v=>point(x+.014,v,thickness));
+      }
+      for(const end of [front,rear])strip(flashing,left,right,x=>point(x,end,thickness),x=>point(x,end,thickness+.053));
+    }
     strip(edge,left,right,x=>point(x,front),x=>point(x,front,thickness));
     strip(black,left,right,x=>point(x,rear),x=>point(x,rear,thickness));
     for(const x of [left,right])polygon(piece(black),[point(x,rear),point(x,front),point(x,front,thickness),point(x,rear,thickness)]);
@@ -178,7 +199,10 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
   const ex=w+.07,er=w+4.87,ez=-.71,eb=-4.50,eh=3.64;
   block(inside,(ex+er)/2,eh/2,eb,er-ex,eh,.18);
   block(black,(ex+er)/2,eh+.09,(ez+eb)/2,er-ex+.20,.18,ez-eb+.22);
+  block(roof,(ex+er)/2,eh+.193,(ez+eb)/2,er-ex+.14,.028,ez-eb+.15);
+  for(let i=0;i<=8;i++)block(flashing,ex+.6*i,eh+.224,(ez+eb)/2,.02,.042,ez-eb+.14);
   block(soffit,(ex+er)/2,.065,(ez+eb)/2,er-ex,.13,ez-eb);
+  block(metal,er-.024,eh/2,eb,.07,eh,.071);
   for(let i=0;i<3;i++){
     const xa=ex+(er-ex)*i/3,xb=ex+(er-ex)*(i+1)/3;
     pane(xa+.017,xb-.017,.13,eh-.04,eh-.04,ez);
@@ -227,7 +251,9 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
   strip(lantern,L,R,x=>[x,low(x)+.31,face(x)-2.62],x=>[x,top(x),face(x)-2.62]);
   for(let i=0;i<=13;i++){
     const x=L+(R-L)*i/13;
-    block(black,x,(top(x)+low(x)+.30)/2,face(x)-1.33,.061,top(x)-low(x)-.30,2.59);
+    // Set the two end fins behind the return panes rather than across their faces.
+    const setback=i===0?.118:i===13?-.118:0;
+    block(black,x+setback,(top(x)+low(x)+.30)/2,face(x)-1.33,.061,top(x)-low(x)-.30,2.59);
   }
   const upperGlass=new T.ShaderMaterial({
     transparent:true,depthWrite:false,side:T.DoubleSide,
@@ -263,16 +289,25 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
       if(j>0)strip(black,a,b,x=>[x,h(x,j/rows)-.013,face(x)+.019],x=>[x,h(x,j/rows)+.013,face(x)+.019]);
     }
     block(black,a,(top(a)+low(a)+.30)/2,face(a)+.037,.046,top(a)-low(a)-.30,.135);
+    // The garden path also sees the north face of the glazed pavilion.
+    // Seal its sloping head and return the mullions around the corner.
+    const rear=(x,high)=>[x,high?roofAt(x,-back):low(x)+.32,face(x)-back];
+    polygon(upperPanes,[rear(b,false),rear(a,false),rear(a,true),rear(b,true)]);
+    const rearH=roofAt(a,-back)-low(a)-.32;
+    block(edge,a,low(a)+.32+rearH/2,face(a)-back-.023,.054,rearH,.136);
   }
   for(const x of [L,R]){
     for(let j=0;j<rows;j++){
       const bottom=low(x)+.30+(top(x)-low(x)-.30)*j/rows;
       const high=low(x)+.30+(top(x)-low(x)-.30)*(j+1)/rows;
       polygon(upperPanes,[[x,bottom+.011,face(x)],[x,bottom+.011,face(x)-back],
-        [x,high-.011,face(x)-back],[x,high-.011,face(x)]]);
+        [x,roofAt(x,-back),face(x)-back],[x,high,face(x)]]);
       block(black,x,bottom,face(x)-back/2,.04,.025,back);
     }
-    for(let j=0;j<3;j++)block(black,x,(top(x)+low(x)+.30)/2,face(x)-j*back/2,.045,top(x)-low(x)-.30,.035);
+    for(let j=0;j<=3;j++){
+      const z=-j*back/3,height=roofAt(x,z)-low(x)-.30;
+      block(black,x,low(x)+.30+height/2,face(x)+z,.064,height,.047);
+    }
   }
   mesh("museum-lifted-glass-gallery",upperPanes,upperGlass).renderOrder=2;
   const glazing=mesh("museum-reflective-glazing",glass,windowMaterial);

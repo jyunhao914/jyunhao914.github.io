@@ -1,0 +1,295 @@
+// All dimensions in garden metres. The porch sill is local z=0.
+// The same cross sections cut the ground, position the stones and reeds,
+// and keep walkers out of the water on either side of the footbridge.
+import {gardenShader} from "./garden-lighting.js?v=garden84";
+
+const smooth=t=>(t=Math.min(1,Math.max(0,t)),t*t*(3-2*t));
+export function stream(x) {
+  const neck=Math.exp(-.16*(x-18)**2);
+  const axis=-27+.88*Math.sin((x-18)*.52)+.39*Math.sin((x-18)*1.1);
+  const span=(3.43+.42*Math.cos(x*2.13)-1.9*neck)*Math.sqrt(Math.max(0,1-((x-18)/8.2)**2));
+  return [axis,span];
+}
+function bankDistance(x,z) {
+  const [axis,r]=stream(x);
+  return Math.max(Math.abs(x-18)-8.2,Math.abs(z-axis)-r);
+}
+export function inStream(x,z,r) {
+  return Math.abs(x-18)>1.21-r && bankDistance(x,z)<.27+r;
+}
+export function ground(x,z){
+  const edge=Math.max(x-3.86,-9.42-x);
+  const rise=smooth(edge/4.2)*smooth((z-.8)/4)*smooth((16-z)/2)*smooth((16.4-Math.abs(x))/1.8);
+  const swell=.31+.17*Math.cos(z*.33+x*.22)+.14*Math.sin(x*.50-z*.19);
+  const margin=Math.max(Math.abs(x)-20,-z-57,z-21-Math.max(0,12-Math.abs(x)));
+  const knoll=smooth(margin/18)*(.65+.53*Math.cos(z*.37+x*.18)+.51*Math.cos(x*.45-z*.16));
+  const hills=smooth((margin-9)/35)*(4.4+2.3*Math.cos(z*.14+x*.04)+1.7*Math.cos(x*.16-z*.06));
+  const channel=x>8 && x<28 && z> -34 && z< -20 ? .75*smooth((.62-bankDistance(x,z))/.89) : 0;
+  return -.09+rise*swell+knoll+hills-channel;
+}
+
+// The near lawn is regular enough for walking, with tighter spacing at
+// the water's edge. Beyond the tree belt, use only a few rings to the horizon.
+export function lawnGeometry(T) {
+  const axis=(lo,hi,a,b)=>{
+    const result=[lo-550,lo-165,lo-68,lo-38,lo-24,lo-14,lo-8,lo-4];
+    for(let v=lo;v<=hi;v+=v>=a&&v<b?.25:1)result.push(v);
+    result.push(hi+4,hi+8,hi+14,hi+24,hi+38,hi+68,hi+165,hi+550);
+    return result;
+  };
+  const xs=axis(-34,34,9,27),zs=axis(-72,40,-33,-21);
+  const g=new T.PlaneGeometry(1,1,xs.length-1,zs.length-1);
+  const p=g.attributes.position,uv=g.attributes.uv;
+  for(let i=0;i<p.count;i++){
+    const x=xs[i%xs.length],z=zs[Math.floor(i/xs.length)];
+    p.setXYZ(i,x,ground(x,z),z);
+    uv.setXY(i,x/1.67,z/1.67);
+  }
+  g.setAttribute("color",new T.BufferAttribute(new Float32Array(p.count*3).fill(1),3));
+  g.computeVertexNormals();
+  return g;
+}
+
+// Bake three smooth fields in one garden-space map. Rebuild only as the sun
+// moves. This keeps the full park shaded without another pass over the scene.
+export function gardenShade(T,barriers,trees,lamps,beds) {
+  const canvas=document.createElement("canvas");
+  canvas.width=canvas.height=1024;
+  const ctx=canvas.getContext("2d",{alpha:false});
+  const tex=new T.CanvasTexture(canvas);
+  tex.flipY=false;
+  const cache={};
+  function update([x,y,z]){
+    const dx=-x/Math.max(.21,y),dz=-z/Math.max(.21,y);
+    if(Math.abs(cache.dx-dx)<.006 && Math.abs(cache.dz-dz)<.006)return;
+    cache.dx=dx;cache.dz=dz;
+    ctx.setTransform(8,0,0,8,512,664);
+    ctx.globalCompositeOperation="source-over";
+    ctx.fillStyle="black";
+    ctx.fillRect(-64,-83,128,128);
+    ctx.globalCompositeOperation="lighter";
+    function glow(x,z,w,h,color){
+      ctx.save();ctx.translate(x,z);ctx.scale(w,h);
+      const g=ctx.createRadialGradient(0,0,0,0,0,1);
+      g.addColorStop(0,color);g.addColorStop(1,"transparent");
+      ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();
+    }
+    for(const {x,z,width:w,depth:d,height:h} of barriers){
+      if(!h)continue;
+      // A wall shadow is the swept silhouette of its plan up to roof height.
+      const a=x-w*.5,b=x+w*.5,c=z-d*.5,e=z+d*.5;
+      const u=h*dx,v=h*dz;
+      const left=u>0?a:b,right=u>0?b:a,back=v>0?c:e,front=v>0?e:c;
+      for(let k=0;k<4;k++){
+        const r=k*.18;
+        ctx.fillStyle="rgb(39,0,0)";
+        ctx.fillRect(a-r,c-r,w+2*r,d+2*r);
+      }
+      ctx.fillStyle="rgb(0,255,0)";
+      ctx.beginPath();ctx.moveTo(left,back);ctx.lineTo(right,back);
+      ctx.lineTo(right+u,back+v);ctx.lineTo(right+u,front+v);
+      ctx.lineTo(left+u,front+v);ctx.lineTo(left,front);ctx.closePath();ctx.fill();
+      if(h>2){
+        ctx.strokeStyle="rgb(0,58,0)";
+        for(const width of [.19,.46,.8]){ctx.lineWidth=width;ctx.stroke();}
+      }
+    }
+    for(const [x,z,r] of beds)glow(x,z,r,r,"#ab0000");
+    for(const [x,z] of lamps){
+      glow(x,z,1.26,1.26,"#0000c5");
+      glow(x,z,3.8,3.8,"#000046");
+    }
+    // Warm spill from the glazed galleries, including an amber seam beside
+    // the illuminated screens. The beds and water receive the same light.
+    for(const [x,z,w,h] of [[7,-26,6,13],[-3,-24,5,10],[-5,-38,7,7],[-11,-45,6,8],
+      [10,-44,6,9],[-3,-50,14,4],[9,-16,6,7],[-13,-13,5,10]]){
+      glow(x,z,w,h,"#00005a");
+    }
+    for(const side of [-1,1]){
+      glow(18+side*4.48,-27,5.8,5.3,"#000075");
+      glow(side*18,-18.75,5,69,"#000026");
+      glow(0,side===1?17.5:-55,28,4,"#000022");
+    }
+    for(const {x,z,radius:r,height:h} of trees){
+      if(Math.abs(x)>69 || Math.abs(z+19)>69)continue;
+      glow(x,z,.93,.93,"red");
+      glow(x,z,r*.9,r*.9,"#d50000");
+      glow(x+dx*h*.73,z+dz*h*.73,r*1.35,r*1.35,"#00ff00");
+      glow(x+dx*h*.51,z+dz*h*.51,r,r,"#00d500");
+    }
+    tex.needsUpdate=true;
+  }
+  return {tex,update};
+}
+
+export function gardenWalk(T,root,{block,barrier,materials,daylight,textures,surroundings,rand,
+  timber,pale,bronze,ashlar,dark,lampLens,d,batch,lamps}) {
+  // Swept paving: two courses of radial cuts and a bronze edge around
+  // each bend. The main arrival path continues through the south junction.
+  const half=1.24;
+  function courses(length,section,n=Math.round(length/1.36)){
+    for(let i=0;i<n;i++){
+      const start=(i+.002)/n,end=(i+.998)/n;
+      const split=i%2===0?.27:-.27;
+      for(const [a,b,m] of [[-half,split-.002,pale],[split+.002,half,pale],[-half-.041,-half-.004,bronze],[half+.004,half+.041,bronze]]){
+        const data=batch(m),first=data.p.length/3,tone=.91+rand()*.11;
+        const u=rand(),v=rand();
+        for(const [t,f] of [[start,a],[end,a],[end,b],[start,b]]){
+          const [x,z]=section(t,f);
+          data.p.push(x,-.001,z);data.n.push(0,1,0);data.uv.push(x/1.8+u,z/1.8+v);
+          data.color.push(tone,tone,tone);
+        }
+        const s=first*3,p=data.p;
+        const forward=(p[s+5]-p[s+2])*(p[s+6]-p[s])>(p[s+3]-p[s])*(p[s+8]-p[s+2]);
+        for(const j of forward?[0,1,2,0,2,3]:[0,2,1,0,3,2])data.idx.push(first+j);
+        if(m!==bronze)continue;
+        const edge=first+(b<0?0:2);
+        const startEdge=data.p.length/3;
+        for(const [k,y] of [[0,-.001],[1,-.001],[1,-.16],[0,-.16]]){
+          data.p.push(p[(edge+k)*3],y,p[(edge+k)*3+2]);
+          data.n.push(0,1,0);data.uv.push(k,y);data.color.push(.5,.5,.5);
+        }
+        for(const j of forward?[0,2,1,0,3,2]:[0,1,2,0,2,3])data.idx.push(startEdge+j);
+      }
+    }
+  }
+  for(const side of [-1,1]){
+    for(const [a,b] of side>0?[[-52,-30.6],[-23.4,14.5]]:[[-52,14.5]])
+      courses(b-a,(t,f)=>[side*18+f,a+(b-a)*t]);
+    for(const [z,s] of [[14.5,1],[-52,-1]])
+      courses(4.71,(t,f)=>[side*(15+(3+f)*Math.cos(t*Math.PI*.5)),z+s*(3+f)*Math.sin(t*Math.PI*.5)],8);
+  }
+  for(const [z,a,b] of [[-55,-15,15],[17.5,-15,-3.688],[17.5,-1.052,15]])
+    courses(b-a,(t,f)=>[a+(b-a)*t,z+f]);
+  // Low shielded path lighting keeps the upper floor and sky dark.
+  function lamp(x,z,nx,nz){
+    block(bronze,x,.18,z,.124,.51,.124);
+    block(dark,x,.33,z,.137,.088,.137);
+    block(lampLens,x+.069*nx,.33,z+.069*nz,nx?.008:.095,.055,nz?.008:.095);
+    lamps.push([x+.5*nx,z+.5*nz]);
+    barrier(x,z,.14,.14,.42);
+  }
+  for(const side of [-1,1]){
+    for(const z of [-50,-42,-34,-20,-12,-4,4,12])lamp(side*19.55,z,-side,0);
+    for(const x of [5.3,12.7])lamp(side*x,-56.56,0,1);
+    for(const x of [6.8,13.4])lamp(side*x,19.06,0,-1);
+  }
+  function seat(x,z){
+    block(ashlar,x,.18,z,.55,.47,2.72);
+    block(dark,x,.413,z,.51,.047,2.69);
+    for(let i=0;i<6;i++)block(timber,x+(i-2.5)*.093,.454,z,.085,.06,2.75,.85+rand()*.15);
+    barrier(x,z,.56,2.75,.48);
+  }
+  for(const side of [-1,1]){
+    for(const z of [-46,-16,8]){
+      block(pale,side*20,-.075,z,1.32,.141,3.52);
+      seat(side*20.32,z);
+    }
+  }
+
+  // Level timber bridge. Stainless rods below the oak handrail preserve
+  // long views down to the water. Its deck joins the footpath without stairs.
+  for(const side of [-1,1]){
+    block(dark,18+side*1.09,-.14,-27,.17,.232,7.22);
+    block(lampLens,18+side*1.178,-.179,-27,.011,.034,4.26);
+    block(timber,18+side*1.21,.935,-27,.085,.061,7.31);
+    for(let i=0;i<6;i++){
+      const z=-30.6+1.44*i;
+      block(bronze,18+side*1.21,.404,z,.048,1.026,.055);
+      block(bronze,18+side*1.21,.017,z,.101,.048,.112);
+      block(lampLens,18+side*1.18,.897,z,.043,.016,.095);
+      lamps.push([18+side*1.04,z]);
+    }
+    for(let i=1;i<=7;i++)block(bronze,18+side*1.21,.113*i,-27,.009,.009,7.2);
+    barrier(18+side*1.21,-27,.075,7.22,.935);
+  }
+  for(let i=0;i<48;i++)block(timber,18,-.046,-30.525+.15*i,2.57,.09,.145,.8+rand()*.19);
+
+  streamGarden(T,root,{materials,daylight,textures,surroundings,rand,d});
+}
+
+function streamGarden(T,root,{materials,daylight,surroundings,rand,d}) {
+  // Wet river pebbles. Slightly irregular scales and roughness make the
+  // exposed bank transition continuously into the stony submerged bed.
+  const bed=new T.MeshStandardMaterial({roughness:.81,emissive:0x442a10,emissiveIntensity:.24});
+  const stones=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),bed,1050);
+  const transform=new T.Object3D(),tint=new T.Color();
+  stones.count=0;
+  for(let i=0;i<1050;i++){
+    const x=9.8+16.4*rand(),[axis,r]=stream(x);
+    const margin=rand()>.41;
+    const z=axis+(margin?(rand()<.5?-1:1)*(r+.63-.87*rand()):(rand()*2-1)*r);
+    const size=margin?.046+.27*rand()**2:.028+.12*rand();
+    if(Math.abs(x-18)<1.34+size*1.44)continue;
+    const y=ground(x,z);
+    transform.position.set(x,y+size*(margin?-.18:.21),z);
+    transform.rotation.set(rand()*.43,rand()*Math.PI,rand()*.27);
+    transform.scale.set(size*1.26,size*(margin?.8:.56),size*(.56+rand()*.34));
+    transform.updateMatrix();
+    stones.setMatrixAt(stones.count,transform.matrix);
+    tint.setHex([0x8b806e,0x746c5d,0x9b978a,0x6d685c,0x706e66][i%5]).multiplyScalar((.53+rand()*.6)*(y<-.23?.47:1));
+    stones.setColorAt(stones.count,tint);
+    stones.count++;
+  }
+  stones.name="river-pebbles";root.add(stones);materials.push(bed);
+  const mat=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    uniforms:{...daylight.uniforms,panorama:{value:surroundings},front:{value:d}},
+    vertexShader:`varying vec3 positionWorld; void main(){
+      positionWorld=(modelMatrix*vec4(position,1.)).xyz;
+      gl_Position=projectionMatrix*viewMatrix*vec4(positionWorld,1.);
+    }`,
+    fragmentShader:gardenShader+`
+    varying vec3 positionWorld; uniform sampler2D panorama; uniform float front;
+    void main(){
+      vec2 p=positionWorld.xz-vec2(18.,front-27.);
+      float t=parkWind.w,flow=.78+parkWind.z*.21+gardenWeather.y*.31;
+      float bend=.88*sin(p.x*.52)+.39*sin(p.x*1.1);
+      float y=p.y-bend;
+      float ripples=.83*sin(4.7*p.x+2.8*y-2.3*t)+.45*sin(8.3*y-1.7*p.x+2.8*t);
+      vec2 slope=vec2(.021*sin(14.*p.x-2.7*t+ripples)+.014*sin(29.*p.x+7.*y-4.2*t),
+        .018*cos(17.*y+4.*p.x+2.1*t+ripples)+.016*cos(35.*y-7.*p.x+3.*t));
+      vec3 normal=normalize(vec3(slope.x*flow,1.,slope.y*flow));
+      vec3 eye=normalize(cameraPosition-positionWorld);
+      vec3 r=reflect(-eye,normal);
+      vec2 q=mat2(-.407,-.913,.913,-.407)*r.xz;
+      vec2 uv=crownRay(vec2(fract(atan(q.y,-q.x)/6.283185),asin(clamp(r.y,-1.,1.))/3.141593+.5));
+      vec3 reflected=gardenRadiance(texture2D(panorama,uv,.42).rgb,r,uv);
+      if(r.y>.001){
+        vec2 bridge=p+.252*r.xz/r.y;
+        if(abs(bridge.x)<1.29 && abs(bridge.y)<3.62)reflected=vec3(.055,.03,.017);
+        if(r.x<-.001){
+          vec3 facade=vec3(p.x,-.278,p.y)+r*((-11.0-p.x)/r.x);
+          if(abs(facade.z)<9. && facade.y<7.8)reflected*=vec3(.41,.33,.25);
+        }
+      }
+      float catchlight=.16+.76*pow(1.-clamp(dot(eye,normal),0.,1.),3.);
+      float ray1=sin(14.*p.x+7.*y-1.7*t+2.7*ripples);
+      float ray2=cos(16.*y-6.*p.x+1.21*t-2.3*ripples);
+      float caustic=pow(max(0.,1.-abs(ray1+ray2)*.56),12.);
+      float sun=pow(max(0.,dot(r,gardenRay)),260.)*gardenSunPower;
+      float shadow=smoothstep(.8,1.54,abs(p.x+.28*gardenRay.x/max(.17,gardenRay.y)));
+      vec3 water=mix(vec3(.011,.057,.053),vec3(.031,.11,.094),.54+.2*ripples);
+      water+=vec3(.023,.032,.029)*caustic*gardenSunPower;
+      vec3 color=mix(water*gardenAmbient,reflected*vec3(.85,.91,.93),catchlight)+sun*gardenSun;
+      // Shielded linear lights under both bridge beams graze the water.
+      // Break the reflected slots of the west screen into vertical ripples.
+      float edge=abs(p.x);
+      float lamp=exp(-.72*max(0.,edge-1.18)-.21*y*y);
+      float beam=exp(-6.*abs(edge-1.19))*(1.-smoothstep(1.8,2.5,abs(p.y)));
+      float shimmer=ripples*.097+slope.y*(1.+max(0.,6.-edge));
+      float slots=.18+.82*pow(.5+.5*cos((p.y+shimmer)*4.4),5.);
+      float projection=slots*(.13+.87*pow(.5+.5*cos(12.*p.x+2.4*ripples),1.6))
+        *(1.-smoothstep(0.,7.,p.x+8.))*(1.-smoothstep(1.1,3.,abs(y)));
+      vec3 poolLight=vec3(.033,.085,.09)*(.48+.41*shadow+.27*caustic)+
+        vec3(1.,.60,.23)*(.21*lamp*(.73+.23*ripples)+.50*beam+.42*projection);
+      gl_FragColor=vec4(color*(.37+.63*shadow)+poolLight*gardenNight,min(.97,.46+catchlight*.48));
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`
+  });
+  const water=new T.Mesh(new T.PlaneGeometry(18.6,11),mat);
+  water.rotation.x=-Math.PI/2;water.position.set(18,-.278,-27);water.name="garden-rill";
+  water.renderOrder=1;
+  root.add(water);materials.push(mat);
+}

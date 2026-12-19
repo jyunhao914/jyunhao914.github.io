@@ -39,7 +39,7 @@ try{
   async function open(zone){
     await page.goto(base+"?entry="+zone,{waitUntil:"domcontentloaded"});
     await page.locator('#hallEntrance[data-zone="'+zone+'"] #lobbyStage canvas').waitFor();
-    await page.waitForFunction(()=>window.pose && performance.now()-window.pose.moved>150);
+    await page.waitForFunction(()=>window.pose && !document.querySelector(".garden-opening") && performance.now()-window.pose.moved>150);
   }
   async function aim(target){
     for(let i=0;i<7;i++){
@@ -52,7 +52,9 @@ try{
       const a=(width-dx)/2,b=(height-dy)/2;
       await page.mouse.move(a,b);await page.mouse.down();
       await page.mouse.move(a+dx,b+dy,{steps:4});await page.mouse.up();
-      await page.waitForFunction(([yaw,pitch])=>window.pose.yaw!==yaw || window.pose.pitch!==pitch,[yaw,pitch]);
+      // Project from the completed drag, not an intermediate frame on slower renderers.
+      await page.waitForFunction(([yaw,pitch])=>(window.pose.yaw!==yaw || window.pose.pitch!==pitch)
+        && performance.now()-window.pose.moved>100,[yaw,pitch]);
     }
     assert.fail("could not aim at "+target);
   }

@@ -1134,3 +1134,30 @@ body[data-nav-idle=asleep] :is(#quickControls>#directNavigation .step-controls,#
   .walk-pad,.walk-knob {border:2px solid ButtonText}
   #quickControls #directNavigation .step-controls button.is-pressed {forced-color-adjust:none;background:Highlight;color:HighlightText}
 }
+
+/* Exterior camera controls stay clear of the museum entrance and walking dial. */
+.garden-navigation {position:absolute;inset:0;z-index:5;pointer-events:none}
+.garden-navigation > div {
+  position:absolute;display:flex;align-items:center;gap:1px;padding:2px;
+  color:#fffaf1;background:#172420d9;border:1px solid #fff4d957;border-radius:32px;
+  box-shadow:0 3px 14px #11202c24;backdrop-filter:blur(10px);pointer-events:auto
+}
+.garden-modes {top:max(16px,env(safe-area-inset-top));left:max(18px,env(safe-area-inset-left))}
+.garden-transport {bottom:max(18px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%)}
+.garden-navigation button {
+  display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;min-width:44px;
+  padding:0 12px;background:none;border:0;color:inherit;border-radius:24px;white-space:nowrap
+}
+.garden-transport button:not([data-garden="exit"]) {padding:0}
+.garden-navigation svg {width:19px;height:19px;stroke:currentColor;stroke-linejoin:round;stroke-linecap:round;stroke-width:1.7;fill:none}
+.garden-navigation button:hover {background:#ffffff24}
+.garden-navigation button[aria-pressed="true"] {background:#f5e2bd;color:#142923}
+.garden-navigation button:focus-visible {outline:2px solid #ffce80}
+#hallEntrance:not([data-zone=grounds]) .garden-navigation, #hallEntrance:is(.portal-walking,.portal-outgoing,.portal-approach) .garden-navigation,
+#lobbyStage[data-tour] :is(.walk-pad,.walk-stick),#hallEntrance:has(#lobbyStage[data-tour]) :is(#quickControls,#lobbyEnterDoor) {display:none!important}
+@media(max-width:460px){
+  .garden-navigation .garden-modes {left:max(8px,env(safe-area-inset-left))}
+  .garden-modes button {padding:0 8px;gap:4px}
+  #hallEntrance[data-zone=grounds] .lobby-head {padding-right:max(8px,env(safe-area-inset-right))}
+}
+@media(max-width:345px){.garden-modes svg {display:none}}

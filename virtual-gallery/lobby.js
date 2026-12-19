@@ -7,12 +7,13 @@ import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=move109";
 import {elevationKeys,keyboardPace,preferences} from "./visitor-controls.js?v=studio112";
 import {footsteps} from "./soundscape.js?v=museum98";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=stairs115";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=orbit116";
+import {gardenTour} from "./garden-tour.js?v=orbit116";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=stairs115";
-import { buildLobby } from "./lobby-interior.js?v=stairs115";
+import { buildLobby } from "./lobby-interior.js?v=orbit116";
 
 import {gardenLighting} from "./garden-lighting.js?v=garden84";
-import {museumPassage,passageGaze,receptionView,outsidePath} from "./entrance-walk.js?v=stairs115";
+import {museumPassage,passageGaze,receptionView,outsidePath} from "./entrance-walk.js?v=orbit116";
 import {subscribeDaylight} from "./museum-daylight.js?v=daylight71";
 
 const eyeHeight = 1.60;
@@ -34,7 +35,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   const scene = new T.Scene();
   scene.background=new T.Color(0xc5ddec);
   scene.fog=new T.FogExp2(0xc5ddec,0);
-  const camera = new T.PerspectiveCamera(61, 1, .06, Math.max(85, 4 * Math.hypot(plan.halfDepth, plan.halfWidth) + 35));
+  const camera = new T.PerspectiveCamera(61, 1, .06, 460);
   camera.rotation.order = "YXZ";
   const {renderer,release}=publicRenderer(T,host,{antialias:true,powerPreference:"high-performance"});
   const canvas = renderer.domElement;
@@ -51,9 +52,10 @@ export function createLobby(host, doors, onEnter, options = {}) {
   const entrancePoint=new T.Vector3();
   const opaqueMeshes=[],intersectionPoint=new T.Vector3(),obstructions=[];
   const visibleSpace=new T.Frustum(),viewProjection=new T.Matrix4();
+  const southGlazing=new T.Box3(new T.Vector3(-5.7,0,mainDoor.z-.34),new T.Vector3(5.7,3.9,mainDoor.z+.2));
   let floorReflection, unsubscribeLight, weatherTimer, floorTargets, stairSigns, destinationRing;
   let outdoorFog=0;
-  let daylight;
+  let daylight,tour;
   let interior, grounds, stick, observer, zone, artwork, editView, looking;
   let disposed = false, paused = false, entering = false, space = false;
   let drag = null, dirty = true, frame = 0, last = 0;
@@ -87,22 +89,30 @@ export function createLobby(host, doors, onEnter, options = {}) {
     frame = 0;
     if (!paused) invalidate();
   }
+  // A point behind the entrance can be outdoors, beside or behind either
+  // storey. Only the solid museum footprint contains the stair elevation.
+  function outsideAt({x,z}) {
+    return z>mainDoor.z || Math.abs(x)>plan.halfWidth || z<stairs.upperBack-.16 ||
+      (z< -plan.halfDepth && grounds.canWalk(x,z,clearRadius));
+  }
+  const elevation=p=>outsideAt(p)?grounds.heightAt(p.x,p.z):floorAt(p.z);
   function syncZone() {
-    const next = camera.position.z > plan.halfDepth ? "grounds" : "lobby";
+    const next = tour?.active || outsideAt(camera.position) ? "grounds" : "lobby";
     if(next!==zone) {
       zone=next;
       options.onZone?.(zone);
     }
   }
   function fitView() {
-    if(options.editor)return;
+    if(options.editor || tour?.air)return;
     // A vertical phone can read the full entry façade from the forecourt.
     // On the walk inside, the wider architectural view eases into eye level.
     const wide=clamp(T.MathUtils.radToDeg(2*Math.atan(Math.tan(.449)/camera.aspect)),48,91);
-    const blend=T.MathUtils.smoothstep(camera.position.z-plan.halfDepth,1.2,8);
+    const fromEntry=zone==="grounds"?Math.hypot(camera.position.z-plan.halfDepth,Math.max(0,Math.abs(camera.position.x)-3)):camera.position.z-plan.halfDepth;
+    const blend=T.MathUtils.smoothstep(fromEntry,1.2,8);
     // Keep the nearby directory legible on a tall screen as the forecourt opens into the foyer.
     const interiorWidth=clamp(T.MathUtils.radToDeg(2*Math.atan(.79/camera.aspect)),62,65);
-    const inside=1-T.MathUtils.smoothstep(camera.position.z-plan.halfDepth,-1.4,3.4);
+    const inside=1-T.MathUtils.smoothstep(fromEntry,-1.4,3.4);
     const normal=T.MathUtils.lerp(T.MathUtils.lerp(61,wide,blend),interiorWidth,inside);
     const fov=stereoBlend ? T.MathUtils.lerp(normal,interior.stereo.view.fov,stereoBlend) : normal;
     if(Math.abs(fov-camera.fov)>.005) { camera.fov=fov; camera.updateProjectionMatrix(); }
@@ -123,6 +133,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   function startApproach(kind) {
     if(disposed || paused || entering)return false;
     if(approach?.kind===kind)return true;
+    tour?.stop();
     cancelApproach();
     clearInput();
     const reception=receptionView(camera.aspect,mainDoor.z),inbound=kind==="museum";
@@ -167,7 +178,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     // Cover the long forecourt efficiently and slow through the nearby casing and threshold.
     const covered=step.inbound ? 1-(1-progress)**1.56 : progress;
     step.route.getPoint(covered,camera.position);
-    camera.position.y=step.eye+floorAt(camera.position.z);
+    camera.position.y=step.eye+elevation(camera.position);
     const aim=passageGaze(camera.position,mainDoor.z,step.reception,step.inbound);
     step.targetYaw+=shortestTurn(aim.yaw-step.targetYaw);
     const turn=step.reduced ? 1 : T.MathUtils.smoothstep(step.elapsed,0,step.turnTime);
@@ -194,7 +205,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   function home() {
     artwork?.clearFocus();
     if (disposed) return;
-    clearInput();
+    tour?.stop(false);clearInput();
     cancelApproach();
     resetView(zone==="grounds");
     canvas.focus({preventScroll: true});
@@ -206,8 +217,9 @@ export function createLobby(host, doors, onEnter, options = {}) {
     camera.updateMatrixWorld();
     invalidate();
   }
-  const localEye=()=>camera.position.y-floorAt(camera.position.z);
+  const localEye=()=>camera.position.y-elevation(camera.position);
   function eyeLimit({x,z}){
+    if(zone==="grounds")return 2.90;
     if(x<=.42 || z<=stairs.start-1)return 2.90;
     if(z<corridor.vestibuleBack)return T.MathUtils.lerp(corridor.firstTurn.head-.18,2.90,T.MathUtils.smoothstep(
       Math.min(corridor.vestibuleBack-z,Math.abs(z-stairs.lowerWall)-.24),0,.85));
@@ -217,7 +229,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   function setEyeLevel(value) {
     if(!Number.isFinite(value) || disposed)return;
     cancelApproach();
-    camera.position.y=floorAt(camera.position.z)+clamp(value,.18,eyeLimit(camera.position));
+    camera.position.y=elevation(camera.position)+clamp(value,.18,eyeLimit(camera.position));
     invalidate();
   }
   function setViewAngles(pitch,yawStep=0) {
@@ -236,10 +248,10 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if(Math.abs(pos.z-entranceZ)<.33 && Math.abs(pos.x)<=opening+.0001)
       x=clamp(x,-opening,opening);
     if(zone==="grounds") {
-      const nextX=clamp(x,-2.35,13);
-      if(grounds.canWalk(nextX,pos.z,clearRadius))pos.x=nextX;
-      const nextZ=clamp(z,Math.abs(pos.x)<opening+.0001 ? entranceZ-.33 : entranceZ+.46,entranceZ+27);
-      if(grounds.canWalk(pos.x,nextZ,clearRadius))pos.z=nextZ;
+      const eye=localEye();
+      if(grounds.canWalk(x,pos.z,clearRadius))pos.x=x;
+      if(grounds.canWalk(pos.x,z,clearRadius))pos.z=z;
+      pos.y=eye+elevation(pos);
       syncZone();invalidate();return;
     }
     if(z>entranceZ-.33 && Math.abs(x)<=opening) {
@@ -277,9 +289,9 @@ export function createLobby(host, doors, onEnter, options = {}) {
     const start=camera.position.clone();
     // Interpolate eye height relative to the floor, even for a route between
     // two works on opposite floors. Restore the terrain after sampling.
-    start.y-=floorAt(start.z);
+    start.y-=elevation(start);
     end=end.clone();
-    end.y-=floorAt(end.z);
+    end.y-=elevation(end);
     const points=[start,...waypoints.map(o=>new T.Vector3(o.x,start.y,o.z)),end];
     const route=new T.CurvePath();
     for(let i=1;i<points.length;i++)route.add(new T.LineCurve3(points[i-1],points[i]));
@@ -332,10 +344,9 @@ export function createLobby(host, doors, onEnter, options = {}) {
     const outdoor=grounds.floors.includes(hit.object),door=mainDoor.z;
     let {x,z}=hit.point;
     const eye=localEye(),start=camera.position.clone();
-    const outside=(x,z)=>x>=-2.35 && x<=13 && z<=door+27 &&
-      (z>=door+.33 || Math.abs(x)<=opening) && grounds.canWalk(x,z,clearRadius);
+    const outside=(x,z)=>grounds.canWalk(x,z,clearRadius) && outsideAt({x,z});
     if(outdoor){
-      x=clamp(x,-2.35,13);z=clamp(z,door+.46,door+27);
+      if(Math.abs(x)<=opening && z>door-.38)z=Math.max(z,door+.46);
       if(!outside(x,z))return false;
     }else{
       x=clamp(x,-plan.halfWidth+.33,plan.halfWidth-.33);
@@ -344,7 +355,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       if(Math.hypot(safe.x-x,safe.z-z)>.46)return false;
       x=safe.x;z=safe.z;
     }
-    const end=new T.Vector3(x,eye+floorAt(z),z);
+    const end=new T.Vector3(x,eye+elevation({x,z}),z);
     // Clicks through the main entrance must use the actual opening. On
     // either side of the sill, use the same obstacle plan as manual walks.
     const via=[];
@@ -371,13 +382,13 @@ export function createLobby(host, doors, onEnter, options = {}) {
     const route=viewRoute(end,via);
     if(route.getLength()<.025)return false;
     cancelApproach();clearInput();artwork?.clearFocus();
-    destinationRing.position.set(x,Math.max(hit.point.y,floorAt(z))+.012,z);
+    destinationRing.position.set(x,(outdoor?hit.point.y:Math.max(hit.point.y,floorAt(z)))+.012,z);
     destinationRing.visible=!reducedMotion.matches;
     const target=camera.quaternion.clone();
-    if(z<stairs.start && z>stairs.top && z>start.z && Math.cos(camera.rotation.y)<-.6)
+    if(!outdoor && z<stairs.start && z>stairs.top && z>start.z && Math.cos(camera.rotation.y)<-.6)
       target.setFromEuler(new T.Euler(Math.min(camera.rotation.x,-.25),camera.rotation.y,0,"YXZ"));
     looking={floor:true,route,start:camera.quaternion.clone(),target,time:0,
-      seconds:clamp(.25+.13*route.getLength(),.4,1.55),instant:reducedMotion.matches};
+      seconds:clamp(.25+.13*route.getLength(),.4,outdoor?5:1.55),instant:reducedMotion.matches};
     invalidate();
     return true;
   }
@@ -421,7 +432,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       const t=move.instant?1:T.MathUtils.smoothstep(move.time,0,move.seconds);
       if(move.route.getLength()>.00001){
         move.route.getPoint(t,camera.position);
-        camera.position.y+=floorAt(camera.position.z);
+        camera.position.y+=elevation(camera.position);
       }
       camera.quaternion.slerpQuaternions(move.start,move.target,t);
       if(move.incline)camera.rotation.x+=move.incline*Math.sin(Math.PI*t);
@@ -472,7 +483,9 @@ export function createLobby(host, doors, onEnter, options = {}) {
     }
     if (disposed || paused) { frame = 0; return; }
     const still=reducedMotion.matches;
-    if(!editView)camera.position.y=Math.min(camera.position.y,floorAt(camera.position.z)+eyeLimit(camera.position));
+    if(tour?.active){
+      tour.place(Math.min(elapsed,.12));dirty=true;
+    }else if(!editView)camera.position.y=Math.min(camera.position.y,elevation(camera.position)+eyeLimit(camera.position));
     const sliding=interior.corridorDoor.update(camera.position,still || Boolean(editView),elapsed);
     if(sliding)dirty=true;
     daylight.frame(now,still);
@@ -484,7 +497,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       dirty=false;
       camera.updateMatrixWorld();
       syncZone();fitView();
-      if(zone==="grounds" && grounds.hits.length && options.onEntranceBearing) {
+      if(zone==="grounds" && !tour?.active && grounds.hits.length && options.onEntranceBearing) {
         grounds.hits[0].getWorldPosition(entrancePoint);
         camera.worldToLocal(entrancePoint);
         const behind=entrancePoint.z>=0, side=Math.sign(entrancePoint.x) || 1;
@@ -495,23 +508,29 @@ export function createLobby(host, doors, onEnter, options = {}) {
       // The live canopy can use the procedural sky while its cloud atlas loads.
       // Keep the photographic opening still until the complete first view is ready.
       interior.garden.visible=Boolean(interior.panorama.image);
+      interior.garden.position.copy(camera.position);
       const skyReady=interior.garden.visible && daylight.ready;
       // The floor is visible through the open façade. Its reflection continues
       // across the sill, and the garden haze dissipates beneath the portico.
-      scene.fog.density=outdoorFog*T.MathUtils.smoothstep(camera.position.z-mainDoor.z,.15,5.2);
+      scene.fog.density=tour?.air?clamp(outdoorFog*.5,.0028,.006):
+        outdoorFog*(zone==="grounds"?T.MathUtils.smoothstep(Math.hypot(camera.position.z-mainDoor.z,camera.position.x),.15,5.2):0);
       visibleSpace.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      // The side and rear galleries have opaque inner walls. Avoid drawing
+      // the entire estate twice (including the floor mirror) behind them.
+      grounds.root.visible=zone==="grounds" || visibleSpace.intersectsBox(southGlazing);
       artwork?.frame(camera);
       editView?.draw();
       const level=camera.position.z<stairs.start-(stairs.start-stairs.top)/2 && camera.position.y>stairs.rise ? stairs.rise : 0;
-      floorReflection?.render(camera,visibleSpace.intersectsObject(interior.reflectionFloor),now,level);
-      if(!editView)footsteps(camera.position,zone,mainDoor.z);
+      const seeLobby=zone==="lobby" || (!tour?.active && camera.position.z>mainDoor.z && Math.abs(camera.position.x)<12);
+      floorReflection?.render(camera,seeLobby && visibleSpace.intersectsObject(interior.reflectionFloor),now,level);
+      if(!editView && !tour?.air)footsteps(camera.position,zone,mainDoor.z);
       renderer.render(scene,camera);
       if(openingFrame && (skyReady || interior.panorama.userData.loadFailed || approach || drag?.moved || keys.size || joy?.lengthSq() || zone==="lobby")){
         openingFrame=false;
         host.classList.remove("garden-opening");
       }
     }
-    const needsFrame=dirty || sliding || looking || (!stereoOrigin && stereoBlend) || approach || keys.size || joy?.lengthSq();
+    const needsFrame=dirty || tour?.running || sliding || looking || (!stereoOrigin && stereoBlend) || approach || keys.size || joy?.lengthSq();
     frame = !disposed && !paused && !document.hidden && needsFrame ? requestAnimationFrame(tick) : 0;
     clearTimeout(weatherTimer);
     if(!frame && animated && !disposed && !paused && !document.hidden)
@@ -524,6 +543,8 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if (active && !active.closest(".walk-stick") && active.getClientRects().length) return;
     const rect=host.getBoundingClientRect();
     if (!rect.width || !rect.height || rect.bottom<=0 || rect.top>=innerHeight) return;
+    if(tour?.keydown(e)){e.preventDefault();return;}
+    if(tour?.active && movementKeys.has(e.code))tour.stop();
     if(movementKeys.has(e.code) || e.code==="Space" || e.code==="Enter")setPointerHighlight(null);
     if (e.code==="Escape" && stereoOrigin){e.preventDefault();approachStereo(true);return;}
     if ((looking || stereoOrigin) && movementKeys.has(e.code))cancelApproach();
@@ -587,7 +608,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       const surface=raycaster.intersectObjects(floorTargets,false)[0];
       if(!surface || blockedAt(surface.distance))return null;
       const {x,z}=surface.point;
-      if(grounds.floors.includes(surface.object) && (z<mainDoor.z || x< -2.55 || x>13.2 || z>mainDoor.z+27.2))return null;
+      if(grounds.floors.includes(surface.object) && !grounds.canWalk(x,z,clearRadius))return null;
       return "floor";
     }
     if(interior.stereo.hits.includes(hit.object)){
@@ -625,6 +646,8 @@ export function createLobby(host, doors, onEnter, options = {}) {
     updateHover(position ? pick(position) : null);
   }
   function pointerdown(e) {
+    if(tour?.air)return;
+    if(tour?.active)tour.stop(false);
     if (paused || disposed || e.button !== 0 || !e.isPrimary) {
       if (drag) drag.moved = true;
       return;
@@ -637,7 +660,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     invalidate();
   }
   function pointermove(e) {
-    if(paused || disposed)return;
+    if(paused || disposed || tour?.active)return;
     if(!drag) {
       if(e.pointerType==="mouse" && !approach && !keys.size)
         setPointerHighlight({clientX:e.clientX,clientY:e.clientY});
@@ -692,6 +715,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       observer?.disconnect();
       cancelAnimationFrame(frame);
       stick?.dispose();
+      tour?.dispose();
       artwork?.dispose();
       grounds?.dispose();
       floorReflection?.dispose();
@@ -707,11 +731,12 @@ export function createLobby(host, doors, onEnter, options = {}) {
   }
   function updateOcclusion(){
     opaqueMeshes.length=0;
+    grounds.root.visible=true;
     scene.updateMatrixWorld(true);
     scene.traverseVisible(mesh=>{
       for(let parent=mesh;parent;parent=parent.parent)
         if(parent.name==="lobby-exhibition" || parent.name==="lobby-corridor-door")return;
-      if(!mesh.isMesh || !mesh.geometry || !camera.layers.test(mesh.layers))return;
+      if(!mesh.isMesh || mesh.userData.decorative || !mesh.geometry || !camera.layers.test(mesh.layers))return;
       const materials=Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       if(!materials.every(m=>m?.visible && !m.transparent && m.opacity>0))return;
       if(mesh.geometry.type==="SphereGeometry" && materials.every(m=>m.side===T.BackSide))return;
@@ -772,7 +797,10 @@ export function createLobby(host, doors, onEnter, options = {}) {
       interior.corridorDoor.hit.layers.disableAll();
       editView=options.editor({host,canvas,camera,artwork,listen,invalidate,interior,architecture:scene.getObjectByName('lobby-interior')});
     }else{
-      stick = mobileControls(host, turn, () => paused || disposed || Boolean(approach || stereoOrigin), {
+      tour=gardenTour(T,{host,canvas,camera,grounds,front:mainDoor.z,listen,invalidate,reduced:reducedMotion,
+        locked:()=>paused||disposed||zone!=="grounds"||Boolean(approach),
+        reset:()=>{clearInput();cancelApproach();artwork?.clearFocus();}});
+      stick = mobileControls(host, turn, () => paused || disposed || tour.active || Boolean(approach || stereoOrigin), {
         toggle: document.getElementById("lobbyGyro"),
         status: document.getElementById("lobbyGyroStatus")
       }, () => space ? "轉動視角" : preferences.joystick);
@@ -815,6 +843,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     resize();
     if(!options.editor){
       resetView(options.startZone!=="lobby");
+      if(zone==="grounds" && ["air","ring"].includes(options.gardenView))tour.start(options.gardenView);
       if(options.previewWork)approachArt(artwork?.entries.findIndex(e=>e.a.id===options.previewWork),true);
       host.dispatchEvent(new CustomEvent("viewerready", {detail:earlyInput}));
     }

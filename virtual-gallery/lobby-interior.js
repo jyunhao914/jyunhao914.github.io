@@ -922,29 +922,18 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     if(batch.mat===stone)reflectionFloor=mesh;
   }
   batches.clear();
-  const radius=Math.max(48,3*Math.hypot(w,d));
+  const radius=370;
   const panorama=texture("garden-canopy.webp",true,false);
-  const backdrop=material(T.MeshBasicMaterial,{map:panorama,color:0xe3e9e7,side:T.BackSide,fog:false});
+  // Tree crowns now have real depth. The sky moves with the observer so
+  // walking beyond the rear facade or flying over it can never cross the dome.
+  const backdrop=material(T.MeshBasicMaterial,{side:T.BackSide,fog:false,depthWrite:false});
   backdrop.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,period.uniforms);
-    shader.uniforms.atriumRim={value:new T.Vector4(rim.x+.025,rim.north-.025,rim.south+.025,rim.y)};
     shader.vertexShader="varying vec3 vGardenWorld;\n"+shader.vertexShader.replace("#include <begin_vertex>",
       `#include <begin_vertex>
        vGardenWorld=(modelMatrix*vec4(position,1.0)).xyz;`);
-    shader.fragmentShader=gardenShader+`varying vec3 vGardenWorld;
-      uniform vec4 atriumRim;
-    `+shader.fragmentShader.replace("#include <map_fragment>",`
-      vec2 canopyUV=crownRay(vMapUv);
-      diffuseColor*=texture2D(map,canopyUV);
-    `).replace("#include <colorspace_fragment>",`
-      vec3 ray=normalize(vGardenWorld-cameraPosition);
-      gl_FragColor.rgb=gardenRadiance(gl_FragColor.rgb,ray,canopyUV);
-      if(ray.y>0.001 && cameraPosition.y<atriumRim.w){
-        vec3 crossing=cameraPosition+ray*((atriumRim.w-cameraPosition.y)/ray.y);
-        if(abs(crossing.x)<atriumRim.x && crossing.z>atriumRim.y && crossing.z<atriumRim.z){
-          gl_FragColor.rgb=museumSky(ray);
-        }
-      }
+    shader.fragmentShader=gardenShader+"varying vec3 vGardenWorld;\n"+shader.fragmentShader.replace("#include <colorspace_fragment>",`
+      gl_FragColor.rgb=museumSky(normalize(vGardenWorld-cameraPosition));
       #include <colorspace_fragment>`);
   };
   const garden=new T.Mesh(new T.SphereGeometry(radius,40,20),backdrop);

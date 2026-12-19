@@ -24,12 +24,20 @@ function clearSegment(a,b,canStand) {
 }
 export function outsidePath(start,end,doorZ,canStand){
   if(clearSegment(start,end,canStand))return [end];
-  // A visitor can start behind a supporting pier after walking around the building.
-  // Connect only mutually visible points across the open apron.
+  // Connect the apron to both long walks, the four rounded corners and the
+  // bridge approaches. Every shortcut still uses pedestrian clearance.
   const points=[start,end];
   for(const z of [.38,3.18,5.0])for(const x of [-2.13,.15,3.02,4.83,8.22,10.50,12.60]){
     if(canStand(x,doorZ+z))points.push(point(x,doorZ+z));
   }
+  for(const side of [-1,1]){
+    for(const z of [14.5,5.5,-14,-21,-33,-42,-52])
+      if(canStand(side*18,doorZ+z))points.push(point(side*18,doorZ+z));
+    for(const z of [-55,17.5])for(const x of [15,4])
+      if(canStand(side*x,doorZ+z))points.push(point(side*x,doorZ+z));
+  }
+  for(const [x,z] of [[-4.8,5],[-4.8,15.1],[-10.4,15.1],[-15,5],[12,5.5],[-5,-24],[-5,-35],[8,-34],[8,-20]])
+    if(canStand(x,doorZ+z))points.push(point(x,doorZ+z));
   const distance=points.map(()=>Infinity),parent=points.map(()=>-1),visited=new Set();
   distance[0]=0;
   while(true){
@@ -71,6 +79,7 @@ function roundedWalk(points,canStand){
 export function museumPassage(start,entering,doorZ,reception,grounds,interior){
   const outside=(x,z)=>grounds.canWalk(x,z,.17);
   const canStand=(x,z)=>{
+    if(entering && (Math.abs(x)>5.7 || z<doorZ-11.8))return outside(x,z);
     if(z>doorZ+.32)return outside(x,z);
     if(Math.abs(z-doorZ)<=.32)return Math.abs(x)<2.21;
     const p=interior.constrainLobbyStep(x,z,x,z);
@@ -83,10 +92,10 @@ export function museumPassage(start,entering,doorZ,reception,grounds,interior){
   if(entering){
     const waypoints=[];
     // Clear the projecting glass bead before turning along the façade.
-    if(outsideDepth<.46 && Math.abs(start.x)>2.20)waypoints.push(point(start.x,doorZ+.52));
+    if(outsideDepth<.46 && outsideDepth>=0 && Math.abs(start.x)>2.20 && Math.abs(start.x)<5)waypoints.push(point(start.x,doorZ+.52));
     if(outsideDepth>12)waypoints.push(point(-.86,doorZ+7.85));
-    if(outsideDepth>5.5 || Math.abs(start.x)>2.20)waypoints.push(point(-.88,doorZ+3.75));
-    if(outsideDepth>.65 || Math.abs(start.x)>2.20)waypoints.push(gardenPortal);
+    if(outsideDepth<0 || outsideDepth>5.5 || Math.abs(start.x)>2.20)waypoints.push(point(-.88,doorZ+3.75));
+    if(outsideDepth<0 || outsideDepth>.65 || Math.abs(start.x)>2.20)waypoints.push(gardenPortal);
     for(const next of waypoints){
       const segment=outsidePath(points.at(-1),next,doorZ,outside);
       if(!segment)return null;

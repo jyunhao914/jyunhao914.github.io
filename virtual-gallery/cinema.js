@@ -132,6 +132,7 @@ function auditorium(canvas,screen){
 }
 
 const paths={
+  list:"M3 5h18M3 12h9M3 19h9M16 10v10l6-5Z",close:"M6 6l12 12M18 6 6 18",
   play:"M7 4v16l13-8Z",pause:"M5 4h5v16H5ZM14 4h5v16h-5Z",
   prev:"M5 5v14M19 5v14L8 12Z",next:"M19 5v14M5 5v14l11-7Z",
   full:"M3 9V3h6M15 3h6v6m0 6v6h-6M9 21H3v-6",exit:"M9 3v6H3M15 3v6h6m0 6h-6v6M3 15h6v6",
@@ -156,10 +157,18 @@ export function cinema(host,works,{onPlay,onPause,resolveSource}={}){
       <button class="cinema-start" type="button"></button>
       <span class="cinema-status" role="status"></span>
     </div>
+    <section class="cinema-programme" id="filmChoices" aria-label="播放清單" hidden>
+      <div class="cinema-programme-head">
+        <strong>播放清單</strong>
+        <button type="button" data-key="close"></button>
+      </div>
+      <div class="cinema-films"></div>
+    </section>
     <div class="cinema-controls" role="group" aria-label="影片播放控制">
       <div class="cinema-title" aria-live="polite"><span></span><strong></strong></div>
       <div class="cinema-timeline"><span>00:00</span><input aria-label="影片進度" type="range" min="0" max="1" step="0.1" value="0" disabled><span>00:00</span></div>
       <div class="cinema-buttons">
+        <button type="button" data-key="list" aria-controls="filmChoices"></button>
         <button type="button" data-key="prev"></button>
         <button type="button" data-key="play"></button>
         <button type="button" data-key="next"></button>
@@ -173,6 +182,7 @@ export function cinema(host,works,{onPlay,onPause,resolveSource}={}){
   const video=q("video"),screen=q(".cinema-screen"),status=q(".cinema-status"),start=q(".cinema-start");
   const timeline=q(".cinema-timeline input"),volume=q(".cinema-buttons input"),title=q(".cinema-title strong");
   const toggles=[start,key("play")],controls=q(".cinema-controls");
+  const programme=q(".cinema-programme"),films=q(".cinema-films");
   const hasVideo=works.length>0;
   controls.hidden=start.hidden=video.hidden=!hasVideo;
   q(".cinema-slate").hidden=hasVideo;
@@ -195,13 +205,13 @@ export function cinema(host,works,{onPlay,onPause,resolveSource}={}){
   function reveal(){
     clearTimeout(timeout);
     room.classList.remove("cinema-idle");
-    if(!signal.aborted && !video.paused)timeout=setTimeout(()=>{
+    if(!signal.aborted && !video.paused && programme.hidden)timeout=setTimeout(()=>{
       if((!matchMedia("(hover:hover)").matches || !controls.matches(":hover")) && !controls.querySelector(":focus-visible"))room.classList.add("cinema-idle");
     },3000);
   }
   function playback(){
     const active=!video.paused && !video.ended;
-    start.hidden=!hasVideo || active;
+    start.hidden=!hasVideo || active || !programme.hidden;
     for(const button of toggles)label(button,active?"pause":"play",failed?"重新載入":active?"暫停":"播放");
     if(sounding!==active){
       sounding=active;
@@ -253,6 +263,7 @@ export function cinema(host,works,{onPlay,onPause,resolveSource}={}){
   }
   function toggle(){
     if(!hasVideo || key("play").disabled || blocked)return;
+    if(!programme.hidden)showFilms(false);
     if(failed)select(index,true);
     else if(video.paused)play();
     else video.pause();
@@ -263,6 +274,7 @@ export function cinema(host,works,{onPlay,onPause,resolveSource}={}){
     video.pause();
     playback();
     index=i;failed=false;
+    markFilm();
     video.replaceChildren();
     video.removeAttribute("src");
     if(a.src==="media/motion.mp4")video.poster=new URL("media/motion.webp",import.meta.url).href;
@@ -320,6 +332,60 @@ export function cinema(host,works,{onPlay,onPause,resolveSource}={}){
     if(Number.isFinite(video.duration))video.currentTime=0;
     reveal();
   }
+  // Only the single projection video owns a source. A long programme must not
+  // start a second set of media requests or discard the current playhead.
+  function markFilm(){
+    for(const [i,button] of [...films.children].entries()){
+      if(i===index)button.setAttribute("aria-current","true");
+      else button.removeAttribute("aria-current");
+    }
+  }
+  function showFilms(open,focus=false){
+    if(!hasVideo)return;
+    programme.hidden=!open;
+    key("list").setAttribute("aria-expanded",String(open));
+    controls.hidden=open;
+    screen.inert=open;
+    if(open)video.pause();
+    playback();
+    const current=films.children[index];
+    if(open && current){
+      films.scrollTop=Math.max(0,current.offsetTop-(films.clientHeight-current.offsetHeight)/2);
+      if(focus)current.focus({preventScroll:true});
+    }else if(focus)key("list").focus({preventScroll:true});
+  }
+  label(key("list"),"list","播放清單");
+  key("list").append("片單");
+  label(key("close"),"close","關閉播放清單");
+  listen(key("list"),"click",()=>showFilms(true,true));
+  listen(key("close"),"click",()=>showFilms(false,true));
+  works.forEach((film,i)=>{
+    const button=document.createElement("button");
+    button.type="button";button.className="cinema-film";
+    button.innerHTML=`<span class="cinema-film-art" aria-hidden="true"></span>
+      <span class="cinema-film-info"><strong></strong><span></span></span>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths.play}"/></svg>`;
+    const name=film.title||"未命名影片";
+    button.querySelector("strong").textContent=name;
+    button.querySelector(".cinema-film-info span").textContent=film.artist||"";
+    button.setAttribute("aria-label","播放 "+name);
+    if(film.src==="media/motion.mp4")button.firstElementChild.classList.add("cinema-motion");
+    else button.firstElementChild.style.setProperty("--tone",String((i*47+174)%360));
+    listen(button,"click",()=>{
+      showFilms(false);
+      host.focus({preventScroll:true});
+      if(i!==index || failed)select(i,true);
+      else play();
+    });
+    films.append(button);
+  });
+  listen(films,"keydown",e=>{
+    const n=[...films.children].indexOf(e.target);
+    const next={ArrowUp:n-1,ArrowDown:n+1,Home:0,End:works.length-1}[e.key];
+    if(next===undefined)return;
+    e.preventDefault();films.children[next]?.focus();
+  });
+  listen(video,"ended",()=>{if(video.ended && works.length>1)showFilms(true);});
   label(key("prev"),"prev","上一部");label(key("next"),"next","下一部");
   key("prev").hidden=key("next").hidden=works.length<2;
   label(key("cc"),"cc","字幕");
@@ -352,9 +418,11 @@ export function cinema(host,works,{onPlay,onPause,resolveSource}={}){
     if(blocked || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !hasVideo ||
         host.closest("[hidden],[inert]") || document.querySelector("dialog[open]") ||
         (e.target!==document.body && !host.contains(e.target)))return;
+    if(e.code==="Escape" && !programme.hidden){showFilms(false,true);return;}
     if(e.code==="Escape" && opened){opened=false;fullState();return;}
     if(e.target.matches("input,select,textarea,[contenteditable=true]") ||
         (e.code==="Space" && e.target.closest("button")))return;
+    if(!programme.hidden && !["Space","KeyK"].includes(e.code))return;
     switch(e.code){
       case "KeyK":case "Space":toggle();break;
       case "KeyF":fullscreen();break;
@@ -367,7 +435,7 @@ export function cinema(host,works,{onPlay,onPause,resolveSource}={}){
     }
     reveal();e.preventDefault();
   });
-  fullState();sound();playback();select(0);
+  fullState();sound();playback();select(0);showFilms(true);
   return {ready:Promise.resolve(),home,select,
     setPaused(value){blocked=value;if(blocked)video.pause();},
     dispose(){

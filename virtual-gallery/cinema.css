@@ -105,3 +105,56 @@
   [data-visitor-guide],#visitOffice>div,#quickControls,#expand,.reading-hud,.walk-pad,
   #tourLaunch,#nextStop,#sectionNav,.work-summary,#museumMap,#lobbyMusicPanel) {display:none!important}
 #visit.screening #visitMenu .visit-options {grid-template-columns:1fr}
+
+/* A theatre programme over the projection, with enough room to scroll on a phone. */
+#visit.screening #stage {touch-action:pan-y}
+.cinema-programme {
+  position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);z-index:2;
+  width:min(560px,calc(100% - 36px));max-height:65%;display:flex;flex-direction:column;
+  padding:10px 20px 18px;background:linear-gradient(145deg,#242421fa,#101315fc);
+  border:1px solid #eedbb764;border-radius:16px;box-shadow:0 18px 55px #0009;
+  color:#fffaf2;overflow:hidden;
+}
+.cinema-room:has(.cinema-programme:not([hidden])) .cinema-screen {filter:brightness(.36)}
+.cinema-programme-head {display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
+.cinema-programme-head strong {font-size:1.22rem!important;letter-spacing:.1em!important;font-weight:550}
+.cinema-programme-head::after {content:"";flex:1;order:1;margin-left:5px;height:1px;background:linear-gradient(90deg,#efd3a360,transparent)}
+.cinema-programme-head button {order:2;margin-right:-8px;color:#eddcc1}
+.cinema-films {overflow-y:auto;position:relative;overscroll-behavior:contain;touch-action:pan-y;scrollbar-color:#dbc09479 transparent}
+.cinema-room button.cinema-film {
+  display:grid;grid-template-columns:clamp(64px,13vw,112px) minmax(0,1fr) 40px;gap:16px;
+  width:100%;height:auto;min-height:68px;color:#faf5ed;text-align:start;padding:12px;
+  border-radius:9px;align-items:center;touch-action:pan-y;
+}
+.cinema-room button.cinema-film[aria-current] {background:#efd3a314}
+.cinema-room button.cinema-film:hover {background:#efd3a326}
+.cinema-room button.cinema-film:focus-visible {outline-offset:-2px}
+.cinema-film-art {
+  width:100%;aspect-ratio:1.65;display:block;border-radius:5px;
+  background:repeating-radial-gradient(ellipse at 0 145%,#fae8c554 0 1px,transparent 1.5px 6px),
+    linear-gradient(143deg,hsl(var(--tone) 25% 38%),#151a1b);
+}
+.cinema-film-art.cinema-motion {background:url("./media/motion.webp") center/cover}
+.cinema-film-info {display:grid;justify-self:stretch;gap:4px;min-width:0;overflow-wrap:anywhere}
+.cinema-film-info strong {font-weight:550;font-size:1.14rem!important}
+.cinema-film-info span {color:#c9c5b9;font-size:.92rem!important}
+.cinema-film-info span:empty {display:none}
+.cinema-room .cinema-film svg {width:38px;height:38px;background:var(--brass);color:#17140e;padding:9px;border-radius:50%;fill:currentColor;stroke-width:1}
+.cinema-room button[data-key="list"] {width:auto;display:flex;gap:6px;padding:0 10px;border-radius:12px;color:var(--brass);white-space:nowrap}
+@media(max-width:760px) {
+  .cinema-room button[data-key="list"] {width:42px;justify-content:center;gap:0;padding:0;font-size:0!important}
+  .cinema-buttons input {flex:1;min-width:30px;width:58px}
+  .cinema-buttons button {width:40px}
+  .cinema-programme {padding:8px 10px 12px;width:calc(100% - 30px);top:48%;max-height:70%}
+  .cinema-programme-head {padding:0 8px;margin-bottom:4px}
+  .cinema-room button.cinema-film {gap:10px;padding:10px 8px}
+}
+@media(max-width:355px) {
+  .cinema-buttons :is(button,button[data-key="list"]) {width:36px}
+  .cinema-film-info strong {font-size:1rem!important}
+}
+@media(max-height:510px) {
+  .cinema-programme {max-height:calc(100% - 84px);top:calc(50% + 20px);padding-block:4px 10px}
+  .cinema-programme-head {margin-bottom:0}
+  .cinema-room button.cinema-film {padding-block:8px}
+}

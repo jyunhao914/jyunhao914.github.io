@@ -8,12 +8,17 @@ const browser=mobile?await webkit.launch():await chromium.launch({channel:"chrom
 try{
   const page=await browser.newPage(mobile?{...devices["iPhone 13"],deviceScaleFactor:1}:{viewport:{width:1360,height:820}});
   page.setDefaultTimeout(18000);
-  const errors=[],q=s=>page.locator(s),click=s=>mobile?q(s).tap():q(s).click();
+  const errors=[],q=s=>page.locator(s),activate=el=>mobile?el.tap():el.click(),click=s=>activate(q(s));
   page.on("pageerror",e=>errors.push(e.message));
+  const extras=new Set();
+  page.on("request",r=>{
+    const film=new URL(r.url()).searchParams.get("film");
+    if(film)extras.add(film);
+  });
   const shows=JSON.parse(await readFile(new URL("../exhibitions.json",import.meta.url),"utf8"));
   const cinema=shows.find(show=>show.id==="cinema");
   const movie={...cinema.works[0],title:"播放測試",type:"影片",room:"影音館",src:"media/motion.mp4"};
-  cinema.works=[movie,{...movie,id:"another",title:"第二部影片"}];
+  cinema.works=[movie];
   await page.route("**/exhibitions.json*",r=>r.fulfill({json:shows}));
   const direct=new URL("?entry=lobby#cinema",base).href;
   const room=q(".cinema-room"),video=q(".cinema-room video");
@@ -23,11 +28,41 @@ try{
   });
   const paused=()=>page.waitForFunction(()=>document.querySelector(".cinema-room video").paused);
   const button=name=>'[data-key="'+name+'"]';
+  const list=q(".cinema-programme"),films=list.locator(".cinema-film");
+  async function checkProgramme(){
+    await list.waitFor();
+    assert.equal(await films.count(),cinema.works.length);
+    for(const [i,work] of cinema.works.entries()){
+      const named=list.getByRole("button",{name:work.title});
+      assert.equal(await films.nth(i).and(named).count(),1,"programme order and label: "+work.title);
+    }
+  }
+  async function choose(i){
+    const work=cinema.works[i];
+    await activate(films.nth(i));
+    await list.waitFor({state:"hidden"});
+    await playing();
+    assert.equal(await q(".cinema-title strong").textContent(),work.title);
+    assert.equal(await video.evaluate(v=>v.currentSrc),new URL(work.src,base).href);
+  }
   await page.goto(direct,{waitUntil:"domcontentloaded"});
-  await room.waitFor();
+  await checkProgramme();
+  assert(await video.evaluate(v=>v.paused),"entry waits for a viewer's choice");
+  await choose(0);
+  await click(button("list"));
+  await list.waitFor();
+  await click(".cinema-programme "+button("close"));
+  await list.waitFor({state:"hidden"});
+
+  // The last film starts offscreen. Its unique query verifies the media changed as well as the title.
+  cinema.works.push({...movie,id:"another",title:"第二部影片"});
+  for(let i=3;i<=16;i++)cinema.works.push({...movie,id:"film-"+i,title:"放映作品 "+i+"・映像",src:movie.src+"?film="+i});
+  await page.reload({waitUntil:"domcontentloaded"});
+  await checkProgramme();
   await q("#stage").focus();
   await page.keyboard.press("Space");
   await playing();
+  assert(!await list.isVisible());
   await page.keyboard.press("Space");
   await paused();
   await page.keyboard.press("ArrowRight");
@@ -50,6 +85,30 @@ try{
   await click(".cinema-start");await playing();
   await click(button("prev"));await playing();
   assert.equal(await q(".cinema-title strong").textContent(),movie.title);
+  await click(button("list"));
+  await list.waitFor();
+  await paused();
+  await page.keyboard.press("End");
+  assert(await films.last().evaluate(b=>document.activeElement===b));
+  await page.keyboard.press("ArrowUp");
+  assert(await films.nth(cinema.works.length-2).evaluate(b=>document.activeElement===b));
+  await page.keyboard.press("Escape");
+  await list.waitFor({state:"hidden"});
+  assert(!extras.size,"the list does not preload every film");
+  await click(button("list"));
+  await choose(cinema.works.length-1);
+  await video.evaluate(v=>{v.currentTime=2;});
+  await page.waitForFunction(()=>document.querySelector(".cinema-room video").currentTime>=2);
+  await click(button("list"));
+  await choose(cinema.works.length-1);
+  assert(await video.evaluate(v=>v.currentTime>=2),"reselecting the current film preserves its position");
+  await click(button("list"));
+  await choose(3);
+  assert.deepEqual(extras,new Set(["16","4"]),"only selected films are requested");
+  await video.evaluate(v=>{v.currentTime=v.duration-.2;});
+  await list.waitFor();
+  assert.equal(await films.nth(3).getAttribute("aria-current"),"true");
+  await choose(3);
   await click(button("play"));await paused();
   assert.equal(await video.evaluate(v=>getComputedStyle(v).objectFit),"contain");
   await click(button("full"));
@@ -79,6 +138,7 @@ try{
   });
   await q(".cinema-slate").waitFor();
   assert(!await q(".cinema-controls").isVisible());
+  assert(!await list.isVisible());
   assert.deepEqual(errors,[]);
-  console.log("PASS",engine,"cinema entry, keys, native playback, seek, mute, navigation, fullscreen, return, empty programme");
+  console.log("PASS",engine,"single and long playlists, direct selection, resume, keys, playback, seek, mute, navigation, fullscreen, return, empty programme");
 }finally{await browser.close();}
