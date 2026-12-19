@@ -14,7 +14,7 @@ import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
 import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=touch100";
-import { architecture } from "./architecture.js?v=flora117";
+import { architecture } from "./architecture.js?v=relief118";
 import { createFloorReflection } from "./lobby-floor-reflection.js?v=stairs115";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
@@ -130,14 +130,17 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   signal.addEventListener("abort",stopDaylight,{once:true});
   const floorFinish=theme==="calligraphy" ? 1.16 : theme==="projection" ? 1.39 : theme==="main"?1.22:1.55;
   const floorReflection=createFloorReflection(T,renderer,scene,building.floor,undefined,{
-    strength:design?design.reflection*.018:floorFinish,name:"gallery-floor-reflection",maxSize:520,edgeFade:.27,
+    strength:design?design.reflection*.018:floorFinish,name:"gallery-floor-reflection",maxSize:520,
+    // In the vaulted gallery the mirror also sees a garden sphere just
+    // beyond the slab. Suppress that colour bleed beside the skirting.
+    edgeFade:theme==="ink" || !theme ? 1.17 : .27,
   });
   // The mirror pass clips the slab away. Its blurred pixels beyond the wall
   // should pick up the dark skirting rather than sky leaking under the room.
   const skirtingBackdrop=new T.Color(0x211e1b);
   function renderReflectiveFloor(now){
     const sky=scene.background;
-    if(theme==="main" || theme==="calligraphy")scene.background=skirtingBackdrop;
+    if(theme==="main" || theme==="calligraphy" || theme==="panorama")scene.background=skirtingBackdrop;
     try{return floorReflection.render(cam,true,now);}
     finally{scene.background=sky;}
   }
@@ -425,6 +428,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       if(reorder && no!==plaque.userData.number)refreshLabel(plaque,a,no,canvasFont,drawLines);
     });
     rigging.update();
+    building.updateTracks?.(entries);
   }
   syncHanging();
   function setLight(light,art) {
@@ -1406,7 +1410,16 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     }
     if(tapTravel.length) tapTravel=tapTravel.filter(tap=>tap.remaining>0);
     if (travel && tour?.state!=="paused") {
-      if(!travel.look)walked=true;
+      if(!travel.look){
+        walked=true;
+        // A delayed first frame (e.g. compiling a new wall finish) can
+        // otherwise skip the entire turn around a partition. Only slow
+        // multi-leg floor walks, leaving direct and reduced-motion hops intact.
+        if(travel.curve.curves.length>1 && travel.duration>1){
+          const gap=Math.min(ms,now-travel.started);
+          travel.started+=Math.max(0,gap-110);
+        }
+      }
       const t = T.MathUtils.clamp(
           (now - travel.started) / travel.duration,
           0,

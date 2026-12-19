@@ -119,3 +119,10 @@ https://polyhaven.com/a/teak_veneer
 https://polyhaven.com/a/cherry_veneer
 https://polyhaven.com/a/white_maple_veneer
 https://polyhaven.com/a/rosewood_veneer_02
+
+Atrium wall cladding: Travertine 009, ambientCG, CC0 1.0.
+https://ambientcg.com/view?id=Travertine009
+vein-cut-color.webp and vein-cut-surface.webp are derived from the 2K color,
+normal and roughness set. The surface file packs fine normal slopes in RG
+and variation in roughness in B. atrium-light.webp is calculated from the
+gallery's static interior geometry, independent of the exhibition catalogue.

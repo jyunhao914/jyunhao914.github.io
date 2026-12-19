@@ -73,7 +73,15 @@ try{
     const origin=ctrl.pose(),nav=circulation(size,[obstacle]);
     test(Math.abs(origin.z-4)<.001,"entry");
     test(!ctrl.walkTo({x:0,z:0}),"click inside partition");
+    // Hold the next render callback through a simulated texture stall.
+    // Leave the page and the sampling loop responsive during the delay.
+    const requestFrame=window.requestAnimationFrame;
+    const held=[];
+    window.requestAnimationFrame=cb=>held.push(cb);
+    await new Promise(resolve=>requestFrame.call(window,resolve));
+    window.requestAnimationFrame=requestFrame;
     test(ctrl.walkTo(goal),"walk");
+    setTimeout(()=>held.forEach(cb=>requestAnimationFrame(cb)),1050);
     let max=0;
     function sample(){
       const eye=ctrl.pose();

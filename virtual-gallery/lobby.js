@@ -1,7 +1,7 @@
-import {hangLobby} from "./lobby-art.js?v=stairs115";
+import {hangLobby} from "./lobby-art.js?v=relief118";
 import {wallPoint} from "./lobby-walls.js?v=stairs115";
-import {corridor} from "./lobby-corridor.js?v=flora117";
-import {stairs,floorAt} from "./lobby-stairs.js?v=flora117";
+import {corridor} from "./lobby-corridor.js?v=relief118";
+import {stairs,floorAt} from "./lobby-stairs.js?v=relief118";
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=move109";
@@ -10,7 +10,7 @@ import {footsteps} from "./soundscape.js?v=museum98";
 import { buildMuseumGrounds } from "./museum-grounds.js?v=flora117";
 import {gardenTour} from "./garden-tour.js?v=orbit116";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=stairs115";
-import { buildLobby } from "./lobby-interior.js?v=flora117";
+import { buildLobby } from "./lobby-interior.js?v=relief118";
 import {westWindow} from "./pavilion-envelope.js?v=flora117";
 
 import {gardenLighting} from "./garden-lighting.js?v=garden84";

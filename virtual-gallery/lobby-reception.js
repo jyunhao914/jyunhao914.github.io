@@ -8,7 +8,7 @@ export const furnitureObstacles=Object.freeze([
   stereoFootprint
 ]);
 
-export function buildSeating(T,root,{texture,materials,stoneMap,stoneNormal}){
+export function buildSeating(T,root,{texture,materials,stoneMap,stoneNormal,shell}){
   function finish(settings){
     const m=new T.MeshStandardMaterial(settings);materials.push(m);return m;
   }
@@ -112,7 +112,7 @@ export function buildSeating(T,root,{texture,materials,stoneMap,stoneNormal}){
   }
   batchJoinery(seat);
   const flutes=group("atrium-walnut-screen",{x:-3.3,z:-4.527,yaw:0});
-  const honey=finish({color:0x805f49,map:walnutMap,roughness:.56});
+  const honey=finish({color:0x745b48,map:walnutMap,roughness:.52});
   const screen=finish({color:0x321f18,roughness:.84});
   block(flutes,screen,0,1.51,0,4.78,2.99,.028);
   const count=55,pitch=4.73/count;
@@ -126,9 +126,13 @@ export function buildSeating(T,root,{texture,materials,stoneMap,stoneNormal}){
   block(flutes,diffuser,0,2.943,.142,4.69,.015,.025);
   block(flutes,deep,0,.065,.069,4.77,.13,.127);
   batchJoinery(flutes);
+  const coveFill={value:0};
   // The wall washer falls away down the depth of each timber return.
   for(const m of [honey,walnut]){
     m.onBeforeCompile=shader=>{
+      shell.install(shader,shell.flutes);
+      shader.uniforms.receptionNight=coveFill;
+      shader.fragmentShader="uniform float receptionNight;\n"+shader.fragmentShader;
       shader.vertexShader="varying vec3 flutedPoint;\n"+shader.vertexShader.replace("#include <worldpos_vertex>",
         "#include <worldpos_vertex>\nflutedPoint=(modelMatrix*vec4(transformed,1.)).xyz;");
       shader.fragmentShader="varying vec3 flutedPoint;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",`
@@ -140,7 +144,9 @@ export function buildSeating(T,root,{texture,materials,stoneMap,stoneNormal}){
         float seatShade=1.-.64*(1.-smoothstep(.59,.95,flutedPoint.y))*(1.-smoothstep(1.5,1.86,abs(flutedPoint.x+3.23)));
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.78,.57)*hemi*(.33+wash*4.15);
         if(flutedPoint.z< -4.39){
-          float fade=seatShade*(.41+.59*reveal);
+          vec4 room=shellExposure(flutedPoint);
+          float fade=mix(seatShade,.12+.88*room.r*room.r,room.a)*(.27+.73*reveal);
+          reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.88,.95,1.)*(room.g*3.6+room.b)*(.9-.8*receptionNight);
           reflectedLight.indirectDiffuse*=fade;
           reflectedLight.directDiffuse*=fade;
         }
@@ -162,7 +168,6 @@ export function buildSeating(T,root,{texture,materials,stoneMap,stoneNormal}){
   slab(bench,diffuser,0,.328,0,2.35,.006,.412,.027,.001);
   batchJoinery(bench);
   // Concealed cove light continues across the two seating bays at night.
-  const coveFill={value:0};
   for(const finish of [linen,ash,deep,footStone,pad,brass]){
     const compile=finish.onBeforeCompile;
     finish.onBeforeCompile=function(shader,renderer){

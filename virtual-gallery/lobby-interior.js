@@ -1,9 +1,10 @@
+import {atriumLight,cutTravertine} from "./atrium-finish.js?v=relief118";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
 import {buildSkylight} from "./lobby-skylight.js?v=museum98";
 import {mountPierLetters} from "./pier-lettering.js?v=stairs115";
-import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=flora117";
-import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=flora117";
-import {stairs,buildStairGallery} from "./lobby-stairs.js?v=flora117";
+import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=relief118";
+import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=relief118";
+import {stairs,buildStairGallery} from "./lobby-stairs.js?v=relief118";
 import {floorContacts} from "./lobby-contact.js?v=flora117";
 import {westWindow} from "./pavilion-envelope.js?v=flora117";
 
@@ -152,20 +153,25 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   const canopy=texture("canopy-light.webp",false);
   const oakMap=texture("boards-color.webp"),oakNormal=texture("boards-normal.webp",false);
   const oak=standard({color:0xe3caab,map:oakMap,normalMap:oakNormal,normalScale:new T.Vector2(.16,.16),roughness:.65});
-  const wallStone=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.12,.12),color:0x998f7c,roughness:.82,side:T.DoubleSide});
+  const shell=atriumLight(T,texture);
+  const vein=texture("vein-cut-color.webp"),surface=texture("vein-cut-surface.webp",false);
+  vein.anisotropy=surface.anisotropy=4;
+  const cutStone=(color,roughness)=>standard({color,map:vein,normalMap:surface,normalScale:new T.Vector2(.77,.77),
+    roughness,side:T.DoubleSide});
+  const wallStone=cutStone(0x908c87,.665);
   // The registered black granite scan repeats every 1.20 m. Separate cut joints
   // describe full-size stones across both rooms, including below the seating bay.
   const slabMap=texture("reception-granite-color.webp"),slabNormals=texture("reception-granite-normal.webp",false);
   const stone=standard({map:slabMap,normalMap:slabNormals,roughnessMap:texture("reception-granite-rough.webp",false),
     normalScale:new T.Vector2(.13,.13),color:0xffffff,metalness:0,roughness:1});
-  const limestone=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.25,.25),color:0x77705f,roughness:.81,side:T.DoubleSide});
+  const limestone=cutStone(0x706b64,.60);
   const soffit=standard({map:plasterMap,normalMap:plasterNormal,normalScale:new T.Vector2(.12,.12),color:0x888881,roughness:.91});
   const splay=standard({map:plasterMap,normalMap:plasterNormal,normalScale:new T.Vector2(.085,.085),color:0xb3a48e,roughness:.88,side:T.DoubleSide});
   const timberVeneer=standard({color:0x908b82,map:oakMap,normalMap:oakNormal,normalScale:new T.Vector2(.13,.13),roughness:.60});
   const pierStone=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.13,.13),color:0xb9b5a5,roughness:.68});
   stone.name="lobby-polished-black-stone";
-  const portalStone=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.13,.13),color:0x9a9385,roughness:.73});
-  const innerStone=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.13,.13),color:0xa99c88,roughness:.59});
+  const portalStone=cutStone(0x8c8983,.60);
+  const innerStone=cutStone(0x96928b,.69);
   const galleryDeck=standard({map:plasterMap,color:0xb1aa9a,roughness:.82});
   const walnut=texture("mount/walnut-color.webp"),walnutNormal=texture("mount/walnut-normal.webp",false);
   const darkVeneer=standard({map:walnut,normalMap:walnutNormal,roughnessMap:texture("mount/walnut-rough.webp",false),
@@ -252,6 +258,8 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     southWall:d,texture,material,daylight:period});
 
   function daylight(mat) {
+    const patch=mat===stone?shell.floor:mat===soffit?shell.ceiling:mat===galleryDeck?shell.passage:
+      mat.map===vein?shell.masonry:[timberVeneer,darkVeneer,ribOak].includes(mat)?shell.niches:null;
     mat.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,period.uniforms);
       shader.uniforms.treeShadow={value:canopy};
@@ -269,22 +277,9 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
       shader.vertexShader="varying vec3 lobbyPoint;\n"+shader.vertexShader.replace("#include <worldpos_vertex>",
         "#include <worldpos_vertex>\nlobbyPoint=(modelMatrix*vec4(transformed,1.)).xyz;");
       shader.fragmentShader=gardenUniformGLSL+"varying vec3 lobbyPoint;uniform sampler2D treeShadow;\n"+partitionOcclusion+"\n"+skylightSun+"\n"+shader.fragmentShader;
-      if(mat===wallStone || mat===portalStone){
-        // Metre-scale slab joints and a displaced sample of the same real scan in each cut.
-        shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`
-          vec2 panel=vMapUv/vec2(2.14,1.02);
-          panel.x+=mod(floor(panel.y),2.)*.41;
-          vec2 slab=floor(panel),within=fract(panel);
-          float variation=fract(sin(dot(slab,vec2(15.73,61.39)))*15017.36);
-          vec2 albedoUv=vMapUv*vec2(.88,1.23)+vec2(variation,.23*slab.x+.31*slab.y);
-          vec3 grain=texture2D(map,albedoUv).rgb;
-          float value=dot(grain,vec3(.24,.61,.15)),mineral=.529+(value-.529)*.52;
-          diffuseColor.rgb*=mix(vec3(mineral*1.035,mineral*1.012,mineral*.960),grain,.21)*(.965+.07*variation);
-          vec2 edge=min(within,1.-within)*vec2(2.14,1.02);
-          float gap=min(edge.x,edge.y),aa=max(.0006,fwidth(gap));
-          float joint=1.-smoothstep(.0012-aa,.0033+aa,gap);
-          float arris=smoothstep(.002-aa,.004+aa,gap)*(1.-smoothstep(.005-aa,.009+aa,gap));
-          diffuseColor.rgb*=1.-.43*joint+.055*arris;`);
+      if(patch)shell.install(shader,patch);
+      if(mat.map===vein){
+        cutTravertine(shader,stoneNormal,stoneMap);
       } else if(mat===stone){
         // Shade after the planar reflection, including at the upper landing.
         shader.uniforms.wallClearance={value:clearanceMap.texture};
@@ -293,8 +288,8 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
           "#include <tonemapping_fragment>",`
             vec2 groundUv=(clearanceUv.xy+vec2(lobbyPoint.x,-lobbyPoint.z))*clearanceUv.zw;
             float gapToWall=texture2D(wallClearance,groundUv).r;
-            float seal=.17+.83*smoothstep(0.,.18,gapToWall);
-            float contactShadow=.55+.45*smoothstep(0.,.97,gapToWall);
+            float seal=.33+.67*smoothstep(0.,.11,gapToWall);
+            float contactShadow=.68+.32*smoothstep(0.,.80,gapToWall);
             gl_FragColor.rgb*=seal*contactShadow;
             #include <tonemapping_fragment>`);
         shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`
@@ -381,17 +376,27 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         float actualHead=${H.toFixed(4)}+2.32*clamp((${pitchStart.toFixed(3)}-p.z)/${(pitchStart-wallNorth).toFixed(3)},0.,1.);
         float contact=abs(nWorld.y)>.55 ? wallEdge : min(p.y,actualHead-p.y);
         float ao=mix(.58,1.,smoothstep(-.015,.46,contact));
-        reflectedLight.directDiffuse*=.36+.24*windowLight+.46*beam*dapple;
+        vec4 exposureMap=${patch?"shellExposure(p)":"vec4(1.,0.,0.,0.)"};
+        // Integrate the visible solid angle of the apertures. The atlas contains
+        // no fixed time of day or directional shadows. Preserve the analytic
+        // model on moving parts, curved surfaces and during loading.
+        float openArea=smoothstep(.08,1.,exposureMap.r);
+        float occlusion=mix(1.,.22+.78*exposureMap.r*exposureMap.r,exposureMap.a);
+        float openSky=mix(1.,openArea,exposureMap.a);
+        sky=mix(sky,1.86*exposureMap.g,exposureMap.a);
+        float reflectedSky=(1.48*westSky+gardenFactor*1.57);
+        reflectedSky=mix(reflectedSky,exposureMap.b*2.54,exposureMap.a);
+        reflectedLight.directDiffuse*=.27+.19*windowLight+.41*beam*dapple;
         // The outdoor sun is also a light in this scene. Its specular lobe
         // must not shine through the ceiling of either enclosed gallery.
         reflectedLight.directSpecular*=p.z<${doorZ.toFixed(3)} ? .0 :
           .15+.85*clamp(windowLight+beam*dapple,0.,1.);
-        reflectedLight.indirectDiffuse*=ao*(.67+.19*skyVisible);
-        reflectedLight.indirectDiffuse+=diffuseColor.rgb*(gardenWindow*gardenAmbient*((1.48*westSky+gardenFactor*1.57)+sky*3.38)+
-          gardenWindow*gardenAmbient*bounce*.76+gardenSun*gardenSunPower*sunFacing*(1.22*windowLight+3.02*beam*dapple));
+        reflectedLight.indirectDiffuse*=mix(ao*(.67+.19*skyVisible),.42+.24*openArea,exposureMap.a);
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*(gardenWindow*gardenAmbient*vec3(.83,.95,1.13)*(reflectedSky+sky*3.20)+
+          gardenWindow*gardenAmbient*bounce*.54*openSky+gardenSun*gardenSunPower*sunFacing*(1.65*windowLight+3.48*beam*dapple));
         // Low warm light from the reading bay and its concealed cove takes over after dusk.
         float bayFalloff=1./(1.+.21*dot(p.xz-vec2(-2.3,-3.),p.xz-vec2(-2.3,-3.)));
-        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.62,.33)*gardenNight*(.17+.76*bayFalloff);
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.74,.52)*gardenNight*(.18+.62*bayFalloff);
         ${mat===stone?`
           float underSeat=exp(-max(0.,abs(p.z+4.03)-.18)*5.5)*(1.-smoothstep(1.33,1.82,abs(p.x+3.23)));
           reflectedLight.indirectDiffuse+=vec3(.042,.023,.010)*underSeat;
@@ -408,10 +413,13 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
             1.25*warmSpot(p,nWorld,vec3(2.77,3.17,${(wallNorth+.77).toFixed(3)}),vec3(2.75,1.38,${wallNorth.toFixed(3)}));
           reflectedLight.directDiffuse*=.41;
           reflectedLight.indirectDiffuse*=.70;
-          reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.82,.61)*(.49+spots*3.45);
+          float footing=smoothstep(.0,.72,p.y);
+          float soffitEdge=smoothstep(.0,.45,3.23-p.y);
+          float returned=mix(.49,.98,footing*soffitEdge);
+          reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.85,.68)*(.30*returned+spots*3.32);
           float wallWash=warmSpot(p,nWorld,vec3(2.72,3.23,-4.35),vec3(5.58,1.42,-5.03))+
             warmSpot(p,nWorld,vec3(2.72,3.23,${(midZ-.58).toFixed(3)}),vec3(.57,1.36,-7.19));
-          reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.85,.69)*wallWash*5.7;
+          reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.88,.74)*wallWash*6.4*returned;
         }
         // The black stone continues beneath the glazing. Keep artificial
         // pools in the passage distinct from the near lobby's skylight wash.
@@ -450,10 +458,11 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
             float sideLight=pool*abs(nWorld.x);
             float crownLight=exp(-abs(3.92-p.y)*3.55)*exp(-abs(${w.toFixed(3)}-abs(p.x))*3.);
             float archLight=warmSpot(p,nWorld,vec3(.15,3.92,-1.87),vec3(.04,1.47,-3.1));
-            reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.84,.67)*
-              (sideLight*3.04+crownLight*2.28+archLight*1.85);
+            reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.86,.72)*
+              (sideLight*2.64+crownLight*1.53+archLight*1.65);
             reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.50,.64,.82)*gardenAmbient*.37;
           }
+          localAO=mix(localAO,1.,exposureMap.a);
           reflectedLight.directDiffuse*=localAO;
           reflectedLight.indirectDiffuse*=localAO;
         `:""}
@@ -462,11 +471,23 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
           reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.72,.67,.55)*(.06+.46*returnGlow)*gardenAmbient;
           float beamOffset=min(min(abs(p.x+4.53),abs(p.x+2.88)),min(abs(p.x-2.65),abs(p.x-4.63)));
           float downShade=.42+.58*smoothstep(.17,.64,beamOffset);
-          reflectedLight.indirectDiffuse*=downShade;
+          reflectedLight.indirectDiffuse*=mix(downShade,1.,exposureMap.a);
           reflectedLight.indirectDiffuse+=vec3(.56,.38,.23)*exp(-abs(abs(p.x)-${(w-.15).toFixed(3)})*4.2);`:""}
+        ${patch?`
+          // Retain diffuse interreflection at corners, with warmer floor bounce
+          // below the walnut cladding. Direct light still reaches exposed edges.
+          vec3 fillTint=mix(vec3(1.,.84,.71),vec3(1.),smoothstep(.0,2.35,p.y));
+          reflectedLight.indirectDiffuse*=mix(fillTint,vec3(1.),occlusion)*occlusion;
+          reflectedLight.directDiffuse*=mix(occlusion,1.,.27);
+          reflectedLight.indirectSpecular*=occlusion;
+          reflectedLight.directSpecular*=.4+.6*occlusion;
+        `:""}
         ${mat===splay?`float exposure=smoothstep(${H.toFixed(4)},${rim.y.toFixed(4)},p.y);
+          float rimShade=.61+.39*smoothstep(.0,.23,${rim.y.toFixed(4)}-p.y);
           reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.66,.72,.79)*(.29+.71*exposure)*gardenAmbient;
-          reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(.62,.49,.33)*sunFacing*(.34+.66*exposure)*gardenSunPower;`:""}`);
+          reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(.62,.49,.33)*sunFacing*(.34+.66*exposure)*gardenSunPower;
+          reflectedLight.indirectDiffuse*=rimShade;
+          reflectedLight.directDiffuse*=rimShade;`:""}`);
     };
     mat.customProgramCacheKey=()=>"central-court-"+mat.uuid;
   }
@@ -485,7 +506,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
       const nx=normal.getX(i),ny=normal.getY(i),nz=normal.getZ(i);
       batch.pos.push(X,v,Z);batch.normal.push(nx*c+nz*s,ny,-nx*s+nz*c);
       const across=Math.abs(nx*c+nz*s)>.5 ? Z : X;
-      const metreUv=mat===wallStone || mat===portalStone,cutStone=mat.map===stoneMap;
+      const metreUv=mat.map===vein,cutStone=mat.map===stoneMap;
       if(mat===stone)batch.uv.push(X/1.20,Z/1.20);
       else if(mat===darkVeneer||mat===ribOak||mat===timberVeneer)batch.uv.push(across*.68,v*.32);
       else if(mat===oak)batch.uv.push((Math.abs(ny)>.5 ? Z : v)*.64,X*.26);
@@ -1112,7 +1133,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   function highlightSign(action){
     for(const row of signRows)row.face.emissive.setHex(row.action===action?0xa57947:row.base);
   }
-  const {adjustSeating,stereo}=buildSeating(T,root,{texture,materials,stoneMap,stoneNormal});
+  const {adjustSeating,stereo}=buildSeating(T,root,{texture,materials,stoneMap,stoneNormal,shell});
   function setDaylight(sample){
     adjustSeating(sample.night);
     lamp.intensity=3.35+3.1*sample.night;

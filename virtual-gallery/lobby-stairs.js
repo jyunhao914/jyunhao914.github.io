@@ -13,6 +13,74 @@ export function floorAt(z){
   return (flight(distance)+flight(distance-run-stairs.landing))*stairs.rise/2;
 }
 
+// Reuse each scan's albedo and tangent-space relief together. Standard UVs
+// arrive from lobby-interior at 1.96 m for plaster or .86 × .64 m for stone.
+export function mineralFinish(shader,finish,position){
+  const plaster=finish==="plaster",treads=finish==="treads";
+  shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",plaster?`
+    // Remove the scan's broad value drift while retaining the finer trowel
+    // marks. The second pass is fine aggregate revealed in grazing light.
+    vec2 stuccoUv=vMapUv*1.25;
+    vec2 gritUv=stuccoUv*3.86+vec2(.37,.12);
+    float resolution=max(length(dFdx(stuccoUv)),length(dFdy(stuccoUv)));
+    float stucco=texture2D(map,stuccoUv).g;
+    float pores=(texture2D(map,gritUv).g-textureLod(map,gritUv,4.).g)*(1.-smoothstep(.001,.004,resolution));
+    float relief=(stucco-textureLod(map,stuccoUv,4.).g)*(1.-smoothstep(.002,.015,resolution));
+    float pigment=.702+.255*(stucco-.702)+1.12*relief+.92*pores;
+    diffuseColor.rgb*=clamp(pigment,.38,.92);
+  `:`
+    vec2 metres=vMapUv*vec2(.86,.64);
+    vec2 block=vec2(1.46,.90);
+    vec2 cut=metres/block;
+    // Back and side walls use different origins. Treads are monolithic and
+    // the joints in the stairwell stop where the risers begin.
+    float wallAxis=step(.7,abs(inverseTransformDirection(normalize(vNormal),viewMatrix).x));
+    float flight=step(${stairs.top},${position}.z)*step(${position}.z,${stairs.start+.01});
+    float hasJoint=${treads?"0.":"1.-flight*(1.-wallAxis)"};
+    vec2 panel=mix(vec2(floor(${position}.y*${2*stairs.count/stairs.rise}+.0001),0.),floor(cut),hasJoint);
+    vec2 key=fract(mat2(.371,.79,.68,.421)*panel+.23*wallAxis);
+    vec2 uv=metres/vec2(.70,.52);
+    vec2 dx=dFdx(uv),dy=dFdy(uv);
+    // Derivatives from before the saw cuts prevent visible mip seams.
+    vec2 quarryUv=uv+key;
+    vec3 slab=textureGrad(map,quarryUv,dx,dy).rgb;
+    vec2 fineUv=uv*2.32+.41;
+    float fleck=texture2D(map,fineUv).g-.54;
+    vec2 face=(fract(cut+.5)-.5)*block;
+    vec2 footprint=max(fwidth(metres),vec2(.0002));
+    vec2 gap=abs(face);
+    vec2 seam=(1.-smoothstep(vec2(.00035),.0024+footprint,gap))*min(vec2(1.),.003/footprint);
+    vec2 bevel=(1.-smoothstep(vec2(.001),.0055+footprint,gap))*min(vec2(1.),.005/footprint);
+    float pigment=.957+.095*key.x+.55*fleck;
+    float grout=hasJoint*max(seam.x,seam.y);
+    diffuseColor.rgb*=mix(vec3(.56,.534,.484),slab,.68)*pigment*(1.-.48*grout);
+  `).replace("#include <normal_fragment_maps>",plaster?`
+    vec2 reliefSlope=texture2D(normalMap,stuccoUv).rg*2.-vec2(1.015,1.017);
+    reliefSlope+=.53*(texture2D(normalMap,gritUv).rg*2.-vec2(1.015,1.017));
+    normal=normalize(tbn*vec3(reliefSlope*normalScale,1.));
+    roughnessFactor=clamp(roughnessFactor-.58*pores,.55,.96);
+  `:`
+    vec2 reliefSlope=textureGrad(normalMap,quarryUv,dx,dy).rg*2.-vec2(.993,.983);
+    reliefSlope+=.32*(texture2D(normalMap,fineUv).rg*2.-vec2(.993,.983));
+    vec2 fillet=hasJoint*(bevel-seam)*sign(face);
+    normal=normalize(tbn*vec3(reliefSlope*normalScale-.33*fillet,1.));
+    roughnessFactor=clamp(roughnessFactor-.36*fleck+.14*grout-.07*key.y,.32,.92);
+  `);
+}
+
+// Project a softly feathered beam onto a vertical surface. Offset, falloff
+// and incidence use the same metre coordinates as the track heads.
+export const washGLSL=`
+  float wallWash(float u,float drop,float setback,float offset,float aim,float beam,vec3 facing){
+    vec3 d=vec3(u,drop,setback);
+    float falloff=dot(d,d);
+    vec3 l=d*inversesqrt(falloff);
+    float cosine=dot(normalize(vec3(u*.72,drop,setback)),normalize(vec3(offset*.72,aim,setback)));
+    float aperture=smoothstep(beam,1.,cosine);
+    return smoothstep(.16,.94,drop)*aperture*max(0.,dot(l,facing))/(1.+.32*falloff);
+  }
+`;
+
 // The new volumes abut the existing corridor. All dimensions and rail
 // attachment heights use the same model as the collision and hanging plans.
 export function buildStairGallery(T,root,corridor,{
@@ -24,9 +92,9 @@ export function buildStairGallery(T,root,corridor,{
   const {farHead,vestibuleBack,farLeft,farRight}=corridor;
   const width=right-left,roof=rise+upperHead,step=rise/(2*count),mid=start-run;
   const upperX=(upperLeft+upperRight)/2,upperZ=(top+upperBack)/2;
-  const plaster=standard({map:plasterMap,normalMap:plasterNormal,normalScale:new T.Vector2(.12,.12),color:0xbab5a9,roughness:.86});
-  const limestone=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.16,.16),color:0x988b7b,roughness:.72});
-  const treadStone=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.15,.15),color:0x756d63,roughness:.52});
+  const plaster=standard({map:plasterMap,normalMap:plasterNormal,normalScale:new T.Vector2(1.04,1.04),color:0xbab6ad,roughness:.86});
+  const limestone=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.29,.29),color:0x9b9388,roughness:.72});
+  const treadStone=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.22,.22),color:0x726e69,roughness:.52});
   const trim=standard({color:0x936e4d,metalness:.68,roughness:.28});
   const led=standard({color:0xffdeae,emissive:0xffc180,emissiveIntensity:1.45});
   const diffuser=standard({color:0xd4c7b7,emissive:0xffecd0,emissiveIntensity:1.38,roughness:.84});
@@ -35,9 +103,10 @@ export function buildStairGallery(T,root,corridor,{
   for(const finish of [plaster,limestone,treadStone,trim,diffuser]){
     finish.customProgramCacheKey=()=>"stair-bay-"+finish.uuid;
     finish.onBeforeCompile=shader=>{
+      if(finish.map)mineralFinish(shader,finish===plaster?"plaster":finish===treadStone?"treads":"limestone","bayPos");
       shader.vertexShader="varying vec3 bayPos;\n"+shader.vertexShader.replace("#include <begin_vertex>",
         "#include <begin_vertex>\nbayPos=(modelMatrix*vec4(position,1.)).xyz;");
-      shader.fragmentShader="varying vec3 bayPos;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",`
+      shader.fragmentShader=washGLSL+"varying vec3 bayPos;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",`
         #include <lights_fragment_end>
         vec3 bp=bayPos;
         vec3 N=inverseTransformDirection(normal,viewMatrix);
@@ -45,7 +114,11 @@ export function buildStairGallery(T,root,corridor,{
         ${finish===trim ? `
           // Brass takes narrow ceiling highlights and a dark underside.
           float f=.28+.72*pow(1.-abs(dot(N,normalize(cameraPosition-bp))),3.);
-          float sheen=.12+.26*smoothstep(-.5,.95,ray.y)+1.55*exp(-42.*pow(abs(ray.y-.78),2.));
+          float wall=smoothstep(-.08,.36,ray.x*sign(bp.x-${centre}));
+          float cove=1.-smoothstep(.6,1.6,abs(bp.z - (${mid-landing/2})));
+          float sheen=.08+.24*smoothstep(-.5,.95,ray.y);
+          sheen+=1.41*exp(-42.*pow(abs(ray.y-.78),2.))*(1.-.57*wall-.30*cove);
+          sheen+=.69*exp(-17.*abs(ray.z+.43))*smoothstep(.05,.72,ray.y);
           reflectedLight.indirectSpecular+=vec3(1.,.72,.45)*(f*sheen+.095*exp(-25.*abs(ray.y-.23)));
         ` : finish===diffuser ? `
           vec2 q=abs(bp.xz-vec2(${upperX},${upperZ}));
@@ -59,42 +132,84 @@ export function buildStairGallery(T,root,corridor,{
           vec2 q=abs(bp.xz-vec2(${upperX},${upperZ}));
           vec2 edge=vec2(${(upperRight-upperLeft)/2},${((top-upperBack)/2).toFixed(3)})-q;
           float h=bp.y-${rise};
-          float track=edge.x<edge.y ? q.y/1.8 : q.x/1.9;
-          float d=1.86*abs(track-min(2.,floor(track+.5)));
-          float cone=.28+.34*clamp(2.78-h,0.,2.4);
-          float wash=exp(-1.65*d*d/(cone*cone))*smoothstep(.04,1.90,h)*(1.-smoothstep(1.84,3.16,h+1.15*d*d));
-          float bounce=exp(-max(0.,3.56-h)*6.);
-          lit=.32+1.23*wash+.43*bounce+.12*smoothstep(.3,1.7,h);
-          ao=(.47+.53*smoothstep(.045,.47,h))*(.55+.45*smoothstep(0.,.60,max(edge.x,edge.y)));
+          bool sideWall=edge.x<edge.y;
+          float u=sideWall ? bp.z - (${upperZ}):bp.x-${upperX};
+          float span=sideWall?1.8:1.9;
+          float drop=3.46-h;
+          vec3 facing=vec3(sideWall?N.z:N.x,N.y,sideWall?abs(N.x):abs(N.z));
+          // Wide overlapping washes. End fixtures turn toward the corners,
+          // while the middle pair cross-light the two longer hangs.
+          float hand=sign(sideWall?N.x:N.z);
+          float wash=0.;
+          for(int i=0;i<5;i++){
+            float idx=float(i)-2.;
+            float aim=.16*idx+.21*hand*(1.-abs(idx));
+            float spread=i==2 ? .71 : (i==1 || i==3 ? .88 : .785);
+            float intensity=(i==2 ? 1.6 : 2.86)+.26*idx*hand;
+            wash+=intensity*wallWash(idx*span-u,drop,.94,aim,1.94+.12*idx,spread,facing);
+          }
+          // Soft falloff from the luminous ceiling, its perimeter reveal
+          // and a cool return at the two ends of each exhibition wall.
+          float end=max(edge.x,edge.y);
+          float raft=(.57+.43*smoothstep(.08,2.42,end))*smoothstep(.03,2.22,h);
+          float returnLight=.23*exp(-6.0*abs(3.29-h));
+          lit=.16+wash+.29*raft+returnLight;
+          ao=(.43+.57*smoothstep(.064,.52,h))*(.52+.48*smoothstep(.0,.78,end));
+          ao*=.50+.50*smoothstep(.08,.34,3.64-h);
+          if(bp.z>${top-.04}){
+            float jamb=abs(abs(bp.x-${centre})-${width/2+.145});
+            ao*=1.-.48*exp(-16.*jamb);
+            float plaque=length(max(vec2(0.),abs(vec2(bp.x-${(upperRight+right)/2},h-1.58))-vec2(.256,.114)));
+            ao*=1.-.46*exp(-42.*plaque);
+          }
           if(N.y<-.8){
             float gap=max(q.x-3.43,q.y-2.13);
-            lit=.36+.87*exp(-abs(gap)*4.6);
-            ao=.52+.48*smoothstep(.0,.46,min(edge.x,edge.y));
+            float head=min(abs(q.x-4.32),abs(q.y-3.16));
+            lit=.25+.72*exp(-abs(gap)*4.1);
+            ao=(.48+.52*smoothstep(.0,.61,min(edge.x,edge.y)))*(.54+.46*smoothstep(.0,.16,head));
           }
-          warmth=vec3(1.,.938,.86);
+          warmth=mix(vec3(.93,.96,1.),vec3(1.,.903,.749),clamp(.12+.68*wash,0.,.85));
         }else if(bp.z<=${lowerWall-.001}){
           float run1=clamp((${start}-bp.z)/${run},0.,1.);
           float run2=clamp((${mid-landing}-bp.z)/${run},0.,1.);
           float h=bp.y-(run1+run2)*${rise/2};
           float edge=${width/2}-abs(bp.x-${centre});
           float side=1.-smoothstep(.02,.68,edge);
-          float lampZ=clamp(floor((${start}-bp.z)/${3*tread}),0.,3.)*${3*tread}+${1.5*tread};
-          float lampZ2=clamp(floor((${mid-landing}-bp.z)/${3*tread}),0.,3.)*${3*tread}+${1.5*tread};
-          float dz=min(abs(${start}-bp.z-lampZ),abs(${mid-landing}-bp.z-lampZ2));
-          float light=exp(-10.*dz*dz-21.*(h-.17)*(h-.17))*(1.-smoothstep(.22,.40,h));
-          float underRail=exp(-15.*abs(h-.837));
-          float bounce=.89*exp(-1.25*abs(${roof}-bp.y));
-          lit=.36+.27*smoothstep(.28,2.7,h)+bounce+side*(1.64*light);
-          lit+=.27*exp(-.76*abs(bp.z - (${mid-landing/2})));
-          lit+=.28*smoothstep(.65,.99,run2);
-          ao=(.58+.42*smoothstep(.02,.31,h+edge))*(1.-.53*underRail*side);
+          // Resolve the nearest low-level fitting and its actual drop above
+          // each tread, including the extra depth on the middle landing.
+          bool high=bp.z<${mid-landing/2};
+          float along=(high?${mid-landing}:${start})-bp.z;
+          float fixture=clamp(floor(along/${3*tread}),0.,3.);
+          float dz=abs(along-fixture*${3*tread}-${1.5*tread});
+          float drop=(high?${rise/2}:0.)+(fixture*3.+2.)*${step}+.21-bp.y;
+          float spread=.073+.73*max(0.,drop);
+          float cone=max(0.,dz-.047)/spread;
+          float light=exp(-1.56*cone*cone-2.7*abs(drop))*smoothstep(-.03,.12,drop);
+          float lightwell=exp(-.85*abs(${roof}-bp.y));
+          float landing=exp(-.76*abs(bp.z - (${mid-landing/2})));
+          float skylight=smoothstep(.23,1.,run2);
+          float spill=smoothstep(-.04,.85,N.y+.18)*.26;
+          lit=.245+.29*smoothstep(.28,2.7,h)+1.21*lightwell+side*(2.30*light);
+          lit+=.125*landing+.56*skylight+spill;
+          // The side wall is raked by the linear lights over the stair.
+          float rake=1.+.66*clamp(N.y,-.26,.26);
+          if(abs(N.x)>.8){
+            lit*=rake;
+            ao*=.53+.47*smoothstep(.0,.30,${roof}-bp.y);
+          }
+          warmth=mix(vec3(1.,.858,.666),vec3(.91,.966,1.),.34*landing+.72*skylight);
+          float wallDistance=min(abs(along),min(abs(along-1.7),abs(along-(high?${run-.08}:${run}))));
+          float foot=length(vec2(wallDistance,h-.869));
+          float railShadow=.50*exp(-12.*abs(h-.832));
+          float bracket=.57*exp(-21.*max(.0,foot-.032));
+          ao*=(.57+.43*smoothstep(.02,.31,h+edge))*(1.-max(railShadow,bracket)*side);
           if(abs(N.x)>.8){
             float distanceToStep=bp.y-ceil((run1+run2)*${count}.0-.001)*${step};
             ao*=.61+.39*smoothstep(.0,.135,distanceToStep);
           }else if(N.z>.8){
             float riser=fract(bp.y/${step});
-            ao*=.51+.49*smoothstep(.0,.26,riser);
-            lit+=1.04*exp(-8.*abs(riser-.745));
+            ao*=.47+.53*smoothstep(.0,.38,riser);
+            lit+=.69*exp(-8.*abs(riser-.745));
           }else if(N.y>.8){
             float treadZ=bp.z<${mid-landing+.001}?${mid-landing}:${start};
             float depth=fract((treadZ-bp.z)/${tread});
@@ -102,7 +217,7 @@ export function buildStairGallery(T,root,corridor,{
               ao*=1.-.52*smoothstep(.72,1.,depth);
               lit+=.18*exp(-depth*13.);
             }
-            lit+=.27;
+            lit+=.10;
           }
         }else{
           float h=bp.y;
@@ -114,20 +229,11 @@ export function buildStairGallery(T,root,corridor,{
           ao=(.50+.50*smoothstep(.035,.53,h))*(.63+.37*smoothstep(.0,.58,max(end,side)));
           if(N.y<-.8)ao*=.48+.52*smoothstep(.0,.38,min(end,side));
         }
-        ${finish===limestone?`
-          // Narrow dry joints follow the cut stone courses, including returns.
-          if(abs(N.x)>.7||bp.z>${lowerWall}){
-            vec2 coords=vec2(abs(N.x)>.7 ? bp.z : bp.x,bp.y);
-            vec2 joints=vec2(1.42,.90);
-            vec2 d=abs(mod(coords+.5*joints,joints)-.5*joints);
-            vec2 footprint=max(vec2(.0001),fwidth(coords));
-            vec2 line=(1.-smoothstep(vec2(.0),vec2(.002)+footprint,d))*min(vec2(1.),.004/footprint);
-            ao*=1.-.43*max(line.x,line.y);
-          }`:""}
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*warmth*lit;
         reflectedLight.directDiffuse*=ao;
         reflectedLight.indirectDiffuse*=ao;
-        reflectedLight.indirectSpecular+=vec3(.018,.016,.013)*lit*ao;
+        float glance=1.-abs(dot(N,normalize(cameraPosition-bp)));
+        reflectedLight.indirectSpecular+=warmth*lit*ao*(.004+.042*glance*glance);
         `}
       `);
     };
@@ -166,7 +272,10 @@ export function buildStairGallery(T,root,corridor,{
   box(plaster,width,roof-farHead,.15,centre,(roof+farHead)/2,lowerWall+.075);
   for(const x of [left-.08,right+.08])box(limestone,.16,roof,lowerWall-top,x,roof/2,(lowerWall+top)/2);
   slab(plaster,left,right,lowerWall,top,roof+.16,.16);
-  for(const x of [left+.20,right-.20])box(lightLens,.045,.024,lowerWall-top-.42,x,roof-.012,(lowerWall+top)/2);
+  for(const x of [left+.20,right-.20]){
+    box(bronze,.072,.020,lowerWall-top-.37,x,roof-.01,(lowerWall+top)/2);
+    box(lightLens,.045,.006,lowerWall-top-.42,x,roof-.022,(lowerWall+top)/2);
+  }
   for(let f=0;f<2;f++){
     const front=f===0?start:mid-landing;
     for(let n=0;n<count;n++){
@@ -179,7 +288,8 @@ export function buildStairGallery(T,root,corridor,{
       box(trim,width-.14,.006,.007,centre,y-.036,z-.020,"stair-edge");
       if(n%3===1)for(const x of [left+.005,right-.005]){
         box(jambFinish,.012,.091,.20,x,y+.22,z-tread/2);
-        box(led,.014,.026,.144,x,y+.21,z-tread/2);
+        box(bronze,.015,.011,.19,x,y+.252,z-tread/2);
+        box(led,.014,.013,.132,x,y+.21,z-tread/2);
       }
     }
   }
@@ -208,6 +318,13 @@ export function buildStairGallery(T,root,corridor,{
   cross(plaster,upperLeft,left-.16,top,rise,upperHead,1);
   cross(plaster,right+.16,upperRight,top,rise,upperHead,1);
   slab(plaster,upperLeft,upperRight,top,upperBack,roof+.16,.16);
+  // Protect the exposed stone returns at the stair opening. Keep these
+  // narrow enough to sit entirely on the existing jambs.
+  for(const side of [-1,1]){
+    const x=centre+side*(width/2+.08);
+    box(bronze,.16,upperHead-.106,.019,x,rise+(upperHead-.106)/2,top-.0095);
+    box(trim,.008,upperHead-.106,.006,x+side*.07,rise+(upperHead-.106)/2,top-.019);
+  }
   // A dark reveal between the plaster and a thin projecting perimeter lip.
   for(const side of [-1,1]){
     const x=upperX+side*((upperRight-upperLeft)/2-.045);
@@ -226,14 +343,35 @@ export function buildStairGallery(T,root,corridor,{
     box(trim,6.86,.012,.014,upperX,roof-.174,upperZ+side*2.13);
     box(trim,.014,.012,4.26,upperX+side*3.43,roof-.174,upperZ);
   }
+  // Aim each barrel at its own patch of wall. The end tracks continue
+  // past the corners, so none of the swivel mounts float off the rail.
+  function headBank(radius,length,finish,taper=0){
+    const geometry=new T.CylinderGeometry(radius,radius+taper,length,16);
+    const bank=new T.InstancedMesh(geometry,finish,20);
+    // Lobby disposal owns the geometry. Release the instance buffer too.
+    geometry.addEventListener("dispose",()=>bank.dispose());
+    root.add(bank);
+    return bank;
+  }
+  const bodies=headBank(.042,.143,jambFinish,.005),lenses=headBank(.032,.005,lightLens);
+  const socket=new T.Object3D(),down=new T.Vector3(0,-1,0);
+  let headIndex=0;
   for(const side of [-1,1]){
     const x=upperX+side*4.32,z=upperZ+side*3.16;
-    box(jambFinish,.052,.04,6.32,x,roof-.02,upperZ);
+    box(jambFinish,.052,.04,7.44,x,roof-.02,upperZ);
     box(jambFinish,8.69,.04,.052,upperX,roof-.02,z);
     for(let j=-2;j<=2;j++){
-      for(const [u,v] of [[x,upperZ+j*1.8],[upperX+j*1.9,z]]){
-        box(jambFinish,.074,.122,.074,u,roof-.085,v);
-        box(lightLens,.055,.012,.055,u,roof-.151,v);
+      const offset=.16*j-.21*side*(1-Math.abs(j)),drop=1.94+.12*j;
+      for(const [u,v,dx,dz] of [[x,upperZ+j*1.8,side*.94,-offset],[upperX+j*1.9,z,-offset,side*.94]]){
+        box(jambFinish,.034,.094,.038,u,roof-.079,v);
+        const direction=new T.Vector3(dx,-drop,dz).normalize();
+        socket.quaternion.setFromUnitVectors(down,direction);
+        socket.position.set(u,roof-.117,v).addScaledVector(direction,.034);
+        socket.updateMatrix();
+        bodies.setMatrixAt(headIndex,socket.matrix);
+        socket.position.addScaledVector(direction,.073);
+        socket.updateMatrix();
+        lenses.setMatrixAt(headIndex++,socket.matrix);
       }
     }
   }

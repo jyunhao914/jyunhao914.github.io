@@ -1,4 +1,4 @@
-import {stairs} from "./lobby-stairs.js?v=flora117";
+import {stairs,mineralFinish,washGLSL} from "./lobby-stairs.js?v=relief118";
 // Finished wall faces, door track and stone reveals in lobby coordinates.
 // Shared by the architecture, visitor routes and curatorial wall layout.
 const wallNorth=-9.90, exterior=wallNorth-.39;
@@ -45,13 +45,17 @@ export function corridorObstacles(halfWidth){
 function passageLighting({vestibuleWalls,passageStone,ceilingFinish,pull}){
   const {firstTurn,secondTurn,farLeft,farRight,nearHead,farHead,doorZ,vestibuleBack}=corridor;
   for(const finish of [vestibuleWalls,passageStone,ceilingFinish]){
+    finish.normalScale.setScalar(finish===passageStone ? .28 : finish===ceilingFinish ? .58 : 1.04);
     finish.customProgramCacheKey=()=>"passage-"+finish.uuid;
     finish.onBeforeCompile=shader=>{
+      mineralFinish(shader,finish===passageStone?"limestone":"plaster","passagePoint");
       shader.vertexShader="varying vec3 passagePoint;\n"+shader.vertexShader.replace("#include <begin_vertex>",
         "#include <begin_vertex>\npassagePoint=(modelMatrix*vec4(position,1.)).xyz;");
-      shader.fragmentShader="varying vec3 passagePoint;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",`
+      shader.fragmentShader=washGLSL+"varying vec3 passagePoint;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",`
         #include <lights_fragment_end>
         vec3 p=passagePoint;
+        vec3 N=inverseTransformDirection(normal,viewMatrix);
+        vec3 warmth=vec3(1.,.92,.79);
         bool tail=p.z<${secondTurn.z-.1};
         float head=tail?${farHead}:${nearHead};
         float flank=tail?min(p.x-${farLeft},${farRight}-p.x):min(p.x-${doorLeft},${doorRight}-p.x);
@@ -64,31 +68,36 @@ function passageLighting({vestibuleWalls,passageStone,ceilingFinish,pull}){
         float ao=(.46+.54*smoothstep(.035,.46,p.y))*(.67+.33*smoothstep(0.,.56,max(flank,corner)));
         float shine=.31+1.22*spill;
         ${finish===vestibuleWalls?`
-          float lamp=clamp(floor((${doorZ}-.17-p.z)/2.30),0.,2.);
-          float lateral=abs(${doorZ}-p.z-1.32-2.30*lamp);
-          float aperture=.29+.43*clamp(2.46-p.y,.0,2.);
-          float soft=exp(-1.62*lateral*lateral/(aperture*aperture));
-          float cut=1.-smoothstep(1.88,2.72,p.y+.68*lateral*lateral);
+          float u=${doorZ}-p.z;
+          vec3 facing=vec3(-N.z,N.y,abs(N.x));
+          float hand=sign(N.x);
+          float drop=head-.023-p.y;
+          float lamps=2.24*wallWash(1.32-u,drop,.685,.20*hand,1.41,.846,facing)
+                     +2.58*wallWash(3.62-u,drop,.685,-.31*hand,1.72,.704,facing)
+                     +2.31*wallWash(5.92-u,drop,.685,-.13,1.26,.862,facing);
+          // The entry receives large, cool reflected light from the atrium.
+          float entry=exp(-.62*max(0.,u));
           float bounce=exp(-5.2*abs(head-.09-p.y));
-          shine+=1.24*soft*cut*smoothstep(.0,1.57,p.y)+.43*bounce;
-          ao*=.60+.40*smoothstep(.0,.33,head-p.y);
+          shine+=lamps+.18*bounce+.23*entry;
+          warmth=mix(vec3(1.,.897,.752),vec3(.79,.89,1.),.72*entry);
+          ao*=.47+.53*smoothstep(.0,.43,head-p.y);
+          ao*=.72+.28*smoothstep(.01,.54,abs(p.z - (${firstTurn.z+.23})));
         `:finish===passageStone?`
-          vec3 axis=abs(inverseTransformDirection(normal,viewMatrix));
-          vec2 u=vec2(axis.x>.8 ? p.z : p.x,p.y);
-          vec2 joint=vec2(1.36,.88);
-          vec2 gap=abs(mod(u+.5*joint,joint)-.5*joint);
-          vec2 pix=max(vec2(.0001),fwidth(u));
-          vec2 line=(1.-smoothstep(vec2(.0),vec2(.002)+pix,gap))*min(vec2(1.),.004/pix);
-          ao*=1.-.45*max(line.x,line.y);
-          ao*=.62+.38*smoothstep(.0,.49,head-p.y);
-          shine+=.31*exp(-abs(p.y-1.87)*1.3);
+          float edge=min(abs(p.z - (${firstTurn.z})),abs(p.z - (${secondTurn.z})));
+          float side=abs(N.x);
+          float underside=.52+.48*smoothstep(-1.,-.2,N.y);
+          ao*=underside*(.55+.45*smoothstep(.0,.59,head-p.y));
+          ao*=.68+.32*smoothstep(.0,.24,flank+.36*side);
+          shine+=.65*exp(-1.52*abs(p.y-1.96)-.68*edge);
         `:`
           float track=p.z>${firstTurn.z+.22} ? ${(doorLeft+doorRight)/2-.33} : (tail?3.82:${(doorLeft+doorRight)/2+.18});
           ao=.48+.52*smoothstep(.0,.42,min(flank,corner));
           ao*=.74+.26*smoothstep(.066,.24,abs(p.x-track));
           shine+=.18+.31*exp(-2.5*abs(flank-.42));
         `}
-        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.92,.79)*shine;
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*warmth*shine;
+        float glance=1.-abs(dot(N,normalize(cameraPosition-p)));
+        reflectedLight.indirectSpecular+=warmth*shine*ao*(.003+.036*glance*glance);
         reflectedLight.indirectDiffuse*=ao;
         reflectedLight.directDiffuse*=ao;
       `);

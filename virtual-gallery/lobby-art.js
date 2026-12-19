@@ -29,6 +29,80 @@ function block(root,name,x,y,z,w,h,d){
   mesh.name=name;mesh.position.set(x,y,z);root.add(mesh);return mesh;
 }
 
+// Each hanging keeps its own fixed pool of light. Evaluate only its lamp on
+// the paper, moulding and label instead of relighting every mesh in the room
+// or reallocating a limited number of scene lights as the viewer turns.
+const beamGLSL=`
+  uniform vec3 lampOrigin, lampAxis, lampFlux;
+  uniform vec2 lampCone;
+  vec3 lampLight(vec3 delta, vec3 axis){
+    float r2=max(.04,dot(delta,delta));
+    float alignment=dot(delta,axis)*inversesqrt(r2);
+    float aperture=.78*smoothstep(lampCone.x,lampCone.y,alignment)
+      +.22*smoothstep(2.*lampCone.x-1.,lampCone.y,alignment);
+    float fade=max(0.,1.-r2*r2/1296.); // Soft cut at six metres.
+    return lampFlux*(aperture*fade*fade/r2);
+  }
+`;
+function illuminate(group,uniforms){
+  const seen=new Set();
+  group.traverse(({material:m})=>{
+    if(!m?.isMeshStandardMaterial || seen.has(m))return;
+    seen.add(m);
+    const prepare=m.onBeforeCompile,key=m.customProgramCacheKey();
+    m.customProgramCacheKey=()=>key+"-lobby-lamp";
+    m.onBeforeCompile=function(shader,renderer){
+      prepare.call(this,shader,renderer);
+      Object.assign(shader.uniforms,uniforms);
+      shader.fragmentShader=beamGLSL+shader.fragmentShader.replace("#include <lights_fragment_begin>",`
+        #include <lights_fragment_begin>
+        {
+          vec3 deltaLamp=(viewMatrix*vec4(lampOrigin,1.)).xyz-geometryPosition;
+          IncidentLight lamp;
+          lamp.direction=normalize(deltaLamp);
+          lamp.color=lampLight(deltaLamp,mat3(viewMatrix)*lampAxis);
+          lamp.visible=true;
+          // A finite diffuser softens the reflection on gilded frame edges.
+          PhysicalMaterial finish=material;
+          finish.roughness=min(1.,sqrt(pow2(finish.roughness)+.16));
+          #ifdef USE_ANISOTROPY
+            finish.alphaT=mix(pow2(finish.roughness),1.,pow2(finish.anisotropy));
+          #endif
+          #ifdef USE_CLEARCOAT
+            finish.clearcoatRoughness=min(1.,sqrt(pow2(finish.clearcoatRoughness)+.16));
+          #endif
+          RE_Direct(lamp,geometryPosition,geometryNormal,geometryViewDir,
+            geometryClearcoatNormal,finish,reflectedLight);
+        }
+      `);
+    };
+  });
+}
+function wallSpill(uniforms){
+  // Modulate the wall's own colour, preserving wood grain, joints and shadows.
+  const mat=new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,
+    blending:T.CustomBlending,blendSrc:T.DstColorFactor,blendDst:T.OneFactor,
+    blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,
+    vertexShader:`
+      varying vec3 point;
+      varying vec2 coord;
+      void main(){
+        vec4 p=modelMatrix*vec4(position,1.);
+        point=p.xyz;coord=uv;gl_Position=projectionMatrix*viewMatrix*p;
+      }`,
+    fragmentShader:beamGLSL+`
+      varying vec3 point;
+      varying vec2 coord;
+      void main(){
+        vec2 edge=smoothstep(vec2(0.),vec2(.16),min(coord,1.-coord));
+        vec3 spill=lampLight(lampOrigin-point,lampAxis);
+        gl_FragColor=vec4(.29*edge.x*edge.y*spill/(3.+spill),0.);
+      }`});
+  const mesh=new T.Mesh(new T.PlaneGeometry(),mat);
+  mesh.name="lobby-wall-spill";mesh.raycast=()=>{};mesh.renderOrder=-2;
+  return mesh;
+}
+
 export function hangLobby(scene,renderer,works,invalidate,resolveSource){
   const root=new T.Group(),entries=[],byWall=new Map(),textures=[],videos=[],targets=[],updates=[];
   root.name="lobby-exhibition";scene.add(root);
@@ -76,6 +150,7 @@ export function hangLobby(scene,renderer,works,invalidate,resolveSource){
       refreshLabel(entry.plaque,a,entry.plaque.userData.number,font,lines);
     }
     const mount=entry.mount=mounts.build(a),s=mount.userData.spec;
+    illuminate(mount,entry.lamp);
     g.add(mount);
     face.scale.set(s.w,s.h,1);face.position.z=s.faceZ;
     hit.scale.set(s.width,s.height,1);
@@ -102,26 +177,43 @@ export function hangLobby(scene,renderer,works,invalidate,resolveSource){
     const hit=new T.Mesh(new T.PlaneGeometry(),new T.MeshBasicMaterial());
     hit.visible=false;hit.name="lobby-art-hit";hit.userData.signAction="work:"+entries.length;
     const plaque=makeLabel(a,i+1,font,lines,textures);
-    const wires=[-1,1].map(()=>block(rail,"lobby-picture-wire",0,0,.034,.0028,1,.0028));
-    const entry={a,g,w,face,hit,plaque,wires,tex};
+    const wires=[-1,1].map(()=>block(rail,"lobby-picture-wire",0,0,0,.0028,1,.0028));
+    const sliders=wires.map(()=>block(rail,"lobby-track-slider",0,0,0,.026,.028,.015));
+    const lamp={lampOrigin:{value:new T.Vector3()},lampAxis:{value:new T.Vector3()},
+      lampFlux:{value:new T.Vector3()},lampCone:{value:new T.Vector2()}};
+    const spill=wallSpill(lamp);rail.add(spill);
+    illuminate(face,lamp);illuminate(plaque,lamp);
+    const entry={a,g,w,face,hit,plaque,wires,sliders,tex,lamp,spill};
     makeMount(entry);g.add(face,hit,plaque);targets.push(hit);entries.push(entry);
   }
   function align(entry){
-    const {a,g,w,mount,wires}=entry;
+    const {a,g,w,mount,wires,sliders,lamp,spill,face}=entry;
     const p=wallPoint(w,a.x,a.y,.07+(a.z||0));
     g.position.set(p.x,p.y,p.z);g.rotation.set(0,w.yaw,0);g.rotateZ(T.MathUtils.degToRad(a.rotate||0));
     const source=new T.Vector3(a.lx??0,Math.min(a.ly??1.4,Math.max(.2,w.top-a.y+.14)),a.lz??1.6);
     mounts.align(mount,a,w.top+.045,source);
-    entry.source=source;
+    g.updateWorldMatrix(true,false);
+    const origin=lamp.lampOrigin.value.copy(source).applyMatrix4(g.matrixWorld);
+    lamp.lampAxis.value.subVectors(origin,face.getWorldPosition(new T.Vector3())).normalize();
+    const k=((a.kelvin??3800)-2500)/4500,angle=T.MathUtils.degToRad(a.angle??32);
+    lamp.lampFlux.value.set(1,.72+.26*k,.46+.54*k).multiplyScalar(a.power??17);
+    lamp.lampCone.value.set(Math.cos(angle*1.12),Math.cos(angle*.25));
+    spill.position.set(0,(w.bottom+w.top)/2,.0005);
+    spill.scale.set(w.width,w.top-w.bottom,1);
     const s=mount.userData.spec,theta=T.MathUtils.degToRad(a.rotate||0);
     const pin=mount.getObjectByName("scroll-suspension");
     wires.forEach((wire,i)=>{
       const u=pin?.visible?0:(s.left+s.right)/2+(i?1:-1)*.27*s.width;
       const v=pin?.visible?pin.getObjectByName("scroll-pin").position.y:s.top-.008;
       const x=a.x+u*Math.cos(theta)-v*Math.sin(theta),top=a.y+u*Math.sin(theta)+v*Math.cos(theta);
-      const h=w.top+.045-top;
-      wire.visible=h>0 && !(pin?.visible && i);
-      wire.position.set(x,top+h/2,.034);wire.scale.y=Math.max(0,h);
+      const h=w.top+.045-top,slider=sliders[i];
+      wire.visible=slider.visible=h>0 && !(pin?.visible && i);
+      if(!wire.visible)return;
+      // From the slider socket down to the scroll pin or frame's rear face.
+      const z=pin?.visible ? .023 : .07+(a.z||0)+s.backZ+Math.min(.001,(s.faceZ-s.backZ)*.2);
+      slider.position.set(x,w.top+.045,.026);
+      wire.position.set(x,top+h/2,(z+.026)/2);
+      wire.scale.y=Math.hypot(h,.026-z);wire.rotation.x=Math.atan2(.026-z,h);
     });
   }
   function sync(){
@@ -131,7 +223,7 @@ export function hangLobby(scene,renderer,works,invalidate,resolveSource){
       if(entry.w!==w){
         entry.w=w;
         entry.g.userData.wallYaw=w.yaw;
-        rail.add(...entry.wires);
+        rail.add(...entry.wires,...entry.sliders,entry.spill);
       }
       list.push(entry);
       align(entry);
@@ -143,25 +235,7 @@ export function hangLobby(scene,renderer,works,invalidate,resolveSource){
     root.updateMatrixWorld(true);invalidate();
   }
   sync();
-  // Keep shader count bounded even with a completely filled lobby.
-  const lights=entries.slice(0,4).map(()=>{
-    const light=new T.SpotLight(0xffffff,1,6,.6,.86);
-    root.add(light);return light;
-  });
-  const look=new T.Vector3(),delta=new T.Vector3();
-  function frame(camera){
-    camera.getWorldDirection(look);
-    for(const entry of entries){
-      delta.subVectors(entry.g.position,camera.position);
-      entry.score=delta.lengthSq()+(delta.dot(look)<0?600:0);
-    }
-    const nearest=entries.slice().sort((a,b)=>a.score-b.score);
-    lights.forEach((light,i)=>{
-      const {a,source,g,face}=nearest[i],k=((a.kelvin??3800)-2500)/4500;
-      light.position.copy(source).applyMatrix4(g.matrixWorld);
-      light.target=face;light.color.setRGB(1,.72+.26*k,.46+.54*k);
-      light.intensity=a.power??17;light.angle=T.MathUtils.degToRad(a.angle??32);
-    });
+  function frame(){
     updates.forEach(t=>{if(t.image)t.needsUpdate=true;});
   }
   function clearFocus(){
@@ -202,7 +276,7 @@ export function hangLobby(scene,renderer,works,invalidate,resolveSource){
     dispose(){
       disposed=true;clearFocus();
       for(const v of videos){v.pause();v.removeAttribute("src");v.load();}
-      textures.forEach(tex=>tex.dispose());lights.forEach(l=>l.dispose());
+      textures.forEach(tex=>tex.dispose());
       disposeMount(root);mounts.dispose();
     }};
 }
