@@ -1,11 +1,9 @@
-import {stream} from "./perimeter-garden.js?v=orbit116";
+import {stream} from "./perimeter-garden.js?v=flora117";
 
 // Local coordinates share the same beds and waterline as the perimeter walk.
-export function buildSculptures(T,root,{materials,daylight,barrier,ground}){
+export function buildSculptures(T,root,{materials,daylight,barrier}){
   const {sin,cos,PI}=Math,tau=2*PI;
   const {gardenNight:night,gardenWeather:weather}=daylight.uniforms;
-  let seed=431;
-  const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
   function finish(options){
     const m=new T.MeshStandardMaterial(options);materials.push(m);return m;
   }
@@ -69,47 +67,6 @@ export function buildSculptures(T,root,{materials,daylight,barrier,ground}){
     o.scale.set(.038,h,.31);o.rotation.y=(k-.5)*1.7;
     return new T.Color(i===5||i===17?0xc48d54:0xffffff);
   });
-  // Layered border of seed heads, arching leaves and flowers. Individual
-  // patches stay out of the path and grow from the sampled ground surface.
-  const beds=[[-13,-34,3.2,1.08],[-6.7,-24,2.55,1.21],[-7,-32,1.58,.96],[-13.8,-24,1.92,.8],
-    [-6.9,-51,2.85,.83],[6.4,-51,2.74,.87],[11.5,-18.8,2.54,1.16],[11.4,-35,2.31,.84],
-    [13,3,1.48,1.23],[-11.9,6.58,1.74,1.17],[-10.85,11.67,.72,1.84]];
-  const points=[],colors=[],faces=[],bloom=new T.Color(),leaf=new T.Color();
-  function vertex(x,y,z,c,f){
-    points.push(x,y,z);colors.push(c.r*f,c.g*f,c.b*f);
-  }
-  function blade(x,y,z,a,l,h,w,c){
-    const u=sin(a),v=cos(a),start=points.length/3;
-    vertex(x,y,z,c,.23);
-    vertex(x+l*.38*u-w*v,y+h*.8,z+l*.38*v+w*u,c,.76);
-    vertex(x+l*.38*u+w*v,y+h*.84,z+l*.38*v-w*u,c,.59);
-    vertex(x+u*l,y+h,z+v*l,c,1);
-    faces.push(start,start+1,start+2,start+1,start+3,start+2);
-  }
-  for(const [cx,cz,w,d] of beds){
-    for(let i=0;i<105;i++){
-      const a=rand()*tau,r=Math.sqrt(rand()),x=cx+r*w*cos(a),z=cz+r*d*sin(a),y=ground(x,z);
-      const h=(.19+.66*rand())*(1-.62*r*r);
-      leaf.setHex([0x869955,0x75924b,0x8b9c56,0x46572e,0x899057][i%5]);
-      for(let j=0;j<6;j++)blade(x,y-.025,z,a+j*2.4,.18+rand()*.24,h*(.65+rand()*.49),.026+rand()*.045,leaf);
-      if(rand()>.47)continue;
-      blade(x,y,z,0,.02,h+.088,.01,leaf);
-      bloom.setHex([0xfbf0ce,0xc3aed4,0xeab470,0xffecd8][i%4]);
-      for(let j=0;j<5;j++)blade(x,y+h+.08,z+.02,a+j*tau/5,.03+rand()*.032,.028,.022,bloom);
-    }
-  }
-  const bedsGeometry=new T.BufferGeometry();
-  bedsGeometry.setAttribute("position",new T.Float32BufferAttribute(points,3));
-  bedsGeometry.setAttribute("color",new T.Float32BufferAttribute(colors,3));
-  bedsGeometry.setIndex(faces);bedsGeometry.computeVertexNormals();
-  const foliage=finish({vertexColors:true,side:T.DoubleSide});
-  foliage.onBeforeCompile=s=>{
-    s.uniforms.wind=daylight.uniforms.parkWind;
-    s.vertexShader="uniform vec4 wind;\n"+s.vertexShader.replace("#include <begin_vertex>",`
-      #include <begin_vertex>
-      transformed.xz+=max(0.,position.y)*wind.z*wind.xy*.048*sin(wind.w*2.+position.x+position.z);`);
-  };
-  put("flower-borders",bedsGeometry,foliage,0,0,0);
   // A single instanced body mesh with tapered fins and tail. The tail wave
   // increases towards the caudal fin, leaving the head almost stationary.
   const fish=new T.SphereGeometry(1,24,32);
@@ -145,6 +102,10 @@ export function buildSculptures(T,root,{materials,daylight,barrier,ground}){
   const flies=batch("dragonflies",new T.SphereGeometry(1,7,5),body,7,()=>{});
   const wings=batch("iridescent-wings",new T.CircleGeometry(1,9),wing,28,()=>{});
   flies.frustumCulled=wings.frustumCulled=false;
+  // Firefly flight envelopes over the planted borders.
+  const beds=[[-13,-34,3.2,1.08],[-6.7,-24,2.55,1.21],[-7,-32,1.58,.96],[-13.8,-24,1.92,.8],
+    [-6.9,-51,2.85,.83],[6.4,-51,2.74,.87],[11.5,-18.8,2.54,1.16],[11.4,-35,2.31,.84],
+    [13,3,1.48,1.23],[-11.9,6.58,1.74,1.17],[-10.85,11.67,.72,1.84]];
   const light=new T.MeshBasicMaterial({color:0xffea88});materials.push(light);
   const sparks=batch("fireflies",new T.IcosahedronGeometry(.01,0),light,80,()=>{});
   sparks.frustumCulled=false;

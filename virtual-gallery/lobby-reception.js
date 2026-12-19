@@ -19,7 +19,9 @@ export function buildSeating(T,root,{texture,materials,stoneMap,stoneNormal}){
   const deep=finish({color:0x373a34,roughness:.61});
   const brass=finish({color:0x998569,metalness:.36,roughness:.39});
   const diffuser=finish({color:0xe2cd9e,emissive:0xf1cf91,emissiveIntensity:.70,roughness:.58});
-  const pad=finish({color:0x575b50,map:texture("mount/linen-color.webp"),roughness:.89});
+  const weave=texture("mount/linen-color.webp"),weaveRelief=texture("mount/linen-normal.webp",false);
+  const upholstery={map:weave,normalMap:weaveRelief,normalScale:new T.Vector2(.32,.32),roughness:.91};
+  const pad=finish({...upholstery,color:0x686d60});
   function group(name,shape){
     const item=new T.Group();item.name=name;item.position.set(shape.x,0,shape.z);item.rotation.y=shape.yaw;root.add(item);return item;
   }
@@ -34,7 +36,10 @@ export function buildSeating(T,root,{texture,materials,stoneMap,stoneNormal}){
     for(let i=0;i<pos.count;i++){
       const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
       const along=Math.abs(norm.getX(i))>.77 ? z : x;
-      uv.setXY(i,(along+.42)/1.84,(Math.abs(norm.getY(i))>.62?z:y)/.42);
+      const across=Math.abs(norm.getY(i))>.62?z:y;
+      if(m.map===weave)uv.setXY(i,along/.56,across/.56);
+      else if(m.map===stoneMap)uv.setXY(i,along/.83,across/.83);
+      else uv.setXY(i,(along+.42)/1.84,across/.42);
     }
     return g;
   }
@@ -58,7 +63,7 @@ export function buildSeating(T,root,{texture,materials,stoneMap,stoneNormal}){
         void main(){vec2 q=abs((vUv-.5)*outer)-halfSize;
           float sd=length(max(q,0.))+min(max(q.x,q.y),0.)-.045;
           float alpha=strength*exp(-max(0.,sd)*12.)*(1.-smoothstep(.27,.43,sd));
-          gl_FragColor=vec4(.068,.056,.047,alpha);
+          gl_FragColor=vec4(.004,.003,.002,alpha);
           #include <colorspace_fragment>
         }`
     });materials.push(mat);
@@ -96,24 +101,26 @@ export function buildSeating(T,root,{texture,materials,stoneMap,stoneNormal}){
   slab(seat,walnut,0,.269,0,3.36,.094,.70,.071,.007);
   slab(seat,brass,0,.363,0,3.316,.007,.66,.056,.001);
   const welt=finish({color:0x514739,roughness:.81});
-  const linen=finish({color:0x887d68,map:pad.map,roughness:.93});
+  const linen=finish({...upholstery,color:0x9c9380});
+  // Bevelling expands an extrusion on both sides. Leave a narrow seam and
+  // run the upholstery piping against the finished edge of each cushion.
   for(const x of [-1.094,0,1.094]){
-    slab(seat,linen,x,.37,.018,1.08,.087,.614,.048,.016);
-    block(seat,welt,x,.408,.324,1.003,.004,.004);
-    const rest=slab(seat,linen,x,.441,-.272,1.079,.298,.110,.035,.012);
+    slab(seat,linen,x,.37,.018,1.041,.088,.567,.042,.020);
+    block(seat,welt,x,.411,.322,.956,.003,.003);
+    const rest=slab(seat,linen,x,.447,-.273,1.053,.313,.094,.029,.015);
     rest.rotation.x=-.115;
   }
   batchJoinery(seat);
   const flutes=group("atrium-walnut-screen",{x:-3.3,z:-4.527,yaw:0});
-  const honey=finish({color:0x926d50,map:walnutMap,roughness:.5});
+  const honey=finish({color:0x805f49,map:walnutMap,roughness:.56});
   const screen=finish({color:0x321f18,roughness:.84});
   block(flutes,screen,0,1.51,0,4.78,2.99,.028);
   const count=55,pitch=4.73/count;
   for(let i=0;i<count;i++){
     const x=(i-(count-1)/2)*pitch;
-    const fin=block(flutes,i%7===4?walnut:honey,x,1.495,.055,pitch*.68,2.86,.088);
+    const fin=block(flutes,Math.sin(i*23.1)>.77?walnut:honey,x,1.495,.055,pitch*.68,2.86,.088);
     const uv=fin.geometry.attributes.uv;
-    for(let j=0;j<uv.count;j++)uv.setXY(j,uv.getY(j)*.265+i*.156,uv.getX(j)*5);
+    for(let j=0;j<uv.count;j++)uv.setXY(j,uv.getY(j)*.186+i*.156,uv.getX(j)*3.7);
   }
   block(flutes,brass,0,2.978,.116,4.77,.062,.28);
   block(flutes,diffuser,0,2.943,.142,4.69,.015,.025);
@@ -130,8 +137,13 @@ export function buildSeating(T,root,{texture,materials,stoneMap,stoneNormal}){
         float hemi=clamp(.42+.52*localNormal.z+.23*localNormal.x,0.,1.);
         float wash=exp(-abs(2.96-flutedPoint.y)*1.64);
         float reveal=smoothstep(-4.511,-4.429,flutedPoint.z);
-        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.76,.55)*hemi*(.39+wash*4.4);
-        reflectedLight.indirectDiffuse*=.58+.42*reveal;
+        float seatShade=1.-.64*(1.-smoothstep(.59,.95,flutedPoint.y))*(1.-smoothstep(1.5,1.86,abs(flutedPoint.x+3.23)));
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.78,.57)*hemi*(.33+wash*4.15);
+        if(flutedPoint.z< -4.39){
+          float fade=seatShade*(.41+.59*reveal);
+          reflectedLight.indirectDiffuse*=fade;
+          reflectedLight.directDiffuse*=fade;
+        }
       `);
     };
     m.customProgramCacheKey=()=>"fluted-walnut";
@@ -145,8 +157,8 @@ export function buildSeating(T,root,{texture,materials,stoneMap,stoneNormal}){
     slab(bench,footStone,x,.034,0,.219,.30,.382,.026);
   }
   slab(bench,ash,0,.334,0,2.52,.081,.57,.051);
-  for(const x of [-.817,0,.817])slab(bench,pad,x,.416,.002,.805,.046,.525,.060,.008);
-  for(const x of [-.817,0,.817])block(bench,welt,x,.437,.264,.708,.004,.004);
+  for(const x of [-.817,0,.817])slab(bench,pad,x,.416,.002,.782,.053,.503,.048,.012);
+  for(const x of [-.817,0,.817])block(bench,welt,x,.437,.266,.686,.003,.003);
   slab(bench,diffuser,0,.328,0,2.35,.006,.412,.027,.001);
   batchJoinery(bench);
   // Concealed cove light continues across the two seating bays at night.
@@ -156,10 +168,25 @@ export function buildSeating(T,root,{texture,materials,stoneMap,stoneNormal}){
     finish.onBeforeCompile=function(shader,renderer){
       compile.call(this,shader,renderer);
       shader.uniforms.receptionFill=coveFill;
-      shader.fragmentShader="uniform float receptionFill;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",
+      shader.vertexShader="varying vec3 seatPoint;\n"+shader.vertexShader.replace("#include <begin_vertex>",
+        "#include <begin_vertex>\nseatPoint=(modelMatrix*vec4(position,1.)).xyz;");
+      shader.fragmentShader="uniform float receptionFill; varying vec3 seatPoint;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",
         `#include <lights_fragment_end>
          vec3 facing=inverseTransformDirection(normal,viewMatrix);
-         reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.64,.37)*receptionFill*(.21+.34*max(0.,facing.z));`);
+         reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.69,.43)*receptionFill*(.21+.34*max(0.,facing.z));
+         ${finish.map===weave?`
+           float crease=exp(-18.*abs(seatPoint.z+4.056))*exp(-12.*abs(seatPoint.y-.45));
+           float edge=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
+           reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.99,.83,.68)*(.19+.43*max(0.,facing.y)+.18*edge);
+           reflectedLight.indirectDiffuse*=1.-.72*crease;
+           reflectedLight.directDiffuse*=1.-.69*crease;`:""}
+         ${finish===footStone?`
+           float shade=.36+.64*smoothstep(.0,.16,seatPoint.y);
+           reflectedLight.directDiffuse*=shade;
+           reflectedLight.indirectDiffuse*=shade;
+           float lip=seatPoint.x>0. ? .33:.256;
+           float under=exp(-14.*abs(seatPoint.y-lip));
+           reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.63,.31)*under*1.6;`:""}`);
     };
     finish.customProgramCacheKey=()=>finish.uuid+"-cove";
   }

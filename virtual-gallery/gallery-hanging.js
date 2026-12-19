@@ -83,6 +83,10 @@ export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
       const top=vaulted?5.18-1.33*((roofX-3)/3)**2:ceiling-.06;
       const span=top-trackY;
       if(span>.025)put(posts,wall,x,trackY+span/2,reach,.014,span,.014);
+      if(span>.025 && (theme==="main" || theme==="calligraphy")){
+        put(posts,wall,x,top-.006,reach,.076,.013,.076);
+        put(posts,wall,x,top-.018,reach,.031,.019,.031);
+      }
     }
   }
   function wire(wall,x,y,z) {

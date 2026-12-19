@@ -10,8 +10,8 @@ function auditorium(canvas,screen){
   const sw=Math.min(w*(w<640 ? .86 : .72),Math.max(100,h-(h<510?158:195))*16/9,h*1.18);
   const sh=sw*9/16,c=w/2,x=c-sw/2,y=Math.max(h<510?56:68,h*.432-sh/2);
   Object.assign(screen.style,{width:sw+"px",height:sh+"px",left:x+"px",top:y+"px"});
-  const left=x-Math.min(w*.044,sh*.11,x*.38),top=Math.max(18,y-Math.max(h*.06,25));
-  const foot=Math.min(h*.80,y+sh+h*.092),mid=(top+foot)/2;
+  const left=x-Math.min(w*.03,sh*.081,x*.33),top=Math.max(18,y-Math.max(h*.06,25));
+  const foot=Math.min(h*.80,y+sh+Math.min(h*.092,sh*.18)),mid=(top+foot)/2;
   const fill=(color,x,y,w,h)=>{g.fillStyle=color;g.fillRect(x,y,w,h);};
   function ramp(a,b,d,e,...colors){
     const t=g.createLinearGradient(a,b,d,e);
@@ -29,94 +29,158 @@ function auditorium(canvas,screen){
   function box(color,x,y,w,h,r){
     g.beginPath();g.roundRect(x,y,w,h,r);g.fillStyle=color;g.fill();
   }
-  // Charcoal soffit and back wall. The same vanishing point projects the
-  // ceiling joints, wooden side fins, coves and aisle edges.
-  fill(ramp(0,0,0,top,"#0b0909","#201a17","#372619"),0,0,w,h);
-  for(let i=1;i<12;i++){
-    const u=left+(w-left*2)*i/12,k=mid/(mid-top),a=c+(u-c)*k;
-    line(a,0,u,top,"#090807",2);
-    line(a+2,0,u+1,top,"#ffffff0c");
+  const ell=(paint,u,v,r,t)=>{
+    g.beginPath();g.ellipse(u,v,r,t,0,0,Math.PI*2);g.fillStyle=paint;g.fill();
+  };
+  // Project the side panels, ceiling rafts, seat rows and stair nosings
+  // about the same optical centre. The projection surface stays square.
+  const ceiling=u=>mid+(top-mid)*(c-u)/(c-left),floor=u=>mid+(foot-mid)*(c-u)/(c-left);
+  const unit=Math.max(.57,Math.min(1.8,sw/850));
+  let randomSeed=483;
+  const rand=()=>((randomSeed=Math.imul(randomSeed,1664525)+1013904223)>>>0)/4294967296;
+  fill(ramp(0,0,0,top,"#100f10","#211f1e","#100f11","#0b0909"),0,0,w,h);
+  const span=w-2*left;
+  // Broad acoustic rafts with dark reveals, narrow bronze lips and embedded pin spots.
+  for(let i=1;i<8;i++){
+    const u=left+span*i/8,a=c+(u-c)*mid/(mid-top);
+    line(a,0,u,top,"#050506",3.5*unit);
+    line(a+2*unit,0,u+1.5*unit,top,"#ccb59723",unit);
   }
-  for(const f of [.24,.61,.92])line(0,top*f,w,top*f,"#090704",1.5);
-  fill(ramp(0,top,0,foot,"#52361f","#30231c","#211b19","#191515","#30231b"),left,top,w-2*left,foot-top);
-  for(let i=1;i<16;i++){
-    const u=left+(w-left*2)*i/16;
-    line(u,top,u,foot,"#08050288",1.2);
-    line(u+1,top,u+1,foot,"#e7bc830f");
+  for(let j=0;j<4;j++){
+    const s=top*(1-(1.44**(j+1)-1)/(1.44**4.3-1));
+    fill("#050506",0,s,w,2*unit);
+    fill("#a8967b42",0,s+2*unit,w,.75);
+    if(j%2===0)for(const sign of [-1,1]){
+      const u=c+sign*span*.31*(mid-s)/(mid-top),v=s-3*unit;
+      ell("#574737",u,v,7*unit,2*unit);
+      ell("#060506",u,v-.4,6*unit,1.7*unit);
+      ell("#fff2d3",u,v,3.4*unit,.84*unit);
+      light(u,v,34*unit,10*unit,"#ffc88043");
+    }
   }
-  fill("#ffd99a",left,top,w-2*left,1.5);
-  light(c,top,w*.51,h*.078,"#e8a05978");
-  fill(ramp(0,foot,0,h,"#30231b","#130f10","#080709"),0,foot,w,h-foot);
-  light(c,foot,w*.54,h*.24,"#c7a08333");
+  // Pleated charcoal cloth absorbs stray light around the screen. Warm
+  // grazing light from the soffit falls away into the cold screen spill.
+  fill("#100f10",left,top,span,foot-top);
+  for(let u=left;u<w-left;){
+    const p=(9+rand()*9)*unit;
+    fill(ramp(u,0,u+p,0,"#111012","#292527","#342e2c","#262324","#171518","#0d0d10"),u,top,p+.25,foot-top);
+    u+=p;
+  }
+  fill(ramp(0,top,0,foot,"#160d048a","#06060956","#06050911","#07080a33","#080708d9"),left,top,span,foot-top);
+  for(const t of [.08,.30,.70,.92]){
+    const u=left+span*t;
+    light(u,top,sw*.156,h*.125,"#dc86443e");
+    light(u,top+3,sw*.066,h*.067,"#ffcd8a39");
+  }
+  fill("#070707",left,top-3*unit,span,5*unit);
+  fill("#b48358",left,top+1.6*unit,span,.8*unit);
+  light(c,top,span*.65,24*unit,"#ffba704c");
+  fill(ramp(0,foot,0,h,"#312923","#171518","#0e0e11"),0,foot,w,h-foot);
+  light(c,foot,sw*.65,h*.125,"#b3cad629");
   for(const side of [1,-1]){
     g.save();
     if(side<0){g.translate(w,0);g.scale(-1,1);}
-    const ceiling=u=>mid+(top-mid)*(c-u)/(c-left),floor=u=>mid+(foot-mid)*(c-u)/(c-left);
-    g.beginPath();g.moveTo(0,ceiling(0));g.lineTo(left,top);g.lineTo(left,foot);g.lineTo(0,floor(0));g.clip();
-    fill("#120d0a",0,0,left,h);
-    const pitch=Math.max(4.4,Math.min(w/155,10));
-    for(let u=left;u>0;){
-      const p=pitch*((c-u)/(c-left))**2;
-      const shade=.68+.10*Math.cos(u*3)+.09*Math.sin(u*9);
-      g.globalAlpha=shade;
-      fill(ramp(u-p,0,u,0,"#1a100d","#795137","#694028","#43291c","#241710"),u-p,0,p*.82,h);
-      fill("#c38655",u-p*.77,0,.7,h);
-      u-=p;
-    }
-    g.globalAlpha=1;
-    fill(ramp(0,top,0,foot,"#ffb46648","#09070848","#04050870","#0b0b0dd0"),0,0,left,h);
-    for(const t of (left<55?[.45]:[.21,.74])){
-      const u=left*t,v=ceiling(u),length=floor(u)-v;
-      light(u,v+5,left*.36,length*.67,"#ffc17a97");
-      light(u,floor(u),left*.38,h*.28,"#d48c4d40");
-      box("#160f0b",u-pitch*.78,v+length*.34,pitch*1.56,length*.27,2);
-      box("#b58255",u-pitch*.56,v+length*.35,pitch*1.12,length*.25,1);
-      light(u,v+length*.47,left*.39,length*.34,"#ffb85892");
-      box("#ffe8b9",u-pitch*.33,v+length*.35,pitch*.66,length*.25,1);
-    }
-    line(0,ceiling(0),left,top,"#110e0c",15);
-    line(0,ceiling(0)+7,left,top+7,"#ffdc93",1.7);
-    line(0,floor(0),left,foot,"#100e0d",18);
-    line(0,floor(0)-6,left,foot-6,"#bc7949",2);
-    g.restore();
-    light(side===1?left*.2:w-left*.2,mid,left*.25,h*.22,"#cd762027");
-  }
-  for(const t of [.16,.84]){
-    const u=left+(w-left*2)*t;
-    light(u,top*.68,sw*.09,h*.048,"#edb67945");
-    box("#fae2bd",u-sw*.007,top*.68,sw*.014,2.4,2);
-  }
-  fill("#0a0909",left,foot-6,w-left*2,7);
-  fill("#ce925b",left,foot-2,w-left*2,1.4);
-  const rim=Math.max(3,sw*.007);
-  g.shadowBlur=30*d;g.shadowOffsetY=7*d;g.shadowColor="#000";
-  fill("#080707",x-rim,y-rim,sw+2*rim,sh+2*rim);
-  g.shadowBlur=g.shadowOffsetY=0;
-  fill("#604a39",x-rim,y-rim,sw+2*rim,1);
-  // Upholstered seats in stepped rows flank an open aisle.
-  const floorH=h-foot;
-  for(let row=0;row<4;row++){
-    const t=row/3,seat=Math.min(w*(.082+.046*t),floorH*(.57+.52*t)),gap=w*(.042+.043*t);
-    const v=foot+floorH*(.13+.69*t*t+.10*t);
-    fill("#080709",c-gap,v+seat*.25,gap*2,3);
-    for(const side of [-1,1]){
-      const anchor=c+side*gap;
-      for(let i=0;i*seat<c;i++){
-        const u=anchor+side*seat*(i+.5),b=v+.055*seat*Math.cos(i*2);
-        const a=u-seat*.475,r=seat*.132;
-        box("#050405",a,b,seat*.95,seat, r);
-        box(ramp(0,b,0,b+seat*.6,"#875540","#502d26","#321e1e","#1a1214","#100d0f"),a,b,seat*.95,seat,r);
-        box(ramp(0,b,0,b+seat*.65,"#52302b","#351f20","#241719","#170e11","#090809"),a+seat*.038,b+seat*.045,seat*.874,seat,r*.79);
-        box(ramp(a,0,a+seat,0,"#070507ab","#0a080944","#03030605","#09050777","#040305c9"),a,b,seat*.95,seat,r);
-        box(ramp(0,b+seat*.28,0,b+seat*.48,"#3c2720","#100d0d"),u+side*seat*.49-seat*.061,b+seat*.28,seat*.122,seat*.5,seat*.03);
+    g.beginPath();g.moveTo(0,ceiling(0));g.lineTo(left,top);g.lineTo(left,foot);g.lineTo(0,floor(0));g.closePath();g.clip();
+    const bays=Math.max(1,Math.min(5,Math.round(left/(66*unit))));
+    const edge=t=>c-(c-left)/(1-t*left/c);
+    fill("#0d0c0c",0,0,left,h);
+    // Recessed fabric bays alternate with slatted stained walnut. Each
+    // concealed bronze wall light washes the wood above and below its hood.
+    for(let i=0;i<bays;i++){
+      const a=edge((i+1)/bays),b=edge(i/bays),u=(a+b)/2,p=b-a;
+      const v=ceiling(u),length=floor(u)-v;
+      const n=Math.max(4,Math.round(left/bays/(7*unit))),pitch=p/n;
+      for(let k=0;k<n;k++){
+        const pos=a+k*pitch;
+        g.globalAlpha=.61+.35*rand();
+        fill(ramp(pos,0,pos+pitch,0,"#261b18","#38241a","#895633","#724729","#301e16","#140f0e"),pos,0,pitch*.94,h);
+        fill("#c9915d55",pos+pitch*.36,0,.8,h);
+        for(let j=0;j<16;j++){
+          const start=rand()*h;
+          fill(j%2?"#25140940":"#edc29721",pos+(.16+.6*rand())*pitch,start,.6,rand()*length*.42);
+        }
       }
-      const led=anchor-side*6;
-      light(led,v+seat*.22,11,7,"#e49e5255");
-      box("#e5b075",led-2.5,v+seat*.22,5,1.5,.7);
+      g.globalAlpha=1;
+      fill(ramp(a,0,b,0,"#000000c9","#110d0926","#24160f20","#08070745","#040404b8"),a,0,p,h);
+      fill(ramp(0,v,0,v+length,"#522e1760","#140e0e70","#0b090aab","#110f0fbd","#0b0909f5"),a,0,p,h);
+      const reveal=Math.max(1,p*.055);
+      fill("#080809",a,0,reveal,h);
+      fill("#66523d",a+reveal,0,.8,h);
+      const lightY=v+length*.466,cap=Math.min(p*.31,14*unit),size=Math.min(length*.15,68*unit);
+      for(const sign of [-1,1]){
+        const z=lightY+sign*size*.51;
+        light(u,z,p*.62,length*.29,"#ec974369");
+        light(u,z,p*.31,length*.15,"#ffc97d6b");
+        light(u,z,p*.17,length*.065,"#ffdaa578");
+        ell("#ffe4b1",u,z,cap*.51,1.3*unit);
+      }
+      box("#090808",u-cap*.64,lightY-size*.49,cap*1.28,size,1);
+      box(ramp(u-cap*.5,0,u+cap*.5,0,"#2c211a","#806043","#4c3929","#1e1712"),u-cap*.5,lightY-size*.48,cap,size*.96,1);
+      fill("#e4b97566",u-cap*.36,lightY-size*.46,.8,size*.92);
+      fill("#110c0a",u-cap*.19,lightY-size*.45,cap*.6,size*.91);
+      light(u,floor(u),p*.60,h*.083,"#ffa05133");
     }
+    for(const [surface,sign] of [[ceiling,1],[floor,-1]]){
+      const strip=(offset,color,thick)=>line(0,surface(0)+sign*offset*unit,left,surface(left)+sign*offset*unit,color,thick*unit);
+      strip(0,"#080707",15);strip(7,"#886342",1.2);strip(9,"#ffda94",1);
+      strip(10,"#ffae5533",5);strip(15,"#ffaa4426",12);
+    }
+    fill(ramp(0,0,left,0,"#0b0b105c","#0c090900","#0a090b00","#040405b5"),0,0,left,h);
+    g.restore();
   }
-  fill(ramp(0,foot,0,h,"#06060900","#05050956","#060508bf"),0,foot,w,floorH);
-  fill(ramp(0,0,w,0,"#0706094f","#07060900","#07060900","#07060900","#0706094f"),0,0,w,h);
+  // A shallow felt-masked proscenium projects in front of the cloth.
+  const rim=Math.max(3,sw*.007),pad=x-rim;
+  g.shadowBlur=19*d;g.shadowOffsetY=8*d;g.shadowColor="#000";
+  fill("#060607",pad,y-rim,sw+2*rim,sh+2*rim);
+  g.shadowBlur=g.shadowOffsetY=0;
+  fill("#675342",pad,y-rim,sw+2*rim,1);
+  fill("#262526",pad,y+sh+rim-1,sw+2*rim,1);
+  for(const u of [pad,w-pad])line(u,y-rim,u,y+sh+rim,"#65544175",1);
+  const stage=Math.max(1,Math.min((foot-y-sh-rim)*.63,15*unit));
+  fill(ramp(0,foot-stage,0,foot,"#443831","#201a18","#090909","#1b1410"),left,foot-stage,span,stage);
+  fill("#8c6442",left,foot-stage,span,.8);
+  light(c,foot-stage,span*.53,stage,"#c1d5f535");
+  for(const t of [.03,.97]){
+    const u=left+span*t;
+    light(u,foot,60*unit,11*unit,"#eba75348");
+    fill("#ce985f",u-6*unit,foot-1.8*unit,12*unit,unit);
+  }
+  // Offset velvet backs, piping, arm rests and low stair lighting. The
+  // row pitch and width grow together as each row approaches the viewer.
+  const floorH=h-foot;
+  const firstSeat=Math.min(Math.max(w*.072,floorH*.18),w*.117,floorH*.48);
+  const rise=Math.min(.64,floorH/(6*firstSeat));
+  let v=foot+floorH*.07;
+  for(let row=0;row<8 && v<h;row++){
+    const scale=1.205**row,seat=firstSeat*scale,gap=seat*.84;
+    const step=v+seat*.185;
+    fill("#050507",c-gap,step,gap*2,2*scale);
+    fill("#a9805e66",c-gap,step,gap*2,.8);
+    for(const side of [-1,1]){
+      const anchor=c+side*gap,uLamp=anchor-side*seat*.103;
+      light(uLamp,step,seat*.31,seat*.096,"#edab6460");
+      box("#ffe0a3",uLamp-seat*.035,step+1,seat*.07,1.5,1);
+      for(let i=0;i*seat<c;i++){
+        const u=anchor+side*seat*(i+.5),b=v+seat*(.063-.14*((u-c)/c)**2);
+        const a=u-seat*.474,r=seat*.15;
+        box("#080809",a-1,b,seat*.948+2,seat,r);
+        box(ramp(0,b,0,b+seat*.57,"#ab6d54","#6f362d","#35181a","#1d1114","#100d0f"),a,b,seat*.948,seat,r);
+        box(ramp(0,b,0,b+seat*.58,"#713a34","#512828","#351a20","#1a1013","#090809"),
+          a+seat*.04,b+seat*.048,seat*.868,seat,r*.79);
+        box(ramp(a,0,a+seat*.95,0,"#050406bb","#11080a30","#1a111000","#10060836","#040305d1"),a,b,seat*.948,seat,r);
+        light(u,b+seat*.02,seat*.37,seat*.036,"#ffc98d45");
+        g.beginPath();g.roundRect(a+seat*.056,b+seat*.065,seat*.836,seat,r*.68);
+        g.strokeStyle="#e69b7627";g.lineWidth=.85;g.stroke();
+        const arm=u-side*seat*.495;
+        box(ramp(0,b+seat*.22,0,b+seat*.5,"#6a4938","#291d1a","#100d0d"),
+          arm-seat*.063,b+seat*.22,seat*.126,seat*.5,seat*.031);
+        ell("#0d090a",arm,b+seat*.25,seat*.034,seat*.012);
+      }
+    }
+    v+=seat*rise;
+  }
+  fill(ramp(0,foot,0,h,"#06060900","#05050926","#060508a0"),0,foot,w,floorH);
+  fill(ramp(0,0,w,0,"#07060954","#07060900","#07060900","#07060900","#07060954"),0,0,w,h);
   // Fine, stationary grain breaks up banding on the dark wall washes.
   const tile=document.createElement("canvas");
   tile.width=tile.height=128;

@@ -2,7 +2,7 @@ import {footsteps} from "./soundscape.js?v=museum98";
 import {circulation} from "./space-model.js?v=museum98";
 import {furnishing} from "./space-scene.js?v=museum98";
 import {rollSurface,artworkSource} from "./art-surface.js?v=studio112";
-import {hangingSystem} from "./gallery-hanging.js?v=museum98";
+import {hangingSystem} from "./gallery-hanging.js?v=flora117";
 import {makeLabel,refreshLabel,placeLabels} from "./wall-label.js?v=paper96";
 import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-camera.js?v=museum98";
 import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
@@ -14,7 +14,7 @@ import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
 import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=touch100";
-import { architecture } from "./architecture.js?v=stairs115";
+import { architecture } from "./architecture.js?v=flora117";
 import { createFloorReflection } from "./lobby-floor-reflection.js?v=stairs115";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
@@ -128,10 +128,19 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     invalidateReflection();
   });
   signal.addEventListener("abort",stopDaylight,{once:true});
-  const floorFinish=theme==="calligraphy" ? 1.42 : theme==="projection" ? 1.39 : 1.55;
+  const floorFinish=theme==="calligraphy" ? 1.16 : theme==="projection" ? 1.39 : theme==="main"?1.22:1.55;
   const floorReflection=createFloorReflection(T,renderer,scene,building.floor,undefined,{
     strength:design?design.reflection*.018:floorFinish,name:"gallery-floor-reflection",maxSize:520,edgeFade:.27,
   });
+  // The mirror pass clips the slab away. Its blurred pixels beyond the wall
+  // should pick up the dark skirting rather than sky leaking under the room.
+  const skirtingBackdrop=new T.Color(0x211e1b);
+  function renderReflectiveFloor(now){
+    const sky=scene.background;
+    if(theme==="main" || theme==="calligraphy")scene.background=skirtingBackdrop;
+    try{return floorReflection.render(cam,true,now);}
+    finally{scene.background=sky;}
+  }
   const reflectedPosition=new T.Vector3(Infinity,Infinity,Infinity),reflectedRotation=new T.Quaternion();
   let lastReflection=-Infinity;
   canvas.addEventListener("webglcontextrestored",invalidateReflection,{signal});
@@ -1456,7 +1465,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     }
     const movingArtwork=animated.length || videos.some(video=>video.readyState>=2&&!video.paused);
     if (surfaceReady && (reflectionDirty || cameraChanged || (movingArtwork && now-lastReflection>=42))
-      && floorReflection.render(cam,true,now)) {
+      && renderReflectiveFloor(now)) {
       reflectedPosition.copy(cam.position);
       reflectedRotation.copy(cam.quaternion);
       lastReflection=now;
@@ -2021,7 +2030,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       });
       textures.forEach((t) => t.dispose());
       scene.traverse((o) => {
-        if(o.name==="study-slot-returns")o.dispose();
+        if(o.name==="study-slot-returns" || o.name==="exhibition-trim")o.dispose();
         o.geometry?.dispose();
         o.material?.dispose();
       });

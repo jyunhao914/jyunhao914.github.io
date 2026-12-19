@@ -1,5 +1,9 @@
 import {gardenShader} from "./garden-lighting.js?v=garden84";
 
+// Clear opening above the two southern bays of the timber screen. Distances
+// along the wall are measured from the main threshold, as on the exterior.
+export const westWindow={start:-5.10+4.72/3,end:-.38,sill:2.68,head:3.47};
+
 // All dimensions are metres relative to the glazed portico (+Z faces the garden).
 // Wrap the foyer, passage and upper gallery separately to retain the two light courts.
 // Reuse the garden batches, textures, solar position and the actual pedestrian barriers.
@@ -206,7 +210,13 @@ export function buildEnvelope(T,root,{w,d,block,barrier,materials,daylight,surro
   const side=w+.20;
   for(const dir of ["E","W"]){
     const x=dir==="W"?-side:side,v=elevation(dir,x);
-    v.stonework(-11.31,.025,.135,4.30);
+    if(dir==="W"){
+      const {start,end,sill,head}=westWindow;
+      v.stonework(-11.31,start,.135,4.30);
+      v.stonework(start,end,.135,sill);
+      v.stonework(start,end,head+.045,4.30);
+      v.stonework(end,.025,.135,4.30);
+    }else v.stonework(-11.31,.025,.135,4.30);
     v.bay(bronze,-11.32,.062,4.291,4.36,.04,.253);
     v.bay(fascia,-11.38,.082,-.115,.135,-.008,.12);
     v.bay(bronze,-11.39,.11,4.27,4.397,.018,.21);
@@ -259,7 +269,12 @@ export function buildEnvelope(T,root,{w,d,block,barrier,materials,daylight,surro
   footprint(7.30,10.83,-.74,.24,.34);
   block(dark,-12.67,-.039,-5.8,.13,.252,1.84);
   const westFoyer=elevation("W",-5.995);
-  westFoyer.curtain(-5.10,-.38,.16,3.67,3,true);
+  westFoyer.curtain(-5.10,westWindow.start,.16,3.67,1,true);
+  westFoyer.curtain(westWindow.start,westWindow.end,.16,westWindow.sill-.11,2,true);
+  for(const z of [westWindow.start,(westWindow.start+westWindow.end)/2,westWindow.end]){
+    westFoyer.bay(bronze,z-.022,z+.022,westWindow.sill,westWindow.head,.018,.096);
+  }
+  westFoyer.bay(bronze,westWindow.start,westWindow.end,westWindow.head-.03,westWindow.head+.045,.057,.189);
   elevation("W",-12.665).stonework(-6.71,-4.88,.12,3.59);
   footprint(-12.79,-6.04,-5.80,-4.78,3.61);
   wing(-12.82,-6.09,-21.34,-6.72,4.21);

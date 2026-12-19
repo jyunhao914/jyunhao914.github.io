@@ -24,48 +24,111 @@ export function buildStairGallery(T,root,corridor,{
   const {farHead,vestibuleBack,farLeft,farRight}=corridor;
   const width=right-left,roof=rise+upperHead,step=rise/(2*count),mid=start-run;
   const upperX=(upperLeft+upperRight)/2,upperZ=(top+upperBack)/2;
-  const plaster=standard({map:plasterMap,normalMap:plasterNormal,normalScale:new T.Vector2(.10,.10),color:0xcec6b7,roughness:.86});
-  const limestone=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.12,.12),color:0xaf9e88,roughness:.76});
-  const treadStone=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.18,.18),color:0x827873,roughness:.65});
-  const trim=standard({color:0xc39963,metalness:.54,roughness:.32});
+  const plaster=standard({map:plasterMap,normalMap:plasterNormal,normalScale:new T.Vector2(.12,.12),color:0xbab5a9,roughness:.86});
+  const limestone=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.16,.16),color:0x988b7b,roughness:.72});
+  const treadStone=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.15,.15),color:0x756d63,roughness:.52});
+  const trim=standard({color:0x936e4d,metalness:.68,roughness:.28});
   const led=standard({color:0xffdeae,emissive:0xffc180,emissiveIntensity:1.45});
-  // Local diffuse wash from the coves, wall washers and concealed stair
-  // lights. No additional per-pixel light list on the outdoor scene.
-  for(const finish of [plaster,limestone,treadStone,trim]){
+  const diffuser=standard({color:0xd4c7b7,emissive:0xffecd0,emissiveIntensity:1.38,roughness:.84});
+  // Keep the pools of light registered with actual lighting and steps. Local
+  // occlusion and diffuse bounce stay on the surfaces enclosing each space.
+  for(const finish of [plaster,limestone,treadStone,trim,diffuser]){
+    finish.customProgramCacheKey=()=>"stair-bay-"+finish.uuid;
     finish.onBeforeCompile=shader=>{
       shader.vertexShader="varying vec3 bayPos;\n"+shader.vertexShader.replace("#include <begin_vertex>",
         "#include <begin_vertex>\nbayPos=(modelMatrix*vec4(position,1.)).xyz;");
       shader.fragmentShader="varying vec3 bayPos;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",`
         #include <lights_fragment_end>
         vec3 bp=bayPos;
-        float lit=.42;
-        vec3 warmth=vec3(1.,.855,.702);
+        vec3 N=inverseTransformDirection(normal,viewMatrix);
+        vec3 ray=reflect(normalize(bp-cameraPosition),N);
+        ${finish===trim ? `
+          // Brass takes narrow ceiling highlights and a dark underside.
+          float f=.28+.72*pow(1.-abs(dot(N,normalize(cameraPosition-bp))),3.);
+          float sheen=.12+.26*smoothstep(-.5,.95,ray.y)+1.55*exp(-42.*pow(abs(ray.y-.78),2.));
+          reflectedLight.indirectSpecular+=vec3(1.,.72,.45)*(f*sheen+.095*exp(-25.*abs(ray.y-.23)));
+        ` : finish===diffuser ? `
+          vec2 q=abs(bp.xz-vec2(${upperX},${upperZ}));
+          float width=.562-abs(mod(q.x,1.124)-.562);
+          float mask=smoothstep(.0,.17,min(width,2.07-q.y));
+          totalEmissiveRadiance*=.53+.52*mask+.12*cos(q.y*3.8);
+        ` : `
+        float lit=.32,ao=1.;
+        vec3 warmth=vec3(1.,.896,.766);
         if(bp.z<=${top+.001}){
-          vec2 edge=vec2(${(upperRight-upperLeft)/2},${((top-upperBack)/2).toFixed(3)})-abs(bp.xz-vec2(${upperX},${upperZ}));
+          vec2 q=abs(bp.xz-vec2(${upperX},${upperZ}));
+          vec2 edge=vec2(${(upperRight-upperLeft)/2},${((top-upperBack)/2).toFixed(3)})-q;
           float h=bp.y-${rise};
-          float track=edge.x<edge.y ? (bp.z - (${upperZ}))/1.8 : (bp.x-${upperX})/1.9;
-          float lamp=abs(fract(track+.5)-.5);
-          float cone=.18+.34*clamp(3.4-h,0.,2.);
-          float wash=exp(-6.*lamp*lamp/cone)*smoothstep(.1,1.6,h)*(1.-smoothstep(2.34,3.47,h));
-          float bounce=exp(-max(0.,3.61-h)*4.);
-          lit=(.61+.72*wash+.52*bounce)*(.58+.42*smoothstep(.02,.50,h))*(.67+.33*smoothstep(0.,.8,max(edge.x,edge.y)));
-          warmth=vec3(1.,.926,.835);
+          float track=edge.x<edge.y ? q.y/1.8 : q.x/1.9;
+          float d=1.86*abs(track-min(2.,floor(track+.5)));
+          float cone=.28+.34*clamp(2.78-h,0.,2.4);
+          float wash=exp(-1.65*d*d/(cone*cone))*smoothstep(.04,1.90,h)*(1.-smoothstep(1.84,3.16,h+1.15*d*d));
+          float bounce=exp(-max(0.,3.56-h)*6.);
+          lit=.32+1.23*wash+.43*bounce+.12*smoothstep(.3,1.7,h);
+          ao=(.47+.53*smoothstep(.045,.47,h))*(.55+.45*smoothstep(0.,.60,max(edge.x,edge.y)));
+          if(N.y<-.8){
+            float gap=max(q.x-3.43,q.y-2.13);
+            lit=.36+.87*exp(-abs(gap)*4.6);
+            ao=.52+.48*smoothstep(.0,.46,min(edge.x,edge.y));
+          }
+          warmth=vec3(1.,.938,.86);
         }else if(bp.z<=${lowerWall-.001}){
           float run1=clamp((${start}-bp.z)/${run},0.,1.);
           float run2=clamp((${mid-landing}-bp.z)/${run},0.,1.);
           float h=bp.y-(run1+run2)*${rise/2};
           float edge=${width/2}-abs(bp.x-${centre});
-          float side=1.-smoothstep(.02,.46,edge);
-          float stripe=exp(-abs(h-.31)*6.);
-          float band=exp(-abs(h-.84)*17.);
-          lit=(.64+.18*smoothstep(.1,2.8,h)+side*(1.14*stripe-.25*band))*(.64+.36*smoothstep(.0,.28,h+edge));
-          lit+=.21*exp(-abs(bp.z - (${mid-landing/2})));
+          float side=1.-smoothstep(.02,.68,edge);
+          float lampZ=clamp(floor((${start}-bp.z)/${3*tread}),0.,3.)*${3*tread}+${1.5*tread};
+          float lampZ2=clamp(floor((${mid-landing}-bp.z)/${3*tread}),0.,3.)*${3*tread}+${1.5*tread};
+          float dz=min(abs(${start}-bp.z-lampZ),abs(${mid-landing}-bp.z-lampZ2));
+          float light=exp(-10.*dz*dz-21.*(h-.17)*(h-.17))*(1.-smoothstep(.22,.40,h));
+          float underRail=exp(-15.*abs(h-.837));
+          float bounce=.89*exp(-1.25*abs(${roof}-bp.y));
+          lit=.36+.27*smoothstep(.28,2.7,h)+bounce+side*(1.64*light);
+          lit+=.27*exp(-.76*abs(bp.z - (${mid-landing/2})));
+          lit+=.28*smoothstep(.65,.99,run2);
+          ao=(.58+.42*smoothstep(.02,.31,h+edge))*(1.-.53*underRail*side);
+          if(abs(N.x)>.8){
+            float distanceToStep=bp.y-ceil((run1+run2)*${count}.0-.001)*${step};
+            ao*=.61+.39*smoothstep(.0,.135,distanceToStep);
+          }else if(N.z>.8){
+            float riser=fract(bp.y/${step});
+            ao*=.51+.49*smoothstep(.0,.26,riser);
+            lit+=1.04*exp(-8.*abs(riser-.745));
+          }else if(N.y>.8){
+            float treadZ=bp.z<${mid-landing+.001}?${mid-landing}:${start};
+            float depth=fract((treadZ-bp.z)/${tread});
+            if(bp.z>${mid}||bp.z<${mid-landing}){
+              ao*=1.-.52*smoothstep(.72,1.,depth);
+              lit+=.18*exp(-depth*13.);
+            }
+            lit+=.27;
+          }
         }else{
           float h=bp.y;
-          lit=(.48+.45*exp(-abs(h-2.26)*1.4)+.74*exp(-abs(abs(bp.x-${centre})-1.26)*6.))*(.62+.38*smoothstep(0.,.6,h));
+          float lamp=min(abs(bp.x-${centre}),min(abs(bp.x-.52),abs(bp.x-4.87)));
+          float end=min(bp.z - (${lowerWall}),${vestibuleBack}-bp.z);
+          float side=min(bp.x - (${foyerLeft}),${foyerRight}-bp.x);
+          float opening=abs(abs(bp.x-${centre})-1.24);
+          lit=.33+.91*exp(-lamp*lamp*1.5-abs(h-2.01)*1.34)+1.12*exp(-opening*6.);
+          ao=(.50+.50*smoothstep(.035,.53,h))*(.63+.37*smoothstep(.0,.58,max(end,side)));
+          if(N.y<-.8)ao*=.48+.52*smoothstep(.0,.38,min(end,side));
         }
+        ${finish===limestone?`
+          // Narrow dry joints follow the cut stone courses, including returns.
+          if(abs(N.x)>.7||bp.z>${lowerWall}){
+            vec2 coords=vec2(abs(N.x)>.7 ? bp.z : bp.x,bp.y);
+            vec2 joints=vec2(1.42,.90);
+            vec2 d=abs(mod(coords+.5*joints,joints)-.5*joints);
+            vec2 footprint=max(vec2(.0001),fwidth(coords));
+            vec2 line=(1.-smoothstep(vec2(.0),vec2(.002)+footprint,d))*min(vec2(1.),.004/footprint);
+            ao*=1.-.43*max(line.x,line.y);
+          }`:""}
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*warmth*lit;
-        reflectedLight.indirectSpecular+=vec3(.042,.028,.015)*lit;
+        reflectedLight.directDiffuse*=ao;
+        reflectedLight.indirectDiffuse*=ao;
+        reflectedLight.indirectSpecular+=vec3(.018,.016,.013)*lit*ao;
+        `}
       `);
     };
   }
@@ -113,7 +176,7 @@ export function buildStairGallery(T,root,corridor,{
       slab(treadStone,left,right,z,z-depth-(n===count-1 && f ? 0 : .036),y,.036,"stair-tread");
       box(limestone,width,step-.036,.045,centre,y-(step+.036)/2,z-.048,"stair-riser");
       box(jambFinish,width-.06,.003,.017,centre,y+.001,z-.035,"stair-inlay");
-      box(led,width-.14,.009,.007,centre,y-.043,z-.020,"stair-edge");
+      box(trim,width-.14,.006,.007,centre,y-.036,z-.020,"stair-edge");
       if(n%3===1)for(const x of [left+.005,right-.005]){
         box(jambFinish,.012,.091,.20,x,y+.22,z-tread/2);
         box(led,.014,.026,.144,x,y+.21,z-tread/2);
@@ -145,10 +208,24 @@ export function buildStairGallery(T,root,corridor,{
   cross(plaster,upperLeft,left-.16,top,rise,upperHead,1);
   cross(plaster,right+.16,upperRight,top,rise,upperHead,1);
   slab(plaster,upperLeft,upperRight,top,upperBack,roof+.16,.16);
+  // A dark reveal between the plaster and a thin projecting perimeter lip.
+  for(const side of [-1,1]){
+    const x=upperX+side*((upperRight-upperLeft)/2-.045);
+    const z=upperZ+side*((top-upperBack)/2-.045);
+    box(bronze,.09,.03,top-upperBack,x,roof-.016,upperZ);
+    box(plaster,.076,.06,top-upperBack,x,roof-.069,upperZ);
+    box(bronze,upperRight-upperLeft-.18,.03,.09,upperX,roof-.016,z);
+    box(plaster,upperRight-upperLeft-.18,.06,.076,upperX,roof-.069,z);
+  }
   // Recessed luminous raft, timber edge and perimeter picture lights.
   box(darkVeneer,6.86,.124,4.26,upperX,roof-.113,upperZ);
-  box(lightLens,6.74,.018,4.14,upperX,roof-.178,upperZ);
-  for(let j=-2;j<=2;j++)box(bronze,.025,.035,4.14,upperX+1.124*j,roof-.20,upperZ);
+  box(diffuser,6.74,.018,4.14,upperX,roof-.178,upperZ);
+  for(let j=-2;j<=2;j++)box(bronze,.018,.022,4.14,upperX+1.124*j,roof-.192,upperZ);
+  for(const side of [-1,1]){
+    box(bronze,6.74,.012,.018,upperX,roof-.188,upperZ+side*.69);
+    box(trim,6.86,.012,.014,upperX,roof-.174,upperZ+side*2.13);
+    box(trim,.014,.012,4.26,upperX+side*3.43,roof-.174,upperZ);
+  }
   for(const side of [-1,1]){
     const x=upperX+side*4.32,z=upperZ+side*3.16;
     box(jambFinish,.052,.04,6.32,x,roof-.02,upperZ);

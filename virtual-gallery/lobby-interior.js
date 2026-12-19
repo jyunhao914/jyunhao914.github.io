@@ -1,9 +1,11 @@
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
 import {buildSkylight} from "./lobby-skylight.js?v=museum98";
 import {mountPierLetters} from "./pier-lettering.js?v=stairs115";
-import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=stereo114";
-import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=stairs115";
-import {stairs,buildStairGallery} from "./lobby-stairs.js?v=stairs115";
+import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=flora117";
+import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=flora117";
+import {stairs,buildStairGallery} from "./lobby-stairs.js?v=flora117";
+import {floorContacts} from "./lobby-contact.js?v=flora117";
+import {westWindow} from "./pavilion-envelope.js?v=flora117";
 
 // One sampled centreline is shared by the masonry, the contact shadow, and walking.
 function partitionPlan(w,d,obstacles){
@@ -159,7 +161,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   const limestone=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.25,.25),color:0x77705f,roughness:.81,side:T.DoubleSide});
   const soffit=standard({map:plasterMap,normalMap:plasterNormal,normalScale:new T.Vector2(.12,.12),color:0x888881,roughness:.91});
   const splay=standard({map:plasterMap,normalMap:plasterNormal,normalScale:new T.Vector2(.085,.085),color:0xb3a48e,roughness:.88,side:T.DoubleSide});
-  const timberVeneer=standard({color:0xaa8e73,map:oakMap,normalMap:oakNormal,normalScale:new T.Vector2(.10,.10),roughness:.52});
+  const timberVeneer=standard({color:0x908b82,map:oakMap,normalMap:oakNormal,normalScale:new T.Vector2(.13,.13),roughness:.60});
   const pierStone=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.13,.13),color:0xb9b5a5,roughness:.68});
   stone.name="lobby-polished-black-stone";
   const portalStone=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.13,.13),color:0x9a9385,roughness:.73});
@@ -168,7 +170,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   const walnut=texture("mount/walnut-color.webp"),walnutNormal=texture("mount/walnut-normal.webp",false);
   const darkVeneer=standard({map:walnut,normalMap:walnutNormal,roughnessMap:texture("mount/walnut-rough.webp",false),
     normalScale:new T.Vector2(.15,.15),color:0x695344,roughness:.72});
-  const ribOak=standard({map:oakMap,normalMap:oakNormal,normalScale:new T.Vector2(.09,.09),color:0x9d876d,roughness:.68});
+  const ribOak=standard({map:oakMap,normalMap:oakNormal,normalScale:new T.Vector2(.09,.09),color:0x908980,roughness:.68});
   const warmCut=standard({color:0xe5b57b,emissive:0xffbc74,emissiveIntensity:1.16,roughness:.70});
   const bronze=standard({color:0x8d7862,metalness:.44,roughness:.47});
   const metal=standard({color:0x706653,metalness:.32,roughness:.57});
@@ -199,7 +201,10 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   // Metres. The recessed stones and the masonry opening share one datum.
   const directorySlab=piece("lobby-directory-facing",.10,entryZ-.037,1.60,.028,1.85);
   const jambs=[galleryLeft+.026,galleryRight-.026].map(x=>piece("jamb",x,entryZ-.365,.052,.31,head));
-  const partition=partitionPlan(w,d,[...piers,directorySlab,...cheeks,...galleryLeaves,...corridorObstacles(w),...jambs,...furnitureObstacles]),gardenBays=[];
+  const walls=[...piers,...cheeks,...galleryLeaves,...corridorObstacles(w),...jambs];
+  const partition=partitionPlan(w,d,[...walls,directorySlab,...furnitureObstacles]),gardenBays=[];
+  const clearanceMap=floorContacts(T,w,d,wallNorth,stairs,walls,partition);
+  textures.push(clearanceMap.texture);
   const openingLeft=-w+.81,openingRight=w-.82,northSill=3.19,northHead=5.97;
   const slotDepth=wallNorth-corridor.exterior,outerSill=3.30,outerHead=5.90;
   const slabHeight=t=>2.90-.36*t*t*(3-2*t);
@@ -274,13 +279,24 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
           vec2 albedoUv=vMapUv*vec2(.88,1.23)+vec2(variation,.23*slab.x+.31*slab.y);
           vec3 grain=texture2D(map,albedoUv).rgb;
           float value=dot(grain,vec3(.24,.61,.15)),mineral=.529+(value-.529)*.52;
-          diffuseColor.rgb*=mix(vec3(mineral*1.035,mineral*1.012,mineral*.960),grain,.21)*(.966+.068*variation);
+          diffuseColor.rgb*=mix(vec3(mineral*1.035,mineral*1.012,mineral*.960),grain,.21)*(.965+.07*variation);
           vec2 edge=min(within,1.-within)*vec2(2.14,1.02);
           float gap=min(edge.x,edge.y),aa=max(.0006,fwidth(gap));
           float joint=1.-smoothstep(.0012-aa,.0033+aa,gap);
           float arris=smoothstep(.002-aa,.004+aa,gap)*(1.-smoothstep(.005-aa,.009+aa,gap));
           diffuseColor.rgb*=1.-.43*joint+.055*arris;`);
       } else if(mat===stone){
+        // Shade after the planar reflection, including at the upper landing.
+        shader.uniforms.wallClearance={value:clearanceMap.texture};
+        shader.uniforms.clearanceUv={value:clearanceMap.uv};
+        shader.fragmentShader="uniform sampler2D wallClearance;uniform vec4 clearanceUv;\n"+shader.fragmentShader.replace(
+          "#include <tonemapping_fragment>",`
+            vec2 groundUv=(clearanceUv.xy+vec2(lobbyPoint.x,-lobbyPoint.z))*clearanceUv.zw;
+            float gapToWall=texture2D(wallClearance,groundUv).r;
+            float seal=.17+.83*smoothstep(0.,.18,gapToWall);
+            float contactShadow=.55+.45*smoothstep(0.,.97,gapToWall);
+            gl_FragColor.rgb*=seal*contactShadow;
+            #include <tonemapping_fragment>`);
         shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`
           #include <map_fragment>
           vec2 paving=lobbyPoint.z<${doorZ.toFixed(3)} ? vec2(lobbyPoint.z-(${doorZ.toFixed(3)}),lobbyPoint.x-${doorLeft.toFixed(3)}) : lobbyPoint.xz;
@@ -289,11 +305,18 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
           vec2 edge=min(fract(cutGrid),1.-fract(cutGrid))*vec2(1.85,1.05);
           float gap=min(edge.x,edge.y),aa=max(.00045,fwidth(gap));
           float joint=1.-smoothstep(.00065-aa,.002+aa,gap);
-          diffuseColor.rgb*=1.-.42*joint;`);
-      }else if(mat===oak){
+          diffuseColor.rgb*=1.-.48*joint;
+          // Vary the polish gently across saw cuts, without changing the grain scale.
+          vec2 slabId=floor(cutGrid);
+          float polish=fract(dot(slabId,vec2(.613,.417)));
+          diffuseColor.rgb*=.94+.11*polish;`);
+        shader.fragmentShader=shader.fragmentShader.replace("#include <roughnessmap_fragment>",`
+          #include <roughnessmap_fragment>
+          roughnessFactor=clamp(roughnessFactor*(.86+.09*polish)+joint*.078,.19,.84);`);
+      }else if(mat===oak || mat===timberVeneer || mat===ribOak || mat===darkVeneer){
         shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`#include <map_fragment>
           float woodValue=dot(diffuseColor.rgb,vec3(.26,.63,.11));
-          diffuseColor.rgb=mix(diffuseColor.rgb,woodValue*vec3(1.34,.97,.68),.47)*1.28;`);
+          diffuseColor.rgb=mix(diffuseColor.rgb,woodValue*vec3(1.28,.98,.76),.63)*1.14;`);
       }else if(mat===soffit || mat===splay){
         shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",
           "#include <map_fragment>\ndiffuseColor.rgb=mix(diffuse,diffuseColor.rgb,.34);");
@@ -357,14 +380,12 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         float wallEdge=min(${w.toFixed(4)}-abs(p.x),min(p.z-(${wallNorth.toFixed(3)}),${d.toFixed(4)}-p.z));
         float actualHead=${H.toFixed(4)}+2.32*clamp((${pitchStart.toFixed(3)}-p.z)/${(pitchStart-wallNorth).toFixed(3)},0.,1.);
         float contact=abs(nWorld.y)>.55 ? wallEdge : min(p.y,actualHead-p.y);
-        float ao=mix(.62,1.,smoothstep(-.015,.46,contact));
-        ${mat===stone?`float footDistance=100.;
-          ${[8,16,24,32,40].map(i=>{const a=partition.line[i-8],b=partition.line[i];return `{
-            vec2 start=vec2(${a.x.toFixed(4)},${a.z.toFixed(4)}),v=vec2(${(b.x-a.x).toFixed(4)},${(b.z-a.z).toFixed(4)});
-            vec2 rel=p.xz-start;footDistance=min(footDistance,length(rel-v*clamp(dot(rel,v)/dot(v,v),0.,1.)));}`;}).join("\n")}
-          ao*=.58+.42*smoothstep(.17,.70,footDistance);`:""}
-
+        float ao=mix(.58,1.,smoothstep(-.015,.46,contact));
         reflectedLight.directDiffuse*=.36+.24*windowLight+.46*beam*dapple;
+        // The outdoor sun is also a light in this scene. Its specular lobe
+        // must not shine through the ceiling of either enclosed gallery.
+        reflectedLight.directSpecular*=p.z<${doorZ.toFixed(3)} ? .0 :
+          .15+.85*clamp(windowLight+beam*dapple,0.,1.);
         reflectedLight.indirectDiffuse*=ao*(.67+.19*skyVisible);
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*(gardenWindow*gardenAmbient*((1.48*westSky+gardenFactor*1.57)+sky*3.38)+
           gardenWindow*gardenAmbient*bounce*.76+gardenSun*gardenSunPower*sunFacing*(1.22*windowLight+3.02*beam*dapple));
@@ -373,7 +394,9 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.62,.33)*gardenNight*(.17+.76*bayFalloff);
         ${mat===stone?`
           float underSeat=exp(-max(0.,abs(p.z+4.03)-.18)*5.5)*(1.-smoothstep(1.33,1.82,abs(p.x+3.23)));
-          reflectedLight.indirectDiffuse+=vec3(.132,.073,.030)*underSeat;
+          reflectedLight.indirectDiffuse+=vec3(.042,.023,.010)*underSeat;
+          float seatGlow=exp(-6.*max(0.,abs(p.x-5.06)-.17))*(1.-smoothstep(.94,1.26,abs(p.z-.94)));
+          reflectedLight.indirectDiffuse+=vec3(.065,.040,.019)*seatGlow;
         `:""}
         bool inGallery=p.x>.42 && p.z<${(entryZ-entryDepth+.045).toFixed(4)} && p.y<3.54;
         if(inGallery && p.z>=${doorZ.toFixed(3)}){
@@ -385,14 +408,17 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
             1.25*warmSpot(p,nWorld,vec3(2.77,3.17,${(wallNorth+.77).toFixed(3)}),vec3(2.75,1.38,${wallNorth.toFixed(3)}));
           reflectedLight.directDiffuse*=.41;
           reflectedLight.indirectDiffuse*=.70;
-          reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.82,.61)*(.38+spots*2.3);
+          reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.82,.61)*(.49+spots*3.45);
+          float wallWash=warmSpot(p,nWorld,vec3(2.72,3.23,-4.35),vec3(5.58,1.42,-5.03))+
+            warmSpot(p,nWorld,vec3(2.72,3.23,${(midZ-.58).toFixed(3)}),vec3(.57,1.36,-7.19));
+          reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.85,.69)*wallWash*5.7;
         }
         // The black stone continues beneath the glazing. Keep artificial
         // pools in the passage distinct from the near lobby's skylight wash.
         ${mat===stone?`if(p.z<${doorZ.toFixed(3)}){
           float depth=${doorZ.toFixed(3)}-p.z;
           float luminous=smoothstep(.42,8.6,depth);
-          float footing=.67+.33*smoothstep(.0,.40,min(p.x-${doorLeft.toFixed(3)},${doorRight.toFixed(3)}-p.x));
+          float footing=.77+.23*smoothstep(0.,.8,texture2D(wallClearance,(clearanceUv.xy+vec2(p.x,-p.z))*clearanceUv.zw).r);
           reflectedLight.directDiffuse*=2.30*footing;
           reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.06,.89,.68)*(.068+.36*luminous)*footing;
         }`:""}
@@ -401,9 +427,43 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         float vertical=smoothstep(2.93,3.08,p.y)*(1.-smoothstep(3.12,4.23,p.y));
         float cove=vertical*max(leftStrip*step(p.x,.34),westStrip*step(-4.62,p.z)*step(p.z,1.96));
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.77,.52)*cove*(1.63+1.1*gardenNight);
+        // Warm side light from the ceiling slots is strongest on vertical
+        // surfaces. Keep the skylight cooler, including its reflected fill.
+        ${[wallStone,portalStone,innerStone,timberVeneer,darkVeneer,ribOak,limestone].includes(mat)?`
+          float baseOcclusion=.54+.46*smoothstep(.0,.24,p.y);
+          float corner=abs(nWorld.x)>.7 ? min(abs(p.z+3.08),abs(p.z-5.90)) : ${w.toFixed(3)}-abs(p.x);
+          float localAO=baseOcclusion*(.54+.46*smoothstep(0.,.44,corner))*(.62+.38*smoothstep(.0,.48,actualHead-p.y));
+          if(abs(p.x)>5.20 && abs(nWorld.x)>.7){
+            vec3 niche=p.x>0. ? vec3(-.52,2.65,2.57) : vec3(-2.93,1.85,2.96);
+            float inside=min(min(p.z-niche.x,niche.y-p.z),niche.z-p.y);
+            if(inside>-.01){
+              float under=exp(-max(0.,niche.z-p.y)*4.2);
+              localAO*=.43+.57*smoothstep(.0,.34,inside);
+              reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.76,.5)*under*3.6;
+            }
+          }
+          if(p.z>-3.09){
+            float side=sign(p.x);
+            float pool=warmSpot(p,nWorld,vec3(side*4.12,4.04,-1.66),vec3(side*5.68,1.36,-1.67))
+                      +warmSpot(p,nWorld,vec3(side*4.12,4.04,1.17),vec3(side*5.68,1.43,1.13))
+                      +warmSpot(p,nWorld,vec3(side*4.12,4.04,3.77),vec3(side*5.68,1.57,3.87));
+            float sideLight=pool*abs(nWorld.x);
+            float crownLight=exp(-abs(3.92-p.y)*3.55)*exp(-abs(${w.toFixed(3)}-abs(p.x))*3.);
+            float archLight=warmSpot(p,nWorld,vec3(.15,3.92,-1.87),vec3(.04,1.47,-3.1));
+            reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.84,.67)*
+              (sideLight*3.04+crownLight*2.28+archLight*1.85);
+            reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.50,.64,.82)*gardenAmbient*.37;
+          }
+          reflectedLight.directDiffuse*=localAO;
+          reflectedLight.indirectDiffuse*=localAO;
+        `:""}
         ${mat===soffit?`vec2 fromCourt=max(vec2(0.),abs(p.xz-lowerCenter)-lowerHalf);
           float returnGlow=exp(-length(fromCourt)*.65);
-          reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.72,.67,.55)*(.06+.46*returnGlow)*gardenAmbient;`:""}
+          reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.72,.67,.55)*(.06+.46*returnGlow)*gardenAmbient;
+          float beamOffset=min(min(abs(p.x+4.53),abs(p.x+2.88)),min(abs(p.x-2.65),abs(p.x-4.63)));
+          float downShade=.42+.58*smoothstep(.17,.64,beamOffset);
+          reflectedLight.indirectDiffuse*=downShade;
+          reflectedLight.indirectDiffuse+=vec3(.56,.38,.23)*exp(-abs(abs(p.x)-${(w-.15).toFixed(3)})*4.2);`:""}
         ${mat===splay?`float exposure=smoothstep(${H.toFixed(4)},${rim.y.toFixed(4)},p.y);
           reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.66,.72,.79)*(.29+.71*exposure)*gardenAmbient;
           reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(.62,.49,.33)*sunFacing*(.34+.66*exposure)*gardenSunPower;`:""}`);
@@ -489,6 +549,31 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   const beamGeom=new T.BufferGeometry();
   beamGeom.setAttribute("position",new T.Float32BufferAttribute(timberPos,3));beamGeom.setAttribute("uv",new T.Float32BufferAttribute(timberUv,2));beamGeom.computeVertexNormals();
   const beams=new T.Mesh(beamGeom,oak);beams.name="atrium-laminated-oak-beams";root.add(beams);
+  // The paired beams bear on a continuous head above the sliding entrance.
+  // A shadow gap separates the metal soffit from the glazing channel.
+  box(world,darkVeneer,2*w,.365,.21,0,H-.178,d-.09);
+  box(world,bronze,2*w,.018,.236,0,H-.358,d-.10);
+  box(world,recess,2*w,.085,.19,0,H-.407,d-.085);
+  for(const x of [-4.53,-2.88,2.65,4.63]){
+    box(world,bronze,.436,.051,.268,x,H-.279,d-.24);
+    box(world,metal,.032,.18,.084,x,H-.138,d-.229);
+  }
+  // Wall-wash light slots and small recessed fittings share the room batches.
+  // Their centres match the photometric pools evaluated on the walls above.
+  const trackStart=entryZ+.03,trackEnd=d-.22;
+  for(const side of [-1,1]){
+    const length=trackEnd-trackStart,centre=(trackEnd+trackStart)/2;
+    const x=side*(w-.158);
+    box(world,recess,.21,.032,length,x,H-.015,centre);
+    box(world,bronze,.016,.098,length,side*(w-.258),H-.048,centre);
+    box(world,warmCut,.028,.017,length-.04,x,H-.039,centre);
+    box(world,metal,.043,.012,length,side*(w-.258),H-.094,centre);
+    for(const z of [-1.66,1.17,3.77]){
+      box(world,recess,.103,.024,.216,side*4.12,H-.01,z);
+      box(world,bronze,.079,.012,.177,side*4.12,H-.026,z);
+      box(world,warmCut,.048,.009,.125,side*4.12,H-.035,z);
+    }
+  }
   // The concave arris is cast in three small bevels, allowing its angled sides to
   // pick up skylight. Above it, the outside of the solid curb meets the roof flashing.
   function ring(width,north,south,h){
@@ -631,10 +716,22 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   box(world,enamel,s.width-.027,s.height-.027,.009,s.x,signY,s.z+.009,"lobby-guide-panel");
   box(world,metalCase,s.width-.19,.006,.002,s.x,headerY-headerHeight/2,s.z+.014);
   const portalFrame=standard({color:0x433d37,metalness:.28,roughness:.44});
+  for(const b of piers.slice(0,2)){
+    box(world,recess,b.width,.072,.017,b.x,.036,entryZ+.003);
+    box(world,bronze,b.width,.008,.022,b.x,.074,entryZ+.003);
+    const innerX=b.x<1 ? galleryLeft : galleryRight;
+    box(world,recess,.015,.072,entryDepth,innerX,.036,entryZ-entryDepth/2);
+    box(world,bronze,.021,.008,entryDepth,innerX,.074,entryZ-entryDepth/2);
+  }
   for(const x of [galleryLeft+.026,galleryRight-.026]){
     box(world,portalFrame,.052,head,.31,x,head/2,entryZ-.365);
   }
   box(world,portalFrame,galleryRight-galleryLeft,.050,.31,(galleryRight+galleryLeft)/2,head-.022,entryZ-.365);
+  for(const side of [-1,1]){
+    const x=side<0?galleryLeft:galleryRight;
+    box(world,bronze,.014,head-.07,.022,x-side*.045,(head-.07)/2,entryZ-.203);
+  }
+  box(world,bronze,galleryRight-galleryLeft-.066,.013,.024,(galleryRight+galleryLeft)/2,head-.045,entryZ-.203);
   // Slabs stop at the recessed service channel. Light sources and their shields
   // are modelled inside the recess instead of drawing bright marks onto the ceiling.
   const start=entryZ-entryDepth+.006,run=start-wallNorth,mid=(start+wallNorth)/2;
@@ -665,23 +762,6 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     normalScale:new T.Vector2(.15,.15),color:0x999180,roughness:.72});
   const ceilingFinish=standard({map:plasterMap,normalMap:plasterNormal,
     normalScale:new T.Vector2(.09,.09),color:0x82786b,roughness:.86});
-  // Diffuse bounce from the recessed lamps and the three illuminated returns.
-  // Keep it local to the passage without adding lights to every gallery material.
-  for(const mat of [vestibuleWalls,passageStone,ceilingFinish]){
-    mat.onBeforeCompile=shader=>{
-      shader.vertexShader="varying vec3 passagePoint;\n"+shader.vertexShader.replace("#include <begin_vertex>",
-        "#include <begin_vertex>\npassagePoint=(modelMatrix*vec4(position,1.)).xyz;");
-      shader.fragmentShader="varying vec3 passagePoint;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",`
-        #include <lights_fragment_end>
-        float h=passagePoint.y;
-        float edges=(.6+.4*smoothstep(.02,.5,h))*(1.-.28*smoothstep(2.55,3.,h));
-        float d=min(distance(passagePoint.xz,vec2(${firstTurn.left},${firstTurn.z-.09})),
-                    distance(passagePoint.xz,vec2(${secondTurn.left},${secondTurn.z-.09})));
-        float spill=(1.-smoothstep(1.06,1.55,abs(h-1.40)))/(1.+12.*d*d);
-        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.825,.66)*(.42*edges+.87*spill);
-      `);
-    };
-  }
   const jambFinish=standard({color:0x34312d,metalness:.41,roughness:.43});
   const pullFinish=standard({color:0xb6a188,metalness:.59,roughness:.33});
   const lightLens=standard({color:0xdec9aa,emissive:0xffdda6,
@@ -773,9 +853,9 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         float highlight=smoothstep(.005,.08,reflected.y)*
           (1.-smoothstep(.015,.13,abs(ceilingHit.x-lightAxis)))*
           step(corridorFar,ceilingHit.z)*step(ceilingHit.z,corridorNear);
-        vec3 coolGlass=mix(vec3(.14,.23,.25),vec3(.35,.41,.40),smoothstep(-.12,.63,reflected.y));
+        vec3 coolGlass=mix(vec3(.065,.11,.098),vec3(.29,.35,.34),smoothstep(-.12,.63,reflected.y));
         vec3 colour=mix(coolGlass,vec3(.95,.80,.58),highlight*.85);
-        gl_FragColor=vec4(colour,.02+.63*fresnel+highlight*.12);
+        gl_FragColor=vec4(colour,.035+.71*fresnel+highlight*.24);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -784,6 +864,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   box(world,jambFinish,doorSpan,.012,.24,doorX,.006,doorZ-.057);
   const corridorDoor=buildCorridorDoor(T,root,{
     glass:glassMat,metal:jambFinish,pull:pullFinish,
+    vestibuleWalls,passageStone,ceilingFinish,box:box.bind(null,world),lightLens,
     frit:material(T.MeshBasicMaterial,{color:0xe5e0d6,transparent:true,opacity:.55,side:T.DoubleSide,depthWrite:false}),
     sensor:material(T.MeshBasicMaterial,{visible:false})
   });
@@ -822,6 +903,8 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
       box(world,bronze,.019,b.top-.10,.055,b.side*(w-b.push-.028),(b.top-.10)/2+.05,z);
     }
     box(world,timberVeneer,b.push+.09,.125,span+.34,innerX,b.top+.010,mid);
+    box(world,recess,.114,.016,span-.04,innerX,b.top-.055,mid);
+    box(world,warmCut,.022,.008,span-.11,innerX,b.top-.065,mid);
     box(world,bronze,.025,.045,span+.32,b.side*(w-b.push-.030),b.top+.073,mid);
   }
 
@@ -885,7 +968,9 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   }
   // High, deeply set west lights admit a grazing band without turning the hall
   // into a second glazed room. The changing sill depth is evident when walking.
-  const westLights=[[westStart+.29,-d+3.28,2.82,3.58],[1.33,westEnd-.34,2.68,3.47]];
+  // The north end now backs onto the solid side wing. Only the garden end
+  // has sky exposure. Its glazing and actual cladding share the same aperture.
+  const westLights=[[d+westWindow.start,d+westWindow.end,westWindow.sill,westWindow.head]];
   let previous=westStart;
   for(const [start,end,sillHeight,gardenHead] of westLights){
     westPanel(previous,start,0,H+.015,.45);
@@ -893,6 +978,11 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     westPanel(start,end,0,sillHeight,.52);
     westPanel(start,end,gardenHead,H+.015,.52);
     windowBand(westWall,-end,-start,sillHeight,gardenHead,2);
+    const pane=new T.Mesh(new T.PlaneGeometry(wide,gardenHead-sillHeight),glassFinish);
+    pane.name="lobby-west-window";
+    pane.rotation.y=Math.PI/2;
+    pane.position.set(-w-.216,(sillHeight+gardenHead)/2,mid);
+    root.add(pane);
     box(westWall,limestone,wide+.025,.045,.57,-mid,sillHeight-.008,-.255);
     for(const side of [-1,1])box(westWall,limestone,.042,gardenHead-sillHeight,.51,-mid+side*(wide/2-.013),(gardenHead+sillHeight)/2,-.25);
     gardenBays.push({low:start,high:end,step:wide/2,sill:sillHeight,head:gardenHead});
@@ -1028,7 +1118,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     lamp.intensity=3.35+3.1*sample.night;
     sky.color.setHex(sample.ambient);
     sky.groundColor.setHex(0xbfb098);
-    sky.intensity=.18+1.46*sample.ambientPower;
+    sky.intensity=.18+1.46*sample.ambientPower+.34*sample.night;
     sun.color.setHex(sample.sun);
     sun.intensity=1.52*sample.sunPower;
     sun.position.fromArray(sample.direction).multiplyScalar(12);

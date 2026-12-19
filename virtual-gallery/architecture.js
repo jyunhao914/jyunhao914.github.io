@@ -1,4 +1,5 @@
 import {roomClimate} from "./room-climate.js?v=garden84";
+import {architecturalTrim,roomFinish} from "./gallery-finish.js?v=flora117";
 import * as T from "./vendor/three.module.js";
 
 // Small versions of the actual registered scans arrive together on a cold visit.
@@ -24,7 +25,7 @@ function loadScanPreview(){
 export function architecture(scene, box, renderer, theme = "", halfWidth = 6, halfDepth = 7, roomHeight, invalidate, design) {
   // Front, rear, window and opposite wall share a plaster finish.
   const palettes = {
-    calligraphy: [0x4b504b, 0x49453f, 0x474b45, 0x656d62],
+    calligraphy: [0x575951, 0x5e5f59, 0x595f5b, 0x646f69],
     ink: [0x34433f, 0x383746, 0x2c3b49, 0x464443],
   };
   const colors = palettes[theme];
@@ -125,10 +126,12 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
   if (["calligraphy", "projection", "main","panorama"].includes(theme)) {
     const study = theme === "calligraphy";
     const theater = theme === "projection";
+    const main=theme==="main" && !design;
+    const fitted=study || main;
     const height = roomHeight ?? (study ? 3.9 : theater ? 3.35 : 5.8);
     const w = halfWidth, l = halfDepth;
     const tones = design ? Array(4).fill(design.tint) : colors || (theater ? [0x3d414b, 0x3c343f, 0x34413e, 0x3d414a] :
-      [0x424a50, 0x47423f, 0x394641, 0x46404a]);
+      main?[0x646563,0x62615d,0x585d5b,0x676661]:[0x424a50, 0x47423f, 0x394641, 0x46404a]);
     const gardenDetail=study ? texture("study-garden-detail.webp",true,1,1,"study-garden-preview.webp") : null;
     const finish=({"木飾面":"wood","石材":"stone"})[design?.wall] || "plaster";
     const plaster = {...surface(finish, 1, 1), roughness: design ? design.rough/100 : .91, normalScale: new T.Vector2(.13,.13)};
@@ -143,9 +146,9 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       }
       return mesh;
     }
-    const floor = facing(box(scene, w*2, .14, l*2, study ? 0xb4aca1 : theater ? 0x7e8083 : 0xb9b6b0, 0, -.07, 0,
+    const floor = facing(box(scene, w*2, .14, l*2, study ? 0xa9a7a3 : theater ? 0x7e8083 : 0xb9b6b0, 0, -.07, 0,
       {...surface(study || design?.floor==="木地板" ? "boards" : "stone", 1, 1), roughness: design? .89-design.reflection*.005 : study ? .54 : .56,
-        normalScale: new T.Vector2(.15,.15)}), study ? 1.7 : 1.5);
+        normalScale: new T.Vector2(.15,.15)}), study ? 1.96 : main ? 4.2 : 1.5);
     const lightBays=Math.max(1,Math.round(l*2/2.95));
     const bayPitch=l*2/lightBays;
     const openingWidth=Math.min(2.30,bayPitch-.32);
@@ -161,7 +164,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     }
     const ceilings=[];
     const roof = (x0,x1,z0,z1) => {
-      ceilings.push(facing(box(scene,x1-x0,.12,z1-z0,study ? 0xb4aea1 : theater ? 0x494b50 : 0x87847d,
+      ceilings.push(facing(box(scene,x1-x0,.12,z1-z0,study ? 0xaca99f : theater ? 0x494b50 : main ? 0xaca799 : 0x87847d,
         (x0+x1)/2,height,(z0+z1)/2,plaster),1.08));
     };
     // The projection room borrows diffuse light through a small frosted rear transom.
@@ -197,6 +200,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       box(scene,w*2-.16,.020,.018,0x1d1c1a,0,.086,side*(l-.069));
     }
     const lampPitch=l*2/Math.max(1,Math.ceil(l*2/4.1));
+    if(fitted)architecturalTrim(T,scene,w,l,height,study,{x:apertureX,z:apertureZ,a:halfPaneX,b:halfPaneZ});
     const leafMask=study ? texture("canopy-light.webp") : null;
     // Broad reflected window light and occlusion at perpendicular surface joins.
     for (const mesh of [floor, ...ceilings, ...walls]) {
@@ -289,12 +293,24 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
             float rail=abs(mod(localPane.y+${halfPaneZ.toFixed(3)}+panePitch*.5,panePitch)-panePitch*.5);
             opening*=.62+.38*smoothstep(.012,penumbra+.02,rail);
             reflectedLight.indirectDiffuse+=diffuseColor.rgb*(vec3(1.,.93,.87)*wash*${design?(design.wash/150).toFixed(3):".44"}+
-              sunRGB*sunLevel*opening*max(0.,dot(worldNormal,sunDir))*1.8);
+              sunRGB*sunLevel*opening*max(0.,dot(worldNormal,sunDir))*${main?".92":"1.8"});
           `}
+          ${fitted?roomFinish({study,w,l,height,wall:!horizontal,ceiling:ceilings.includes(mesh),apertureX,halfPaneX,halfPaneZ,bayPitch,openingWidth}):""}
           `);
+        if(mesh===floor && main){
+          shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`
+            #include <map_fragment>
+            float limestone=dot(sampledDiffuseColor.rgb,vec3(.26,.58,.16));
+            diffuseColor.rgb=vec3(.082,.079,.073)*(.64+.91*limestone);
+          `).replace("#include <tonemapping_fragment>",`
+            // Even the planar reflection falls into shadow along the plinth.
+            gl_FragColor.rgb*=.31+.69*smoothstep(.056,.43,inward);
+            #include <tonemapping_fragment>
+          `);
+        }
         if(mesh!==floor)
           shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",
-            "#include <map_fragment>\n diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*.71,.50);");
+            "#include <map_fragment>\n diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*.71,"+(fitted?".31":".50")+");");
       };
       mesh.material.customProgramCacheKey=()=>theme+"-"+mesh.id;
     }
@@ -789,8 +805,8 @@ function studyWindows(scene, texture, detail, plaster, wood, wallTone, halfWidth
           roomReflection=textureLod(envMap,envMapRotation*corrected,roughnessToMip(.095)).rgb;
         #endif
         float grazes=pow(1.-clamp(abs(sight.x),0.,1.),5.);
-        diffuseColor.a=.095+.88*grazes;
-        outgoingLight=roomReflection*vec3(.96,.99,1.)+vec3(.004,.012,.011);
+        diffuseColor.a=.15+.81*grazes;
+        outgoingLight=roomReflection*vec3(1.06,1.11,1.15)+vec3(.006,.017,.018);
         #include <opaque_fragment>`);
   };
   climate.glass(glass,false);

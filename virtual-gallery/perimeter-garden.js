@@ -58,6 +58,19 @@ export function gardenShade(T,barriers,trees,lamps,beds) {
   const ctx=canvas.getContext("2d",{alpha:false});
   const tex=new T.CanvasTexture(canvas);
   tex.flipY=false;
+  // A small penumbra around several overlapping boughs gives the projected
+  // crown a broken edge. Rotate the stamp independently on every specimen.
+  const crown=document.createElement("canvas");
+  crown.width=crown.height=144;
+  const leaf=crown.getContext("2d");
+  leaf.globalCompositeOperation="lighter";
+  for(let i=0;i<47;i++){
+    const t=i*2.39996,r=48*Math.sqrt(i/47)*(1+.13*Math.cos(t*5));
+    const u=72+r*Math.cos(t),v=72+r*Math.sin(t),s=13+7*Math.cos(t*3.7);
+    const g=leaf.createRadialGradient(u,v,0,u,v,s);
+    g.addColorStop(0,"#00a700");g.addColorStop(.64,"#007700");g.addColorStop(1,"#000000");
+    leaf.fillStyle=g;leaf.fillRect(u-s,v-s,s*2,s*2);
+  }
   const cache={};
   function update([x,y,z]){
     const dx=-x/Math.max(.21,y),dz=-z/Math.max(.21,y);
@@ -94,10 +107,20 @@ export function gardenShade(T,barriers,trees,lamps,beds) {
         for(const width of [.19,.46,.8]){ctx.lineWidth=width;ctx.stroke();}
       }
     }
-    for(const [x,z,r] of beds)glow(x,z,r,r,"#ab0000");
+    for(const [x,z,r,h] of beds){
+      glow(x,z,r,r,h?"#ac0000":"#820000");
+      if(h>.23)glow(x+dx*h*.68,z+dz*h*.68,r*1.1,r*1.1,"#00bf00");
+    }
     for(const [x,z] of lamps){
       glow(x,z,1.26,1.26,"#0000c5");
       glow(x,z,3.8,3.8,"#000046");
+    }
+    // Warm low-level accents on the three specimens and pool banks.
+    // The light field is also sampled by the trunks and shrub canopies.
+    for(const [x,z] of [[10.48,9.31],[-10.66,8.92],[-10.13,14.89],[4.52,4.42],[-4.21,4.46],
+      [9.96,-26.66],[26.28,-26.94],[12.8,14.63]]){
+      glow(x,z,2.32,2.06,"#000092");
+      glow(x,z,4.73,4.44,"#000041");
     }
     // Warm spill from the glazed galleries, including an amber seam beside
     // the illuminated screens. The beds and water receive the same light.
@@ -110,12 +133,18 @@ export function gardenShade(T,barriers,trees,lamps,beds) {
       glow(side*18,-18.75,5,69,"#000026");
       glow(0,side===1?17.5:-55,28,4,"#000022");
     }
+    const slope=Math.hypot(dx,dz),direction=Math.atan2(dz,dx);
     for(const {x,z,radius:r,height:h} of trees){
       if(Math.abs(x)>69 || Math.abs(z+19)>69)continue;
-      glow(x,z,.93,.93,"red");
-      glow(x,z,r*.9,r*.9,"#d50000");
-      glow(x+dx*h*.73,z+dz*h*.73,r*1.35,r*1.35,"#00ff00");
-      glow(x+dx*h*.51,z+dz*h*.51,r,r,"#00d500");
+      glow(x,z,h*.125,h*.125,"red");
+      glow(x,z,r*1.14,r*1.14,"#a90000");
+      const u=x+dx*h*.69,v=z+dz*h*.69;
+      ctx.lineWidth=h*.029;ctx.strokeStyle="#00ae00";
+      ctx.beginPath();ctx.moveTo(x,z);ctx.lineTo(u,v);ctx.stroke();
+      glow(u,v,r*1.17,r*1.17,"#00b300");
+      ctx.save();ctx.translate(u,v);ctx.rotate(direction);
+      ctx.scale(Math.hypot(1,slope*.57),1);ctx.rotate((x+z)*2.4);
+      ctx.drawImage(crown,-r*1.3,-r*1.3,r*2.6,r*2.6);ctx.restore();
     }
     tex.needsUpdate=true;
   }
@@ -208,30 +237,84 @@ export function gardenWalk(T,root,{block,barrier,materials,daylight,textures,sur
   streamGarden(T,root,{materials,daylight,textures,surroundings,rand,d});
 }
 
-function streamGarden(T,root,{materials,daylight,surroundings,rand,d}) {
-  // Wet river pebbles. Slightly irregular scales and roughness make the
-  // exposed bank transition continuously into the stony submerged bed.
-  const bed=new T.MeshStandardMaterial({roughness:.81,emissive:0x442a10,emissiveIntensity:.24});
-  const stones=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),bed,1050);
+function streamGarden(T,root,{materials,textures,daylight,surroundings,rand,d}) {
+  // Sample the mineral grain in garden metres. A separate seed leaves the
+  // woodland and plant layout independent of the texture resolution.
+  const grit=new Uint8Array(128*128);
+  let seed=375;
+  for(let i=0;i<grit.length;i++)grit[i]=(seed=Math.imul(seed,1664525)+1013904223)>>>24;
+  const mineral=new T.DataTexture(grit,128,128,T.RedFormat);
+  mineral.wrapS=mineral.wrapT=T.RepeatWrapping;
+  mineral.magFilter=T.LinearFilter;mineral.minFilter=T.LinearMipmapLinearFilter;
+  mineral.generateMipmaps=true;mineral.needsUpdate=true;textures.push(mineral);
+  const bed=new T.MeshStandardMaterial({roughness:.81});
+  bed.onBeforeCompile=s=>{
+    s.uniforms.mineral={value:mineral};
+    s.uniforms.gardenWeather=daylight.uniforms.gardenWeather;
+    s.uniforms.gardenNight=daylight.uniforms.gardenNight;
+    s.vertexShader="varying vec4 pebble;\n"+s.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
+      pebble=vec4((instanceMatrix*vec4(position,1.)).xyz,position.y);`);
+    s.fragmentShader="varying vec4 pebble;uniform sampler2D mineral;uniform vec4 gardenWeather;uniform float gardenNight;\n"+s.fragmentShader
+      .replace("#include <color_fragment>",`#include <color_fragment>
+        vec2 uvRock=pebble.xz+vec2(.46,-.81)*pebble.y;
+        float layer=texture2D(mineral,uvRock*.086).r;
+        vec2 chipUV=pebble.xz+vec2(-.87,.42)*pebble.y;
+        float chip=texture2D(mineral,chipUV*.41).r;
+        float grit=texture2D(mineral,uvRock*1.49).r;
+        float wet=max(.8*gardenWeather.y,1.-smoothstep(-.278,-.172,pebble.y+.049*(chip-.5)));
+        float lichen=smoothstep(.55,.86,layer*.71+chip*.22+grit*.17)*(1.-wet);
+        float heightShade=.40+.60*smoothstep(-.43,.77,pebble.w);
+        diffuseColor.rgb*=mix(vec3(1.),vec3(.47,.73,.25),lichen)*heightShade
+          *(.24+.49*layer+.43*chip+.56*grit)*(1.-.34*wet);`)
+      .replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
+        roughnessFactor=mix(.72+.25*chip,.22+.26*grit,wet);`)
+      .replace("#include <emissivemap_fragment>",`#include <emissivemap_fragment>
+        totalEmissiveRadiance+=diffuseColor.rgb*vec3(.13,.085,.05)*gardenNight;`);
+  };
+  materials.push(bed);
+  // Flatten, skew and soften the exposed stone shoulders. The smaller
+  // submerged gravel uses one quarter of the bank cobble triangles.
+  function rockBatch(detail,name){
+    const geometry=new T.IcosahedronGeometry(1,detail);
+    const {position,normal}=geometry.attributes;
+    const round=v=>Math.sign(v)*Math.abs(v)**.82;
+    for(let i=0;i<position.count;i++){
+      const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
+      const offset=1+.10*x*z+.055*Math.sin(5*x+2*z)*Math.cos(3*y);
+      position.setXYZ(i,round(x)*offset+.18*y,round(y)*offset*(1-.2*x),round(z)*(1+.18*x));
+      normal.setXYZ(i,x*Math.abs(x)**.18+.09*y*y,y*Math.abs(y)**.18-.18*x,z*Math.abs(z)**.18);
+    }
+    geometry.normalizeNormals();
+    const result=new T.InstancedMesh(geometry,bed,1050);
+    result.count=0;result.name=name;root.add(result);
+    return result;
+  }
+  const gravel=rockBatch(0,"river-pebbles"),bank=rockBatch(1,"river-cobbles");
   const transform=new T.Object3D(),tint=new T.Color();
-  stones.count=0;
+  const shale=[0x94908a,0x716a5d,0x9c9a8f,0x6f7881,0x868276,0x555658,0xa3937c];
+  // Match the two triangles of each 25 cm shoreline cell. The analytic
+  // bowl can sit above the actual ground at a tight bend.
+  function bedHeight(x,z){
+    const a=Math.floor(x*4)/4,b=Math.floor(z*4)/4,s=(x-a)*4,t=(z-b)*4;
+    const u=ground(a+.25,b),v=ground(a,b+.25);
+    return s+t<1?ground(a,b)*(1-s-t)+u*s+v*t:ground(a+.25,b+.25)*(s+t-1)+u*(1-t)+v*(1-s);
+  }
   for(let i=0;i<1050;i++){
     const x=9.8+16.4*rand(),[axis,r]=stream(x);
     const margin=rand()>.41;
     const z=axis+(margin?(rand()<.5?-1:1)*(r+.63-.87*rand()):(rand()*2-1)*r);
     const size=margin?.046+.27*rand()**2:.028+.12*rand();
     if(Math.abs(x-18)<1.34+size*1.44)continue;
-    const y=ground(x,z);
-    transform.position.set(x,y+size*(margin?-.18:.21),z);
-    transform.rotation.set(rand()*.43,rand()*Math.PI,rand()*.27);
-    transform.scale.set(size*1.26,size*(margin?.8:.56),size*(.56+rand()*.34));
+    const y=bedHeight(x,z),stones=margin && size>.117 && y>-.52?bank:gravel;
+    transform.position.set(x,y-size*(margin?.37:.08),z);
+    transform.rotation.set((rand()-.5)*.64,rand()*Math.PI*2,(rand()-.5)*.41);
+    transform.scale.set(size*1.23,size*(margin?.62+.19*Math.sin(i):.50),size*(.6+rand()*.41));
     transform.updateMatrix();
     stones.setMatrixAt(stones.count,transform.matrix);
-    tint.setHex([0x8b806e,0x746c5d,0x9b978a,0x6d685c,0x706e66][i%5]).multiplyScalar((.53+rand()*.6)*(y<-.23?.47:1));
+    tint.setHex(shale[i%shale.length]).multiplyScalar((.7+rand()*.43)*(y<-.46?.74:1));
     stones.setColorAt(stones.count,tint);
     stones.count++;
   }
-  stones.name="river-pebbles";root.add(stones);materials.push(bed);
   const mat=new T.ShaderMaterial({
     transparent:true,depthWrite:false,
     uniforms:{...daylight.uniforms,panorama:{value:surroundings},front:{value:d}},

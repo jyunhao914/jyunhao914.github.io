@@ -1,0 +1,211 @@
+// The cut lawn, wooded banks and stream bed share one surface. Vary the
+// undergrowth at plot, patch and blade scales to avoid repeating sod squares.
+export function groundCover(shader,woodland,depth){
+  shader.uniforms.woodland={value:woodland};
+  shader.fragmentShader="uniform sampler2D woodland;\n"+shader.fragmentShader.replace("#include <map_fragment>",`
+    vec2 bed=groundPoint.xz-vec2(0.,${depth.toFixed(3)});
+    vec3 weights=vec3(.2126,.7152,.0722);
+    mat2 turn=mat2(.819,.574,-.574,.819);
+    float slope=dot(texture2D(map,turn*bed*.049).rgb,weights);
+    float patchiness=dot(texture2D(map,bed*.137+vec2(.07,.34)).rgb,weights);
+    vec2 variation=clamp((vec2(slope,patchiness)-.102)*vec2(20.,16.),-.8,.9);
+    vec2 patchUV=bed*.46;
+    vec3 leaves=texture2D(woodland,turn*patchUV).rgb;
+    vec3 cut=texture2D(map,patchUV*.96).rgb;
+    float grain=clamp(1.+5.8*(dot(cut,weights)-.106)+1.8*(dot(leaves,weights)-.204),.41,1.87);
+    float fertility=clamp(.49+.46*variation.x+.30*variation.y+.15*(grain-1.),0.,1.);
+    vec3 turf=mix(vec3(.173,.177,.063),vec3(.059,.112,.046),fertility);
+    vec3 leafTint=gardenLeaf/max(.02,dot(gardenLeaf,weights));
+    turf=mix(turf,dot(turf,weights)*leafTint,.28);
+    float along=max(abs(bed.x)-20.,max(-bed.y-57.,bed.y-22.));
+    float wild=smoothstep(-2.,9.,along+variation.x*6.+variation.y*3.);
+    vec2 samplePos=bed+vec2(0.,19.);
+    float mulch=texture2D(parkShadows,.5+samplePos/128.).r*(1.-smoothstep(55.,64.,max(abs(samplePos.x),abs(samplePos.y))));
+    float floorMix=clamp(wild*.36+mulch*.78+.21*variation.y-.24*variation.x,0.,1.);
+    turf*=mix(1.,.79+.19*variation.x,wild);
+    vec3 floorColor=leaves*vec3(.39,.52,.36)*mix(1.,.78,wild);
+    turf=mix(turf*grain,floorColor,floorMix);
+    float bank=1.-smoothstep(-.36,-.096,groundPoint.y);
+    turf=mix(turf,vec3(.114,.083,.049)*grain,bank);
+    diffuseColor.rgb=mix(turf,vec3(.67,.72,.71),gardenWeather.z*smoothstep(.47,1.48,grain));
+  `);
+}
+
+// These cutouts are narrow groups of blades, not view-aligned billboards.
+// The root clumps have different lean, density, age and seed formation.
+function bladeMap(T) {
+  const canvas=document.createElement("canvas"),side=128;
+  canvas.width=canvas.height=4*side;
+  const ctx=canvas.getContext("2d");
+  let seed=29837;
+  const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  for(let i=0;i<16;i++){
+    ctx.save();
+    ctx.translate(side*(i%4+.5),side*(1+Math.floor(i/4))-3);
+    const lean=10*(random()-.5);
+    for(let j=0;j<43;j++){
+      const x=(random()-.5)*96,dx=lean+x*.25+(random()-.5)*27;
+      const length=(.43+.57*random())*(1-.31*Math.abs(x)/42)*(i%4===1?95:117);
+      const point=Math.min(60,Math.max(-60,x+dx)),c=x+(point-x)*.33;
+      const l=Math.round(156+random()*94),w=.64+random()*1.01;
+      ctx.fillStyle='rgb('+l+','+l+','+l+')';
+      ctx.beginPath();ctx.moveTo(x-w,0);
+      ctx.quadraticCurveTo(c-w,-length*.68,point,-length);
+      ctx.quadraticCurveTo(c+w,-length*.60,x+w,0);
+      ctx.fill();
+      if(i%4===1 && j<5){
+        ctx.strokeStyle="#d6c195";ctx.lineWidth=1.1;
+        ctx.beginPath();ctx.moveTo(x,0);ctx.quadraticCurveTo(c,-76,point,-108);ctx.stroke();
+        ctx.fillStyle="#ffe3a0";ctx.beginPath();ctx.ellipse(point,-111,1.5,7,(point-x)/72,0,Math.PI*2);ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+  const tex=new T.CanvasTexture(canvas);
+  tex.anisotropy=2;return tex;
+}
+
+function grassMaterial(T,atlas,daylight,parkShadows,canopy,reach){
+  const m=new T.MeshStandardMaterial({map:atlas,roughness:1,side:T.DoubleSide,alphaTest:.38});
+  m.onBeforeCompile=s=>{
+    Object.assign(s.uniforms,daylight.uniforms,{parkShadows,leafLight:{value:canopy}});
+    s.vertexShader=`
+      attribute vec4 clump,straw;
+      uniform vec4 parkWind;
+      uniform sampler2D parkShadows,leafLight;
+      uniform vec3 gardenRay,gardenLeaf;
+      uniform float gardenSunPower;
+      varying vec3 bladeTint,plotShade;
+      `+s.vertexShader
+      .replace("#include <uv_vertex>",`#include <uv_vertex>
+        vMapUv=(uv+vec2(mod(straw.y,4.),floor(straw.y*.25)))*.25;
+      `)
+      .replace("#include <begin_vertex>",`
+        vec3 base=clump.xyz;
+        vec3 centre=(modelMatrix*vec4(base,1.)).xyz;
+        float radius=${reach.toFixed(2)}*(.68+.32*fract(straw.x*1.2));
+        float factor=1.-smoothstep(radius*.36,radius,distance(cameraPosition,centre));
+        vec2 axis=vec2(cos(straw.x),sin(straw.x));
+        float sway=sin(dot(parkWind.xy,base.xz)*1.65-parkWind.w*2.63);
+        vec2 breeze=(.056+.112*sway)*parkWind.xy*parkWind.z;
+        float blade=position.y,scale=clump.w*factor;
+        vec2 tip=scale*(blade*breeze+vec2(-axis.y,axis.x)*
+          (straw.z*position.z+blade*(straw.z*.63+position.x*.55)));
+        vec3 transformed=base;
+        transformed.xz+=axis*(position.x*scale*2.54)+tip;
+        transformed.y+=blade*scale-.009;
+        vec3 field=texture2D(parkShadows,.5+(base.xz+vec2(0.,19.))/128.).rgb;
+        vec2 sun=base.xz+gardenRay.xz/max(.15,gardenRay.y)*6.8;
+        float through=texture2D(leafLight,vec2(.067*sun.x+.031*sun.y+.39,.082*sun.y-.021*sun.x+.17)).r;
+        plotShade=vec3(field.r,field.g*(1.-.30*through)*gardenSunPower,field.b);
+        vec3 green=mix(vec3(.083,.126,.055),vec3(.172,.197,.071),straw.w);
+        bladeTint=mix(green,green*gardenLeaf/max(.025,dot(gardenLeaf,vec3(.21,.72,.07))),.26)
+          *mix(1.17,1.86,blade)*(.86+.28*fract(straw.x*4.2));
+      `);
+    s.fragmentShader="varying vec3 bladeTint,plotShade;uniform vec4 gardenWeather;uniform float gardenNight;\n"+s.fragmentShader
+      .replace("#include <map_fragment>",`#include <map_fragment>
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.75),.34)*mix(bladeTint,vec3(.6,.62,.55),gardenWeather.z*.8);
+      `)
+      .replace("#include <normal_fragment_maps>",`
+        normal=normalize(mat3(viewMatrix)*vec3(.06,1.,.04));
+      `)
+      .replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
+        reflectedLight.directSpecular=reflectedLight.indirectSpecular=vec3(0.);
+        reflectedLight.directDiffuse*=(1.-plotShade.y)*(1.-plotShade.x*.58);
+        reflectedLight.indirectDiffuse*=(1.-.72*plotShade.x)*(1.-.33*plotShade.y);
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*gardenNight*
+          (vec3(.073,.115,.17)+vec3(1.,.61,.31)*plotShade.b*1.31)*(1.-.34*plotShade.x);
+      `);
+  };
+  return m;
+}
+
+// Interpolate the actual two triangles of each lawn cell. The procedural
+// soil height between vertices can differ by several centimetres on slopes.
+function lawnSurface(turf){
+  const {widthSegments:n,heightSegments:m}=turf.parameters;
+  const point=turf.attributes.position,stride=n+1;
+  function interval(v,axis){
+    let lo=0,hi=axis.length-1;
+    while(hi>lo+1){const k=(lo+hi)>>1;if(axis[k]>v)hi=k;else lo=k;}
+    return lo;
+  }
+  const xs=Array.from({length:stride},(_,i)=>point.getX(i));
+  const zs=Array.from({length:m+1},(_,i)=>point.getZ(stride*i));
+  return (x,z)=>{
+    const i=interval(x,xs),j=interval(z,zs),k=i+stride*j;
+    const u=(x-xs[i])/(xs[i+1]-xs[i]),v=(z-zs[j])/(zs[j+1]-zs[j]);
+    const b=point.getY(k+stride),c=point.getY(k+1);
+    return u+v<=1?point.getY(k)*(1-u-v)+b*v+c*u:
+      point.getY(k+stride+1)*(u+v-1)+b*(1-u)+c*(1-v);
+  };
+}
+
+// A fixed pool of small plots follows a visitor. Each plot is seeded by
+// its garden coordinates, so looking away or revisiting never resows it.
+export function meadow(T,root,{materials,textures,daylight,parkShadows,canopy,pathCenter,pathWidth,barriers,turf}){
+  const phone=matchMedia("(pointer:coarse)").matches;
+  const size=phone?5:6,reach=size*2,density=phone?7:9,rows=size*density;
+  const atlas=bladeMap(T),m=grassMaterial(T,atlas,daylight,parkShadows,canopy,reach);
+  materials.push(m);textures.push(atlas);
+  const sample=lawnSurface(turf),plots=[],group=new T.Group();
+  group.name="nearby-grasses";root.add(group);
+  function plot(){
+    const g=new T.InstancedBufferGeometry();
+    g.setAttribute("position",new T.Float32BufferAttribute([-.5,0,0,-.5,1,0,0,0,.43,0,1,.43,.5,0,0,.5,1,0],3));
+    g.setAttribute("uv",new T.Float32BufferAttribute([0,0,0,1,.5,0,.5,1,1,0,1,1],2));
+    g.setAttribute("normal",new T.Float32BufferAttribute(Array(6).fill([0,1,0]).flat(),3));
+    g.setIndex([0,1,2,2,1,3,2,3,4,4,3,5]);
+    for(const name of ["clump","straw"])
+      g.setAttribute(name,new T.InstancedBufferAttribute(new Float32Array(rows*rows*4),4).setUsage(T.DynamicDrawUsage));
+    g.boundingSphere=new T.Sphere(new T.Vector3(),size*.82);
+    const obj=new T.Mesh(g,m);
+    obj.userData.decorative=true;
+    obj.raycast=()=>{};
+    group.add(obj);return obj;
+  }
+  function sow(obj,i,j){
+    const {geometry:g}=obj,{clump,straw}=g.attributes;
+    const minX=i*size,minZ=j*size;
+    const blocks=barriers.filter(b=>Math.abs(b.x-minX-size*.5)<(b.width+size)*.5+.1 &&
+      Math.abs(b.z-minZ-size*.5)<(b.depth+size)*.5+.1);
+    let count=0,seed=(Math.imul(i,19349663)^Math.imul(j,73856093)^23571)>>>0;
+    const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+    for(let a=0;a<rows;a++)for(let b=0;b<rows;b++){
+      const x=minX+(a+rand())/density,z=minZ+(b+rand())/density;
+      const curve=Math.hypot(Math.max(0,Math.abs(x)-15),Math.max(0,z-14.5,-52-z));
+      const border=Math.min(Math.abs(curve-3)-1.29,z>0?Math.abs(x-pathCenter(z))-pathWidth(z)*.5:100);
+      if(border<.033 || (z<=0 && z> -12 && Math.abs(x)<7.5))continue;
+      const h=sample(x,z);
+      if(h<-.22 || blocks.some(o=>Math.abs(x-o.x)<o.width*.5+.045 && Math.abs(z-o.z)<o.depth*.5+.045))continue;
+      const forest=T.MathUtils.smoothstep(Math.max(Math.abs(x)-19,z-19,-z-56),0,6);
+      const clumps=.5+.23*Math.cos(2.14*x+1.3*z)+.16*Math.sin(1.78*z-3.27*x)+.11*Math.cos(8.7*x+3.41*z);
+      if(rand()<.04+.35*forest+.13*(1-clumps))continue;
+      const cut=T.MathUtils.smoothstep(border,0,.74);
+      const length=(.074+.029*clumps+.055*forest)*(.75+rand()*.78)*(.62+.38*cut);
+      const type=rand()<.037?1:2+Math.floor(rand()*2);
+      clump.setXYZW(count,x,h,z,length);
+      straw.setXYZW(count,rand()*Math.PI*2,Math.floor(rand()*4)*4+(rand()<.3?0:type),
+        (rand()-.5)*1.62,rand()*.56+clumps*.37);
+      count++;
+    }
+    clump.needsUpdate=straw.needsUpdate=true;
+    g.boundingSphere.center.set(minX+size*.5,0,minZ+size*.5);
+    g.instanceCount=count;obj.visible=count>0;
+  }
+  let px,pz;
+  return camera=>{
+    const x=camera.x,z=camera.z-root.position.z;
+    group.visible=camera.y<reach && !(z< -2 && Math.abs(x)<7);
+    if(!group.visible)return;
+    const cx=Math.floor(x/size),cz=Math.floor(z/size);
+    if(px===cx && pz===cz)return;
+    px=cx;pz=cz;
+    for(let i=cx-2;i<=cx+2;i++)for(let j=cz-2;j<=cz+2;j++){
+      const key=((i%5+5)%5)*5+(j%5+5)%5;
+      const o=plots[key]??=plot();
+      if(o.userData.i===i && o.userData.j===j)continue;
+      o.userData.i=i;o.userData.j=j;sow(o,i,j);
+    }
+  };
+}

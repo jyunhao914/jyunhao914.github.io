@@ -66,6 +66,10 @@ Garden lawn: Grass Ground by Charlotte Baglioni, Poly Haven.
 https://polyhaven.com/a/grass_ground
 CC0 1.0 Universal. garden-grass.webp is a 768 px diffuse-map derivative.
 
+Woodland ground cover: Leafy Grass by Charlotte Baglioni, Poly Haven.
+https://polyhaven.com/a/leafy_grass
+CC0 1.0 Universal. woodland-floor.webp is the 1K diffuse map in WebP format.
+
 Polished reception floor: Granite Tile by Charlotte Baglioni, Poly Haven.
 https://polyhaven.com/a/granite_tile
 CC0 1.0 Universal. reception-granite-color.webp is a black-graded derivative of

@@ -1,4 +1,4 @@
-import {stairs} from "./lobby-stairs.js?v=stairs115";
+import {stairs} from "./lobby-stairs.js?v=flora117";
 // Finished wall faces, door track and stone reveals in lobby coordinates.
 // Shared by the architecture, visitor routes and curatorial wall layout.
 const wallNorth=-9.90, exterior=wallNorth-.39;
@@ -40,10 +40,96 @@ export function corridorObstacles(halfWidth){
   ];
 }
 
+// Light the side walls from the recessed picture lights, leaving the two
+// stone portals dimmer so the next bay remains visible through the glass.
+function passageLighting({vestibuleWalls,passageStone,ceilingFinish,pull}){
+  const {firstTurn,secondTurn,farLeft,farRight,nearHead,farHead,doorZ,vestibuleBack}=corridor;
+  for(const finish of [vestibuleWalls,passageStone,ceilingFinish]){
+    finish.customProgramCacheKey=()=>"passage-"+finish.uuid;
+    finish.onBeforeCompile=shader=>{
+      shader.vertexShader="varying vec3 passagePoint;\n"+shader.vertexShader.replace("#include <begin_vertex>",
+        "#include <begin_vertex>\npassagePoint=(modelMatrix*vec4(position,1.)).xyz;");
+      shader.fragmentShader="varying vec3 passagePoint;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",`
+        #include <lights_fragment_end>
+        vec3 p=passagePoint;
+        bool tail=p.z<${secondTurn.z-.1};
+        float head=tail?${farHead}:${nearHead};
+        float flank=tail?min(p.x-${farLeft},${farRight}-p.x):min(p.x-${doorLeft},${doorRight}-p.x);
+        float piers=min(abs(p.z - (${firstTurn.z}))-${firstTurn.depth/2},abs(p.z - (${secondTurn.z}))-${secondTurn.depth/2});
+        float end=min(${doorZ}-p.z,p.z - (${vestibuleBack}));
+        float corner=min(end,piers);
+        float d=min(distance(p.xz,vec2(${firstTurn.left},${firstTurn.z-.09})),
+                    distance(p.xz,vec2(${secondTurn.left},${secondTurn.z-.09})));
+        float spill=(1.-smoothstep(.84,1.52,abs(p.y-1.36)))/(1.+19.*d*d);
+        float ao=(.46+.54*smoothstep(.035,.46,p.y))*(.67+.33*smoothstep(0.,.56,max(flank,corner)));
+        float shine=.31+1.22*spill;
+        ${finish===vestibuleWalls?`
+          float lamp=clamp(floor((${doorZ}-.17-p.z)/2.30),0.,2.);
+          float lateral=abs(${doorZ}-p.z-1.32-2.30*lamp);
+          float aperture=.29+.43*clamp(2.46-p.y,.0,2.);
+          float soft=exp(-1.62*lateral*lateral/(aperture*aperture));
+          float cut=1.-smoothstep(1.88,2.72,p.y+.68*lateral*lateral);
+          float bounce=exp(-5.2*abs(head-.09-p.y));
+          shine+=1.24*soft*cut*smoothstep(.0,1.57,p.y)+.43*bounce;
+          ao*=.60+.40*smoothstep(.0,.33,head-p.y);
+        `:finish===passageStone?`
+          vec3 axis=abs(inverseTransformDirection(normal,viewMatrix));
+          vec2 u=vec2(axis.x>.8 ? p.z : p.x,p.y);
+          vec2 joint=vec2(1.36,.88);
+          vec2 gap=abs(mod(u+.5*joint,joint)-.5*joint);
+          vec2 pix=max(vec2(.0001),fwidth(u));
+          vec2 line=(1.-smoothstep(vec2(.0),vec2(.002)+pix,gap))*min(vec2(1.),.004/pix);
+          ao*=1.-.45*max(line.x,line.y);
+          ao*=.62+.38*smoothstep(.0,.49,head-p.y);
+          shine+=.31*exp(-abs(p.y-1.87)*1.3);
+        `:`
+          float track=p.z>${firstTurn.z+.22} ? ${(doorLeft+doorRight)/2-.33} : (tail?3.82:${(doorLeft+doorRight)/2+.18});
+          ao=.48+.52*smoothstep(.0,.42,min(flank,corner));
+          ao*=.74+.26*smoothstep(.066,.24,abs(p.x-track));
+          shine+=.18+.31*exp(-2.5*abs(flank-.42));
+        `}
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.92,.79)*shine;
+        reflectedLight.indirectDiffuse*=ao;
+        reflectedLight.directDiffuse*=ao;
+      `);
+    };
+  }
+  pull.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace("#include <lights_fragment_end>",`
+      #include <lights_fragment_end>
+      vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+      float streak=exp(-48.*(ray.x+.27)*(ray.x+.27))+.34*exp(-38.*(ray.x-.7)*(ray.x-.7));
+      reflectedLight.indirectSpecular+=vec3(1.,.77,.5)*(.055+.46*streak+.095*smoothstep(-.8,.9,ray.y));
+    `);
+  };
+}
+
 // A pair of motorised leaves on a separate track from the fixed sidelights.
 // Keep the frame, safety bands and pulls attached to their respective panes.
-export function buildCorridorDoor(T,root,{glass,metal,pull,frit,sensor}){
+export function buildCorridorDoor(T,root,options){
+  const {glass,metal,pull,frit,sensor,box,lightLens}=options;
+  passageLighting(options);
   const {doorZ,doorX,doorLeft,doorRight,doorHead,leafWidth,travel}=corridor;
+  if(box){
+    // Slim wall washer trims and recessed lenses sit inside the soffit.
+    const {firstTurn,nearHead}=corridor;
+    for(const side of [-1,1]){
+      const wall=side<0?doorLeft:doorRight;
+      const length=doorZ-firstTurn.z-firstTurn.depth/2;
+      box(metal,.028,.020,length,wall-side*.014,nearHead-.010,doorZ-length/2);
+      box(pull,.009,.008,length,wall-side*.013,.064,doorZ-length/2);
+      for(let n=0;n<3;n++){
+        const x=wall-side*.685,z=doorZ-1.32-2.30*n;
+        box(metal,.090,.018,.23,x,nearHead-.009,z);
+        box(lightLens,.044,.003,.153,x-side*.008,nearHead-.019,z);
+      }
+      box(pull,.007,doorHead-.09,.007,doorX+side*(leafWidth+.013),doorHead/2,doorZ-.109);
+      box(pull,.006,doorHead-.10,.008,wall-side*.033,doorHead/2,doorZ-.109);
+    }
+    for(const z of [doorZ+.048,doorZ-.041,doorZ-.148])
+      box(pull,doorRight-doorLeft,.004,.009,doorX,.013,z);
+    box(pull,doorRight-doorLeft,.010,.007,doorX,doorHead-.062,doorZ+.069);
+  }
   const assembly=new T.Group();
   assembly.name="lobby-corridor-door";
   assembly.position.set(doorX,0,doorZ);
@@ -72,6 +158,7 @@ export function buildCorridorDoor(T,root,{glass,metal,pull,frit,sensor}){
     for(const x of [.008,leafWidth-.008])
       part(leaf,new T.BoxGeometry(.016,doorHead-.04,.04),metal,side*x,doorHead/2);
     part(leaf,new T.BoxGeometry(leafWidth,.031,.045),metal,side*leafWidth/2,.04);
+    part(leaf,new T.BoxGeometry(leafWidth,.006,.007),pull,side*leafWidth/2,.050,.024);
     for(const z of [-.078,.078])
       part(leaf,new T.CapsuleGeometry(.014,.41,4,10),pull,side*.115,1.09,z);
     for(const y of [.935,1.245])

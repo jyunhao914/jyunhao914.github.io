@@ -1,16 +1,17 @@
 import {hangLobby} from "./lobby-art.js?v=stairs115";
 import {wallPoint} from "./lobby-walls.js?v=stairs115";
-import {corridor} from "./lobby-corridor.js?v=stairs115";
-import {stairs,floorAt} from "./lobby-stairs.js?v=stairs115";
+import {corridor} from "./lobby-corridor.js?v=flora117";
+import {stairs,floorAt} from "./lobby-stairs.js?v=flora117";
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=move109";
 import {elevationKeys,keyboardPace,preferences} from "./visitor-controls.js?v=studio112";
 import {footsteps} from "./soundscape.js?v=museum98";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=orbit116";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=flora117";
 import {gardenTour} from "./garden-tour.js?v=orbit116";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=stairs115";
-import { buildLobby } from "./lobby-interior.js?v=orbit116";
+import { buildLobby } from "./lobby-interior.js?v=flora117";
+import {westWindow} from "./pavilion-envelope.js?v=flora117";
 
 import {gardenLighting} from "./garden-lighting.js?v=garden84";
 import {museumPassage,passageGaze,receptionView,outsidePath} from "./entrance-walk.js?v=orbit116";
@@ -34,6 +35,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   const clearRadius = .16, opening = mainDoor.width/2-clearRadius;
   const scene = new T.Scene();
   scene.background=new T.Color(0xc5ddec);
+  const reflectionBacking=new T.Color(0x211e1b);
   scene.fog=new T.FogExp2(0xc5ddec,0);
   const camera = new T.PerspectiveCamera(61, 1, .06, 460);
   camera.rotation.order = "YXZ";
@@ -53,6 +55,9 @@ export function createLobby(host, doors, onEnter, options = {}) {
   const opaqueMeshes=[],intersectionPoint=new T.Vector3(),obstructions=[];
   const visibleSpace=new T.Frustum(),viewProjection=new T.Matrix4();
   const southGlazing=new T.Box3(new T.Vector3(-5.7,0,mainDoor.z-.34),new T.Vector3(5.7,3.9,mainDoor.z+.2));
+  const westGlazing=new T.Box3(
+    new T.Vector3(-plan.halfWidth-.45,westWindow.sill,mainDoor.z+westWindow.start),
+    new T.Vector3(-plan.halfWidth,westWindow.head,mainDoor.z+westWindow.end));
   let floorReflection, unsubscribeLight, weatherTimer, floorTargets, stairSigns, destinationRing;
   let outdoorFog=0;
   let daylight,tour;
@@ -517,12 +522,21 @@ export function createLobby(host, doors, onEnter, options = {}) {
       visibleSpace.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
       // The side and rear galleries have opaque inner walls. Avoid drawing
       // the entire estate twice (including the floor mirror) behind them.
-      grounds.root.visible=zone==="grounds" || visibleSpace.intersectsBox(southGlazing);
+      grounds.root.visible=zone==="grounds" || (camera.position.z>corridor.doorZ &&
+        (visibleSpace.intersectsBox(southGlazing) || visibleSpace.intersectsBox(westGlazing)));
       artwork?.frame(camera);
       editView?.draw();
       const level=camera.position.z<stairs.start-(stairs.start-stairs.top)/2 && camera.position.y>stairs.rise ? stairs.rise : 0;
       const seeLobby=zone==="lobby" || (!tour?.active && camera.position.z>mainDoor.z && Math.abs(camera.position.x)<12);
-      floorReflection?.render(camera,seeLobby && visibleSpace.intersectsObject(interior.reflectionFloor),now,level);
+      // Mirror filtering otherwise pulls the sky through the base of walls.
+      // Keep the real garden in the reflection when facing the glazed entry.
+      const sky=scene.background,hasDome=interior.garden.visible;
+      if(!grounds.root.visible || level>0){
+        interior.garden.visible=false;
+        scene.background=reflectionBacking;
+      }
+      try{floorReflection?.render(camera,seeLobby && visibleSpace.intersectsObject(interior.reflectionFloor),now,level);}
+      finally{interior.garden.visible=hasDome;scene.background=sky;}
       if(!editView && !tour?.air)footsteps(camera.position,zone,mainDoor.z);
       renderer.render(scene,camera);
       if(openingFrame && (skyReady || interior.panorama.userData.loadFailed || approach || drag?.moved || keys.size || joy?.lengthSq() || zone==="lobby")){

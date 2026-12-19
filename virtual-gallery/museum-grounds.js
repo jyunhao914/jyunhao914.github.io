@@ -1,10 +1,11 @@
-import {buildEnvelope} from "./pavilion-envelope.js?v=orbit116";
-import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=orbit116";
-import {buildGrove} from "./grove.js?v=orbit116";
-import {buildSculptures} from "./sculpture-garden.js?v=orbit116";
+import {buildEnvelope} from "./pavilion-envelope.js?v=flora117";
+import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=flora117";
+import {buildGrove} from "./grove.js?v=flora117";
+import {meadow,groundCover} from "./living-lawn.js?v=flora117";
+import {buildSculptures} from "./sculpture-garden.js?v=flora117";
 import {gardenDoors} from "./entrance-doors.js?v=museum98";
-import {parkTrees,parkBirds} from "./park-life.js?v=museum98";
-import {plantGarden,plantBanks} from "./forecourt.js?v=orbit116";
+import {parkTrees,parkBirds} from "./park-life.js?v=flora117";
+import {plantBanks} from "./forecourt.js?v=flora117";
 import {gardenWeather} from "./garden-weather.js?v=museum98";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
 import {waterMaterial} from "./museum-water.js?v=garden84";
@@ -46,6 +47,8 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
   const fascia=material({color:0x44413a,metalness:.22,roughness:.57});
   const dark=material({color:0x55594d});
   const lawn=material({color:0x94a36a,map:texture("garden-grass.webp",true)});
+  const woodland=texture("woodland-floor.webp",true);
+  lawn.map.anisotropy=8;
   function batch(m) {
     if(!batches.has(m))batches.set(m,{p:[],n:[],uv:[],color:[],idx:[]});
     return batches.get(m);
@@ -95,23 +98,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
           float pour=.013*sin(floor(grainUV.y/1.54)*15.8+2.);
           diffuseColor.rgb=vec3(.59,.57,.50)*(.69+.38*smoothstep(.10,.66,mineral)+pour-.34*hole-.13*(1.-smoothstep(.002,.010,castJoint)));`);
       }
-      if(m===lawn) {
-        s.fragmentShader=s.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
-          float grassValue=dot(sampledDiffuseColor.rgb,vec3(.2126,.7152,.0722));
-          // A second, rotated sample changes the distribution of dry and cool
-          // turf over several metres without tying the pattern to the sunlight.
-          vec2 soilUV=mat2(.83,.56,-.56,.83)*vMapUv*.239;
-          float soil=dot(texture2D(map,soilUV).rgb,vec3(.2126,.7152,.0722));
-          float moisture=smoothstep(.026,.37,grassValue)*.78+.22*smoothstep(.035,.34,soil);
-          vec3 turf=mix(vec3(.045,.075,.027),vec3(.29,.32,.135),moisture);
-          vec3 foliage=gardenLeaf/max(.02,dot(gardenLeaf,vec3(.2126,.7152,.0722)));
-          turf=mix(turf,foliage*dot(turf,vec3(.2126,.7152,.0722)),.41)*1.26;
-          // Water-saturated loam and flecks of gravel where the turf gives
-          // way to the cut banks, including the bottom of the stream.
-          float moistSoil=1.-smoothstep(-.32,-.08,groundPoint.y);
-          turf=mix(turf,vec3(.18,.14,.105)*(.36+.66*moisture),moistSoil);
-          diffuseColor.rgb=mix(turf,vec3(.67,.72,.71),gardenWeather.z*smoothstep(.09,.57,grassValue));`);
-      }
+      if(m===lawn)groundCover(s,woodland,d);
       const wetStone=m===pale || m===concrete || m===ashlar;
       s.fragmentShader=(wetStone?gardenShader:gardenUniformGLSL)+"varying vec3 groundPoint;uniform sampler2D leafLight,gardenSurroundings,parkShadows;\n"+s.fragmentShader.replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
         vec3 p=groundPoint-vec3(0.,0.,${d.toFixed(3)});
@@ -133,10 +120,9 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
           float canopyRadius=min(distance(atLeaves,eastTree),distance(atLeaves,westTree));
           groundAO*=.21+.79*smoothstep(.21,1.87,trunk);
           leafShade*=1.-(1.-smoothstep(2.57,4.54,canopyRadius))*(1.-crown*.56)*.62*gardenSunPower;
-          float sunPatches=texture2D(leafLight,vec2(.072*p.x-.032*p.z+.07,.09*p.z+.05*p.x+.12)-.087*gust).r;
-          float edge=max(abs(p.x)-15.,-52.-p.z);
-          float grove=max(smoothstep(3.,10.,p.z),smoothstep(3.,9.,edge))*smoothstep(.21,.92,gardenSunPower);
-          diffuseColor.rgb*=groundAO*mix(1.,.66+1.17*sunPatches,grove);
+          // StandardMaterial has already integrated diffuse colour at this point.
+          reflectedLight.indirectDiffuse*=mix(.54,1.,groundAO);
+          reflectedLight.directDiffuse*=mix(.73,1.,groundAO);
         `:""}
         ${m===lawn||m===pale||m===concrete||m===timber?`
           if(${m===lawn?"true":"p.y<.05"}){
@@ -331,7 +317,8 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
   // Paired slab walls frame the recess. The porch and threshold are level.
   for(const side of [-1,1]){
     const x=side*5.29;
-    block(dark,x,1.81,1.68,.50,3.62,3.20);
+    // Recess the core behind both faces of the stone and its open joints.
+    block(dark,x,1.81,1.68,.50,3.62,3.15);
     for(let i=0;i<5;i++)for(let j=0;j<2;j++){
       block(ashlar,x,.36+i*.72,.881+j*1.61,.54,.71,1.602,.97+.055*rand());
     }
@@ -366,19 +353,20 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
   materials.push(waterMat);
   const water=new T.Mesh(new T.PlaneGeometry(poolW-.13,poolD-.13),waterMat);
   water.name="garden-reflecting-pool";water.rotation.x=-Math.PI/2;water.position.set(poolX,.047,poolZ);root.add(water);
-  plantGarden(T,root,materials,daylight,rand);
-  parkTrees(T,root,materials,daylight,rand,barrier);
+  parkTrees(T,root,materials,daylight,parkShadows,barrier);
   const birds=parkBirds(T,root,materials,daylight);
   const trees=[{x:11.05,z:8.85,height:8,radius:4},{x:-11.42,z:9.36,height:8,radius:4},{x:-10.15,z:15.64,height:5.8,radius:2.6}];
   const lamps=[];
   buildEnvelope(T,root,{w,d,block,barrier,materials,daylight,surroundings,ashlar,concrete,exposed,pale,timber,bronze,dark,fascia,lampLens,rand});
   gardenWalk(T,root,{block,barrier,materials,daylight,textures,surroundings,rand,
     timber,pale,bronze,ashlar,dark,lampLens,d,batch,lamps});
-  buildGrove(T,root,{materials,textures,daylight,rand,barrier,ground,trees});
+  buildGrove(T,root,{materials,textures,daylight,parkShadows,barrier,ground,trees});
   const gardenLife=buildSculptures(T,root,{materials,textures,daylight,barrier,ground});
-  const beds=plantBanks(T,root,materials,daylight,ground,trees,parkShadows);
+  const beds=plantBanks(T,root,materials,daylight,ground,trees,parkShadows,textures,barriers);
   const shadows=gardenShade(T,barriers,trees,lamps,beds);
   parkShadows.value=shadows.tex;textures.push(shadows.tex);
+  const moveMeadow=meadow(T,root,{materials,textures,daylight,parkShadows,canopy,
+    pathCenter,pathWidth,barriers,turf});
   // Use a single unobstructed plane for timber deck picking. Otherwise the
   // rest of the timber batch would make wooden walls floor destinations.
   const deck=new T.Mesh(new T.PlaneGeometry(2.4,7.22),new T.MeshBasicMaterial({visible:false}));
@@ -417,6 +405,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
     const dry=targetMoisture<moisture.value;
     moisture.value+=(targetMoisture-moisture.value)*(1-Math.exp(-delta/(dry?52:3.2)));
     const moving=gardenLife?.(position,now,reduced);
+    moveMeadow(position);
     return entrance.frame(position,d,now,reduced) || moving;
   },setDaylight(sample){
     shadows.update(sample.direction);

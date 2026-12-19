@@ -16,6 +16,7 @@ try{
     T.Scene.prototype.onAfterRender=function(renderer,scene,camera){
       after.apply(this,arguments);
       if(renderer.getRenderTarget() || renderer.domElement.parentElement?.id!=="lobbyStage")return;
+      window.gardenScene=scene;
       const {x,y,z}=camera.position,stage=document.getElementById("lobbyStage");
       window.outside={x,y,z,mode:stage.dataset.tour,zone:stage.parentElement.dataset.zone,frame:(window.outside?.frame||0)+1};
     };
@@ -28,10 +29,11 @@ try{
     if(mobile)await btn.tap();else await btn.click();
     await page.waitForFunction(f=>window.outside.frame>f,(await pose()).frame);
   }
-  await page.goto(base+"?view=air&v=orbit116",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?view=air&v=flora117",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.outside?.mode==="air" && !document.querySelector(".garden-opening"));
   const start=await pose();
   assert(start.y>20);
+  assert.equal(await page.evaluate(()=>gardenScene.getObjectByName("nearby-grasses")?.visible),false);
   assert(!await page.locator("#lobbyEnterDoor").isVisible());
   await click("next");
   assert(distance(start,await pose())>16);
@@ -52,6 +54,11 @@ try{
   await click("exit");
   const ground=await pose();
   assert(Math.abs(ground.y-1.60)<.01 && ground.zone==="grounds");
+  assert(await page.evaluate(()=>{
+    const grass=gardenScene.getObjectByName("nearby-grasses");
+    return grass.visible && grass.children.some(plot=>plot.visible && plot.geometry.instanceCount>0)
+      && grass.children.every(plot=>plot.userData.decorative);
+  }),"ground cover restored after orbit");
   await click("air");
   await page.keyboard.press("Escape");
   await page.waitForFunction(()=>!window.outside.mode);
@@ -73,6 +80,19 @@ try{
   await page.waitForFunction(()=>window.outside.zone==="lobby" && !document.querySelector(".portal-walking"));
   const reception=await pose();
   assert(Math.abs(reception.x)<3 && reception.z<5.9 && reception.z>0);
+  // Check through both panes from inside. An opaque cladding sheet used to
+  // fill the opening completely whenever the garden was also being drawn.
+  assert(await page.evaluate(async base=>{
+    const {Raycaster,Vector3}=await import(new URL("vendor/three.module.js",base));
+    const from=new Vector3(-2.3,1.6,2);
+    return [2.99,4.13].every(z=>{
+      const dir=new Vector3(-5.7,3.12,z).sub(from).normalize();
+      const through=new Raycaster(from,dir,0,4.96).intersectObjects(gardenScene.children)
+        .filter(h=>h.object.visible && h.object.material.visible);
+      return through.some(h=>h.object.name==="lobby-west-window") &&
+        through.every(h=>h.object.material.transparent);
+    });
+  },base),"west clerestory opens onto the grounds");
   assert(!await key("air").isVisible());
   assert.deepEqual(errors,[]);
   console.log("PASS",engine,"ten stops, walk from rear garden to lobby");
