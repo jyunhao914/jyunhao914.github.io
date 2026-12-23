@@ -2,10 +2,10 @@
 // picture rail, suspended track and works, even on a very long exhibition wall.
 export function architecturalTrim(T,scene,w,l,h,study,aperture){
   const batches=new Map(),matrix=new T.Matrix4();
-  const bronze={color:0x827059,roughness:.39,metalness:.56};
+  const bronze={color:0xab9272,roughness:.33,metalness:.60};
   const slot={color:0x302d2b,roughness:.7,metalness:.22};
-  const lip={color:study?0xae9e85:0x9c9589,roughness:.79};
-  const lamp={color:0xe0d5ba,roughness:.85,emissive:0xffdab0,emissiveIntensity:1.57};
+  const lip={color:study?0xc9b79b:0xb3ad9d,roughness:.79,emissive:0xc2b5a1,emissiveIntensity:.12};
+  const lamp={color:0xe0d5ba,roughness:.85,emissive:0xffdab0,emissiveIntensity:2.4};
   function block(m,x,y,z,a,b,c){
     if(!batches.has(m))batches.set(m,[]);
     batches.get(m).push([x,y,z,a,b,c]);
@@ -18,8 +18,12 @@ export function architecturalTrim(T,scene,w,l,h,study,aperture){
       else block(m,d,y,offset,width,height,halfLength*2);
     }
     // A proud cap over the dark plinth and a fine brass fillet below.
-    run(bronze,.080,.076,.012,.006,span-.086);
-    run(slot,.078,.011,.018,.014,span-.086);
+    run(bronze,.084,.076,.016,.009,span-.092);
+    run(slot,.077,.011,.018,.014,span-.086);
+    run(lip,.078,.057,.014,.022,span-.086);
+    run(bronze,.083,.045,.010,.005,span-.088);
+    // The base light faces down, tucked behind the metal nose.
+    run(slot,.084,.041,.006,.004,span-.095);
     // Deep light trough with a shadow joint and a rolled metal trim.
     if(!study || ends){
       const lower=h-(study?.110:.188);
@@ -40,18 +44,56 @@ export function architecturalTrim(T,scene,w,l,h,study,aperture){
       }
     }
   }
-  if(!study){
+  if(study){
+    const bays=Math.max(1,Math.round(2*l/2.95));
+    for(let i=0;i<bays;i++){
+      const z=-l+(i+.5)*2*l/bays;
+      block(slot,-.46,h-.064,z,.356,.010,.24);
+      for(let j=0;j<10;j++)block(lip,-.46,h-.071,z+(j-4.5)*.022,.34,.006,.011);
+    }
+  } else {
+    const steps=Math.ceil(2*l/4.1),pitch=2*l/steps;
+    for(const x of [-w*.55,0,w*.55]){
+      block(slot,x,h-.076,0,.22,.042,2*l-.60);
+      for(const s of [-1,1])block(bronze,x+s*.102,h-.093,0,.016,.020,2*l-.60);
+      for(let i=0;i<steps;i++){
+        const z=-l+(i+.5)*pitch;
+        block(lamp,x,h-.098,z,.115,.006,pitch-.65);
+      }
+    }
     const {x,z,a,b}=aperture;
     // Pale plaster returns catch daylight around the dark laminated frame.
     for(const s of [-1,1]){
       block(lip,x+s*(a+.078),h-.13,z,.11,.14,2*b+.26);
       block(bronze,x+s*(a+.03),h-.197,z,.018,.012,2*b+.06);
+      block(slot,x+s*(a-.014),h+.072,z,.016,.065,2*b);
       block(lip,x,h-.13,z+s*(b+.078),2*a+.043,.14,.11);
-      for(const t of [-1,1])for(let i=0;i<9;i++){
-        block(slot,s*w*.28,h-.062,t*(l-.86)+.023*i,.56,.005,.012);
+      for(const t of [-1,1]){
+        // Recessed air return. Leave material between the grille and
+        // the end-wall wash to keep both accessible from below.
+        const centre=t*(l-.975);
+        block(slot,s*w*.28,h-.063,centre,.59,.009,.226);
+        for(let i=-4;i<=4;i++)
+          block(lip,s*w*.28,h-.070,centre+.023*i,.56,.008,.012);
       }
     }
   }
+  // Flush access panel and small, covered sprinkler heads. Share batches
+  // with the trim so another ceiling bay does not mean another draw call.
+  const accessX=study?.54*w:.375*w,accessZ=.42*l;
+  block(slot,accessX,h-.062,accessZ,.558,.005,.558);
+  block(lip,accessX,h-.065,accessZ,.55,.005,.55);
+  for(const s of [-1,1])block(bronze,accessX+s*.23,h-.068,accessZ+.245,.016,.004,.009);
+  const count=Math.ceil(2*l/4.6),stations=study?[w*.09]:[w*.28,-w*.71];
+  const heads=new T.InstancedMesh(new T.CylinderGeometry(.038,.045,.014,18),
+    new T.MeshStandardMaterial({color:0xbfb7a8,roughness:.44,metalness:.19}),count*stations.length);
+  heads.name="exhibition-trim";
+  let mark=0;
+  for(const x of stations)for(let i=0;i<count;i++){
+    const z=(i+.5)*2*l/count-l;
+    heads.setMatrixAt(mark++,matrix.makeTranslation(x,h-.066,z));
+  }
+  heads.computeBoundingSphere();scene.add(heads);
   for(const [finish,parts] of batches){
     const batch=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshStandardMaterial(finish),parts.length);
     batch.name="exhibition-trim";
@@ -72,11 +114,11 @@ export function roomFinish({study,w,l,height,wall,ceiling,apertureX,halfPaneX,ha
     vec3 warmLED=vec3(1.,.792,.57);
     ${wall?`
       float atCorner=max(0.,corner-.061);
-      float contact=1.-.54*exp(-footing*24.)-.46*exp(-footing*3.25);
+      float contact=1.-.55*exp(-footing*23.)-.31*exp(-footing*3.25);
       float slotAO=1.-.81*exp(-soffit*9.5);
       float cornerAO=1.-.29*exp(-atCorner*8.1)-.24*exp(-atCorner*1.47);
       float valance=exp(-soffit*3.7)*smoothstep(.022,.138,soffit);
-      vec3 wallLight=warmLED*(valance*${study?"1.8":"2.4"}+.076*exp(-footing*1.7));
+      vec3 wallLight=warmLED*(valance*${study?"2.7":"3.4"}+.127*exp(-footing*1.7));
       ${study?`
         if(worldNormal.x>.6){
           vec2 paneDelta=vec2(abs(mod(roomPoint.z+${f(l)},${f(bayPitch)})-${f(bayPitch/2)})-${f(openingWidth/2)},
@@ -100,9 +142,13 @@ export function roomFinish({study,w,l,height,wall,ceiling,apertureX,halfPaneX,ha
         float span=abs(worldNormal.x)>.5?${f(l)}:${f(w)};
         float pitch=(2.*span-.8)/ceil((2.*span-.8)/2.46);
         float strip=mod(along+span-.4,pitch)-pitch*.5;
-        float cone=.13+.66*soffit;
-        float pool=exp(-1.36*strip*strip/(cone*cone))*smoothstep(.23,1.06,soffit)/(1.+.31*soffit*soffit);
-        wallLight+=vec3(1.,.91,.83)*(.92*pool+.035);
+        float cone=.19+.45*soffit;
+        float pool=exp(-1.36*strip*strip/(cone*cone))*smoothstep(.13,.9,soffit)/(1.+.29*soffit*soffit);
+        // Adjacent optics overlap. Include their skirts to avoid a hard
+        // vertical transition at the midpoint between neighbouring cones.
+        float neighbor=abs(strip)-pitch;
+        pool+=exp(-1.36*neighbor*neighbor/(cone*cone))*smoothstep(.13,.90,soffit)/(1.+.29*soffit*soffit);
+        wallLight+=vec3(1.,.893,.759)*(1.24*pool+.016);
         vec2 skylight=vec2(${f(apertureX)}-roomPoint.x,clamp(roomPoint.z,-${f(halfPaneZ)},${f(halfPaneZ)})-roomPoint.z);
         vec3 skylightRay=vec3(skylight.x,soffit+.19,skylight.y);
         float skyProjection=max(0.,dot(worldNormal,normalize(skylightRay)));
@@ -135,7 +181,9 @@ export function roomFinish({study,w,l,height,wall,ceiling,apertureX,halfPaneX,ha
         reflectedLight.indirectDiffuse*=1.-joint;
       `}
     `:`
-      float seamAO=.31+.69*smoothstep(.012,.38,inward);
+      float seamAO=.48+.52*smoothstep(.012,.24,inward);
+      float pathLight=exp(-inward*8.7)*smoothstep(.012,.052,inward);
+      reflectedLight.indirectDiffuse+=diffuseColor.rgb*warmLED*pathLight*3.35;
       reflectedLight.indirectDiffuse*=seamAO;
       reflectedLight.directDiffuse*=seamAO;
       reflectedLight.indirectSpecular*=seamAO;
@@ -155,16 +203,17 @@ export function mineralCoat(T,shader,wall,custom=false){
     vec2 undercoatUV=coatTurn*vMapUv*.576+vec2(.312,.576);
     float sand=sampledDiffuseColor.r-texture2D(map,vMapUv,1.67).r;
     float lime=texture2D(map,undercoatUV).r-texture2D(map,undercoatUV,1.48).r;
-    float grit=clamp(1.62*sand+.93*lime,-.21,.18);
+    float strokes=texture2D(map,undercoatUV*.59).g-texture2D(map,undercoatUV*.59,3.8).g;
+    float grit=clamp(1.64*sand+1.14*lime+.75*strokes,-.23,.23);
     diffuseColor.rgb=diffuse*(${wall?".808+grit":".76+.48*grit"});
   `;
   const relief=`
     vec2 coatSlope=texture2D(normalMap,vNormalMapUv).xy-vec2(.5078);
     vec2 baseSlope=texture2D(normalMap,undercoatUV).xy-vec2(.5078);
-    vec2 slopes=coatSlope*3.28+baseSlope*coatTurn*2.11;
+    vec2 slopes=coatSlope*3.51+baseSlope*coatTurn*2.28;
     normal=normalize(tbn*vec3(slopes,1.0));
     // Preserve the full roughness range selected in the studio.
-    roughnessFactor=clamp(roughnessFactor+.49*lime-.29*sand${custom?",.05,1.":"-.065,.62,.94"});
+    roughnessFactor=clamp(roughnessFactor+.49*lime-.29*sand+.33*strokes${custom?",.05,1.":"-.065,.62,.94"});
   `;
   shader.fragmentShader=shader.fragmentShader
     .replace("#include <map_fragment>",aggregate)
@@ -177,7 +226,7 @@ export function mineralCoat(T,shader,wall,custom=false){
   const beams=T.ShaderChunk.lights_pars_begin.replace(
     /float spotAttenuation = getSpotAttenuation\([^;]+;/,
     `float radiusSquared=max(0.,1.-angleCos)/max(.001,1.-spotLight.coneCos);
-     float spotAttenuation=(2.13*exp(-2.27*radiusSquared)+.26*exp(-.777*radiusSquared))
+     float spotAttenuation=(2.48*exp(-2.61*radiusSquared)+.34*exp(-.791*radiusSquared))
        *smoothstep(.0,.58,angleCos);`);
   shader.fragmentShader=shader.fragmentShader
     .replace("#include <lights_pars_begin>",beams)
@@ -205,14 +254,85 @@ export function archLight(wall){
           (1.-.71*exp(-fromBase*18.));
       float rim=throughGlass*exp(-toVault*.68);
       float apron=exp(-fromBase*1.65);
-      reflectedLight.indirectDiffuse+=diffuseColor.rgb*(vec3(1.,.83,.63)*(.09+.088*apron)
-          +windowRGB*skyLevel*(.067+.69*rim));
+      vec3 toWest=vec3(-6.12,1.98,-4.5)-galleryPoint;
+      float gardenLight=max(0.,dot(worldN,toWest))/pow(1.+dot(toWest,toWest)*.28,1.5);
+      float wallGrazing=exp(-max(0.,toVault-.28)*1.08);
+      reflectedLight.indirectDiffuse+=diffuseColor.rgb*(vec3(1.,.83,.63)*(.24+.119*apron+.31*wallGrazing)
+          +windowRGB*skyLevel*(.14+1.28*rim+.59*gardenLight));
       reflectedLight.indirectDiffuse*=vaultAO;
       reflectedLight.directDiffuse*=vaultAO;
     `:`
       float vaultAO=(1.-.44*exp(-max(0.,edge.y-.062)*5.))*(1.-.33*exp(-max(0.,edge.x-.062)*4.));
-      reflectedLight.indirectDiffuse+=diffuseColor.rgb*windowRGB*skyLevel*(.065+.77*throughGlass);
+      reflectedLight.indirectDiffuse+=diffuseColor.rgb*(windowRGB*skyLevel*(.084+.87*throughGlass)
+          +vec3(.083,.076,.068));
       reflectedLight.indirectDiffuse*=vaultAO;
     `}
   `;
+}
+
+// Continuous stone grain is cut and turned per slab in metre coordinates.
+// A derivative-filtered arris varies the specular lobe as well as the colour.
+// Use the same satin wear model on the study's scanned hardwood boards.
+export function satinFloor(shader,study,main){
+  const marble=`
+    vec2 slabSize=vec2(1.45,.91);
+    vec2 cut=roomPoint.xz/slabSize+vec2(.5,.17);
+    vec2 slab=floor(cut);
+    vec2 f=fract(cut)-.5;
+    vec2 seed=fract(mat2(.296,.602,.783,.212)*slab+vec2(.31,.25));
+    vec2 signUV=step(.5,seed)*2.-1.;
+    vec2 metric=signUV*vec2(.428,.553);
+    vec2 cutUV=roomPoint.xz*metric+seed;
+    vec2 cutX=dFdx(roomPoint.xz)*metric,cutY=dFdy(roomPoint.xz)*metric;
+    vec3 stone=textureGrad(map,cutUV,cutX,cutY).rgb;
+    vec3 polish=textureGrad(normalMap,cutUV,cutX,cutY).rgb;
+    if(stone.r<.025)stone=vec3(.60);
+    if(polish.b<.008)polish=vec3(.5);
+    vec2 dist=(.5-abs(f))*slabSize;
+    vec2 aa=max(.53*fwidth(roomPoint.xz),vec2(.00035));
+    vec2 gap=max(vec2(0.),min(dist+aa,vec2(.00145))-max(dist-aa,vec2(-.00145)))/(2.*aa);
+    float joint=max(gap.x,gap.y);
+    vec2 bevel=sign(f)*(1.-smoothstep(.00145-aa,.0045+aa,dist))*(1.-gap)*min(vec2(1.),.003/aa);
+    float vein=dot(stone,vec3(.24,.56,.20))-.584;
+    float fleck=polish.b-.5;
+    float shade=clamp(1.+1.53*vein+.16*(seed.x-.5)+.17*fleck,.67,1.45);
+    diffuseColor.rgb=vec3(.059,.060,.060)*shade*(1.-.74*joint);
+  `;
+  const wear=`
+    // Soft traces of buffing in the moving highlight, faded out as a
+    // pixel covers more than one fine stroke. Nothing is drawn over the art.
+    vec2 buff=roomPoint.xz*2.97;
+    vec2 sector=floor(buff);
+    vec2 salt=fract(mat2(.724,.412,.284,.855)*sector);
+    vec2 nearHub=fract(buff)-.5;
+    vec2 arc=nearHub+.77*vec2(1.,salt.x-.5);
+    float grain=length(arc);
+    float swathe=1.-smoothstep(.16,.5,length(nearHub));
+    float arcs=sin(grain*83.+salt.y*21.)*sin(grain*37.+salt.x*17.);
+    float wear=arcs*swathe*(1.-smoothstep(.012,.036,fwidth(grain)));
+  `;
+  shader.fragmentShader=shader.fragmentShader
+    .replace("#include <map_fragment>",(main?marble:"#include <map_fragment>")+wear)
+    .replace("#include <roughnessmap_fragment>",main?`
+      float roughnessFactor=clamp(.245+.14*fleck+.090*seed.y+.36*joint+.055*wear,.18,.65);
+    `:`
+      #include <roughnessmap_fragment>
+      float pore=sampledDiffuseColor.g-texture2D(map,vMapUv,1.3).g;
+      roughnessFactor=clamp(roughnessFactor+.06*wear-.50*pore,.16,.62);
+      ${study?`
+        float board=floor(roomPoint.x*16./1.96);
+        float shade=fract(board*.437+.34)-.50;
+        diffuseColor.rgb*=vec3(.94,1.07,1.22)*(1.+shade*.13);
+        roughnessFactor+=shade*.069;
+      `:""}
+    `)
+    .replace("#include <normal_fragment_maps>",main?`
+      vec2 slope=signUV*(polish.rg-.5)*.14+bevel*.34;
+      normal=normalize(tbn*vec3(slope,1.));
+    `:"#include <normal_fragment_maps>")
+    .replace("#include <tonemapping_fragment>",`
+      // Keep the floor mirror in the same shadow as its host surface.
+      gl_FragColor.rgb*=.38+.62*smoothstep(.059,.38,inward);
+      #include <tonemapping_fragment>
+    `);
 }

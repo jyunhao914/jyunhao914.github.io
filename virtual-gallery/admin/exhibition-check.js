@@ -1,7 +1,7 @@
-import {lobbyId} from "../lobby-walls.js?v=stairs115";
-import {hasExhibitionContent} from "./publication.js?v=stairs115";
+import {lobbyId} from "../lobby-walls.js?v=estate119";
+import {hasExhibitionContent} from "./publication.js?v=estate119";
 import {cinemaId,filmProblem} from "./cinema-program.js?v=stairs115";
-import {lobbyIssues} from "./lobby-placement.js?v=stairs115";
+import {lobbyIssues} from "./lobby-placement.js?v=estate119";
 import {resolveMount} from "./auto-mount.js?v=stairs115";
 import { roomSize } from "../room-size.js?v=touch100";
 import { bounds } from "./wall-tools.js?v=stairs115";

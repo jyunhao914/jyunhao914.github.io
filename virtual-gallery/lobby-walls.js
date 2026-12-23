@@ -1,5 +1,6 @@
-import {corridor} from "./lobby-corridor.js?v=stairs115";
-import {stairs} from "./lobby-stairs.js?v=stairs115";
+import {corridor} from "./lobby-corridor.js?v=estate119";
+import {screens,upperDisplays} from "./upper-displays.js?v=estate119";
+import {stairs} from "./lobby-stairs.js?v=estate119";
 
 // Local U runs to the right when facing the wall. Y is always height above
 // the finished floor. Origins are on the front surface, in lobby metres.
@@ -33,13 +34,18 @@ face("長廊西柱・背面",2,.75,-6.745,.53,3,.22,2.1);
 face("長廊東柱・正面",0,5.23,-6.055,.68,3,.22,2.1);
 face("長廊東柱・背面",2,5.23,-6.745,.68,3,.22,2.1);
 face("長廊東牆・中段",3,5.40,-7.43,1.16,3,.22,3.5);
-face("長廊西牆・後段",1,.575,-8.38,2.03,3,.22,3.5);
+const {front:bayFront,back:bayBack}=corridor.rearPortal;
+const rearRail=bayBack-.12;
+face("長廊西牆・後段",1,.575,(rearRail-9.395)/2,rearRail+9.395,3,.22,3.5);
 face("長廊東牆・後段",3,5.70,-8.72,1.03,3,.22,3.5);
 face("迎賓背牆",2,-2.76,-4.745,5.44,2.90,.22,1.62);
 face("後廊北牆",0,-2.48,-9.90,4.96,2.99,.22,1.68);
-face("後廊東牆",3,.14,-7.31,4.75,3.22,.22,3.3);
+// Leave a free return at either jamb of the passage from the lobby.
+const frontRail=bayFront+.12;
+face("後廊東牆",3,.14,(frontRail-4.935)/2,-4.935-frontRail,3.22,.22,3.3);
+face("後廊東牆・後段",3,.14,(rearRail-9.685)/2,rearRail+9.685,3.22,.22,3.3);
 face("後廊西牆・前段",1,-5.70,-5.70,1.42,3,.22,3.5);
-face("後廊西牆・後段",1,-5.70,-8.11,1.99,3,.22,1.8);
+face("後廊西牆・後段",1,-5.70,-8.11,1.99,3,.22,2.62);
 // Use short tangent runs on both faces of the curved screen. The backing
 // stands clear of the arc so that a flat wood frame cannot cut into the stone.
 for(const [side,title] of [[1,"內側"],[-1,"外側"]]){
@@ -73,15 +79,29 @@ for(const [side,title] of [[1,"內側"],[-1,"外側"]]){
 }
 {
   const {upperLeft,upperRight,upperBack,top,upperHead,rise,left}=stairs;
-  const width=upperRight-upperLeft,depth=top-upperBack;
-  function upper(name,wall,x,z,length){
-    const retreat=(wall%2 ? width : depth)-.60;
+  const depth=top-upperBack;
+  // Keep the eye on the artwork side of the display plinth or partition,
+  // allowing room for the visitor's collision radius and the camera near plane.
+  const plinth=upperDisplays.at(-1);
+  const westAisle=plinth.x-plinth.width/2-upperLeft-.32;
+  const southAisle=top-upperDisplays[1].z-upperDisplays[1].depth/2-.32;
+  function upper(name,wall,x,z,length,retreat=wall%2?2.61:2.58){
     face("二樓・"+name,wall,x,z,length,upperHead-.25,.22,retreat,wall*Math.PI/2,rise);
   }
-  upper("左牆",1,upperLeft,(top+upperBack)/2,depth-.80);
+  upper("左牆",1,upperLeft,(top+upperBack)/2,depth-.80,westAisle);
   upper("右牆",3,upperRight,(top+upperBack)/2,depth-.80);
-  upper("端景牆",0,(upperLeft+upperRight)/2,upperBack,width-.80);
-  upper("樓梯旁長牆",2,(upperLeft+left)/2,top,left-upperLeft-.80);
+  // Existing curatorial coordinates stay centred on the lantern.
+  upper("端景牆",0,.44,upperBack,9.72);
+  upper("西翼端牆",0,-7.25,upperBack,4.08);
+  upper("東翼端牆",0,6.55,upperBack,2.28);
+  upper("樓梯旁長牆",2,-1.59,top,5.66);
+  upper("西翼南牆",2,-7.25,top,4.08);
+  upper("東翼南牆",2,5.03,top,1.32,southAisle);
+  for(const {x,z} of screens)for(const side of [-1,1]){
+    const wing=x<0?"西":"東",facing=side>0?"朝東":"朝西";
+    const retreat=x<0 && side<0 ? x-.12-plinth.x-plinth.width/2-.32 : x>0 && side>0 ? 2.58 : 3.65;
+    face("二樓・"+wing+"展屏"+facing,side>0?1:3,x+side*.12,z,3.89,2.62,.24,retreat,side*Math.PI/2,rise);
+  }
 }
 export const lobbyWalls=walls;
 export const wallByName=new Map(walls.map(w=>[w.name,w]));

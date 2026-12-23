@@ -1,9 +1,11 @@
 import {gardenShader} from "./garden-lighting.js?v=garden84";
+import {sprays} from "./water-features.js?v=estate119";
 // Pool and façade geometry share metres. Trace the first opaque architectural
 // surface in the reflected direction, then composite any glass in front of it.
 export function waterMaterial(T, panorama, front, halfWidth, daylight) {
   return new T.ShaderMaterial({
-    uniforms: { ...daylight.uniforms,skyMap:{value:panorama}, front:{value:front}, hallWidth:{value:halfWidth} },
+    uniforms: { ...daylight.uniforms,skyMap:{value:panorama}, front:{value:front}, hallWidth:{value:halfWidth},
+      jets:{value:sprays.map(([x,z,h])=>new T.Vector3(x,z,h))} },
     vertexShader: `
       varying vec3 waterPoint;
       void main() {
@@ -14,6 +16,7 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
     fragmentShader: gardenShader+`
       uniform sampler2D skyMap;
       uniform float front,hallWidth;
+      uniform vec3 jets[3];
       varying vec3 waterPoint;
 
       struct Hit {float t;vec3 normal;int surface;};
@@ -145,9 +148,28 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         vec3 normal=normalize(vec3(.0038*sin(local.z*10.6+local.x*3.7+swell-2.12*tide)
           +.0015*sin(local.z*17.2-swell+2.64*tide),1.,.0041*sin(local.x*8.4+local.z*3.1+swell-1.8*tide)));
         normal=normalize(vec3(normal.x*(1.+1.7*gardenWeather.y),normal.y,normal.z*(1.+2.1*gardenWeather.y)));
+        float foam=0.,light=0.,mirror=0.;
+        for(int i=0;i<3;i++){
+          vec2 delta=local.xz-jets[i].xy;
+          float radius=length(delta),phase=radius*28.-tide*14.+.73*swell;
+          float disturbed=exp(-radius*1.44);
+          normal.xz+=delta/max(.04,radius)*disturbed*(.108*sin(phase)+.068*cos(1.64*phase));
+          foam+=exp(-12.*abs(radius/jets[i].z-.32))*(.52+.3*sin(phase+2.*sin(delta.y*67.)));
+          light+=disturbed*(.84+.17*cos(phase));
+          vec3 ray=reflect(-eye,normalize(normal));
+          float along=dot(-delta,ray.xz)/max(.01,dot(ray.xz,ray.xz));
+          float ht=ray.y*along/jets[i].z;
+          float plume=length(delta+ray.xz*along);
+          mirror+=smoothstep(0.,.12,ht)*(1.-smoothstep(.87,1.17,ht))*exp(-6.8*plume);
+        }
+        normal=normalize(normal);
         vec3 reflected=reflection(local,reflect(-eye,normal));
         float fresnel=.024+.976*pow(1.-clamp(dot(normal,eye),0.,1.),5.);
-        gl_FragColor=vec4(mix(vec3(.027,.054,.049)*gardenAmbient,reflected,fresnel),1.);
+        vec3 white=vec3(.74,.92,1.)*gardenAmbient+vec3(1.,.71,.46)*gardenNight;
+        vec3 pool=mix(vec3(.027,.054,.049)*gardenAmbient,reflected,fresnel);
+        pool+=white*(foam*.38+light*.14+mirror*(.12+.43*fresnel));
+        pool+=vec3(.81,.52,.22)*light*light*gardenNight;
+        gl_FragColor=vec4(pool,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`

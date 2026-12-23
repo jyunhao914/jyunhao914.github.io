@@ -1,17 +1,17 @@
-import {wallTransfer} from "./wall-transfer.js?v=stairs115";
+import {wallTransfer} from "./wall-transfer.js?v=estate119";
 import {resized,sizeChanges} from "./display-fit.js?v=stairs115";
 import {cinemaId,addFilm,importFilm,filmLimitMB} from "./cinema-program.js?v=stairs115";
-import {arrangeWall} from "./arrange-wall.js?v=stairs115";
+import {arrangeWall} from "./arrange-wall.js?v=estate119";
 import {access,publishedMatcher} from "./cloud.js?v=studio112";
-import {lobbyId,wallByName,wallCaption} from "../lobby-walls.js?v=stairs115";
-import {lobbyIssues} from "./lobby-placement.js?v=stairs115";
+import {lobbyId,wallByName,wallCaption} from "../lobby-walls.js?v=estate119";
+import {lobbyIssues} from "./lobby-placement.js?v=estate119";
 import {detailButton} from "./mount-detail.js?v=stairs115";
-import {watchDisplay} from "./display-status.js?v=stairs115";
-import {copyDraft,mergeDraft,resolveDraftConflicts} from "./draft-merge.js?v=stairs115";
-import {samePublication,hasExhibitionContent} from "./publication.js?v=stairs115";
+import {watchDisplay} from "./display-status.js?v=estate119";
+import {copyDraft,mergeDraft,resolveDraftConflicts} from "./draft-merge.js?v=estate119";
+import {samePublication,hasExhibitionContent} from "./publication.js?v=estate119";
 import {showRoster} from "./show-roster.js?v=stairs115";
 import {resolveMount} from "./auto-mount.js?v=stairs115";
-import { exhibitionCheck } from "./exhibition-check.js?v=stairs115";
+import { exhibitionCheck } from "./exhibition-check.js?v=estate119";
 import { mountEditor, mountShortcut, paintWallMount } from "./mount-editor.js?v=stairs115";
 import { mountTemplates } from "./mount-templates.js?v=stairs115";
 import {editCopy,collect,ready,attributes,discipline,disciplines} from "./collection.js?v=touch100";
@@ -19,9 +19,9 @@ import * as wallTools from "./wall-tools.js?v=stairs115";
 import {roomSize} from "../room-size.js?v=touch100";
 import { artworkList, artworkDetail, bindPreviewSource } from "./art-preview.js?v=studio112";
 import { bindInventory, inventoryMarkup } from "./desk-inventory.js?v=studio112";
-import { addToExhibition, moveToRoom, roomChoices, defaultRoom } from "./inventory-placement.js?v=stairs115";
-import { state, post, versions, exhibition, latestDraft, acceptVersion, resolveMedia, cachedMedia } from "./storage.js?v=stairs115";
-import { publicationController } from "./publication-controller.js?v=stairs115";
+import { addToExhibition, moveToRoom, roomChoices, defaultRoom } from "./inventory-placement.js?v=estate119";
+import { state, post, versions, exhibition, latestDraft, acceptVersion, resolveMedia, cachedMedia } from "./storage.js?v=estate119";
+import { publicationController } from "./publication-controller.js?v=estate119";
 const $ = (s) => document.querySelector(s),
   app = $("#app"),
   status = $("#status"), saveState=$("#save-state");
@@ -499,7 +499,7 @@ function mountedPreview(host,a,allow3D=false){
       }
       toggle.disabled=true;
       try{
-        const {gallery}=await import("../gallery.js?v=relief118");
+        const {gallery}=await import("../gallery.js?v=estate119");
         if(!host.isConnected)return;
         const stage=document.createElement("div");
         stage.id="stage";host.prepend(stage);
@@ -1209,7 +1209,7 @@ function manage() {
   });
 }
 let previewGeneration=0;
-async function previewShow(s,work) {
+async function previewShow(s,work,upper=false) {
     const dialog = document.querySelector("#preview"),
       frame = dialog.querySelector("iframe");
     if(dialog.open)return;
@@ -1249,7 +1249,7 @@ async function previewShow(s,work) {
     );
     $("#previewTitle").textContent=work ? s.title+" ／ "+work.title : s.title;
     frame.hidden=false;
-    frame.src = "../?studio-preview";
+    frame.src = "../?studio-preview"+(upper?"&view=upper":"");
   }
 const deskTools={inventory:"作品清單",position:"位置",mount:"裝裱",light:"燈光"};
 const requestedTool=new URLSearchParams(location.search).get("panel");
@@ -1385,10 +1385,20 @@ function layout(keepScene=false) {
     if(!bar){
       bar=document.createElement("div");bar.className="lobby-wall-info";
       $("#surface").before(bar);
-      bar.innerHTML='<label for="lobby-wall">查看牆面</label><select id="lobby-wall"></select><small></small><strong role="status"></strong>';
+      bar.innerHTML='<div class="desk-floors" role="group" aria-label="樓層"><button type="button">一樓</button><button type="button">二樓</button></div><label for="lobby-wall" class="sr-only">查看牆面</label><select id="lobby-wall"></select><small></small><strong role="status"></strong>';
     }
     const selector=$("#lobby-wall");
-    selector.replaceChildren(...roomChoices(s,works).map(name=>new Option(wallTitle(name)+" · "+works.filter(w=>w.room===name).length+" 件",name)));
+    const upstairs=Boolean(wallByName.get(lobbyWall)?.floor);
+    const floorRooms=upper=>roomChoices(s,works).filter(name=>Boolean(wallByName.get(name)?.floor)===upper);
+    bar.querySelectorAll(".desk-floors button").forEach((button,i)=>{
+      button.setAttribute("aria-pressed",String(Boolean(i)===upstairs));
+      button.onclick=()=>{
+        if(Boolean(i)===upstairs)return;
+        const choices=floorRooms(Boolean(i));
+        changeWall(choices.find(name=>works.some(a=>a.room===name)) || (i?"二樓・端景牆":choices[0]));
+      };
+    });
+    selector.replaceChildren(...floorRooms(upstairs).map(name=>new Option(wallTitle(name).replace(/^二樓・/,"")+" · "+works.filter(w=>w.room===name).length+" 件",name)));
     selector.value=lobbyWall;
     selector.onchange=()=>changeWall(selector.value);
     const physical=wallByName.get(lobbyWall);
@@ -1508,7 +1518,7 @@ function layout(keepScene=false) {
       if(show()===s && a)editSpace(s,works.filter(w=>w.room===a.room),a,()=>{changed();render();});
     });
   }
-  action("preview",()=>previewShow(s,a));
+  action("preview",()=>previewShow(s,a,isLobby && wallByName.get(lobbyWall)?.floor));
   $('[data-act="preview"]').disabled = !works.length;
   for(const m of ["2D","3D"])app.querySelector('[data-act="'+m+'"]').setAttribute("aria-current",String(m===mode));
   for (let m of ["2D", "3D"])
@@ -1539,7 +1549,7 @@ function layout(keepScene=false) {
       if(mode==="3D"){
         surface.innerHTML='<div id="stage"><span class="stage-loading">正在開啟大廳…</span></div>';
         const t=token;
-        import("./lobby-editor.js?v=relief118").then(({gallery})=>{
+        import("./lobby-editor.js?v=estate119").then(({gallery})=>{
           if(t===token)viewer=gallery($("#stage"),[],null,null,null,{room:lobbyWall});
         }).catch(e=>{if(t===token){error(e);mode="2D";render();}});
       }else{
@@ -1612,7 +1622,7 @@ function layout(keepScene=false) {
         showDeskRulers();
       };
       let t = token;
-      import(isLobby?"./lobby-editor.js?v=relief118":"../gallery.js?v=relief118")
+      import(isLobby?"./lobby-editor.js?v=estate119":"../gallery.js?v=estate119")
         .then(({ gallery }) => {
           if (t !== token) return;
           viewer = gallery(

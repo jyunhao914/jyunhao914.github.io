@@ -80,6 +80,10 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music) {
     if(el("quickPanel").hidden)stage.querySelector("canvas")?.focus({preventScroll:true});
     reveal();
   });
+  el("upperGallery").onclick=()=>{
+    panel.close();scene?.setPaused(false);
+    scene?.upperGallery();
+  };
   home.onclick=()=>{panel.close();scene?.setPaused(false);scene?.home();};
   enter.onclick=()=>{
     if(zone!=="grounds")return;
@@ -149,6 +153,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music) {
   function failed() {
     if(arrivalRoute){const route=arrivalRoute;arrivalRoute=null;queueMicrotask(route.enter);}
     destroyScene();
+    el("upperGallery").hidden=true;
     unavailable=true;
     music.setAvailable(false);
     const outside=zone==="grounds";
@@ -176,6 +181,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music) {
     const version=generation;
     unavailable=false;
     retry.hidden=true;
+    el("upperGallery").hidden=true;
     home.disabled=true;
     home.hidden=el("lobbyDirectoryClose").hidden=el("lobbyMotion").hidden=false;
     pendingEntry=startZone==="grounds" && enter.hasAttribute("data-requested");
@@ -189,7 +195,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music) {
     message.textContent=startZone==="lobby" ? "大廳載入中…" : "戶外園區載入中…";message.hidden=false;
     el("lobbyHint").hidden=true;
     try {
-      const {createLobby}=await import("./lobby.js?v=relief118");
+      const {createLobby}=await import("./lobby.js?v=estate119");
       if(!active || version!==generation)return;
       const signs=rooms.map(({title,room,show})=>({title,room,showId:show.id}));
       scene=createLobby(stage,signs,index=>{
@@ -216,6 +222,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music) {
         if(!active || version!==generation)return;
         e.preventDefault();failed();
       },{once:true,signal:sceneEvents.signal});
+      el("upperGallery").hidden=false;
       home.disabled=false;
       enter.disabled=false;
       el("lobbyGrounds").disabled=false;

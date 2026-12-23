@@ -1,14 +1,16 @@
-import {buildEnvelope} from "./pavilion-envelope.js?v=flora117";
-import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=flora117";
-import {buildGrove} from "./grove.js?v=flora117";
-import {meadow,groundCover} from "./living-lawn.js?v=flora117";
-import {buildSculptures} from "./sculpture-garden.js?v=flora117";
+import {buildEnvelope} from "./pavilion-envelope.js?v=estate119";
+import {gardenCourts} from "./garden-courts.js?v=estate119";
+import {runningWater} from "./water-features.js?v=estate119";
+import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=estate119";
+import {buildGrove} from "./grove.js?v=estate119";
+import {meadow,groundCover} from "./living-lawn.js?v=estate119";
+import {buildSculptures} from "./sculpture-garden.js?v=estate119";
 import {gardenDoors} from "./entrance-doors.js?v=museum98";
-import {parkTrees,parkBirds} from "./park-life.js?v=flora117";
-import {plantBanks} from "./forecourt.js?v=flora117";
+import {parkTrees,parkBirds} from "./park-life.js?v=estate119";
+import {plantBanks} from "./forecourt.js?v=estate119";
 import {gardenWeather} from "./garden-weather.js?v=museum98";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
-import {waterMaterial} from "./museum-water.js?v=garden84";
+import {waterMaterial} from "./museum-water.js?v=estate119";
 import {buildFacade,pavilionProfile} from "./museum-glazing.js?v=orbit116";
 
 // Exterior and foyer share metres, the same sun and the same eye height.
@@ -348,7 +350,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
   barrier(poolX,poolZ,poolW+.12,poolD+.12);
   block(dark,poolX,-.035,poolZ,poolW,.14,poolD);
   for(const x of [poolX-poolW/2,poolX+poolW/2])block(concrete,x,.026,poolZ,.125,.12,poolD+.12);
-  for(const z of [poolZ-poolD/2,poolZ+poolD/2])block(concrete,poolX,.026,z,poolW,.12,.125);
+  for(const z of [poolZ-poolD/2,poolZ+poolD/2])block(concrete,poolX,.026,z,poolW-.125,.12,.125);
   const waterMat=waterMaterial(T,surroundings,d,w,daylight);
   materials.push(waterMat);
   const water=new T.Mesh(new T.PlaneGeometry(poolW-.13,poolD-.13),waterMat);
@@ -360,6 +362,10 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
   buildEnvelope(T,root,{w,d,block,barrier,materials,daylight,surroundings,ashlar,concrete,exposed,pale,timber,bronze,dark,fascia,lampLens,rand});
   gardenWalk(T,root,{block,barrier,materials,daylight,textures,surroundings,rand,
     timber,pale,bronze,ashlar,dark,lampLens,d,batch,lamps});
+  const courts=gardenCourts(T,root,{materials,daylight,limestone,limeNormal,parkShadows,
+    block,batch,barrier,ground,lamps,ashlar,bronze,timber,dark,pale,lampLens});
+  floors.push(courts.deck);
+  runningWater(T,root,{daylight,materials});
   buildGrove(T,root,{materials,textures,daylight,parkShadows,barrier,ground,trees});
   const gardenLife=buildSculptures(T,root,{materials,textures,daylight,barrier,ground});
   const beds=plantBanks(T,root,materials,daylight,ground,trees,parkShadows,textures,barriers);
@@ -378,7 +384,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
       g.setAttribute(name,new T.Float32BufferAttribute(data,size));
     g.setIndex(b.idx);g.computeBoundingSphere();
     const mesh=new T.Mesh(g,m);root.add(mesh);
-    if(m===pale)floors.push(mesh);
+    if(m===pale || m===courts.slabs)floors.push(mesh);
   }
   const hitMaterial=new T.MeshBasicMaterial({visible:false,side:T.DoubleSide});materials.push(hitMaterial);
   const hit=new T.Mesh(new T.PlaneGeometry(4.80,3.64),hitMaterial);

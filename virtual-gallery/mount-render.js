@@ -143,10 +143,25 @@ function mitredRing(outerW,outerH,width,depth,baseZ,profile,tile,floating=false,
     for(let i=1;i<profile.length;i++) {
       const a=profile[i-1],b=profile[i], next=across+Math.hypot((a[0]-b[0])*width,(a[1]-b[1])*depth);
       const along=side*.293;
-      shape.quad([vertex(side,a),vertex(end,a),vertex(end,b),vertex(side,b)],[
-        [along+a[0]*width/tile[0],across/tile[1]],[along+(length-a[0]*width)/tile[0],across/tile[1]],
-        [along+(length-b[0]*width)/tile[0],next/tile[1]],[along+b[0]*width/tile[0],next/tile[1]]
-      ],floating && i>=6 ? .21 : 1);
+      // Ease the two cut ends into a shallow V. The corner is part of
+      // the rail mesh so a grazing light can catch either half of the join.
+      const shade=floating && i>=6 ? .21 : 1;
+      const run=Math.min(.00095,width*.055,depth*.085,(length-width*2)*.04);
+      const axis=side%2,sign=side<2?1:-1;
+      function cut(endCut,profilePoint,across,bevel){
+        const p=vertex(endCut?end:side,profilePoint),d=bevel?run:0;
+        p[axis]+=sign*(endCut?-d:d);
+        if(!bevel)p[2]-=Math.min(run*.49,profilePoint[1]*depth*.1);
+        const u=profilePoint[0]*width+d;
+        return {p,uv:[along+(endCut?length-u:u)/tile[0],across/tile[1]]};
+      }
+      const strips=width>.001 && run>.00003 ? [[false,false],[false,true],[true,true],[true,false]] : [[false,false],[true,false]];
+      const rows=strips.map(([endCut,bevel])=>[cut(endCut,a,across,bevel),cut(endCut,b,next,bevel)]);
+      for(let j=1;j<rows.length;j++){
+        const pts=[rows[j-1][0],rows[j][0],rows[j][1],rows[j-1][1]];
+        const tint=k=>shade*(rows.length===4&&!strips[k][1] ? .43 : 1);
+        shape.quad(pts.map(v=>v.p),pts.map(v=>v.uv),[tint(j-1),tint(j),tint(j),tint(j-1)]);
+      }
       across=next;
     }
   }
@@ -174,7 +189,8 @@ function cutMat(s,tile,bevel) {
     for(let k=1;k<rings.length;k++) {
       const a=rings[k-1],b=rings[k];
       const quad=[a[i],a[j],b[j],b[i]];
-      shape.quad(quad,quad.map(([x,y,z])=>[(x+(i%2?z:0))/tile[0],(y+(i%2?0:z))/tile[1]]));
+      shape.quad(quad,quad.map(([x,y,z])=>[(x+(i%2?z:0))/tile[0],(y+(i%2?0:z))/tile[1]]),
+        k===3 ? [1.13,1.13,.73,.73] : 1);
     }
   }
   return shape.geometry();
@@ -212,6 +228,49 @@ function openPanel(hole,rect,z,tile) {
     shape.quad(points.map(([u,v])=>[u,v,z]),points.map(([u,v])=>[(u-x)/tile[0],(v-y)/tile[1]]));
   });
   return shape.geometry();
+}
+
+// Project the lip onto the recess in the mount's own coordinates.
+// A moving lamp changes the cast edge while ambient occlusion stays put.
+// No shadow pass or transparent overlay is needed on top of the picture.
+function shadeRecess(group,s){
+  const lamp={value:new T.Vector4(0,1.65,2,1)};
+  group.userData.recessLamp=lamp;
+  const aperture={value:new T.Vector4(s.frameX,s.frameY,s.innerW/2,s.innerH/2)};
+  const edge=frameProfiles[s.profile];
+  const lip={value:s.backZ+edge[edge.length-2][1]*s.depth};
+  const done=new Set();
+  for(const {name,material} of group.children){
+    if(!["matboard","mat-liner","box-backboard","mirror-ends","mirror-sides"].includes(name) || done.has(material))continue;
+    done.add(material);
+    const prior=material.onBeforeCompile, key=material.customProgramCacheKey();
+    material.customProgramCacheKey=()=>key+"-framing-recess";
+    material.onBeforeCompile=function(shader,renderer){
+      prior.call(this,shader,renderer);
+      Object.assign(shader.uniforms,{recessLamp:lamp,recessOpening:aperture,recessLip:lip});
+      shader.vertexShader="varying vec3 recessPoint;\n"+shader.vertexShader.replace("#include <begin_vertex>",`
+        #include <begin_vertex>
+        recessPoint=position;
+      `);
+      shader.fragmentShader=`
+        varying vec3 recessPoint;
+        uniform vec4 recessLamp,recessOpening;
+        uniform float recessLip;
+      `+shader.fragmentShader.replace("#include <opaque_fragment>",`
+        vec2 pMat=recessPoint.xy-recessOpening.xy;
+        float depthMat=max(0.,recessLip-recessPoint.z);
+        vec2 gapMat=recessOpening.zw-abs(pMat);
+        float nearMat=max(0.,min(gapMat.x,gapMat.y));
+        vec3 lMat=recessLamp.xyz-recessPoint;
+        vec2 castMat=recessOpening.zw-abs(pMat+lMat.xy*depthMat/max(.25,lMat.z));
+        float blurMat=.0004+depthMat*.20+max(fwidth(pMat.x),fwidth(pMat.y))*.65;
+        float shadeMat=smoothstep(-blurMat,blurMat,min(castMat.x,castMat.y));
+        float occlusionMat=depthMat/(depthMat+.0001+nearMat*1.82);
+        outgoingLight*=(1.-.49*occlusionMat)*(1.-.48*(1.-shadeMat)*recessLamp.w);
+        #include <opaque_fragment>
+      `);
+    };
+  }
 }
 
 // Bring a join, the cut opening and a portion of the image into one shot.
@@ -268,7 +327,7 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
   function cloth(kind,color,gloss=.15) {
     const twill=kind==="floral-twill";
     const sheen=twill ? .62 : kind==="linen" ? .12 : .45;
-    const m=new T.MeshPhysicalMaterial({...surface(kind,kind==="brocade" ? .94 : .69),color,
+    const m=new T.MeshPhysicalMaterial({...surface(kind,kind==="brocade" ? 1.14 : kind==="linen" ? .93 : .69),color,
       roughness:.93-gloss*.42,sheen,sheenRoughness:twill ? .47 : .58,
       sheenColor:new T.Color(color), envMapIntensity:.63,
       ...(twill ? {anisotropy:.32,anisotropyRotation:Math.PI/4} : {})});
@@ -280,15 +339,21 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
       shader.fragmentShader=shader.fragmentShader.replace("#include <roughnessmap_fragment>",`
         #include <roughnessmap_fragment>
         vec2 loom=vMapUv*vec2(${period[kind][0]},${period[kind][1]});
-        float warp=sin(loom.x*121.4+.32*sin(loom.y*13.4))+sin(loom.x*53.7+loom.y*.62);
-        float crossGrain=sin(loom.y*199.2+.42*sin(loom.x*24.));
-        float visibleGrain=1.-smoothstep(.004,.013,max(fwidth(loom.x),fwidth(loom.y)));
-        diffuseColor.rgb*=.966+.013*warp+.012*visibleGrain*crossGrain;
+        // Variation in yarn weight runs along the individual threads.
+        // Resolve the criss-crossing fibres only at close range.
+        vec2 thread=loom*${kind==="linen" ? "vec2(670.,860.)" : "vec2(1220.,1580.)"};
+        vec2 warp=thread+.23*sin(loom.yx*47.)+.33*sin(loom.yx*21.);
+        vec2 visibility=1.-smoothstep(vec2(.3),vec2(.93),fwidth(warp));
+        vec2 yarn=sin(6.283185*warp)*visibility;
+        vec2 slub=fract(fract(floor(warp*.37)*vec2(.1317,.3371))*75.21)-.5;
+        float felt=dot(yarn,vec2(.65,.35))+dot(slub,visibility);
+        diffuseColor.rgb*=.976+${kind==="linen"?".103":".062"}*felt;
+        roughnessFactor+=.035*felt;
         ${damask ? `
           float figure=clamp((texelRoughness.g-.718)*1.58,-.18,.26);
-          float glint=pow(1.-abs(normalize(vViewPosition).z),1.4);
-          diffuseColor.rgb*=vec3(.969,.964,.953)+figure*(.98-1.64*glint);
-          roughnessFactor=clamp(roughnessFactor-.58*figure,.38,.87);
+          float glint=pow(max(0.,1.-abs(dot(normalize(vNormal),normalize(vViewPosition)))),.95);
+          diffuseColor.rgb*=vec3(.969,.964,.953)+figure*(.87-1.94*glint);
+          roughnessFactor=clamp(roughnessFactor-.82*figure,.35,.88);
         ` : ""}
       `);
     };
@@ -296,8 +361,8 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
   }
   function matFinish(name,color,vertices=false){
     const kind=matScans[name];
-    const m=["brocade","plain-silk","floral-twill"].includes(kind) ? cloth(kind,color) :
-      new T.MeshStandardMaterial({...surface(kind,kind==="linen"?.8:.34),color,roughness:.96});
+    const m=["brocade","plain-silk","floral-twill","linen"].includes(kind) ? cloth(kind,color) :
+      new T.MeshStandardMaterial({...surface(kind,.34),color,roughness:.96});
     m.vertexColors=vertices;
     return m;
   }
@@ -336,9 +401,9 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     if(s.glazing==="無罩")return;
     const anti=s.glazing==="低反射玻璃";
     // A thin dielectric surface on the glazing rebate. Fresnel rises as the viewer walks past.
-    const glass=new T.MeshPhysicalMaterial({color:0xe6e9e9,metalness:.43,roughness:anti ? .21 : .068,
-      clearcoat:1,clearcoatRoughness:anti ? .16 : .04,envMapIntensity:anti ? .84 : 1.32,
-      transparent:true,opacity:anti ? .022 : .052,depthWrite:false});
+    const glass=new T.MeshPhysicalMaterial({color:0xe6e9e9,metalness:0,ior:anti?1.52:1.49,roughness:anti ? .145 : .068,
+      clearcoat:anti?.18:1,clearcoatRoughness:anti ? .16 : .04,envMapIntensity:anti ? .84 : 1.32,
+      transparent:true,opacity:anti ? .009 : .042,depthWrite:false});
     // The nearby windows have appreciable parallax. Trace the reflected
     // ray to the actual bays, sharing the wall's daylight and court geometry.
     glass.customProgramCacheKey=()=>westWindow?"glazing-west":"glazing-room";
@@ -352,11 +417,12 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
       }
       shader.fragmentShader=shader.fragmentShader.replace("#include <opaque_fragment>",`
         float angle=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
-        diffuseColor.a+=.23*pow(angle,2.);
+        float residual=smoothstep(.005,.04,opacity);
+        diffuseColor.a+=mix(.26,.42,residual)*pow(angle,4.);
         #ifdef USE_ENVMAP
           vec3 room=getIBLRadiance(normalize(vViewPosition),normal,.155);
           outgoingLight=mix(outgoingLight,room*1.45,.83);
-          diffuseColor.a+=.068*smoothstep(.33,1.,max(room.r,room.g));
+          diffuseColor.a+=mix(.014,.068,residual)*smoothstep(.33,1.,max(room.r,room.g));
         #endif
         #ifdef WEST_COURT
           vec3 eye=normalize(vViewPosition);
@@ -372,8 +438,9 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
           pane*=.35+.65*smoothstep(.008,.028+softness,abs(bay+.15*glassBays.w));
           float glint=pane*clamp(courtLight,0.,1.)*smoothstep(1.2,2.95,hit.x);
           outgoingLight=mix(outgoingLight,courtColour*1.65,glint);
-          diffuseColor.a+=glint*(opacity+.075*angle);
+          diffuseColor.a+=glint*(opacity+mix(.031,.075,residual)*angle);
         #endif
+        outgoingLight*=mix(mix(vec3(.86,.96,1.),vec3(.94,1.,.90),angle),vec3(1.),residual);
         #include <opaque_fragment>`);
     };
     const cover=putMesh(g,"frame-glazing",panel(s.innerW,s.innerH,s.glassZ,[1,1]),glass);
@@ -383,11 +450,10 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     const thickness=Math.min(.003,Math.max(0,(s.glassZ-s.faceZ)*.65));
     if(thickness>.0002){
       const edge=new T.MeshStandardMaterial({color:0x94afa4,metalness:.18,roughness:.17,transparent:true,opacity:.38,depthWrite:false});
-      for(const sign of [-1,1])for(const horizontal of [true,false]){
-        const strip=putMesh(g,"glazing-edge",new T.BoxGeometry(horizontal?s.innerW:.0007,horizontal?.0007:s.innerH,thickness),edge);
-        strip.position.set(horizontal?0:sign*s.innerW/2,horizontal?sign*s.innerH/2:0,s.glassZ-thickness/2);
-        strip.castShadow=false;strip.raycast=()=>{};
-      }
+      const strip=putMesh(g,"glazing-edge",mitredRing(s.innerW,s.innerH,.0007,thickness,s.glassZ-thickness,
+        [[0,0],[0,1],[1,1],[1,0]],[1,1]),edge);
+      strip.position.set(s.frameX,s.frameY,0);
+      strip.castShadow=strip.receiveShadow=false;strip.raycast=()=>{};
     }
   }
   function board(g,s) {
@@ -456,8 +522,7 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
         const uv=geo.attributes.uv;
         // The two ends come from a separately cut strip across the grain.
         if(part==="ends")for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getY(i)+.22,-uv.getX(i));
-        const piece=putMesh(g,"mirror-"+part,geo,silk);
-        piece.position.set(x,y,0);
+        putMesh(g,"mirror-"+part,geo.translate(x,y,0),silk);
       });
       if(!s.isBox && !f) {
         const skin=Math.min(.004,depth);
@@ -484,7 +549,7 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
         matTop:s.matTop-edge,matBottom:s.matBottom-edge,matLeft:s.matLeft-edge,matRight:s.matRight-edge},
         s.matMaterial,s.matColor);
     }
-    if(f)frameRail(g,s);
+    if(f){frameRail(g,s);shadeRecess(g,s);}
     if(s.frameX || s.frameY) {
       for(const name of ["frame-rail","frame-glazing","box-liner"]) {
         const part=g.getObjectByName(name);
@@ -567,7 +632,23 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     ribbon(-sw/2,sw/2,-h/2-inner,-h/2,1.15);
     ribbon(-sw/2,sw/2,-h/2-1.5*inner,-h/2-inner,.44);
     const strips=new Map();
-    const step=Math.max(.018,sw/52,s.scrollHeight/84);
+    const step=Math.max(.012,sw/54,s.scrollHeight/94);
+    // Gravity tensions the sheet between the batten and lower roller.
+    // Let the unbacked margins curl, with zero displacement at the paper
+    // seam and at the roller so the image can always remain a flat scan.
+    const smooth=x=>T.MathUtils.smoothstep(x,0,1);
+    const give=Math.min(.006,s.depth*.19,.011*sw);
+    function drape(x,y){
+      const sideGap=Math.abs(x)-s.w/2,endGap=Math.abs(y)-h/2;
+      const free=smooth(Math.max(sideGap,endGap)/.061);
+      const slack=smooth(Math.min(top-y,y-foot)/.082);
+      const edge=Math.max(0,sw/2-Math.abs(x));
+      const curl=Math.exp(-edge/.029)*(.84+.23*Math.sin(y*8.1+2*x));
+      const pull=Math.exp(-Math.min(top-y,y-foot)/.164);
+      const ripple=Math.sin(33*x+.74*Math.sin(y*4.2))+.31*Math.sin(x*56+y*7.1);
+      const sag=Math.cos(x*5.7+y*2.8);
+      return give*free*slack*(.34*ripple*pull-.92*curl+.32*sag);
+    }
     cutSheet(s,[-sw/2,sw/2,foot,top],cuts,(patch,points)=>{
       const color=patch?.color||s.silkColor;
       if(!strips.has(color))strips.set(color,shapeBuffer());
@@ -576,17 +657,24 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
         const edge=sw/2-Math.abs(x),end=Math.min(top-y,y-foot);
         const seam=Math.exp(-edge/.011),fold=Math.exp(-end/.023);
         const ripple=Math.sin(48*x+.72*Math.sin(y*4.7))+.4*Math.sin(x*102+y*3.2);
-        const distance=Math.max(Math.abs(x)-s.w/2,Math.abs(y)-h/2,0);
-        const bend=Math.min(1,distance/.015);
-        tones.push((patch?.tone||1)*(1.-.21*seam-.24*fold+.015*ripple));
+        tones.push((patch?.tone||1)*(1.-.19*seam-.29*fold+.011*ripple));
         uv.push([(x+.043)/tile[0],(y+.142)/tile[1]]);
-        return [x,y,z+bend*(-.0019*seam+.00026*ripple*fold)];
+        return [x,y,z+drape(x,y)];
       });
       strips.get(color).quad(corners,uv,tones);
     },step);
     for(const [color,strip] of strips){
       const silk=cloth(kind,color);silk.vertexColors=true;
-      putMesh(g,color===s.silkColor?"scroll-silk":"scroll-bands",strip.geometry(),silk);
+      const sheet=strip.geometry(),{position,normal}=sheet.attributes;
+      // A single continuous normal across separately cut bands keeps
+      // glancing light from picking out the tessellation of the cloth.
+      const delta=.003;
+      for(let i=0;i<position.count;i++){
+        const x=position.getX(i),y=position.getY(i);
+        normal.setXYZ(i,drape(x-delta,y)-drape(x+delta,y),drape(x,y-delta)-drape(x,y+delta),2*delta);
+      }
+      sheet.normalizeNormals();
+      putMesh(g,color===s.silkColor?"scroll-silk":"scroll-bands",sheet,silk);
     }
     const radius=s.rodDiameter/2;
     if(radius<=0)return;
@@ -594,13 +682,16 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     const shaft=new T.MeshPhysicalMaterial({...surface(copper ? "brush" : lacquer ? null : woodMaps[s.woodSpecies],.29),
       color:s.rodColor,roughness:copper ? .36 : lacquer ? .19 : .48,metalness:copper ? .84 : .03,
       clearcoat:lacquer ? .93 : .28,clearcoatRoughness:lacquer ? .12 : .37,envMapIntensity:1.25});
-    const batten=putMesh(g,"scroll-batten",new T.BoxGeometry(sw,s.battenHeight,Math.max(.002,s.battenHeight*.87)),shaft);
+    const crossbar=new T.CylinderGeometry(s.battenHeight/2,s.battenHeight/2,sw,20).rotateZ(Math.PI/2);
+    const batten=putMesh(g,"scroll-batten",crossbar,shaft);
     batten.position.set(0,top,z+.001);
-    const roller=putMesh(g,"scroll-roller",new T.CylinderGeometry(radius,radius,sw,32),cloth(kind,s.silkColor));
+    // Seam at the back, match the warp and the pattern phase exactly at
+    // the lower tangent. +Y on the cylinder becomes -X after rotation.
+    const roller=putMesh(g,"scroll-roller",new T.CylinderGeometry(radius,radius,sw,40,1,false,-Math.PI),cloth(kind,s.silkColor));
     const uv=roller.geometry.attributes.uv;
     for(let i=0;i<uv.count;i++){
       const u=uv.getX(i),v=uv.getY(i);
-      uv.setXY(i,v*sw/tile[0],u*2*Math.PI*radius/tile[1]);
+      uv.setXY(i,((.5-v)*sw+.043)/tile[0],(foot+.142+(u-.5)*2*Math.PI*radius)/tile[1]);
     }
     roller.rotation.z=Math.PI/2;
     // The textile continues around the front of the roller.
@@ -610,7 +701,8 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     const suspension=new T.Group();
     suspension.name="scroll-suspension";
     g.add(suspension);
-    const hook=putMesh(suspension,"scroll-pin",new T.CylinderGeometry(.009,.009,1,12),fittings);
+    const pinProfile=[[0,-.5],[.010,-.5],[.010,-.41],[.006,-.37],[.006,.15],[.01,.19],[.01,.43],[.008,.5],[0,.5]];
+    const hook=putMesh(suspension,"scroll-pin",new T.LatheGeometry(pinProfile.map(([r,t])=>new T.Vector2(r,t)),20),fittings);
     hook.rotation.x=Math.PI/2;
     for(const side of [-1,1]){
       const ring=putMesh(g,"scroll-collar",new T.CylinderGeometry(radius*.845,radius*.845,Math.min(.005,.13*s.finialLength),24),fittings);
@@ -618,7 +710,7 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
       ring.position.set(side*(sw*.5+s.finialLength*.072),foot,roller.position.z);
       const eyelet=putMesh(suspension,"scroll-eyelet",new T.TorusGeometry(.008,.0026,6,16),fittings);
       eyelet.position.set(side*sw*.31,top+s.battenHeight*.5+.006,z);
-      const cord=putMesh(suspension,"braided-cord",new T.CylinderGeometry(.0021,.0021,1,7),cords);
+      const cord=putMesh(suspension,"braided-cord",new T.CylinderGeometry(.0021,.0021,1,10),cords);
       cord.userData.anchor=eyelet.position;
     }
     const contour=[[0,.0],[.73,0],[.81,.035],[.82,.14],[.74,.18],[.70,.22],
@@ -776,6 +868,7 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
   // Project the front edge onto the wall from the actual spot. No shadow
   // textures or scene-wide shadow updates while dragging a grouped hanging.
   function align(group,a,ceiling,source) {
+    group.userData.recessLamp?.value.set(source.x,source.y,source.z,Math.min(1,(a.power??17)/14));
     const s=group.userData.spec,shadow=group.getObjectByName("mount-contact"),cast=group.getObjectByName("mount-cast");
     const wallZ=-.07-(a.z||0),lift=Math.max(0,s.frontZ-wallZ);
     // On a flush 1 mm panel, fixed offsets would project the shadow in

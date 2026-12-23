@@ -3,17 +3,25 @@
 // sun, changing sky, wall lamps and artwork are evaluated separately at runtime.
 // The atlas uses the lobby's axes in metres, 36 texels/m, with padded borders.
 export function atriumLight(T,texture){
-  const atlas=texture("atrium-light.webp",false,false);
+  const atlas=texture("atrium-light.webp?v=estate119",false,false);
   atlas.generateMipmaps=false;
   atlas.flipY=false;
   atlas.minFilter=T.LinearFilter;
+  // Multiple diffuse reflections traced against the same static triangle
+  // shell. Channels separate neutral stone, wood, and the indirect cove wash.
+  const returns=texture("atrium-return.webp",false,false);
+  returns.generateMipmaps=false;
+  returns.flipY=false;
+  returns.minFilter=T.LinearFilter;
   const ready={value:0};
   atlas.addEventListener("load",()=>{ready.value=1;});
   function install(shader,projection){
     shader.uniforms.atriumLight={value:atlas};
     shader.uniforms.atriumReady=ready;
+    shader.uniforms.atriumReturn={value:returns};
     shader.fragmentShader=`
-      uniform sampler2D atriumLight;
+      uniform sampler2D atriumLight,atriumReturn;
+      vec3 shellReturn=vec3(0.);
       uniform float atriumReady;
       vec4 shellExposure(vec3 p){
         if(atriumReady<.5)return vec4(1.,0.,0.,0.);
@@ -21,6 +29,8 @@ export function atriumLight(T,texture){
         ${projection}
         if(uv.x<0.)return vec4(1.,0.,0.,0.);
         vec3 sampleLight=texture2D(atriumLight,uv/vec2(1120.,860.)).rgb;
+        vec3 transport=texture2D(atriumReturn,uv/vec2(1120.,860.)).rgb;
+        shellReturn=transport*transport/3.4;
         return vec4(sampleLight.r,sampleLight.gb*sampleLight.gb,1.);
       }
     `+shader.fragmentShader;

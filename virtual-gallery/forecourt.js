@@ -1,4 +1,4 @@
-import {stream} from "./perimeter-garden.js?v=flora117";
+import {stream} from "./perimeter-garden.js?v=estate119";
 
 // Nine linear-intensity masks for the finest details on the stems. Each is
 // draped over a curved shoot, rooted in the garden, never facing the camera.
@@ -178,6 +178,7 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
 
   // Keep the curving arrival path, bridge, benches, plinths and windows clear.
   function soil(x,z,r){
+    if(x>19.26-r && x<24.95+r && z> -22.45-r && z< -18.95+r)return false;
     const corner=Math.hypot(Math.max(0,Math.abs(x)-15),Math.max(0,z-14.5,-52-z));
     if(Math.abs(corner-3)<1.3+r)return false;
     if(z>0){
@@ -342,6 +343,15 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
       const x=cx+t*dx-dz/length*offset,z=cz+t*dz+dx/length*offset;
       const h=(.18+.42*skirt)*(.54+rand()*.82)*(1-.38*Math.abs(offset)/span);
       tuft(x,z,h,j%5===0?3:4,rand()<.36?flower:-1);
+    }
+  }
+  // Discontinuous fern skirts at the toe of each stone group, and the
+  // lower edge of the maple canopy. Keep the raked stretches clear.
+  for(const [x,z,r] of [[5.55,8.03,.76],[6.13,11.59,.74],[7.18,10.59,.54],[5.68,12.96,.38],
+    [10.02,-24.92,.86],[11.55,-29.52,.77],[13.02,-24.02,.63],[23.31,-30.11,.9]]){
+    for(let i=0;i<26;i++){
+      const t=i*2.4,a=(.72+.48*rand())*r;
+      tuft(x+cos(t)*a,z+sin(t)*a,.18+.21*rand(),i%2?3:4,rand()<.14?7:-1);
     }
   }
   for(const p of plots.values()){

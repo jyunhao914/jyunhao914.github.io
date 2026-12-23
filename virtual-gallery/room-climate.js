@@ -70,37 +70,62 @@ export function roomClimate(T,invalidate) {
       `);
     });
   }
-  function glass(material,roof,frosted=false) {
+  function glass(material,roof,frosted=false,width=1,length=1) {
     extend(material,roof ? (frosted ? "opal" : "roof") : "vertical",roof,shader=>{
-      shader.vertexShader="varying vec3 climatePoint;\n"+shader.vertexShader.replace("#include <project_vertex>",
+      shader.uniforms.paneSize={value:new T.Vector2(width,length)};
+      const header="varying vec3 climatePoint; varying vec2 glassUV,glassSpan;\n";
+      shader.vertexShader=header+"uniform vec2 paneSize;\n"+shader.vertexShader.replace("#include <project_vertex>",
         `#include <project_vertex>
         vec4 localGlass=vec4(transformed,1.);
+        glassUV=uv;
+        glassSpan=paneSize;
         #ifdef USE_INSTANCING
+        glassSpan*=vec2(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz));
         localGlass=instanceMatrix*localGlass;
         #endif
         climatePoint=(modelMatrix*localGlass).xyz;`);
-      shader.fragmentShader="varying vec3 climatePoint;\n"+shader.fragmentShader;
+      shader.fragmentShader=header+shader.fragmentShader;
       shader.fragmentShader=shader.fragmentShader.replace("#include <opaque_fragment>",`
-        ${!roof ? "" : frosted ? `
+        vec3 viewGlass=normalize(climatePoint-cameraPosition);
+        float cosine=clamp(abs(viewGlass.${roof?"y":"x"}),0.,1.);
+        float fresnel=.074+.855*pow(1.-cosine,5.);
+        vec2 setback=min(glassUV,1.-glassUV)*glassSpan;
+        float rim=min(setback.x,setback.y);
+        float aaRim=max(.0005,fwidth(rim));
+        float rimTint=exp(-32.*rim);
+        float bevel=1.-smoothstep(.001,.003+aaRim,abs(rim-.011));
+        bevel*=min(1.,.003/aaRim);
+        ${!roof ? `
+          diffuseColor.a=max(diffuseColor.a,.07+.9*fresnel);
+        ` : frosted ? `
           // Scattering in the projection booth's opal transom admits a broad sky glow.
           vec3 softSky=(museumSky(normalize(vec3(.62,.84,.24)))+
                         museumSky(normalize(vec3(-.28,.91,-.57))))*.5;
           outgoingLight=mix(outgoingLight,softSky,.38);
         ` : `
-          vec3 roofRay=normalize(climatePoint-cameraPosition);
-          float cosine=clamp(roofRay.y,0.,1.);
-          float fresnel=.045+.78*pow(1.-cosine,5.);
-          vec3 laminate=mix(vec3(.65,.83,.85),vec3(.92,.96,.97),cosine);
+          vec3 laminate=mix(vec3(.58,.80,.82),vec3(.89,.96,.97),cosine);
           vec3 roomSide=max(outgoingLight-totalEmissiveRadiance,vec3(.009,.011,.012));
-          outgoingLight=mix(museumSky(roofRay)*laminate,roomSide,fresnel);
+          #ifdef ENVMAP_TYPE_PMREM
+            vec3 glassReflection=reflect(viewGlass,vec3(0.,1.,0.));
+            roomSide=textureLod(envMap,envMapRotation*glassReflection,roughnessToMip(.122)).rgb;
+          #endif
+          outgoingLight=mix(museumSky(viewGlass)*laminate,roomSide,fresnel);
         `}
+        // A green edge, narrow polished glint and dark seal register the two
+        // sides of each laminated pane, including the narrow ventilator.
+        outgoingLight=mix(outgoingLight,vec3(.031,.092,.087),rimTint*.58);
+        outgoingLight+=vec3(.28,.35,.36)*bevel*(.56+fresnel);
+        ${roof?"":"diffuseColor.a=mix(diffuseColor.a,.74,rimTint);"}
         if(weatherCover.y+weatherCover.z+weatherCover.w>.01){
           vec2 panel=${roof ? "climatePoint.xz" : "climatePoint.zy"};
-          vec2 beads=panel*vec2(74.,${roof?"68.":"37."});
-          beads.y+=weatherTime*.85;
-          vec2 grid=floor(beads), offset=fract(beads)-.5;
-          offset.x-=.27*sin(grid.y*1.4+weatherSeed(grid)*3.);
-          float bead=(1.-smoothstep(.07,.24,length(offset*vec2(1.75,1.))))*step(.55,weatherSeed(grid));
+          vec2 beads=panel*vec2(63.,${roof?"58.":"34."});
+          float flow=weatherSeed(vec2(floor(beads.x),.23));
+          beads.y+=weatherTime*step(.72,flow)*flow*flow*.84;
+          vec2 grid=floor(beads);
+          float seed=weatherSeed(grid);
+          vec2 offset=fract(beads)-.19-.62*vec2(seed,weatherSeed(grid+4.25));
+          float bead=(1.-smoothstep(.046,.16,length(offset*vec2(1.12,1.))))*step(.57,weatherSeed(grid+1.));
+          bead*=1.-smoothstep(.35,1.38,length(fwidth(beads)));
           float film=(.025+.56*bead)*weatherCover.y;
           float cover=${roof ? ".42*weatherCover.z" : ".035*weatherCover.z"};
           outgoingLight=mix(outgoingLight,gardenAir,film*.42+cover+weatherCover.w*.09);

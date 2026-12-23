@@ -1,20 +1,22 @@
-import {footsteps} from "./soundscape.js?v=museum98";
+import {drawingRatio} from "./rendering.js?v=estate119";
+import {roomPlanting} from "./interior-planting.js?v=estate119";
+import {footsteps} from "./soundscape.js?v=estate119";
 import {circulation} from "./space-model.js?v=museum98";
 import {furnishing} from "./space-scene.js?v=museum98";
-import {rollSurface,artworkSource} from "./art-surface.js?v=studio112";
-import {hangingSystem} from "./gallery-hanging.js?v=flora117";
-import {makeLabel,refreshLabel,placeLabels} from "./wall-label.js?v=paper96";
-import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-camera.js?v=museum98";
+import {rollSurface,artworkSource,paperFinish} from "./art-surface.js?v=estate119";
+import {hangingSystem} from "./gallery-hanging.js?v=estate119";
+import {makeLabel,refreshLabel,placeLabels} from "./wall-label.js?v=estate119";
+import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-camera.js?v=estate119";
 import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
-import {artworkDetails} from "./art-detail.js?v=studio112";
+import {artworkDetails} from "./art-detail.js?v=estate119";
 import {mountFields} from "./mount-fields.js?v=touch100";
 import {mobileControls} from "./mobile-controls.js?v=move109";
 import {elevationKeys,keyboardPace,preferences} from "./visitor-controls.js?v=studio112";
 import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
-import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=touch100";
-import { architecture } from "./architecture.js?v=relief118";
+import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=estate119";
+import { architecture } from "./architecture.js?v=estate119";
 import { createFloorReflection } from "./lobby-floor-reflection.js?v=stairs115";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
@@ -96,7 +98,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     invalidateReflection();
     queueProbe?.();
   },design);
-  const fixtures=design?.items||[];
+  const foliage=[];
+  const fixtures=design?.items||roomPlanting(T,scene,works,size,design,foliage);
   furnishing(scene,box,design,roomHeight,halfWidth,halfDepth);
   // The built-in bench also belongs to the route graph when the room has
   // custom partitions. Its padded bounds match the keyboard walking limits.
@@ -104,6 +107,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   const walking=circulation(size,walkFixtures);
   const obstacles=scene.children.filter(o=>o.name.startsWith("fixture-"))
     .flatMap(group=>group.children.filter(m=>m.isMesh && m.position.y>.005));
+  obstacles.push(...foliage);
   if(building.bench)obstacles.push(...building.bench);
   function visibleHit(objects,caster=ray){
     const target=caster.intersectObjects(objects,false)[0];
@@ -368,20 +372,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
         emissiveIntensity: 0.045,
       }),
     );
-    if(isStill){
-      face.material.customProgramCacheKey=()=>"museum-paper";
-      face.material.onBeforeCompile=shader=>{
-        shader.uniforms.paperSize={value:new T.Vector2(w,h)};
-        shader.fragmentShader="uniform vec2 paperSize;\n"+shader.fragmentShader.replace("#include <map_fragment>",`
-          #include <map_fragment>
-          #ifdef USE_MAP
-            vec2 paperUV=vMapUv*paperSize*840.;
-            float visibility=1.-smoothstep(.55,1.65,length(fwidth(paperUV)));
-            float grain=fract(52.982*fract(dot(floor(paperUV),vec2(.06711,.00584))))-.5;
-            diffuseColor.rgb*=1.+.023*visibility*grain;
-          #endif`);
-      };
-    }
+    if(isStill)paperFinish(face.material,a);
     face.name="artwork-face";
     face.position.z=spec.faceZ;
     face.userData.a = a;
@@ -1488,15 +1479,14 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       if(!cam.position.equals(lastPose)||!cam.quaternion.equals(lastRotation)){
         stillSince=now;lastPose.copy(cam.position);lastRotation.copy(cam.quaternion);
       }
-      const cap=quality==="高畫質"?2:quality==="省電"?1:quality==="平衡"?1.4:compact?1.3:1.75;
       const moving=now-stillSince<430;
       // Resizing the WebGL buffer at both ends of a tap can flash a blank frame on mobile.
-      const ratio=Math.min(devicePixelRatio,cap,!compact && moving && quality!=="高畫質"?Math.min(budget,cap*.82):cap);
+      const ratio=drawingRatio(quality,compact,canvas.clientWidth,canvas.clientHeight,moving,budget);
       if(now-lastAdjust>650 && Math.abs(ratio-renderer.getPixelRatio())>.065){
         renderer.setPixelRatio(ratio);lastAdjust=now;invalidateReflection();
       }
     }
-    if(!onMove)footsteps(cam.position,"room");
+    if(!onMove)footsteps(cam.position,"gallery",0,cam.rotation.y,theme==="calligraphy" || design?.floor==="木地板" ? "wood":"stone");
     paintWaypoints(now);
     renderer.render(scene, cam);
     if(surfaceReady && arrivalArtworkReady && markDrawn && !renderer.getContext().isContextLost()) {
@@ -1568,10 +1558,10 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     return true;
   }
   function viewingFill(){
-    if(!compact)return .74;
+    if(!compact)return .71;
     const h=Math.max(1,host.clientHeight);
     const clearance=host.clientWidth<520 ? 118 : 80;
-    return T.MathUtils.clamp(1-2*clearance/h,.36,.64);
+    return T.MathUtils.clamp(1-2*clearance/h,.36,.60);
   }
   function focus(i, animate = false) {
     const g = groups[i];
@@ -1725,7 +1715,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   const history=[];
   function pose(){
     return {x:cam.position.x,y:cam.position.y,z:cam.position.z,yaw:T.MathUtils.radToDeg(cam.rotation.y),
-      rotation:cam.quaternion.toArray(),fov:cam.fov,work:works[guide]?.id};
+      rotation:cam.quaternion.toArray(),fov:cam.fov,work:works[guide]?.id,
+      tour:tour?{first:works[tour.order[0]]?.id,stop:tour.stop}:undefined};
   }
   function remember(){
     if(!onMove&&!tour){history.push(pose());if(history.length>30)history.shift();}
@@ -1808,7 +1799,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     reachTourPose(tour.frame.arrival);
     if(tour)reportTour(tour.state);
   }
-  function startTour(firstWork) {
+  function startTour(firstWork,resumeAt) {
     if(onMove || !works.length)return;
     blur();
     const start=firstWork==null ? guide : works.findIndex(a=>a.id===firstWork);
@@ -1817,7 +1808,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     const order=exhibitionOrder(works,start).filter(i=>works[i].guide?.include!==false).sort((a,b)=>rank(a)-rank(b));
     if(!order.length){reportTour("finished",0,0);return;}
     tour={state:"playing",order};
-    visitTourStop(0);
+    const resumeIndex=resumeAt==null ? 0 : order.findIndex(i=>works[i].id===resumeAt);
+    visitTourStop(Math.max(0,resumeIndex));
   }
   function pauseTour(paused) {
     if(!tour || paused===(tour.state==="paused"))return;

@@ -1,9 +1,9 @@
 import * as T from "../vendor/three.module.js";
-import {mountCorner} from "../mount-render.js?v=touch100";
-import {createLobby} from "../lobby.js?v=relief118";
-import {wallPoint,wallByName} from "../lobby-walls.js?v=stairs115";
-import {corridor} from "../lobby-corridor.js?v=relief118";
-import {stairs} from "../lobby-stairs.js?v=relief118";
+import {mountCorner} from "../mount-render.js?v=estate119";
+import {createLobby} from "../lobby.js?v=estate119";
+import {wallPoint,wallByName} from "../lobby-walls.js?v=estate119";
+import {corridor} from "../lobby-corridor.js?v=estate119";
+import {stairs} from "../lobby-stairs.js?v=estate119";
 
 // Use the actual lobby, including its furniture. All editing takes place in
 // wall coordinates, so the same gesture also works on the curved returns.
@@ -39,6 +39,8 @@ export function gallery(host,works,onPick,onMove,unused,tools){
         p.set(clamp(p.x,stairs.upperLeft+.22,stairs.upperRight-.22),
           clamp(p.y,wall.floor+.22,wall.floor+stairs.upperHead-.16),
           clamp(p.z,stairs.upperBack+.22,stairs.top-.22));
+        const safe=interior.constrainLobbyStep(p.x,p.z,p.x,p.z);
+        p.x=safe.x;p.z=safe.z;
         return;
       }
       if(wall.z<=corridor.vestibuleBack){

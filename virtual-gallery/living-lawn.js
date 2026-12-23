@@ -27,6 +27,23 @@ export function groundCover(shader,woodland,depth){
     turf=mix(turf*grain,floorColor,floorMix);
     float bank=1.-smoothstep(-.36,-.096,groundPoint.y);
     turf=mix(turf,vec3(.114,.083,.049)*grain,bank);
+    // A shallow gravel bed raked around the two stone groups. Follow the
+    // edge of the dry stream, resolving to its mean tone at long range.
+    vec2 court=bed-vec2(5.32,9.54);
+    float lip=length(court/vec2(2.72,3.83))+.069*sin(court.y*1.17+1.3*court.x)+.03*(grain-1.);
+    if(lip<1.08){
+      float rake=court.x+.21*sin(court.y*1.8);
+      float island=length((bed-vec2(5.58,8.02))*vec2(.91,1.13));
+      float reef=length((bed-vec2(6.04,11.56))*vec2(.94,1.18));
+      float field=min(island,reef);
+      float granular=texture2D(woodland,bed*2.47).g;
+      float ripples=mix(sin(86.*rake),cos(82.*field),1.-smoothstep(1.4,1.57,field));
+      float near=1.-smoothstep(.002,.046,length(fwidth(bed)));
+      vec3 gravel=vec3(.53,.493,.424)*(.61+.18*grain+1.14*granular+.172*near*ripples);
+      gravel*=1.-.39*gardenWeather.y;
+      gravel=mix(gravel,turf*.8,.8*(1.-smoothstep(.60,1.03,field+.37*(grain-1.))));
+      turf=mix(gravel,turf,smoothstep(.983,1.018,lip));
+    }
     diffuseColor.rgb=mix(turf,vec3(.67,.72,.71),gardenWeather.z*smoothstep(.47,1.48,grain));
   `);
 }
@@ -176,6 +193,8 @@ export function meadow(T,root,{materials,textures,daylight,parkShadows,canopy,pa
       const curve=Math.hypot(Math.max(0,Math.abs(x)-15),Math.max(0,z-14.5,-52-z));
       const border=Math.min(Math.abs(curve-3)-1.29,z>0?Math.abs(x-pathCenter(z))-pathWidth(z)*.5:100);
       if(border<.033 || (z<=0 && z> -12 && Math.abs(x)<7.5))continue;
+      if(Math.hypot((x-5.32)/2.72,(z-9.54)/3.83)<1.08)continue;
+      if(x>=19.28 && x<=24.95 && z> -22.5 && z< -18.95)continue;
       const h=sample(x,z);
       if(h<-.22 || blocks.some(o=>Math.abs(x-o.x)<o.width*.5+.045 && Math.abs(z-o.z)<o.depth*.5+.045))continue;
       const forest=T.MathUtils.smoothstep(Math.max(Math.abs(x)-19,z-19,-z-56),0,6);

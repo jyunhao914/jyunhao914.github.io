@@ -1,5 +1,40 @@
 import * as T from "./vendor/three.module.js";
 
+// Vary only the response to light. The same point on the support must
+// have the same fibres when a thumbnail is replaced by an original crop.
+// The projection is in metres, independent of UVs, tile count and zoom.
+export function paperFinish(material,work){
+  if(work.category==="攝影" || work.mount==="壓克力面裱"){
+    material.roughness=.72;
+    return;
+  }
+  material.customProgramCacheKey=()=>"print-surface";
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader="varying vec2 stockPos; varying vec3 stockAxis;\n"+shader.vertexShader.replace("#include <begin_vertex>",`
+      #include <begin_vertex>
+      stockPos=position.xy*vec2(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz));
+      stockAxis=normalize(modelViewMatrix[0].xyz);
+    `);
+    shader.fragmentShader=`
+      varying vec2 stockPos; varying vec3 stockAxis;
+      vec2 fibreSlope(vec2 p){
+        vec2 cell=floor(p);
+        vec3 seed=fract(cell.xyx*vec3(.1031,.11369,.13787));
+        seed+=dot(seed,seed.yzx+19.19);
+        return fract((seed.xx+seed.yz)*seed.zy)-.5;
+      }
+    `+shader.fragmentShader.replace("#include <normal_fragment_maps>",`
+      #include <normal_fragment_maps>
+      vec2 across=stockPos*vec2(1150.,530.);
+      vec2 along=stockPos*vec2(290.,790.);
+      float footprint=max(fwidth(stockPos.x),fwidth(stockPos.y));
+      vec2 slope=fibreSlope(across+.15*along)*(1.-smoothstep(.00055,.0018,footprint))
+               +fibreSlope(along-.23*across)*(.80-.8*smoothstep(.0009,.0026,footprint));
+      normal=normalize(normal+.068*(stockAxis*slope.x+cross(normal,stockAxis)*slope.y));
+    `);
+  };
+}
+
 // Keep public URLs on their synchronous path. An editor can supply a
 // per-file resolver, and an old scene must drop its late replies.
 export function artworkSource(resolveSource,disposed){
@@ -45,6 +80,9 @@ function patch(face,rects,detail) {
 
 function section(face,name,rects,texture){
   const m=face.material.clone();
+  // Three's material.clone() intentionally drops shader callbacks.
+  m.onBeforeCompile=face.material.onBeforeCompile;
+  m.customProgramCacheKey=face.material.customProgramCacheKey;
   m.visible=true;
   if(texture){
     m.map=m.emissiveMap=texture;

@@ -2,6 +2,7 @@
 // Rasterise once so the cost of shading a reflection is independent of the
 // number of piers, recesses or steps. The stairwell separates the two floors.
 export function floorContacts(T,w,d,north,stairs,walls,partition){
+  const shell=w;w=Math.max(w,-stairs.upperLeft,stairs.upperRight);
   const pitch=.025,span=.64;
   const width=Math.ceil(2*w/pitch),depth=Math.ceil((d-stairs.upperBack)/pitch);
   const field=new Uint8Array(width*depth).fill(255);
@@ -23,10 +24,10 @@ export function floorContacts(T,w,d,north,stairs,walls,partition){
   }
   for(const wall of walls)stamp(wall.x,wall.z,wall.width/2,wall.depth/2);
   for(const side of [-1,1]){
-    stamp(side*w,(d+stairs.upperBack)/2,0,(d-stairs.upperBack)/2);
-    stamp(side*(w+2.4)/2,d,(w-2.4)/2,0);
+    stamp(side*shell,(d+stairs.top)/2,0,(d-stairs.top)/2);
+    stamp(side*(shell+2.4)/2,d,(shell-2.4)/2,0);
   }
-  stamp(-w/2,north,w/2,0);
+  stamp(-shell/2,north,shell/2,0);
   stamp((stairs.upperLeft+stairs.left)/2,stairs.top,(stairs.left-stairs.upperLeft)/2,0);
   stamp((stairs.upperRight+stairs.right)/2,stairs.top,(stairs.upperRight-stairs.right)/2,0);
   for(const q of partition.line)stamp(q.x,q.z,0,0,partition.half);

@@ -2,7 +2,7 @@
 export const stairs=Object.freeze({
   centre:2.84,left:1.64,right:4.04,foyerLeft:-.60,foyerRight:5.70,lowerWall:-25.74,
   start:-26.05,top:-34.45,rise:3.6,count:11,tread:.31,landing:1.58,
-  upperLeft:-4.82,upperRight:5.70,upperBack:-42.65,upperHead:3.64
+  upperLeft:-9.72,upperRight:8.11,upperBack:-42.65,upperHead:3.64
 });
 
 const run=stairs.count*stairs.tread;
@@ -91,7 +91,7 @@ export function buildStairGallery(T,root,corridor,{
     rise,upperLeft,upperRight,upperBack,upperHead,count,tread,landing}=stairs;
   const {farHead,vestibuleBack,farLeft,farRight}=corridor;
   const width=right-left,roof=rise+upperHead,step=rise/(2*count),mid=start-run;
-  const upperX=(upperLeft+upperRight)/2,upperZ=(top+upperBack)/2;
+  const midX=(upperLeft+upperRight)/2,upperX=.44,upperZ=(top+upperBack)/2;
   const plaster=standard({map:plasterMap,normalMap:plasterNormal,normalScale:new T.Vector2(1.04,1.04),color:0xbab6ad,roughness:.86});
   const limestone=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.29,.29),color:0x9b9388,roughness:.72});
   const treadStone=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.22,.22),color:0x726e69,roughness:.52});
@@ -130,10 +130,10 @@ export function buildStairGallery(T,root,corridor,{
         vec3 warmth=vec3(1.,.896,.766);
         if(bp.z<=${top+.001}){
           vec2 q=abs(bp.xz-vec2(${upperX},${upperZ}));
-          vec2 edge=vec2(${(upperRight-upperLeft)/2},${((top-upperBack)/2).toFixed(3)})-q;
+          vec2 edge=vec2(min(bp.x-(${upperLeft}),${upperRight}-bp.x),${((top-upperBack)/2).toFixed(3)}-q.y);
           float h=bp.y-${rise};
           bool sideWall=edge.x<edge.y;
-          float u=sideWall ? bp.z - (${upperZ}):bp.x-${upperX};
+          float u=sideWall ? bp.z - (${upperZ}):bp.x-(${midX});
           float span=sideWall?1.8:1.9;
           float drop=3.46-h;
           vec3 facing=vec3(sideWall?N.z:N.x,N.y,sideWall?abs(N.x):abs(N.z));
@@ -141,11 +141,12 @@ export function buildStairGallery(T,root,corridor,{
           // while the middle pair cross-light the two longer hangs.
           float hand=sign(sideWall?N.x:N.z);
           float wash=0.;
-          for(int i=0;i<5;i++){
-            float idx=float(i)-2.;
-            float aim=.16*idx+.21*hand*(1.-abs(idx));
-            float spread=i==2 ? .71 : (i==1 || i==3 ? .88 : .785);
-            float intensity=(i==2 ? 1.6 : 2.86)+.26*idx*hand;
+          for(int i=-4;i<=4;i++){
+            if(sideWall&&abs(i)>2)continue;
+            float idx=float(i);
+            float aim=.10*idx+.17*hand*cos(idx);
+            float spread=i==0 ? .71 : (abs(i)==1 ? .88 : .785);
+            float intensity=(i==0 ? 1.6 : 2.86)+.13*idx*hand;
             wash+=intensity*wallWash(idx*span-u,drop,.94,aim,1.94+.12*idx,spread,facing);
           }
           // Soft falloff from the luminous ceiling, its perimeter reveal
@@ -164,7 +165,7 @@ export function buildStairGallery(T,root,corridor,{
           }
           if(N.y<-.8){
             float gap=max(q.x-3.43,q.y-2.13);
-            float head=min(abs(q.x-4.32),abs(q.y-3.16));
+            float head=min(abs(edge.x-.94),abs(q.y-3.16));
             lit=.25+.72*exp(-abs(gap)*4.1);
             ao=(.48+.52*smoothstep(.0,.61,min(edge.x,edge.y)))*(.54+.46*smoothstep(.0,.16,head));
           }
@@ -327,12 +328,12 @@ export function buildStairGallery(T,root,corridor,{
   }
   // A dark reveal between the plaster and a thin projecting perimeter lip.
   for(const side of [-1,1]){
-    const x=upperX+side*((upperRight-upperLeft)/2-.045);
+    const x=midX+side*((upperRight-upperLeft)/2-.045);
     const z=upperZ+side*((top-upperBack)/2-.045);
     box(bronze,.09,.03,top-upperBack,x,roof-.016,upperZ);
     box(plaster,.076,.06,top-upperBack,x,roof-.069,upperZ);
-    box(bronze,upperRight-upperLeft-.18,.03,.09,upperX,roof-.016,z);
-    box(plaster,upperRight-upperLeft-.18,.06,.076,upperX,roof-.069,z);
+    box(bronze,upperRight-upperLeft-.18,.03,.09,midX,roof-.016,z);
+    box(plaster,upperRight-upperLeft-.18,.06,.076,midX,roof-.069,z);
   }
   // Recessed luminous raft, timber edge and perimeter picture lights.
   box(darkVeneer,6.86,.124,4.26,upperX,roof-.113,upperZ);
@@ -343,11 +344,18 @@ export function buildStairGallery(T,root,corridor,{
     box(trim,6.86,.012,.014,upperX,roof-.174,upperZ+side*2.13);
     box(trim,.014,.012,4.26,upperX+side*3.43,roof-.174,upperZ);
   }
+  // Smaller diffuse rooflights beneath the outer two glazed bays.
+  for(const x of [-7.22,6.47]){
+    const width=x<0 ? 2.22:1.02;
+    box(bronze,width+.13,.096,4.27,x,roof-.065,upperZ);
+    box(diffuser,width,.021,4.14,x,roof-.123,upperZ);
+    for(let j=-1;j<=1;j++)box(trim,width,.015,.026,x,roof-.14,upperZ+j*1.035);
+  }
   // Aim each barrel at its own patch of wall. The end tracks continue
   // past the corners, so none of the swivel mounts float off the rail.
   function headBank(radius,length,finish,taper=0){
     const geometry=new T.CylinderGeometry(radius,radius+taper,length,16);
-    const bank=new T.InstancedMesh(geometry,finish,20);
+    const bank=new T.InstancedMesh(geometry,finish,28);
     // Lobby disposal owns the geometry. Release the instance buffer too.
     geometry.addEventListener("dispose",()=>bank.dispose());
     root.add(bank);
@@ -357,12 +365,13 @@ export function buildStairGallery(T,root,corridor,{
   const socket=new T.Object3D(),down=new T.Vector3(0,-1,0);
   let headIndex=0;
   for(const side of [-1,1]){
-    const x=upperX+side*4.32,z=upperZ+side*3.16;
+    const x=midX+side*((upperRight-upperLeft)/2-.94),z=upperZ+side*3.16;
     box(jambFinish,.052,.04,7.44,x,roof-.02,upperZ);
-    box(jambFinish,8.69,.04,.052,upperX,roof-.02,z);
-    for(let j=-2;j<=2;j++){
-      const offset=.16*j-.21*side*(1-Math.abs(j)),drop=1.94+.12*j;
-      for(const [u,v,dx,dz] of [[x,upperZ+j*1.8,side*.94,-offset],[upperX+j*1.9,z,-offset,side*.94]]){
+    box(jambFinish,upperRight-upperLeft-1.83,.04,.052,midX,roof-.02,z);
+    for(let j=-4;j<=4;j++){
+      const offset=.10*j-.17*side*Math.cos(j),drop=1.94+.12*j;
+      for(const [u,v,dx,dz] of [[x,upperZ+j*1.8,side*.94,-offset],[midX+j*1.9,z,-offset,side*.94]]){
+        if(u===x && Math.abs(j)>2)continue;
         box(jambFinish,.034,.094,.038,u,roof-.079,v);
         const direction=new T.Vector3(dx,-drop,dz).normalize();
         socket.quaternion.setFromUnitVectors(down,direction);

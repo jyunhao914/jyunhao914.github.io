@@ -1,5 +1,29 @@
 import * as T from "./vendor/three.module.js";
 
+// Turn the collet, clamping collar and release button as one profile.
+const turned=(profile,n=14)=>new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),n);
+export const gripperGeometry=()=>turned([[0,-.50],[.37,-.50],[.48,-.44],[.48,.08],
+  [.43,.09],[.43,.15],[.50,.16],[.50,.25],[.43,.29],[.27,.29],[.27,.43],[.19,.5],[0,.5]]);
+
+// A 2.4 mm cable can fall below a single sample. Give it partial pixel
+// coverage far away, and resolve the steel strands only at close range.
+export function cableShader(shader){
+  shader.vertexShader="varying float helix;\n"+shader.vertexShader.replace("#include <begin_vertex>",`
+    #include <begin_vertex>
+    mat4 cableMatrix=modelViewMatrix;
+    #ifdef USE_INSTANCING
+      cableMatrix*=instanceMatrix;
+    #endif
+    vec4 axis=cableMatrix*vec4(0.,position.y,0.,1.);
+    transformed.xz*=clamp(-axis.z*.63,1.,4.6);
+    helix=uv.x*6.+position.y*length(cableMatrix[1].xyz)*420.;
+  `);
+  shader.fragmentShader="varying float helix;\n"+shader.fragmentShader.replace("#include <color_fragment>",`
+    #include <color_fragment>
+    diffuseColor.rgb*=1.+.27*sin(helix*6.283185)*(1.-smoothstep(.25,.79,fwidth(helix)));
+  `);
+}
+
 // Local x runs along a wall, y is vertical and positive z points into the room.
 // Hardware lives in this basis, independently of the tilt of an individual frame.
 export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
@@ -31,20 +55,17 @@ export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
   const posts=pool("gallery-track-stems",cylinder,dark,128+8*n);
   const socket=pool("rail-slider",bar,brass,wires);
   const cable=pool("picture-wire",cylinder,{...steel,emissive:0x888a83,emissiveIntensity:.33},wires);
-  // A physical 2.4 mm cable falls below one sample in a wide shot. Cover a
-  // fraction of one screen pixel to prevent whole sections disappearing.
-  cable.material.onBeforeCompile=shader=>{
-    shader.vertexShader=shader.vertexShader.replace("#include <begin_vertex>",`
-      #include <begin_vertex>
-      vec4 axis=modelViewMatrix*instanceMatrix*vec4(0.,position.y,0.,1.);
-      transformed.xz*=clamp(-axis.z*.63,1.,4.6);
-    `);
-  };
+  cable.material.onBeforeCompile=cableShader;
   const shade=pool("picture-wire-penumbra",bar,{color:0x1c1916,transparent:true,opacity:.12,depthWrite:false},wires);
-  const ferrule=pool("picture-gripper",cylinder,steel,wires);
+  const ferrule=pool("picture-gripper",gripperGeometry,{...steel,roughness:.28},wires*2);
   const hook=pool("picture-hook",bar,brass,wires);
-  const lamp=pool("gallery-light-head",cylinder,dark,n);
-  const trim=pool("gallery-light-rim",cylinder,{...steel,color:0x736c5c},n);
+  // Recess the diffuser in a black baffle with a flared reflector.
+  // The physical lip hides the emitter when viewed from the side.
+  const hood=()=>turned([[.42,-.5],[.45,-.5],[.5,-.485],[.5,-.15],[.47,-.135],
+    [.47,-.11],[.5,-.098],[.5,.45],[.44,.50],[.24,.50],[.24,.4],[0,.4],
+    [0,-.31],[.32,-.31],[.42,-.5]],24);
+  const lamp=pool("gallery-light-head",hood,dark,n);
+  const trim=pool("gallery-light-rim",()=>turned([[.48,-.5],[.5,-.39],[.5,.39],[.48,.5]],24),{...steel,color:0x736c5c},n);
   const lens=pool("gallery-light-lens",cylinder,{color:0x281f19},n);
   lens.material.onBeforeCompile=shader=>{
     shader.fragmentShader=shader.fragmentShader.replace("#include <emissivemap_fragment>",
@@ -96,7 +117,8 @@ export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
     put(socket,wall,x,railY-.019,.025,.031,.032,.031);
     put(cable,wall,x,(base+high)/2,.026,.0024,high-base,.0024);
     put(shade,wall,x+.006,(base+high)/2-.012,.0018,.008,high-base,.0008);
-    put(ferrule,wall,x,y+.012,.026,.010,.024,.010);
+    put(ferrule,wall,x,y+.012,.026,.014,.027,.014);
+    put(ferrule,wall,x,railY-.039,.026,.013,.013,.013);
     put(hook,wall,x,y,(z+.026)/2,.011,.009,Math.max(.01,Math.abs(z-.026)+.006));
   }
   function update() {
@@ -135,7 +157,7 @@ export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
       }
       piece(lamp,.016,.092,.155);
       piece(trim,.082,.094,.009);
-      piece(lens,.094,.064,.002);
+      piece(lens,.070,.062,.002);
       lens.setColorAt(lens.count-1,color.copy(light.color).multiplyScalar(Math.min(1,light.intensity/6)));
     }
     for(const mesh of batches.values()){

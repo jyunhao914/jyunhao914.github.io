@@ -105,9 +105,17 @@ try{
   await reach("landing",[2.84,1.80,-30.2],3.4);
   await reach("eighteenth tread",[2.84,18*riser,-31.04-.31*6.5],1.60+17.5*riser);
   await reach("upstairs",[2.84,3.60,-37.12],5.2);
-  await reach("upper gallery",[-.16,3.60,-39.54],5.2);
+  // The sculpture plinth now sits on the original test point.
+  await wall([-.16,3.60,-39.54]);
+  await reach("upper gallery",[-.8,3.60,-38.26],5.2);
   await wall([-4.82,4.38,-40.21]);
-  await tap([4.87,5.2,-34.478]);
+  await reach("west return",[-3.76,3.60,-41.57],5.2);
+  await reach("west gallery",[-7.45,3.60,-41.57],5.2);
+  await reach("north aisle",[-1.25,3.60,-41.57],5.2);
+  await reach("east gallery",[6.6,3.60,-41.57],5.2);
+  await reach("east return",[6.6,3.60,-35.45],5.2);
+  await reach("upper landing",[2.84,3.60,-35.45],5.2);
+  await tap([6.075,5.2,-34.478]);
   await page.waitForFunction(()=>window.pose.z> -24 && performance.now()-window.pose.moved>150);
   assert(Math.abs((await pose()).y-1.6)<.01);
   await tap([2.84,2.91,-25.712]);

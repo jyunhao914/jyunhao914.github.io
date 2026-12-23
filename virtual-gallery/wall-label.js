@@ -1,11 +1,11 @@
 import * as T from "./vendor/three.module.js";
 
-// Satin bronze carrier, replaceable warm white stock. The room number follows the tour order.
+// Satin bronze carrier, replaceable warm white stock. The index follows the tour order.
 const width=.366, height=.183;
 const cm=value=>+(value*100).toFixed(2);
 function paint(stock,art,number,font,lines) {
   const ctx=stock.getContext("2d");
-  ctx.fillStyle="#f5f1e6";
+  ctx.fillStyle="#faf8ef";
   ctx.fillRect(0,0,960,480);
   let seed=751;
   for(let i=0;i<34000;i++){
@@ -13,41 +13,59 @@ function paint(stock,art,number,font,lines) {
     ctx.fillStyle=seed%2?"#59493210":"#ffffff55";
     ctx.fillRect(seed%960,(seed>>10)%480,2,1);
   }
-  ctx.fillStyle="#222c2c";
-  ctx.fillRect(0,0,142,480);
-  ctx.fillStyle="#dec498";
-  ctx.textAlign="center";
-  ctx.font=font(number>99?45:64,500);
-  ctx.fillText(String(number).padStart(2,"0"),71,108,122);
-  ctx.fillRect(48,146,46,3);
-  ctx.textAlign="left";
-  const title=String(art.title || art.category || art.type).trim();
-  const author=art.artist || art.type;
-  const fit=(value,start,min,w)=>{
-    let size=start;
-    ctx.font=font(size,600);
-    while(size>min && ctx.measureText(value).width>w)ctx.font=font(--size,600);
-    return size;
-  };
-  ctx.fillStyle="#131e1f";
-  const size=fit(title,82,54,722);
-  const wrapped=ctx.measureText(title).width>722 || /[\r\n]/.test(title);
-  lines(ctx,title,190,wrapped?90:132,722,size+10,2);
-  ctx.fillStyle="#373f3e";
-  ctx.font=font(53,400);
-  lines(ctx,author,192,wrapped?246:225,720,56,wrapped?1:2);
-  ctx.fillStyle="#ac9268";
-  ctx.fillRect(192,307,716,3);
-  ctx.fillStyle="#414741";
-  const dims=cm(art.width)+" × "+cm(art.height)+" cm";
-  ctx.font=font(40,500);
+  ctx.fillStyle="#705638";
   ctx.textAlign="right";
-  ctx.fillText(dims,910,412);
-  const left=687-ctx.measureText(dims).width;
+  ctx.font="500 "+(number>99?55:68)+"px Georgia, serif";
+  ctx.fillText(String(number).padStart(2,"0"),892,117,120);
   ctx.textAlign="left";
-  const medium=art.category || art.mount || art.type;
-  ctx.font=font(41,500);
-  lines(ctx,medium,192,412,left,46,1);
+  const title=String(art.title || art.category || art.type || "").trim();
+  const author=art.artist || art.type;
+  const heading=size=>"600 "+size+'px "Songti TC", "Noto Serif TC", "PMingLiU", serif';
+  ctx.fillStyle="#172322";
+  let size=97;
+  ctx.font=heading(size);
+  while(size>57 && ctx.measureText(title).width>678)ctx.font=heading(--size);
+  const wrapped=ctx.measureText(title).width>678 || /[\r\n]/.test(title);
+  size=wrapped?57:size;
+  ctx.font=heading(size);
+  lines(ctx,title,62,wrapped?96:132,678,size+12,2);
+  ctx.fillStyle="#303c39";
+  ctx.font=font(54,450);
+  lines(ctx,author,65,wrapped?256:227,832,60,wrapped?1:2);
+  ctx.fillStyle="#b5a486";
+  ctx.fillRect(65,318,830,2);
+  ctx.fillStyle="#6e5433";
+  ctx.fillRect(65,316,62,6);
+  ctx.fillStyle="#35403c";
+  const dims=cm(art.width)+" × "+cm(art.height)+" cm";
+  ctx.font=font(43,500);
+  ctx.textAlign="right";
+  ctx.fillText(dims,895,414,529);
+  const left=790-Math.min(529,ctx.measureText(dims).width);
+  ctx.textAlign="left";
+  const medium=art.category || art.mount || art.type || "";
+  ctx.font=font(44,500);
+  if(medium!==author)lines(ctx,medium,65,414,left,46,1);
+}
+
+// Fold a single chamfered carrier around the paper. The opening avoids
+// depth conflicts with the stock when seen across the room.
+function bronzeCarrier(){
+  const coordinates=[];
+  const rim=(r,z)=>[[-width/2-r,-height/2-r,z],[width/2+r,-height/2-r,z],
+    [width/2+r,height/2+r,z],[-width/2-r,height/2+r,z]];
+  const profile=[rim(.002,-.009),rim(.002,-.0011),rim(.001,.0001),rim(0,0)];
+  for(let i=1;i<profile.length;i++){
+    const a=profile[i-1],b=profile[i];
+    for(let j=0;j<4;j++){
+      const k=(j+1)%4;
+      coordinates.push(...a[j],...a[k],...b[k],...a[j],...b[k],...b[j]);
+    }
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute("position",new T.Float32BufferAttribute(coordinates,3));
+  g.computeVertexNormals();
+  return g;
 }
 
 export function makeLabel(art,number,font,lines,textures) {
@@ -63,9 +81,8 @@ export function makeLabel(art,number,font,lines,textures) {
   face.name="museum-label";
   face.userData.a=art;
   face.userData.number=number;
-  const edge=new T.Mesh(new T.BoxGeometry(width+.003,height+.003,.006),
-    new T.MeshStandardMaterial({color:0xb39a70,metalness:.68,roughness:.38}));
-  edge.position.z=-.0032;
+  const edge=new T.Mesh(bronzeCarrier(),
+    new T.MeshStandardMaterial({color:0xb39a70,metalness:.68,roughness:.32}));
   const contact=new T.Mesh(new T.PlaneGeometry(width+.078,height+.078),new T.ShaderMaterial({
     transparent:true,depthWrite:false,
     vertexShader:`
@@ -112,8 +129,12 @@ export function placeLabels(entries,halfWidth,halfDepth,ceiling) {
   }
   entries.forEach(({a,plaque},i)=>{
     const {wall,x,y,w,h,c,s}=occupied[i],limit=(wall%2?halfDepth:halfWidth)-.11;
-    const side=w+width/2+.075, level=T.MathUtils.clamp(1.23,y-h+height/2,y+h+height/2);
-    const proposals=[[x+side,level],[x-side,level],[x+w-width/2,y-h-.164],[x,y-h-.164],[x-w+width/2,y-h-.164],[x,y+h+.164]];
+    const side=w+width/2, level=T.MathUtils.clamp(1.23,y-h+height/2,y+h+height/2);
+    // Clear the shadow of a deep frame, retaining a tighter fallback on
+    // crowded walls before moving the label below the work.
+    const gap=T.MathUtils.clamp(.111+Math.max(0,a.depth||0)*.57,.115,.155);
+    const proposals=[[x+side+gap,level],[x+side+.075,level],[x-side-gap,level],[x-side-.075,level],
+      [x+w-width/2,y-h-.164],[x,y-h-.164],[x-w+width/2,y-h-.164],[x,y+h+.164]];
     const place=proposals.find(([u,v])=>Math.abs(u)+width/2<limit && v>.21 && v<ceiling-.18 &&
       occupied.every(o=>o.wall!==wall || Math.abs(o.x-u)>o.w+width/2+.024 || Math.abs(o.y-v)>o.h+height/2+.024));
     plaque.visible=!!place;

@@ -21,7 +21,8 @@ export function tourFraming(entry,camera,nextCenter,roll,confine){
   const aspect=Math.max(.2,camera.aspect),angle=T.MathUtils.degToRad(a.rotate||0);
   const cos=Math.abs(Math.cos(angle)),sin=Math.abs(Math.sin(angle));
   const width=spec.width*cos+spec.height*sin,height=spec.height*cos+spec.width*sin;
-  const studyDepth=Math.max(1.25,Math.max(width/aspect,height)/(.73*aperture));
+  const fill=clamp(.56+.10*aspect,.58,.68);
+  const studyDepth=Math.max(1.4,Math.max(width/aspect,height)/(fill*aperture));
   const mountCenter=g.localToWorld(new T.Vector3((spec.left+spec.right)/2,(spec.top+spec.bottom)/2,spec.faceZ));
   const sideIn=Math.sign(camera.position.clone().sub(center).dot(along))||1;
   const sideOut=nextCenter ? Math.sign(nextCenter.clone().sub(center).dot(along))||-sideIn : -sideIn;
@@ -62,8 +63,11 @@ export function tourFraming(entry,camera,nextCenter,roll,confine){
     whole.eye.set(view.x,1.6,view.z);confine(whole.eye);
     whole.depth=Math.max(.18,whole.eye.clone().sub(center).dot(normal));
   }
-  function detail(u,v){return pose(point(u,v),Math.max(.65,studyDepth*.68));}
-  return {entry,arrival:context(false),departure:context(true),study,detail,rollFieldHeight,whole};
+  // Track parallel to the wall before settling in front of the work.
+  // Keep the entire mount in view even on a portrait phone.
+  const drift=pose(mountCenter,wide,sideIn*Math.min(.32,.10*wide),eyeHeight);
+  function detail(u,v){return pose(point(u,v),Math.max(.85,studyDepth*.83));}
+  return {entry,drift,arrival:context(false),departure:context(true),study,detail,rollFieldHeight,whole};
 }
 
 // Each move has a deliberate destination and a separate time to look at it.
@@ -79,7 +83,9 @@ export function artworkSequence(frame,reduced,makePath){
     total+=duration+dwell;from=to;
   }
   const guide=entry.a.guide,points=guide?.points || [],dir=guide?.direction;
-  add(frame.whole,2.5,guide?.seconds||3,"whole");
+  if(!reduced && dir!=="只看全幅" && frame.arrival.eye.distanceTo(frame.drift.eye)>.27)
+    add(frame.drift,1.85,.45,"wall");
+  add(frame.whole,2.3,guide?.seconds||3,"whole");
   if(dir==="只看全幅" || reduced){
     // Respect a fixed full view and the system reduced-motion preference.
   }else if(points.length){

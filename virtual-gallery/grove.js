@@ -6,7 +6,7 @@ function generator(seed){
 
 function sprays(T){
   const canvas=document.createElement("canvas"),size=448,rand=generator(40919);
-  canvas.width=canvas.height=size*2;
+  canvas.width=size*3;canvas.height=size*2;
   const ctx=canvas.getContext("2d");
   function stem(x,y,u,v,w){
     ctx.strokeStyle="#65503a";ctx.lineWidth=w;
@@ -47,6 +47,42 @@ function sprays(T){
         }
       }
     }
+  }
+  // Two open sprays of palmate maple leaves. The small lateral lobes are
+  // distinct from the broader centre vein even when seen from under a tree.
+  for(let tile=0;tile<2;tile++){
+    ctx.setTransform(1,0,0,1,2*size,tile*size);
+    ctx.save();ctx.beginPath();ctx.rect(3,3,size-6,size-6);ctx.clip();
+    let px=224,py=size-4;
+    for(let j=0;j<12;j++){
+      const x=224+20*Math.sin(j*.71+tile),y=404-30*j;
+      stem(px,py,x,y,5-.32*j);px=x;py=y;
+      const dir=j%2===0?-1:1;
+      const end=x+dir*(90+90*rand()),top=y-34-rand()*35;
+      stem(x,y,end,top,2);
+      for(let m=0;m<14;m++){
+        const t=rand(),u=x+(end-x)*t,v=y+(top-y)*t;
+        const a=Math.atan2(top-y,end-x)+(m%2?1:-1)*(.33+rand()*1.13);
+        const len=12+42*rand(),X=u+len*Math.cos(a),Y=v+len*Math.sin(a);
+        stem(u,v,X,Y,.94);
+        ctx.save();ctx.translate(X,Y);ctx.rotate(a);
+        const r=(tile?24:31)*(.71+.49*rand()),l=Math.round(112+rand()*139);
+        ctx.fillStyle='rgb('+l+','+Math.round(l*(.55+rand()*.6))+','+Math.round(l*.73)+')';
+        for(let i=-3;i<=3;i++){
+          const side=i*.49,k=r*(1-.067*i*i);
+          ctx.save();ctx.rotate(side);
+          ctx.beginPath();ctx.moveTo(0,0);
+          ctx.lineTo(.31*k,-k*.158);ctx.lineTo(.54*k,-k*.171);
+          ctx.lineTo(.49*k,-k*.118);ctx.lineTo(.7*k,-k*.098);
+          ctx.lineTo(k,0);ctx.lineTo(.58*k,.157*k);
+          ctx.lineTo(.48*k,.13*k);ctx.lineTo(.32*k,.19*k);ctx.closePath();ctx.fill();
+          ctx.strokeStyle="rgba(255,201,123,.41)";ctx.lineWidth=.73;
+          ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(.86*k,0);ctx.stroke();ctx.restore();
+        }
+        ctx.restore();
+      }
+    }
+    ctx.restore();
   }
   const tex=new T.CanvasTexture(canvas);
   // Filter coverage and radiance together. Transparent edges must not acquire
@@ -200,7 +236,7 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
     const axis=tip.clone().sub(base).normalize();
     const side=axis.clone().cross(up).normalize().applyAxisAngle(axis,roll);
     const arch=axis.clone().cross(side).multiplyScalar(width*(.11+rand()*.18));
-    const j=g.bend.length,left=tile%2,bottom=1-(tile>>1),flip=rand()<.5;
+    const j=g.bend.length,left=tile>3?2:tile%2,bottom=1-(tile>3?tile-4:tile>>1),flip=rand()<.5;
     const rows=fine?2:1;
     for(let row=0;row<=rows;row++)for(let i=-1;i<=1;i++){
       const f=row/rows,mid=rows===2&&row===1;
@@ -213,7 +249,7 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       const brightness=(.51+.65*f)*(.88+rand()*.22);
       vertex(g,p,coat,tone*brightness,flex+(1-flex)*f);
       g.n.push(normal.x,normal.y,normal.z);
-      g.uv.push((left+.5+i*(flip?-.498:.498))*.5,(bottom+.003+f*.994)*.5);
+      g.uv.push((left+.5+i*(flip?-.498:.498))/3,(bottom+.003+f*.994)*.5);
       if(i>-1 && row){
         const n=g.bend.length-1;
         g.idx.push(n-4,n-1,n-3,n-3,n-1,n);
@@ -228,7 +264,8 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
     const phase=rand()*tau,thick=h*(specimen?.033:.015+rand()*.008);
     const base=new V(x,y,z),foot=new V(x,y-(far?1:.35),z);
     const wood=new T.Color(specimen?0x655746:0x594e41).multiplyScalar(.76+rand()*.36);
-    const coat=new T.Color(cedar?0x526c4c:willow?0x7a904d:specimen?0x648043:palette[Math.floor(rand()*palette.length)]);
+    const maple=kind==="maple";
+    const coat=new T.Color(maple?0xad2b21:cedar?0x526c4c:willow?0x7a904d:specimen?0x648043:palette[Math.floor(rand()*palette.length)]);
     coat.multiplyScalar(.81+rand()*.37);
     const lean=horizontal(phase),normal=horizontal(phase+Math.PI*.5);
     const crotch=specimen?.265:cedar?.19:.12+.22*rand();
@@ -256,7 +293,7 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       const arm=horizontal(angle);
       const shoulder=fork.clone().addScaledVector(arm,r*tilt*.48);
       shoulder.y+=h*(.09+.14*rand());
-      const leader=center.clone().addScaledVector(arm,r*tilt);
+      const leader=center.clone().addScaledVector(arm,r*tilt*(maple?1.19:1));
       leader.y=base.y+h*(k===0?.86:.59+.19*rand());
       const waist=thick*(k===0?1:.68);
       const trunk=k===0?collar:[];
@@ -277,7 +314,7 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
         const length=r*width*(k?.67:1)*(.73+rand()*.43);
         const turn=horizontal(a+Math.PI/2);
         const tip=at.clone().addScaledVector(dir,length*.64);
-        tip.y+=h*(cedar?-.024:.01+.143*rand())*(1-.63*t);
+        tip.y+=h*(cedar?-.024:maple?.007+.043*rand():.01+.143*rand())*(1-.63*t);
         const elbow=at.clone().lerp(tip,.51).addScaledVector(turn,(rand()-.5)*length*.24);
         elbow.y+=length*(rand()*.17-.04);
         const radius=waist*(.42-.28*t);
@@ -301,9 +338,9 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
             const az=a+2.4*m+3*side+rand()*.77,reach=horizontal(az);
             const leafSize=(specimen?.33:near?.57:far?.94:.79)*r*(.81+rand()*.38);
             const end=bud.clone().addScaledVector(dir,leafSize*.24).addScaledVector(reach,leafSize*.63);
-            end.y+=leafSize*(willow?-.97+rand()*.48:cedar?-.67+rand()*.96:-.36+rand()*1.34);
-            const tile=cedar?3:willow?2:Math.floor(rand()*3);
-            spray(crown,bud,end,leafSize*1.18,(rand()-.5)*Math.PI,tile,coat,light*(.78+.38*rand()),center,shoots===1?.55:.71,specimen);
+            end.y+=leafSize*(willow?-.97+rand()*.48:maple?-.41+rand()*.71:cedar?-.67+rand()*.96:-.36+rand()*1.34);
+            const tile=cedar?3:willow?2:maple?4+Math.floor(rand()*2):Math.floor(rand()*3);
+            spray(crown,bud,end,leafSize*1.18,(rand()-.5)*Math.PI,tile,coat,light*(.78+.38*rand())*(maple?1.39:1),center,shoots===1?.55:.71,specimen);
           }
         }
       }
@@ -314,7 +351,7 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
         const rise=h*(.115+rand()*.083);
         const target=bud.clone().addScaledVector(horizontal(az),r*(.19+.2*rand()));
         target.y+=rise;
-        spray(crown,bud,target,r*(cedar?.84:.68),(rand()-.5)*Math.PI,cedar?3:i%3,coat,.81+.35*f,center,.24+.08*f,specimen);
+        spray(crown,bud,target,r*(cedar?.84:.68),(rand()-.5)*Math.PI,cedar?3:maple?4+i%2:i%3,coat,.81+.35*f,center,.24+.08*f,specimen);
       }
     }
   }
@@ -343,6 +380,17 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
   const V=T.Vector3,up=new V(0,1,0),tau=Math.PI*2,rand=generator(730741);
   const {plant,finish,spray,section,palette}=treeBuilder(T,root,materials,daylight,parkShadows);
   const occupied=[];
+  // Keep the Japanese maples separate from the outer tree belt so that
+  // the existing woodland's seeded planting scheme stays intact.
+  const garden=treeBuilder(T,root,materials,daylight,parkShadows,true);
+  for(const [x,z,height,radius,kind] of [[7.68,10.23,3.23,1.71,"maple"],
+      [10.24,-24.51,3.08,1.95,"maple"],[10.33,-29.83,4.36,1.71,"cedar"],
+      [23.48,-30.22,4.56,2.41,"willow"],[-8.85,1.87,3.16,1.91,"maple"]]){
+    trees.push({x,z,radius,height});
+    garden.plant(x,ground(x,z),z,height,radius,kind,0);
+    barrier(x,z,.48,.48);
+  }
+  garden.finish();
   for(const [inner,outer,spacing,count] of [[0,9,5.3,51],[9,22,5.7,120],[22,40,7.6,122]]){
     for(let i=0,n=0;i<count*24 && n<count;i++){
       const x=(rand()*2-1)*(21.7+outer),z=-18.55+(rand()*2-1)*(39.55+outer);

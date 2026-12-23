@@ -5,7 +5,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1,viewport-fit=cover"
   /><title>美術館園區｜虛擬策展工作室</title
-  ><link rel="stylesheet" href="style.css?v=flora117" />
+  ><link rel="stylesheet" href="style.css?v=estate119" />
   <link rel="stylesheet" href="museum.css?v=dial101">
   <link rel="stylesheet" href="typography.css?v=hall34">
   <link rel="stylesheet" href="lobby-music.css?v=stereo114">
@@ -88,6 +88,7 @@
           <button type="button" data-view-settings aria-controls="quickPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6m5 0h7M3 17h9m5 0h4"/><circle cx="11.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>視角與速度</button>
         </div>
         <button type="button" data-music-open aria-controls="lobbyMusicPanel" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V5l12-2v12M9 9l12-2M9 17.5a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0Zm12-2.5a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0Z"/></svg>背景音樂<span data-now-playing></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        <button type="button" id="upperGallery" hidden>二樓展區<span aria-hidden="true">↗</span></button>
         <button type="button" id="lobbyHome">回到大廳起點</button>
         <button type="button" id="lobbyRetry" hidden>重新開啟 3D 大廳</button>
         <div class="touch-motion" id="lobbyMotion"><button type="button" id="lobbyGyro" aria-pressed="false">陀螺儀轉向</button> <span id="lobbyGyroStatus" role="status"></span></div>
@@ -254,6 +255,7 @@
       </div>
       <label class="guide-check"><input type="checkbox" id="showLandmarks" checked> 輕點空牆時短暫提示觀賞點</label>
     </details>
+  <button type="button" id="showPanels" hidden aria-keyshortcuts="Escape">顯示控制</button>
   <div id="quickControls" hidden>
     <section id="quickPanel" role="region" aria-labelledby="quickHeading" hidden>
       <div class="quick-head"><h2 id="quickHeading">視角與速度</h2><button type="button" id="quickClose">收起</button></div>
@@ -261,12 +263,13 @@
       <div id="quickNavSlot"></div>
       <div class="quick-actions">
         <button type="button" id="quickLevel">恢復平視</button>
+        <button type="button" id="hidePanels">純欣賞</button>
       </div>
       <div class="quick-actions" id="quickRoomActions" hidden>
         <button type="button" id="quickPoints">顯示觀賞點</button><button type="button" id="quickNext">下一觀賞點</button>
       </div>
       <details><summary>畫質、音效與慣用手</summary><div class="experience">
-        <label>展廳畫質 <select id="quality"><option>自動</option><option>高畫質</option><option>平衡</option><option>省電</option></select></label>
+        <label>畫質 <select id="quality"><option>自動</option><option>極致</option><option>高畫質</option><option>流暢</option></select></label>
         <label><input type="checkbox" id="ambience">環境音</label>
         <label><input type="checkbox" id="hand">右手搖桿</label>
         <label><input type="checkbox" id="rememberVisit">記住參觀位置</label>
@@ -297,7 +300,7 @@
     // Capture the first navigation gesture while the exhibition data and WebGL module load.
     (() => {
       const stage=document.getElementById("stage"), visit=document.getElementById("visit");
-      const preview=location.search==="?studio-preview" || location.pathname.startsWith("/preview/");
+      const preview=new URLSearchParams(location.search).has("studio-preview") || location.pathname.startsWith("/preview/");
       const direct=location.hash && !["#entrance","#exhibits","#works"].includes(location.hash);
       const entrance=document.getElementById("hallEntrance");
       const enterDoor=document.getElementById("lobbyEnterDoor");
@@ -315,7 +318,7 @@
         // Start the two shared WebGL dependencies in parallel with the first route.
         const modules=["./vendor/three.core.js","./vendor/three.module.js"];
         if(direct || (entrance.dataset.zone==="lobby" && !navigator.connection?.saveData)){
-          modules.push("./architecture.js?v=relief118","./room-climate.js?v=garden84");
+          modules.push("./architecture.js?v=estate119","./room-climate.js?v=estate119");
         }
         for(const href of modules){
           const link=document.createElement("link");
@@ -327,13 +330,13 @@
         visit.hidden=false;
         document.getElementById("roomWait").hidden=false;
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href=cinema?"./cinema.js?v=flora117":"./gallery.js?v=relief118";
+        preload.rel="modulepreload";preload.href=cinema?"./cinema.js?v=flora117":"./gallery.js?v=estate119";
         document.head.append(preload);
         stage.focus({preventScroll:true});
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=relief118";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=estate119";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -377,5 +380,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=garden84"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=relief118"></script>
+  <script type="module" src="app.js?v=estate119"></script>
 </html>

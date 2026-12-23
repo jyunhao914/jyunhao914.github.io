@@ -671,8 +671,8 @@ body:is(.in-lobby,.visiting) > :is(header,footer) {display:none}
 #lobbyDirectoryPanel .visit-options button {background:#ffffff12;color:inherit;min-height:48px;font-weight:600}
 #lobbyDirectoryPanel #museumTour {color:#172b2d;background:#f0e0bd}
 #lobbyDirectoryPanel #resumeVisit,#lobbyDirectoryPanel #reloadDirectory {color:var(--accent);padding-inline:0;margin-bottom:6px}
-#lobbyDirectoryPanel :is(#lobbyHome,#lobbyRetry,#lobbyMotion,details) {width:100%;margin:0;border-top:1px solid var(--line);border-radius:0}
-#lobbyDirectoryPanel :is(#lobbyHome,#lobbyRetry,summary) {
+#lobbyDirectoryPanel :is(#upperGallery,#lobbyHome,#lobbyRetry,#lobbyMotion,details) {width:100%;margin:0;border-top:1px solid var(--line);border-radius:0}
+#lobbyDirectoryPanel :is(#upperGallery,#lobbyHome,#lobbyRetry,summary) {
   display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:0;min-height:50px;cursor:pointer;
   color:#f2f3eb;font-weight:500;list-style:none;
 }
@@ -1145,6 +1145,12 @@ body[data-nav-idle=asleep] :is(#quickControls>#directNavigation .step-controls,#
 }
 .garden-modes {top:max(16px,env(safe-area-inset-top));left:max(18px,env(safe-area-inset-left))}
 .garden-transport {bottom:max(18px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%)}
+.garden-focus {color:inherit;background:#ffffff12;cursor:pointer;border:0;border-radius:22px;padding:0 8px;min-height:44px;font-size:15px;color-scheme:dark}
+.garden-focus option {color:#fff;background:#162722}
+.garden-focus:focus-visible {outline:2px solid #ffce80}
+@media(max-width:495px){
+  .garden-modes .garden-focus {position:absolute;top:calc(100% + 8px);left:0;background:#172420e6;border:1px solid #fff4d957}
+}
 .garden-navigation button {
   display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;min-width:44px;
   padding:0 12px;background:none;border:0;color:inherit;border-radius:24px;white-space:nowrap
@@ -1162,3 +1168,13 @@ body[data-nav-idle=asleep] :is(#quickControls>#directNavigation .step-controls,#
   #hallEntrance[data-zone=grounds] .lobby-head {padding-right:max(8px,env(safe-area-inset-right))}
 }
 @media(max-width:345px){.garden-modes svg {display:none}}
+
+/* Hide chrome within the active gallery only. Keep the touch exit in the
+   fullscreen element, and never hide a modal or a load/error message. */
+.art-only :is(.museum-head,.lobby-head,.reading-hud,.garden-navigation,.walk-pad,.walk-stick,
+  #quickControls,#welcomeBar,#visitMenuShortcut,#tourBar,#lobbyEnterDoor,#museumMap,#nextStop,
+  #lobbyMusicPanel,.tour-launch) {display:none!important}
+#showPanels {position:absolute;top:max(12px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));
+  z-index:20;color:#fff;border:1px solid #fff5;background:#152321ce;border-radius:24px;
+  padding:0 15px;min-height:44px;font-size:15px;transition:opacity .22s}
+#showPanels.sleep:not(:focus-visible) {opacity:0;pointer-events:none}

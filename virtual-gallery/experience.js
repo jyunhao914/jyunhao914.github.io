@@ -1,13 +1,49 @@
 import {plan} from "./space-model.js?v=museum98";
 import {openReader} from "./reading-room.js?v=museum99";
-import {ambience} from "./soundscape.js?v=museum98";
+import {ambience} from "./soundscape.js?v=estate119";
 const by=id=>document.getElementById(id);
 const key="museum.visit.v1";
 let options={quality:"自動",right:false,resume:true};
 try{Object.assign(options,JSON.parse(localStorage.getItem(key)));}catch{}
 const persist=()=>{try{localStorage.setItem(key,JSON.stringify(options));}catch{}};
+if(!["自動","極致","高畫質","流暢"].includes(options.quality))
+  options.quality=options.quality==="省電"?"流暢":"自動";
 let pending;
+
+function quietView(){
+  let active,timer;
+  const exit=by("showPanels");
+  function reveal(){
+    if(!active)return;
+    exit.classList.remove("sleep");clearTimeout(timer);
+    timer=setTimeout(()=>exit.classList.add("sleep"),2200);
+  }
+  function close(){
+    if(!active)return;
+    active.classList.remove("art-only");
+    if(!active.hidden)active.querySelector("canvas")?.focus({preventScroll:true});
+    active=null;exit.hidden=true;clearTimeout(timer);
+  }
+  by("hidePanels").onclick=()=>{
+    by("quickClose").click();
+    active=by("visit").hidden?by("hallEntrance"):by("visit");
+    active.append(exit);exit.hidden=false;
+    active.classList.add("art-only");reveal();
+  };
+  exit.onclick=close;
+  for(const type of ["pointermove","pointerdown","wheel"])
+    window.addEventListener(type,reveal,{passive:true,capture:true});
+  window.addEventListener("keydown",event=>{
+    if(!active || document.querySelector("dialog[open]"))return;
+    if(event.key==="Escape" || event.key==="Tab"){
+      close();event.preventDefault();event.stopImmediatePropagation();
+    }else reveal();
+  },true);
+  const watch=new MutationObserver(()=>{if(active?.hidden || active?.inert)close();});
+  for(const id of ["visit","hallEntrance"])watch.observe(by(id),{attributes:true,attributeFilter:["hidden","inert"]});
+}
 export function experience(viewer,shows,openRoom,menu,preview){
+  quietView();
   const quality=by("quality"),right=by("hand"),resume=by("rememberVisit"),sound=by("ambience");
   function sync(){
     document.body.classList.toggle("right-hand",options.right);
@@ -26,7 +62,7 @@ export function experience(viewer,shows,openRoom,menu,preview){
     const last=options.last,show=shows().find(s=>s.id===last?.show);
     button.hidden=!show||!options.resume||preview;
     if(button.hidden)return;
-    button.textContent="繼續參觀 · "+last.room;
+    button.textContent=last.pose?.tour ? "繼續導覽 · "+last.room+" 第 "+(last.pose.tour.stop+1)+" 站" : "繼續參觀 · "+last.room;
     button.onclick=()=>{
       pending=last;by("lobbyDirectoryPanel").close();openRoom(show,last.room);
     };
@@ -53,7 +89,8 @@ export function experience(viewer,shows,openRoom,menu,preview){
     const room=works[0]?.room,canvas=map.querySelector("canvas"),notice=map.querySelector("output");
     const focus=()=>works[controller.facingWork()]||works[0];
     controller.setQuality(options.quality);
-    if(pending?.show===show.id&&pending.room===room)controller.resume(pending.pose);
+    const saved=pending?.show===show.id&&pending.room===room ? pending.pose : null;
+    if(saved)controller.resume(saved);
     pending=null;
     const audio=new Audio();audio.preload="none";
     let track;
@@ -68,7 +105,15 @@ export function experience(viewer,shows,openRoom,menu,preview){
     const interval=setInterval(paint,120),save=setInterval(anchor,3500);
     window.addEventListener("pagehide",anchor,{signal});
     const quitAudio=()=>{audio.pause();track=null;audio.removeAttribute("src");};
+    // The explicit resume action restarts this stop, keeping the original
+    // order instead of replaying earlier works after the last stop.
+    if(saved?.tour && works.some(a=>a.id===saved.work&&a.guide?.include!==false)){
+      controller.ready.then(()=>{
+        if(!signal.aborted)controller.startTour(saved.tour.first,saved.work);
+      });
+    }
     stage.addEventListener("gallerytour",({detail})=>{
+      anchor();
       const {index,state}=detail,a=works[index];
       if(state==="paused"){audio.pause();return;}
       if(state!=="playing"){quitAudio();return;}

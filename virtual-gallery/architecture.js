@@ -1,5 +1,6 @@
-import {roomClimate} from "./room-climate.js?v=garden84";
-import {architecturalTrim,roomFinish,mineralCoat,archLight} from "./gallery-finish.js?v=relief118";
+import {roomClimate} from "./room-climate.js?v=estate119";
+import {architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=estate119";
+import {roomBounce} from "./gallery-bounce.js?v=estate119";
 import * as T from "./vendor/three.module.js";
 
 // Small versions of the actual registered scans arrive together on a cold visit.
@@ -25,7 +26,7 @@ function loadScanPreview(){
 export function architecture(scene, box, renderer, theme = "", halfWidth = 6, halfDepth = 7, roomHeight, invalidate, design) {
   // Front, rear, window and opposite wall share a plaster finish.
   const palettes = {
-    calligraphy: [0x575951, 0x5e5f59, 0x595f5b, 0x646f69],
+    calligraphy: [0x686962, 0x626860, 0x696e69, 0x616d68],
     ink: [0x34433f, 0x383746, 0x2c3b49, 0x464443],
   };
   const colors = palettes[theme];
@@ -96,7 +97,8 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       }),
     );
     const index=scanNames.indexOf(file);
-    const arrivalSlot=file==="study-garden-detail.webp" ? 13 : file==="canopy-light.webp" ? 14 : index;
+    const ashPreview=file.startsWith("mount/veneer/ash_veneer_")?scanNames.indexOf(color?"wood-color.webp":"wood-normal.webp"):index;
+    const arrivalSlot=file==="study-garden-detail.webp" ? 13 : file==="canopy-light.webp" ? 14 : ashPreview;
     function applySwatch(image,slot,level){
       if(!image || slot<0 || level<=currentLevel)return;
       const tile=document.createElement("canvas");
@@ -123,6 +125,13 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       props.roughnessMap = texture(type + "-rough.webp", false, x, y);
     return props;
   }
+  function oiledAsh(){
+    return {
+      map:texture("mount/veneer/ash_veneer_Diffuse.webp",true),
+      normalMap:texture("mount/veneer/ash_veneer_nor_gl.webp"),
+      normalScale:new T.Vector2(.29,.29),
+    };
+  }
   if (["calligraphy", "projection", "main","panorama"].includes(theme)) {
     const study = theme === "calligraphy";
     const theater = theme === "projection";
@@ -132,11 +141,11 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     const height = roomHeight ?? (study ? 3.9 : theater ? 3.35 : 5.8);
     const w = halfWidth, l = halfDepth;
     const tones = design ? Array(4).fill(design.tint) : colors || (theater ? [0x3d414b, 0x3c343f, 0x34413e, 0x3d414a] :
-      main?[0x646563,0x62615d,0x585d5b,0x676661]:[0x424a50, 0x47423f, 0x394641, 0x46404a]);
+      main?[0x7b7a73,0x76736e,0x72736e,0x787872]:[0x4b5458, 0x524e4a, 0x49554e, 0x555354]);
     const gardenDetail=study ? texture("study-garden-detail.webp",true,1,1,"study-garden-preview.webp") : null;
     const finish=({"木飾面":"wood","石材":"stone"})[design?.wall] || "plaster";
     const plaster = {...surface(finish, 1, 1), roughness: design ? design.rough/100 : .79, normalScale: new T.Vector2(.13,.13)};
-    const wood = surface("wood", 1, 1);
+    const wood = study?oiledAsh():{};
     // Use metres for the scan coordinates on each face, including narrow returns.
     function facing(mesh, period) {
       const {position, normal, uv} = mesh.geometry.attributes;
@@ -147,8 +156,11 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       }
       return mesh;
     }
-    const floor = facing(box(scene, w*2, .14, l*2, study ? 0xa9a7a3 : theater ? 0x7e8083 : 0xb9b6b0, 0, -.07, 0,
-      {...surface(study || design?.floor==="木地板" ? "boards" : "stone", 1, 1), roughness: design? .89-design.reflection*.005 : study ? .54 : .56,
+    const floorSkin=main?{
+      map:texture("vein-cut-color.webp",true),normalMap:texture("vein-cut-surface.webp")
+    }:surface(study || design?.floor==="木地板" ? "boards" : "stone", 1, 1);
+    const floor = facing(box(scene, w*2, .14, l*2, study ? 0xbcbab6 : theater ? 0x7e8083 : 0xb9b6b0, 0, -.07, 0,
+      {...floorSkin, roughness: design? .89-design.reflection*.005 : study ? .54 : .56,
         normalScale: new T.Vector2(.15,.15)}), study ? 1.96 : roofGallery ? 4.2 : 1.5);
     const lightBays=Math.max(1,Math.round(l*2/2.95));
     const bayPitch=l*2/lightBays;
@@ -185,7 +197,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
         {emissive:0xdeebf0,roughness:.36,metalness:.08});
       pane.name=theater ? "booth-diffusing-transom" : "gallery-rooflight";
       glazing.push(pane.material);
-      climate.glass(pane.material,true,theater);
+      climate.glass(pane.material,true,theater,x1-x0,z1-z0);
       const panes=Math.ceil((z1-z0)/1.6);
       for(let i=1;i<panes;i++)
         box(scene,x1-x0,.043,.031,0x646460,apertureX,height+.068,z0+i*(z1-z0)/panes,{roughness:.52});
@@ -202,6 +214,9 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     }
     const lampPitch=l*2/Math.max(1,Math.ceil(l*2/4.1));
     if(fitted)architecturalTrim(T,scene,w,l,height,study,{x:apertureX,z:apertureZ,a:halfPaneX,b:halfPaneZ});
+    const layout={study,w,l,height,apertureX,halfPaneX,halfPaneZ,bayPitch,openingWidth};
+    const diffuseField=fitted?roomBounce(T,layout):null;
+    if(diffuseField)textures.push(diffuseField.map);
     // A track only exists if something is hung on that wall. Keep its
     // projected shade in sync with moves and removals in the studio.
     const tracks=new T.Vector4(0,0,0,0);
@@ -309,19 +324,11 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
             reflectedLight.indirectDiffuse+=diffuseColor.rgb*(vec3(1.,.93,.87)*wash*${design?(design.wash/150).toFixed(3):".44"}+
               sunRGB*sunLevel*opening*max(0.,dot(worldNormal,sunDir))*${roofGallery?"1.21":"1.8"});
           `}
-          ${fitted?roomFinish({study,w,l,height,wall:!horizontal,ceiling:ceilings.includes(mesh),apertureX,halfPaneX,halfPaneZ,bayPitch,openingWidth}):""}
+          ${diffuseField?.glsl||""}
+          ${fitted?roomFinish({...layout,wall:!horizontal,ceiling:ceilings.includes(mesh)}):""}
           `);
-        if(mesh===floor && main){
-          shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`
-            #include <map_fragment>
-            float limestone=dot(sampledDiffuseColor.rgb,vec3(.26,.58,.16));
-            diffuseColor.rgb=vec3(.082,.079,.073)*(.55+1.22*limestone);
-          `).replace("#include <tonemapping_fragment>",`
-            // Even the planar reflection falls into shadow along the plinth.
-            gl_FragColor.rgb*=.26+.74*smoothstep(.056,.53,inward);
-            #include <tonemapping_fragment>
-          `);
-        }
+        diffuseField?.install(shader);
+        if(mesh===floor && fitted)satinFloor(shader,study,main);
         if(mesh!==floor && finish==="plaster")
           mineralCoat(T,shader,!horizontal,!!design);
         else if(mesh!==floor)
@@ -353,19 +360,13 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
         box(scene,.024,.008,l*2-.25,0xffe8ca,side*(w-.204),height-.094,0,diffuser);
         box(scene,.038,.019,l*2-.15,0x544f49,side*(w-.083),height-.114,0,skirting);
       }
-      const vents=new T.InstancedMesh(new T.BoxGeometry(.34,.004,.011),
-        new T.MeshStandardMaterial({color:0x363631,roughness:.9}),lightBays*10);
-      vents.name="study-slot-returns";
-      for(let i=0;i<lightBays;i++)for(let j=0;j<10;j++)
-        vents.setMatrixAt(i*10+j,new T.Matrix4().makeTranslation(-.46,height-.061,-l+(i+.5)*bayPitch+(j-4.5)*.022));
-      scene.add(vents);
     } else if (theater) {
       const aisleLight={emissive:0xc6a587,emissiveIntensity:.46,roughness:.88};
       for (const side of [-1,1]){
         box(scene,.047,.038,l*2-.4,0x242328,side*(w-.054),.154,0,skirting);
         box(scene,.023,.012,l*2-.46,0x947b63,side*(w-.071),.154,0,aisleLight);
       }
-    } else if(!design || design.ceiling==="軌道" || design.ceiling==="天窗"){
+    } else if(design && (design.ceiling==="軌道" || design.ceiling==="天窗")){
       for (const x of [-w*.55,0,w*.55]){
         box(scene,.32,.048,l*2-.44,0x393632,x,height-.080,0,skirting);
         for(let z=-l+lampPitch/2;z<l;z+=lampPitch)
@@ -435,7 +436,28 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       }else if(mesh===floor){
         shader.fragmentShader=shader.fragmentShader.replace("#include <tonemapping_fragment>",`
           gl_FragColor.rgb*=.22+.78*smoothstep(.08,.53,contact);
+          // The mirror and the diffuse floor share the same steel foot
+          // contacts. A cast shadow alone disappears after sunset.
+          vec2 underSeat=max(vec2(0.),abs(galleryPoint.xz-vec2(0.,-1.2))-vec2(1.22,.21));
+          vec2 atLeg=max(vec2(0.),abs(vec2(abs(galleryPoint.x)-.98,galleryPoint.z+1.2))-vec2(.042,.22));
+          gl_FragColor.rgb*=1.-.34*exp(-dot(underSeat,underSeat)*7.)-.47*exp(-length(atLeg)*15.);
           #include <tonemapping_fragment>
+        `);
+      }else{
+        shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`
+          #include <map_fragment>
+          vec3 grain=sampledDiffuseColor.rgb;
+          if(grain.r<.015)grain=vec3(.48,.34,.23);
+          // Three edge-joined boards, with end grain where the cut
+          // crosses the fibres at the radius of the seat.
+          float plank=clamp(floor((galleryPoint.z+1.52)/.21333),0.,2.);
+          float along=min(abs(galleryPoint.z+1.09333),abs(galleryPoint.z+1.30667));
+          float seam=(1.-smoothstep(.0005,.0019+fwidth(along),along))*min(1.,.002/max(.0005,fwidth(along)));
+          float arc=length(vec2((galleryPoint.z+1.27)*.52,galleryPoint.y-.24));
+          float growth=sin(arc*249.+grain.g*11.)*(1.-smoothstep(.006,.023,fwidth(arc)));
+          float endGrain=smoothstep(1.38,1.414,abs(galleryPoint.x));
+          vec3 ash=clamp(grain*1.92-vec3(.44,.308,.21),.10,.85);
+          diffuseColor.rgb=diffuse*ash*(.72+.071*plank-.31*seam+endGrain*(.12*growth-.15));
         `);
       }
     };
@@ -475,7 +497,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     return mesh;
   }
   const stone = surface("stone", 5, 6),
-    wood = surface("wood", 2.4, 0.65);
+    wood = oiledAsh();
   const floor = new T.Mesh(
     new T.PlaneGeometry(12, 14),
     new T.MeshStandardMaterial({
@@ -528,7 +550,9 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
   );
   exterior.geometry.scale(-1, 1, 1);
   exterior.material.side = T.FrontSide;
-  exterior.rotation.y = Math.PI;
+  exterior.rotation.y = -.24;
+  exterior.position.y=1.65;
+  woodlandDetail(exterior.material,texture("study-garden-detail.webp",true,1,1,"study-garden-preview.webp"));
   scene.add(exterior);
   outside.push(exterior.material);
   climate.landscape(exterior.material);
@@ -538,7 +562,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
   windowPane.position.set(-6.15,1.98,mid);
   windowPane.rotation.y=Math.PI/2;
   windowPane.name="ink-garden-glazing";
-  climate.glass(windowPane.material,false);
+  climate.glass(windowPane.material,false,false,end-start-.05,3.06);
   scene.add(windowPane);
   box(scene, 5, 0.16, 9, 0xafa38b, -8.6, -0.11, mid);
   box(scene, 0.4, 0.62, 9, 0x827c69, -10.4, 0.21, mid);
@@ -583,7 +607,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       emissiveIntensity: 1.1,
     });
     glazing.push(pane.material);
-    climate.glass(pane.material,true);
+    climate.glass(pane.material,true,false,.65,14);
     for (const delta of [-0.29, 0.29])
       box(scene, 0.045, 0.16, 14, 0x897f70, center + delta, 5.22, 0);
     for (const z of [-5, -1.5, 2, 5.5])
@@ -614,8 +638,15 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       bevelSize: 0.012,
       bevelThickness: 0.012,
     }),
-    new T.MeshStandardMaterial({ ...wood, color: 0xd5b995, roughness: 0.48 }),
+    new T.MeshStandardMaterial({ ...wood, color: 0xbaad9a, roughness: 0.48 }),
   );
+  const seatUV=top.geometry.attributes.uv,seatPoint=top.geometry.attributes.position;
+  const seatNormal=top.geometry.attributes.normal;
+  for(let i=0;i<seatUV.count;i++){
+    const x=seatPoint.getX(i),y=seatPoint.getY(i),z=seatPoint.getZ(i);
+    const cap=Math.abs(seatNormal.getZ(i))>.5,end=Math.abs(seatNormal.getX(i))>.5;
+    seatUV.setXY(i,(cap || !end?x:y)*.64,(cap?y:z+.31)*1.6);
+  }
   top.rotation.x = -Math.PI / 2;
   top.position.set(0, 0.405, -1.2);
   top.castShadow = top.receiveShadow = true;
@@ -705,7 +736,8 @@ function studyWindows(scene, texture, detail, plaster, wood, wallTone, halfWidth
         const nx=n.getX(i),ny=n.getY(i),nz=n.getZ(i);
         pos.push(x,y,z);norm.push(nx,ny,nz);
         const along=Math.abs(nx)>.5 ? z : x, across=Math.abs(ny)>.5 ? z : y;
-        if(batch===lining && y1-y0>z1-z0)uv.push(across/period,along/period);
+        if(batch===lining && y1-y0>z1-z0)uv.push(y/period,(x+z)/period);
+        else if(batch===lining)uv.push(z/period,(x+y)/period);
         else uv.push(along/period,across/period);
       }
       for(const id of unit.index.array)indices.push(offset+id);
@@ -724,8 +756,17 @@ function studyWindows(scene, texture, detail, plaster, wood, wallTone, halfWidth
           "#include <worldpos_vertex>","#include <worldpos_vertex>\nstudyDetail=position;");
         if(batch===lining)shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",
           `#include <map_fragment>
-           float oak=dot(diffuseColor.rgb,vec3(.26,.62,.12));
-           diffuseColor.rgb=mix(diffuseColor.rgb,oak*vec3(1.57,1.28,.99),.65)+vec3(.027,.022,.014);`);
+           float grain=dot(sampledDiffuseColor.rgb,vec3(.26,.62,.12));
+           diffuseColor.rgb=diffuse*clamp(.40+1.94*(grain-.34),.13,.72);
+           // The jamb and head liner meet with a fine shadow line.
+           float shoulder=abs(studyDetail.y-${(head-.034).toFixed(4)});
+           float endJoint=1.-smoothstep(.0004,.0012+fwidth(shoulder),shoulder);
+           diffuseColor.rgb*=1.-endJoint*min(.29,.001/max(.0007,fwidth(shoulder)));`);
+        if(batch===bronze)shader.fragmentShader=shader.fragmentShader.replace("#include <roughnessmap_fragment>",
+          `#include <roughnessmap_fragment>
+           float grainAxis=studyDetail.y+studyDetail.z;
+           float brushing=sin(grainAxis*1320.)*sin(grainAxis*491.);
+           roughnessFactor+=.072*brushing*(1.-smoothstep(.00085,.0036,fwidth(grainAxis)));`);
         shader.fragmentShader=uniformHeader+"varying vec3 studyDetail;\n"+shader.fragmentShader.replace(
           "#include <lights_fragment_end>",`#include <lights_fragment_end>
           vec3 nStudy=inverseTransformDirection(normal,viewMatrix);
@@ -783,7 +824,7 @@ function studyWindows(scene, texture, detail, plaster, wood, wallTone, halfWidth
   }
   block(reveals,outer,inner,sill,head,endsAt,halfDepth);
   const wall=mesh(reveals,"reveals",{...plaster,color:wallTone},1.08);
-  mesh(lining,"oak-liners",{...wood,color:0xb1906f,normalScale:new T.Vector2(.11,.11),roughness:.53},1.4);
+  mesh(lining,"ash-liners",{...wood,color:0xa48261,roughness:.48},1.4);
   mesh(bronze,"bronze-sashes",{color:0x857763,metalness:.57,roughness:.37});
   mesh(seals,"glazing-beads",{color:0x302d29,roughness:.78});
   mesh(paleStone,"stone-sills",{...plaster,color:0xbcad94,roughness:.61},.65);
@@ -801,17 +842,7 @@ function studyWindows(scene, texture, detail, plaster, wood, wallTone, halfWidth
   const garden=new T.Mesh(new T.SphereGeometry(1,64,32),new T.MeshBasicMaterial({
     map:texture("woodland.webp",true),color:0xf8f7eb,side:T.BackSide,toneMapped:false,
   }));
-  detail.wrapS=detail.wrapT=T.ClampToEdgeWrapping;
-  garden.material.onBeforeCompile=shader=>{
-    shader.uniforms.studyGardenDetail={value:detail};
-    shader.fragmentShader="uniform sampler2D studyGardenDetail;\n"+shader.fragmentShader.replace(
-      "#include <map_fragment>",`#include <map_fragment>
-        vec2 inside=(vMapUv-vec2(2688./8192.,1.-2816./4096.))/vec2(4736./8192.,1760./4096.);
-        vec2 margin=min(inside,1.-inside);
-        float detailWeight=smoothstep(0.,.028,min(margin.x,margin.y));
-        if(textureSize(studyGardenDetail,0).x>1)
-          diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*texture2D(studyGardenDetail,inside).rgb,detailWeight);`);
-  };
+  woodlandDetail(garden.material,detail);
   const radius=Math.max(16,halfDepth+8);
   garden.scale.setScalar(radius);garden.rotation.y=2.38;
   garden.position.set(wallX-1.5,1.65,0);
@@ -839,8 +870,8 @@ function studyWindows(scene, texture, detail, plaster, wood, wallTone, halfWidth
           roomReflection=textureLod(envMap,envMapRotation*corrected,roughnessToMip(.095)).rgb;
         #endif
         float grazes=pow(1.-clamp(abs(sight.x),0.,1.),5.);
-        diffuseColor.a=.15+.81*grazes;
-        outgoingLight=roomReflection*vec3(1.06,1.11,1.15)+vec3(.006,.017,.018);
+        diffuseColor.a=.16+.81*grazes;
+        outgoingLight=roomReflection*vec3(1.32,1.36,1.40)+vec3(.006,.017,.018);
         #include <opaque_fragment>`);
   };
   climate.glass(glass,false);
@@ -853,4 +884,19 @@ function studyWindows(scene, texture, detail, plaster, wood, wallTone, halfWidth
   }
   glazing.name="calligraphy-window-glass";glazing.computeBoundingSphere();scene.add(glazing);
   return wall;
+}
+
+// Shared high-resolution sector faces the glazed opening in each room.
+function woodlandDetail(material,detail){
+  detail.wrapS=detail.wrapT=T.ClampToEdgeWrapping;
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.studyGardenDetail={value:detail};
+    shader.fragmentShader="uniform sampler2D studyGardenDetail;\n"+shader.fragmentShader.replace(
+      "#include <map_fragment>",`#include <map_fragment>
+        vec2 inside=(vMapUv-vec2(2688./8192.,1.-2816./4096.))/vec2(4736./8192.,1760./4096.);
+        vec2 margin=min(inside,1.-inside);
+        float detailWeight=smoothstep(0.,.028,min(margin.x,margin.y));
+        if(textureSize(studyGardenDetail,0).x>1)
+          diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*texture2D(studyGardenDetail,inside).rgb,detailWeight);`);
+  };
 }

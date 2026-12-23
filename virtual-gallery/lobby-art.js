@@ -1,8 +1,9 @@
 import * as T from "./vendor/three.module.js";
-import {mountRenderer,disposeMount} from "./mount-render.js?v=touch100";
-import {artworkSource} from "./art-surface.js?v=studio112";
-import {makeLabel,placeLabels,refreshLabel} from "./wall-label.js?v=paper96";
-import {wallByName,wallPoint} from "./lobby-walls.js?v=stairs115";
+import {cableShader,gripperGeometry} from "./gallery-hanging.js?v=estate119";
+import {mountRenderer,disposeMount} from "./mount-render.js?v=estate119";
+import {artworkSource,paperFinish} from "./art-surface.js?v=estate119";
+import {makeLabel,placeLabels,refreshLabel} from "./wall-label.js?v=estate119";
+import {wallByName,wallPoint} from "./lobby-walls.js?v=estate119";
 
 const font=(size,weight)=>weight+" "+size+"px system-ui, sans-serif";
 function lines(ctx,text,x,y,width,step,limit){
@@ -174,16 +175,26 @@ export function hangLobby(scene,renderer,works,invalidate,resolveSource){
       map:tex,roughness:.93,emissive:0xffffff,emissiveMap:tex,emissiveIntensity:.19
     }));
     face.name="lobby-artwork-face";face.userData.a=a;
+    if(a.type==="圖片" && !/^data:image\/gif|\.gif$/i.test(a.src))paperFinish(face.material,a);
     const hit=new T.Mesh(new T.PlaneGeometry(),new T.MeshBasicMaterial());
     hit.visible=false;hit.name="lobby-art-hit";hit.userData.signAction="work:"+entries.length;
     const plaque=makeLabel(a,i+1,font,lines,textures);
-    const wires=[-1,1].map(()=>block(rail,"lobby-picture-wire",0,0,0,.0028,1,.0028));
+    const steel=new T.MeshStandardMaterial({color:0xa3a69e,roughness:.32,metalness:.51});
+    const cable=steel.clone();cable.onBeforeCompile=cableShader;
+    const wires=[-1,1].map(()=>{
+      const wire=new T.Mesh(new T.CylinderGeometry(.0012,.0012,1,14),cable);
+      wire.name="lobby-picture-wire";rail.add(wire);return wire;
+    });
+    const grips=wires.map(()=>{
+      const grip=new T.Mesh(gripperGeometry(),steel);
+      grip.name="lobby-picture-gripper";grip.scale.set(.014,.027,.014);rail.add(grip);return grip;
+    });
     const sliders=wires.map(()=>block(rail,"lobby-track-slider",0,0,0,.026,.028,.015));
     const lamp={lampOrigin:{value:new T.Vector3()},lampAxis:{value:new T.Vector3()},
       lampFlux:{value:new T.Vector3()},lampCone:{value:new T.Vector2()}};
     const spill=wallSpill(lamp);rail.add(spill);
     illuminate(face,lamp);illuminate(plaque,lamp);
-    const entry={a,g,w,face,hit,plaque,wires,sliders,tex,lamp,spill};
+    const entry={a,g,w,face,hit,plaque,wires,grips,sliders,tex,lamp,spill};
     makeMount(entry);g.add(face,hit,plaque);targets.push(hit);entries.push(entry);
   }
   function align(entry){
@@ -207,13 +218,17 @@ export function hangLobby(scene,renderer,works,invalidate,resolveSource){
       const v=pin?.visible?pin.getObjectByName("scroll-pin").position.y:s.top-.008;
       const x=a.x+u*Math.cos(theta)-v*Math.sin(theta),top=a.y+u*Math.sin(theta)+v*Math.cos(theta);
       const h=w.top+.045-top,slider=sliders[i];
-      wire.visible=slider.visible=h>0 && !(pin?.visible && i);
+      const grip=entry.grips[i];
+      wire.visible=slider.visible=grip.visible=h>0 && !(pin?.visible && i);
       if(!wire.visible)return;
       // From the slider socket down to the scroll pin or frame's rear face.
       const z=pin?.visible ? .023 : .07+(a.z||0)+s.backZ+Math.min(.001,(s.faceZ-s.backZ)*.2);
       slider.position.set(x,w.top+.045,.026);
       wire.position.set(x,top+h/2,(z+.026)/2);
       wire.scale.y=Math.hypot(h,.026-z);wire.rotation.x=Math.atan2(.026-z,h);
+      grip.rotation.x=wire.rotation.x;
+      grip.scale.y=Math.min(.027,wire.scale.y);
+      grip.position.set(x,top,z).lerp(wire.position,grip.scale.y/wire.scale.y);
     });
   }
   function sync(){
@@ -223,7 +238,7 @@ export function hangLobby(scene,renderer,works,invalidate,resolveSource){
       if(entry.w!==w){
         entry.w=w;
         entry.g.userData.wallYaw=w.yaw;
-        rail.add(...entry.wires,...entry.sliders,entry.spill);
+        rail.add(...entry.wires,...entry.sliders,...entry.grips,entry.spill);
       }
       list.push(entry);
       align(entry);

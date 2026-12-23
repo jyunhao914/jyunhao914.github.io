@@ -18,6 +18,18 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     '<div class="garden-transport" role="group" aria-label="環景控制" hidden>'+
     button("prev","上一個視角")+button("pause","暫停環繞")+button("next","下一個視角")+
     button("far","拉遠")+button("near","拉近")+button("exit","結束導覽","返回")+'</div>';
+  // Orbit the same landmarks used by the walking path, in garden coordinates.
+  const views=[
+    {label:"全園",x:-.7,y:1.95,z:-20.6,angle:.69,pitch:.72},
+    {label:"前庭水景",x:-.5,y:1.28,z:6,angle:-.47,pitch:.68,radius:24},
+    {label:"溪橋茶亭",x:17.7,y:.8,z:-25,angle:-.78,pitch:.94,radius:18},
+    {label:"二樓天窗",x:-.74,y:5.1,z:-43.3,angle:2.58,pitch:.68,radius:23}
+  ];
+  const focus=document.createElement("select");
+  focus.setAttribute("aria-label","鳥瞰位置");
+  focus.className="garden-focus";focus.hidden=true;
+  for(const view of views)focus.add(new Option(view.label));
+  ui.querySelector(".garden-modes").append(focus);
   host.append(ui);
   const key=name=>ui.querySelector('[data-garden="'+name+'"]');
   const transport=ui.querySelector(".garden-transport");
@@ -27,7 +39,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     [-18,9],[-18,14.5],[-17.2,16.7],[-15,17.5],[-8,17.5]];
   const path=new T.CatmullRomCurve3(points.map(([x,z])=>new T.Vector3(x,0,z+front)),true);
   path.arcLengthDivisions=500;
-  const length=path.getLength(),stops=[0,4,7,8,10,15,20,21.45,23,26].map(i=>i/points.length);
+  const length=path.getLength(),stops=[.69,4,7.35,8,10,15,20,21.45,24,29.2].map(i=>i/points.length);
   const aim=new T.Vector3(),pos=new T.Vector3(),look=new T.Vector3();
   const origin={pos:new T.Vector3(),rot:new T.Quaternion()};
   const touches=new Map();
@@ -48,13 +60,14 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     key("air").setAttribute("aria-pressed",String(air));
     key("ring").setAttribute("aria-pressed",String(mode==="ring"));
     key("near").hidden=key("far").hidden=!air;
-    transport.hidden=!mode;
+    focus.hidden=!air;transport.hidden=!mode;
     key("exit").setAttribute("aria-label",air?"回到地面":"結束環館導覽");
     canvas.focus({preventScroll:true});invalidate();
   }
   function place(dt=0){
     if(mode==="air"){
-      if(auto)angle+=dt*.132;
+      const view=views[focus.selectedIndex];
+      if(auto)angle+=dt*(view.radius ? .095 : .115);
       // Fit the oblique rectangular footprint inside both axes, including
       // the near corners. A portrait screen needs a longer diagonal view.
       const aspect=camera.aspect;
@@ -63,8 +76,10 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
       const sin=Math.sin(angle),cos=Math.cos(angle),tan=Math.tan(degToRad(lens/2));
       // A constant orbital radius prevents the building pulsing larger and
       // smaller as its diagonal changes. Keep above the tallest canopy.
-      const radius=clamp((Math.max(32/aspect,21+9*Math.sin(pitch))/tan+10)*zoom,Math.max(32,12/Math.sin(pitch)),160);
-      aim.set(-1.2,2.1,front-22.7);
+      const framing=view.radius ? view.radius*clamp(1/aspect,1,1.53) :
+        Math.max(33/aspect,23+9*Math.sin(pitch))/tan+11;
+      const radius=clamp(framing*zoom,Math.max(view.radius?13:32,(13-view.y)/Math.sin(pitch)),176);
+      aim.set(view.x,view.y,front+view.z);
       camera.position.set(sin*Math.cos(pitch),Math.sin(pitch),cos*Math.cos(pitch)).multiplyScalar(radius).add(aim);
       camera.lookAt(aim);
     }else if(mode==="ring"){
@@ -77,10 +92,16 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
       aim.set(lerp(look.x*.3,pos.x*.13,side),lerp(3.45,2.85,side),z);
       aim.x+=3*entry*(1-side);
       const local=pos.z-front;
+      if(local>9){
+        const frontWeight=T.MathUtils.smoothstep(local,9,17.2);
+        const gate=1-T.MathUtils.smoothstep(Math.abs(Math.abs(pos.x)-6.4),1,6.25);
+        aim.lerp(pos.x>0?look.set(5,1,front+9):look.set(-7.3,.85,front+8),frontWeight*gate);
+      }
       // Settle the sight line on the brook, then the two sculpture courts.
       if(pos.x>14){
         const pond=1-T.MathUtils.smoothstep(Math.abs(local+27),.4,8);
-        aim.lerp(look.set(13.5,-.28,front-27.6),pond);
+        aim.lerp(look.set(19.7,1,front-26.4),1-T.MathUtils.smoothstep(Math.abs(local+19),.8,6.7));
+        aim.lerp(look.set(11.5,.54,front-27.4),pond);
       }else if(pos.x< -14){
         const bronze=1-T.MathUtils.smoothstep(Math.abs(local+28),1,10);
         aim.lerp(look.set(-10,1.62,front-28),bronze);
@@ -109,7 +130,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     mode=next;
     origin.pos.copy(camera.position);origin.rot.copy(camera.quaternion);
     if(mode==="air"){
-      angle=camera.aspect<.8?.42:.67;pitch=camera.aspect<.8?.87:.65;zoom=1;
+      focus.selectedIndex=0;selectView();
     }else{
       let nearest=Infinity;
       for(let i=0;i<120;i++){
@@ -133,11 +154,20 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     if(mode==="air")adjust(-delta*Math.PI/4,0);
     else {
       const t=path.getUtoTmapping(dist);
-      const target=delta>0?stops.find(v=>v>t+.007)??0:stops.findLast(v=>v<t-.007)??stops.at(-1);
+      const target=delta>0?stops.find(v=>v>t+.007)??stops[0]:stops.findLast(v=>v<t-.007)??stops.at(-1);
       const lengths=path.getLengths();
       dist=lengths[Math.round(target*(lengths.length-1))]/length;
       dissolve();invalidate();
     }
+  }
+  listen(focus,"change",()=>{
+    if(mode!=="air" || locked())return;
+    selectView();place();dissolve();invalidate();
+    canvas.focus({preventScroll:true});
+  });
+  function selectView(){
+    const view=views[focus.selectedIndex],portrait=!view.radius && camera.aspect<.8;
+    angle=portrait ? .42 : view.angle;pitch=portrait ? .87 : view.pitch;zoom=1;
   }
   const actions={ring:()=>start("ring"),air:()=>start("air"),prev:()=>jump(-1),next:()=>jump(1),
     pause:()=>setAuto(!auto),near:()=>magnify(.82),far:()=>magnify(1/.82),exit:()=>stop()};

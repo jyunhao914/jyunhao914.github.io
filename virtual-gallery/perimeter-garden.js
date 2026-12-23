@@ -2,6 +2,7 @@
 // The same cross sections cut the ground, position the stones and reeds,
 // and keep walkers out of the water on either side of the footbridge.
 import {gardenShader} from "./garden-lighting.js?v=garden84";
+import {plunge} from "./water-features.js?v=estate119";
 
 const smooth=t=>(t=Math.min(1,Math.max(0,t)),t*t*(3-2*t));
 export function stream(x) {
@@ -25,7 +26,9 @@ export function ground(x,z){
   const knoll=smooth(margin/18)*(.65+.53*Math.cos(z*.37+x*.18)+.51*Math.cos(x*.45-z*.16));
   const hills=smooth((margin-9)/35)*(4.4+2.3*Math.cos(z*.14+x*.04)+1.7*Math.cos(x*.16-z*.06));
   const channel=x>8 && x<28 && z> -34 && z< -20 ? .75*smooth((.62-bankDistance(x,z))/.89) : 0;
-  return -.09+rise*swell+knoll+hills-channel;
+  // Level the gravel court. Blend its outer lip back into the east bank.
+  const terrace=smooth((Math.hypot((x-5.32)/2.72,(z-9.54)/3.83)-1.12)*2.68);
+  return -.09+rise*swell*terrace+knoll+hills-channel;
 }
 
 // The near lawn is regular enough for walking, with tighter spacing at
@@ -111,6 +114,11 @@ export function gardenShade(T,barriers,trees,lamps,beds) {
       glow(x,z,r,r,h?"#ac0000":"#820000");
       if(h>.23)glow(x+dx*h*.68,z+dz*h*.68,r*1.1,r*1.1,"#00bf00");
     }
+    // The cedar shelter casts its upper footprint separately so its open
+    // sides stay walkable. Project to both the promenade and the fern bank.
+    ctx.fillStyle="rgb(0,150,0)";
+    ctx.fillRect(19.66+2.71*dx,-22.77+2.71*dz,5.46,4.12);
+    glow(22.39,-20.71,3.97,2.96,"#500000");
     for(const [x,z] of lamps){
       glow(x,z,1.26,1.26,"#0000c5");
       glow(x,z,3.8,3.8,"#000046");
@@ -118,7 +126,7 @@ export function gardenShade(T,barriers,trees,lamps,beds) {
     // Warm low-level accents on the three specimens and pool banks.
     // The light field is also sampled by the trunks and shrub canopies.
     for(const [x,z] of [[10.48,9.31],[-10.66,8.92],[-10.13,14.89],[4.52,4.42],[-4.21,4.46],
-      [9.96,-26.66],[26.28,-26.94],[12.8,14.63]]){
+      [9.96,-26.66],[26.28,-26.94],[12.8,14.63],[7.49,10.52],[-8.85,1.87],[10.24,-24.51]]){
       glow(x,z,2.32,2.06,"#000092");
       glow(x,z,4.73,4.44,"#000041");
     }
@@ -199,7 +207,7 @@ export function gardenWalk(T,root,{block,barrier,materials,daylight,textures,sur
     barrier(x,z,.14,.14,.42);
   }
   for(const side of [-1,1]){
-    for(const z of [-50,-42,-34,-20,-12,-4,4,12])lamp(side*19.55,z,-side,0);
+    for(const z of [-50,-42,-34,side===1?-22.85:-20,-12,-4,4,12])lamp(side*19.55,z,-side,0);
     for(const x of [5.3,12.7])lamp(side*x,-56.56,0,1);
     for(const x of [6.8,13.4])lamp(side*x,19.06,0,-1);
   }
@@ -216,21 +224,42 @@ export function gardenWalk(T,root,{block,barrier,materials,daylight,textures,sur
     }
   }
 
-  // Level timber bridge. Stainless rods below the oak handrail preserve
-  // long views down to the water. Its deck joins the footpath without stairs.
+  // Bow the paired cedar rails over a level, step-free bridge. Lift both
+  // ends into the capped stone newels; the stainless guard stays open.
   for(const side of [-1,1]){
+    const x=18+side*1.21;
     block(dark,18+side*1.09,-.14,-27,.17,.232,7.22);
     block(lampLens,18+side*1.178,-.179,-27,.011,.034,4.26);
-    block(timber,18+side*1.21,.935,-27,.085,.061,7.31);
-    for(let i=0;i<6;i++){
-      const z=-30.6+1.44*i;
-      block(bronze,18+side*1.21,.404,z,.048,1.026,.055);
-      block(bronze,18+side*1.21,.017,z,.101,.048,.112);
-      block(lampLens,18+side*1.18,.897,z,.043,.016,.095);
+    const rail=z=>.881+.16*Math.cos(.72*(z+27))+.14*((z+27)/3.6)**8;
+    for(const [y,w,h] of [[0,.118,.079],[-.147,.072,.05]]){
+      // Sweep a rectangular rail with shared end sections at every joint.
+      const b=batch(timber);
+      for(let j=0;j<=32;j++){
+        const z=-30.60+j*.225,mid=rail(z)+y;
+        const slope=(rail(z+.01)-rail(z-.01))*50;
+        for(const [sx,sy,nx,ny] of [[-1,-1,-1,0],[-1,1,-1,0],[-1,1,0,1],[1,1,0,1],[1,1,1,0],[1,-1,1,0],[1,-1,0,-1],[-1,-1,0,-1]]){
+          const n=b.p.length/3;
+          b.p.push(x+sx*w/2,mid+sy*h/2,z);
+          b.n.push(nx,ny,-ny*slope);b.uv.push(z/2.2,(nx?sy*h:sx*w)/.61);
+          const l=ny<0?.35:y<0?.56:.95;
+          b.color.push(l,l*.88,l*.83);
+          if(j && n%2===1)b.idx.push(n-9,n-1,n,n-9,n,n-8);
+        }
+      }
+    }
+    for(let i=0;i<=6;i++){
+      const z=-30.6+1.2*i,h=rail(z),end=i===0||i===6;
+      block(end?ashlar:timber,x,h*.46,z,end?.17:.073,h+.091,end?.17:.073,.89,true);
+      block(bronze,x,.033,z,end?.19:.117,.10,end?.19:.117);
+      if(end){
+        block(bronze,x,h+.032,z,.204,.062,.204);
+        block(lampLens,x,h+.114,z,.112,.099,.112);
+        block(bronze,x,h+.177,z,.183,.034,.183);
+      }else block(lampLens,18+side*1.171,h-.061,z,.018,.025,.057);
       lamps.push([18+side*1.04,z]);
     }
-    for(let i=1;i<=7;i++)block(bronze,18+side*1.21,.113*i,-27,.009,.009,7.2);
-    barrier(18+side*1.21,-27,.075,7.22,.935);
+    for(let i=1;i<=5;i++)block(bronze,x,.109*i,-27,.009,.009,7.2);
+    barrier(x,-27,.162,7.38,.94);
   }
   for(let i=0;i<48;i++)block(timber,18,-.046,-30.525+.15*i,2.57,.09,.145,.8+rand()*.19);
 
@@ -317,13 +346,15 @@ function streamGarden(T,root,{materials,textures,daylight,surroundings,rand,d}) 
   }
   const mat=new T.ShaderMaterial({
     transparent:true,depthWrite:false,
-    uniforms:{...daylight.uniforms,panorama:{value:surroundings},front:{value:d}},
+    uniforms:{...daylight.uniforms,panorama:{value:surroundings},front:{value:d},
+      waterfall:{value:new T.Vector2(plunge[0]-18,plunge[1]+27)}},
     vertexShader:`varying vec3 positionWorld; void main(){
       positionWorld=(modelMatrix*vec4(position,1.)).xyz;
       gl_Position=projectionMatrix*viewMatrix*vec4(positionWorld,1.);
     }`,
     fragmentShader:gardenShader+`
     varying vec3 positionWorld; uniform sampler2D panorama; uniform float front;
+    uniform vec2 waterfall;
     void main(){
       vec2 p=positionWorld.xz-vec2(18.,front-27.);
       float t=parkWind.w,flow=.78+parkWind.z*.21+gardenWeather.y*.31;
@@ -332,6 +363,10 @@ function streamGarden(T,root,{materials,textures,daylight,surroundings,rand,d}) 
       float ripples=.83*sin(4.7*p.x+2.8*y-2.3*t)+.45*sin(8.3*y-1.7*p.x+2.8*t);
       vec2 slope=vec2(.021*sin(14.*p.x-2.7*t+ripples)+.014*sin(29.*p.x+7.*y-4.2*t),
         .018*cos(17.*y+4.*p.x+2.1*t+ripples)+.016*cos(35.*y-7.*p.x+3.*t));
+      vec2 discharge=p-waterfall;
+      float radius=length(discharge*vec2(1.,.66));
+      float pulse=sin(26.*radius-11.8*t+ripples);
+      slope+=discharge/max(.041,radius)*pulse*.056*exp(-radius*.59);
       vec3 normal=normalize(vec3(slope.x*flow,1.,slope.y*flow));
       vec3 eye=normalize(cameraPosition-positionWorld);
       vec3 r=reflect(-eye,normal);
@@ -366,7 +401,9 @@ function streamGarden(T,root,{materials,textures,daylight,surroundings,rand,d}) 
         *(1.-smoothstep(0.,7.,p.x+8.))*(1.-smoothstep(1.1,3.,abs(y)));
       vec3 poolLight=vec3(.033,.085,.09)*(.48+.41*shadow+.27*caustic)+
         vec3(1.,.60,.23)*(.21*lamp*(.73+.23*ripples)+.50*beam+.42*projection);
-      gl_FragColor=vec4(color*(.37+.63*shadow)+poolLight*gardenNight,min(.97,.46+catchlight*.48));
+      float foam=exp(-length(discharge*vec2(3.7,1.97)))*(.67+.24*pulse+.26*caustic);
+      vec3 bubbles=vec3(.79,.92,1.)*gardenAmbient+vec3(1.,.72,.48)*gardenNight;
+      gl_FragColor=vec4((color+foam*bubbles)*(.37+.63*shadow)+poolLight*gardenNight,min(.97,.46+catchlight*.48+foam));
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`

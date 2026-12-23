@@ -1,4 +1,4 @@
-import {stairs,mineralFinish,washGLSL} from "./lobby-stairs.js?v=relief118";
+import {stairs,mineralFinish,washGLSL} from "./lobby-stairs.js?v=estate119";
 // Finished wall faces, door track and stone reveals in lobby coordinates.
 // Shared by the architecture, visitor routes and curatorial wall layout.
 const wallNorth=-9.90, exterior=wallNorth-.39;
@@ -6,6 +6,8 @@ const doorLeft=.90,doorRight=4.98,doorZ=wallNorth+.22,doorX=(doorLeft+doorRight)
 const vestibuleBack=exterior-11.85;
 export const corridor=Object.freeze({
   wallNorth,exterior,doorZ,doorLeft,doorRight,doorX,doorHead:2.82,
+  // Cross-passage into the west gallery, behind the walnut screen.
+  rearPortal:{front:-6.805,back:-8.045,head:3.04},
   leafWidth:.98,travel:.93,
   firstTurn:{z:exterior-7.02,left:1.49,right:4.28,head:2.64,depth:.46},
   secondTurn:{z:exterior-9.13,left:2.28,right:doorRight+.08,head:2.72,depth:.53},
@@ -19,7 +21,7 @@ export function corridorObstacles(halfWidth){
     farLeft,farRight,vestibuleBack}=corridor;
   const {foyerLeft,lowerWall,left,right,upperLeft,upperBack,top}=stairs;
   const rect=(left,right,front,back)=>({x:(left+right)/2,z:(front+back)/2,width:right-left,depth:front-back});
-  const edge=halfWidth+.4;
+  const edge=Math.max(halfWidth,-upperLeft,stairs.upperRight)+.4;
   return [
     rect(.42,doorX-travel,doorZ+.14,wallNorth),
     rect(doorX+travel,edge,doorZ+.14,wallNorth),
@@ -35,7 +37,7 @@ export function corridorObstacles(halfWidth){
     // Reserve the handrail projection along the full length of the stair.
     rect(-edge,left+.10,lowerWall,top),
     rect(right-.10,edge,lowerWall,top),
-    rect(-edge,upperLeft,top,upperBack),
+    rect(-edge,upperLeft,top,upperBack),rect(stairs.upperRight,edge,top,upperBack),
     rect(-edge,edge,upperBack,upperBack-.20)
   ];
 }

@@ -1,4 +1,5 @@
 import {gardenShader} from "./garden-lighting.js?v=garden84";
+import {stairs} from "./lobby-stairs.js?v=estate119";
 
 // Clear opening above the two southern bays of the timber screen. Distances
 // along the wall are measured from the main threshold, as on the exterior.
@@ -58,7 +59,13 @@ export function buildEnvelope(T,root,{w,d,block,barrier,materials,daylight,surro
         vec3 inner=vec3(.017,.032,.033)*gardenAmbient+
           vec3(1.,.65,.33)*(.038+.78*gardenNight)*light*cove*edge;
         inner*=.69+.28*sin(1.5+pane*.39)+.04*cos(63.*x);
-        if(n.y>.8)inner=mix(vec3(.026,.042,.052)*gardenAmbient,vec3(.148,.093,.041),gardenNight);
+        if(n.y>.8){
+          vec2 cell=world.xz-eye.xz*.27/max(.14,eye.y);
+          float baffle=.72+.28*smoothstep(.12,.31,abs(fract(4.*cell.y)-.5));
+          float skyLight=.21+.34*cameraPosition.y/(32.+abs(cameraPosition.y));
+          inner=mix(vec3(.044,.088,.091)*gardenAmbient,vec3(.95,.64,.31)*baffle,gardenNight);
+          fresnel+=skyLight*.41;
+        }
         vec3 tint=mix(vec3(.44,.64,.67),vec3(.86,.91,.94),fresnel);
         gl_FragColor=vec4(mix(inner,reflection*tint,fresnel)+vec3(.004,.008,.009),1.);
         #include <tonemapping_fragment>
@@ -180,21 +187,123 @@ export function buildEnvelope(T,root,{w,d,block,barrier,materials,daylight,surro
   function slab(mat,l,r,b,f,y,h,tone=1){
     block(mat,(l+r)/2,y-h/2,(b+f)/2,r-l,h,f-b,tone);
   }
-  function roof(l,r,b,f,h,cross=false){
-    slab(fascia,l,r,b,f,h-.025,.212,.56);
-    slab(zinc,l+.035,r-.035,b+.035,f-.035,h,.067);
-    const count=Math.ceil((cross?f-b:r-l)/.61);
-    for(let i=1;i<count;i++){
-      if(cross){
-        const z=b+(f-b)*i/count;
-        slab(zinc,l+.06,r-.06,z-.012,z+.012,h+.038,.041,.76);
-      }else{
-        const x=l+(r-l)*i/count;
-        slab(zinc,x-.012,x+.012,b+.06,f-.06,h+.038,.041,.76);
+  // Low, drought-tolerant planting is held in shallow zinc trays behind
+  // an unplanted gravel strip. Give the mat and mineral cover a continuous
+  // texture in metres across the roof, independent of the tray proportions.
+  const sedum=new T.MeshStandardMaterial({map:concrete.map,vertexColors:true,roughness:.92});
+  const gravel=sedum.clone();
+  for(const m of [sedum,gravel]){
+    m.customProgramCacheKey=()=>m===sedum?"pavilion-roof-mat":"pavilion-stone-chip";
+    m.onBeforeCompile=s=>{
+      Object.assign(s.uniforms,daylight.uniforms);
+      s.vertexShader="varying vec3 cap;\n"+s.vertexShader.replace("#include <begin_vertex>",
+        "#include <begin_vertex>\ncap=position;");
+      s.fragmentShader=`
+        varying vec3 cap;
+        uniform vec3 gardenLeaf,gardenRay;
+        uniform float gardenNight,gardenSunPower;
+        uniform vec4 gardenWeather;
+        float roofHash(vec2 q){
+          vec3 v=fract(q.xyx*vec3(.1031,.1030,.0973));
+          v+=dot(v,v.zyx+33.33);
+          return fract((v.x+v.y)*v.z);
+        }
+        float roofNoise(vec2 q){
+          vec2 i=floor(q),uv=fract(q);
+          uv=uv*uv*(3.-2.*uv);
+          return mix(mix(roofHash(i),roofHash(i+vec2(1,0)),uv.x),
+            mix(roofHash(i+vec2(0,1)),roofHash(i+1.),uv.x),uv.y);
+        }
+      `+
+        s.fragmentShader.replace("#include <map_fragment>",`
+          vec2 plan=cap.xz;
+          float leaf=texture2D(map,plan*1.67).g;
+          float patchTone=texture2D(map,plan*.297).r;
+          float bed=texture2D(map,mat2(.8,.6,-.6,.8)*plan*.105).r;
+          ${m===sedum?`
+            float tile=roofNoise(plan*vec2(.42,.67));
+            float seed=roofNoise(plan*2.41+tile*3.17);
+            float clover=roofNoise(plan*9.03);
+            vec3 clump=mix(vec3(.031,.078,.052),vec3(.128,.176,.049),smoothstep(.19,.73,.72*tile+.28*seed));
+            vec3 flowers=mix(vec3(.22,.091,.04),vec3(.26,.215,.073),clover);
+            float reds=smoothstep(.62,.85,.54*tile+.44*seed+.11*clover);
+            vec3 pigment=mix(clump,flowers,reds);
+            pigment*=.24+.13*bed+.19*leaf+.43*seed+.59*clover;
+            pigment*=.82+.18*gardenLeaf/max(.04,dot(gardenLeaf,vec3(.21,.72,.07)));
+          `:`
+            vec3 pigment=vec3(.277,.26,.226)*(.32+.85*leaf+.36*patchTone);
+          `}
+          diffuseColor.rgb=mix(pigment*(1.-.28*gardenWeather.y),vec3(.67,.69,.71),gardenWeather.z);
+        `).replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
+          vec2 slope=gardenRay.xz/max(.14,gardenRay.y);
+          vec2 reach=plan+slope*max(.0,7.78-cap.y);
+          float stepShade=1.-smoothstep(-.27,.37,max(abs(reach.x-2.87)-4.19,abs(reach.y+34.5)-3.49));
+          float wingShade=1.-smoothstep(-.47,.63,max(abs(reach.y-.34*reach.x+2.)-3.,abs(reach.x+3.1)-11.15));
+          vec2 lip=plan+slope*.21-vec2(.44,-44.45);
+          float aboveLights=1.-smoothstep(-.02,.25,max(abs(lip.x)-3.61,abs(lip.y)-2.28));
+          float shade=max(stepShade,max(wingShade,aboveLights));
+          reflectedLight.directDiffuse*=1.-.73*shade*gardenSunPower;
+          reflectedLight.indirectDiffuse*=1.-.38*shade*gardenSunPower;
+          reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.089,.113,.175)*gardenNight;
+        `);
+    };
+    materials.push(m);
+  }
+  // Small raised sprays break the silhouette of the planted low roofs.
+  // The upper gallery has only a low perimeter border around the glazing.
+  const tips=[],tints=[];
+  let seed=703;
+  const randRoof=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  function bed(l,r,b,f,h){
+    slab(sedum,l,r,b,f,h+.145,.108);
+    for(const x of [l,r])slab(zinc,x-.022,x+.022,b-.021,f+.021,h+.16,.118);
+    for(const z of [b,f])slab(zinc,l+.022,r-.022,z-.022,z+.022,h+.16,.118);
+    for(let i=0;i<Math.round((r-l)*(f-b)*5.5);i++){
+      const x=l+.08+(r-l-.16)*randRoof(),z=b+.08+(f-b-.16)*randRoof();
+      const clump=Math.sin(3.28*x+z*.68)+Math.cos(2.77*z)+.48*Math.sin(x*8.2+z*7.4);
+      const hue=new T.Color(clump>1.27?0xb8974d:clump<-.58?0x587745:0x8d9d46);
+      const height=.041+.08*randRoof()+.026*clump;
+      if(clump<-.65)continue;
+      for(let j=0;j<4;j++){
+        const a=j*2.4+randRoof(),u=Math.cos(a),v=Math.sin(a),y=h+.141;
+        const w=.026+.065*randRoof();
+        tips.push(x-w*u,y,z-w*v,x+w*u,y,z+w*v,x-v*.13,y+height*(.71+.6*randRoof()),z+u*.13);
+        for(const tone of [.39,.47,.88])tints.push(hue.r*tone,hue.g*tone,hue.b*tone);
       }
     }
-    for(const x of [l,r])slab(bronze,x-.031,x+.031,b-.035,f+.035,h+.085,.111);
-    for(const z of [b,f])slab(bronze,l+.03,r-.03,z-.031,z+.031,h+.085,.111);
+  }
+  function roof(l,r,b,f,h,finish="zinc"){
+    slab(fascia,l,r,b,f,h-.025,.212,.56);
+    slab(zinc,l+.035,r-.035,b+.035,f-.035,h,.067);
+    if(finish==="zinc"){
+      const count=Math.ceil((r-l)/.61);
+      for(let i=1;i<count;i++){
+        const x=l+(r-l)*i/count;
+        slab(zinc,x-.012,x+.012,b+.19,f-.19,h+.043,.047,.73);
+      }
+    }else{
+      slab(gravel,l+.19,r-.19,b+.19,f-.19,h+.054,.057);
+      const margin=.73;
+      if(finish==="green"){
+        bed(l+margin,r-margin,b+margin,f-margin,h);
+        const edge=l+.475,n=Math.floor((f-b-1.1)/.67);
+        for(let i=0;i<n;i++)block(stone,edge,h+.07,b+.68+i*.67,.39,.055,.61,.82+.11*randRoof());
+      }
+    }
+    for(const x of [l,r]){
+      slab(bronze,x-.031,x+.031,b-.035,f+.035,h+.106,.151);
+      slab(zinc,x-.046,x+.046,b-.034,f+.034,h+.12,.02,1.41);
+    }
+    for(const z of [b,f]){
+      slab(bronze,l+.031,r-.031,z-.031,z+.031,h+.106,.151);
+      slab(zinc,l+.046,r-.046,z-.046,z+.046,h+.12,.02,1.41);
+      const line=z===b?b+.111:f-.111;
+      slab(fascia,l+.04,r-.04,line-.067,line+.067,h+.006,.013,.39);
+      for(const x of [l+.39,r-.39]){
+        slab(dark,x-.13,x+.13,line-.07,line+.07,h+.018,.024,.3);
+        for(let j=-3;j<=3;j++)block(zinc,x+j*.033,h+.024,line,.012,.011,.136);
+      }
+    }
   }
   function wing(l,r,b,f,h,stairOpening=false){
     // Thin opaque backing shells only. Keep the actual visitor rooms hollow.
@@ -278,7 +387,7 @@ export function buildEnvelope(T,root,{w,d,block,barrier,materials,daylight,surro
   elevation("W",-12.665).stonework(-6.71,-4.88,.12,3.59);
   footprint(-12.79,-6.04,-5.80,-4.78,3.61);
   wing(-12.82,-6.09,-21.34,-6.72,4.21);
-  roof(-13.27,-5.99,-21.83,-6.46,4.21,true);
+  roof(-13.27,-5.99,-21.83,-6.46,4.21,"green");
   const west=elevation("W",-12.82);
   west.stonework(-21.38,-17.45);
   west.curtain(-17.45,-8.22,.23,3.71,6,(i)=>i===0||i>3);
@@ -290,7 +399,7 @@ export function buildEnvelope(T,root,{w,d,block,barrier,materials,daylight,surro
   elevation("E",-6.09).curtain(-21.32,-16.20,.21,3.78,3,true);
   elevation("S",-6.72).reveal(-12.76,-6.15,3.28,3.88);
   wing(6.01,10.56,-16.28,-4.54,4.03);
-  roof(5.99,10.96,-16.73,-4.34,4.03);
+  roof(5.99,10.96,-16.73,-4.34,4.03,"green");
   const east=elevation("E",10.56);
   east.stonework(-16.33,-14.76,.17,3.77);
   east.curtain(-14.76,-9.67,.20,3.65,3,true);
@@ -309,7 +418,9 @@ export function buildEnvelope(T,root,{w,d,block,barrier,materials,daylight,surro
   }
   elevation("N",-31.60).stonework(-2.40,1.36,.14,3.42);
   block(dark,-.52,-.024,-31.60,3.76,.24,.15);
-  roof(-2.89,7.01,-31.93,-16.23,3.68,true);
+  // The exterior is measured from the door, the stair from the atrium.
+  // End the low roof against the south face of the taller stair enclosure.
+  roof(-2.89,7.01,stairs.lowerWall-d+.21,-16.23,3.68,"green");
 
   // Stair enclosure has narrow punched windows and a recessed louvre return.
   const stair=elevation("W",-.90);
@@ -328,7 +439,8 @@ export function buildEnvelope(T,root,{w,d,block,barrier,materials,daylight,surro
   const nearStair=elevation("S",-31.43);
   nearStair.stonework(-.96,1.22,3.57,7.53);
   nearStair.curtain(1.22,6.63,3.81,7.47,4,i=>i>2);
-  roof(-1.36,7.10,-37.98,-31.02,7.83);
+  const ceiling=stairs.rise+stairs.upperHead;
+  roof(-1.36,7.10,-37.98,-31.02,ceiling+.59);
 
   // A broad, overhanging lantern follows the upper gallery. The glass skin stands
   // in front of the insulated hanging walls and carries the same oak fins as the foyer.
@@ -372,14 +484,32 @@ export function buildEnvelope(T,root,{w,d,block,barrier,materials,daylight,surro
     slab(fascia,l,r,b,f,3.81,.31,.41);
     slab(bronze,l,r,b,f,3.82,.049,.69);
   }
-  roof(-11.60,9.83,-49.90,-37.44,7.91,true);
-  // Low strip rooflights over the protected gallery ceiling with raised
-  // aluminium stops on all four sides and transverse pressure plates.
-  for(const x of [-8.6,-4.72,-.84,3.04,6.92]){
-    block(fascia,x,7.965,-43.63,2.99,.105,8.34,.51);
-    block(zinc,x,8.11,-43.63,2.87,.17,8.22,.78);
-    block(glass,x,8.16,-43.63,2.78,.09,8.13,.46+rand()*.3);
-    for(const x0 of [x-1.39,x,x+1.39])block(bronze,x0,8.21,-43.63,.042,.076,8.22);
-    for(let i=-3;i<=3;i++)block(bronze,x,8.205,-43.63+i*1.36,2.83,.065,.042);
+  const level=ceiling+.67,centre=(stairs.top+stairs.upperBack)/2-d;
+  roof(-11.60,9.83,-49.90,-37.44,level,"gallery");
+  bed(-10.9,9.13,-49.18,centre-2.87,level);
+  bed(-10.9,9.13,centre+2.87,-38.12,level);
+  for(const [l,r] of [[-10.9,-9.16],[-5.39,-3.68],[4.53,5.27],[7.78,9.13]])
+    bed(l,r,centre-2.61,centre+2.61,level);
+  // Register each glazing module with the diffuser underneath. The centre
+  // bay has six lights along the gallery and the narrower two have four
+  // courses across its depth. A metal apron protects each insulated curb.
+  for(const [x,width,n,m] of [[-7.22,2.22,2,4],[.44,6.74,6,3],[6.47,1.02,1,4]]){
+    block(fascia,x,level+.134,centre,width+.39,.181,4.53,.49);
+    block(zinc,x,level+.258,centre,width+.31,.083,4.45,1.31);
+    block(bronze,x,level+.311,centre,width+.19,.031,4.33);
+    for(let i=0;i<n;i++)for(let j=0;j<m;j++){
+      const u=x-width/2+(i+.5)*width/n,v=centre-2.07+(j+.5)*4.14/m;
+      block(glass,u,level+.342,v,width/n-.036,.043,4.14/m-.036,randRoof()*12);
+    }
+    for(let i=0;i<=n;i++)block(zinc,x-width/2+i*width/n,level+.359,centre,.055,.076,4.21,1.33);
+    for(let j=0;j<=m;j++)block(zinc,x,level+.357,centre-2.07+j*4.14/m,width+.075,.065,.05,1.24);
   }
+  const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+  materials.push(mat);
+  const g=new T.BufferGeometry();
+  g.setAttribute("position",new T.Float32BufferAttribute(tips,3));
+  g.setAttribute("color",new T.Float32BufferAttribute(tints,3));g.computeVertexNormals();
+  const planting=new T.Mesh(g,mat);
+  planting.name="pavilion-roof-planting";planting.userData.decorative=true;
+  root.add(planting);
 }

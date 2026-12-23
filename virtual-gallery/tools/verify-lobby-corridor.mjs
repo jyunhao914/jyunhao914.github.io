@@ -20,6 +20,10 @@ try {
     id:"corridor-test",title:"測試布展",artist:"測試",type:"圖片",src:"media/art1.webp",
     frame:"木框",frameWidth:.03,mat:.04,depth:.05,rotate:0,power:18,kelvin:3800,angle:34,
     room:"玻璃門後・左牆前段",wall:1,x:0,y:1.55,z:0,width:1,height:.72
+  },{
+    id:"rear-gallery-test",title:"後廊作品",artist:"測試",type:"圖片",src:"media/art4.webp",
+    frame:"木框",frameWidth:.03,mat:.04,depth:.05,rotate:0,power:18,kelvin:3800,angle:34,
+    room:"後廊西牆・後段",wall:1,x:0,y:1.56,z:0,width:1.358,height:1.94
   }];
   await page.route("**/exhibitions.json*",route=>route.fulfill({json:shows}));
   // Observe only completed lobby frames, not secondary floor reflection cameras.
@@ -32,8 +36,10 @@ try {
       original.apply(this,arguments);
       const canvas=renderer.domElement;
       if(renderer.getRenderTarget() || canvas.parentElement?.id!=="lobbyStage" || !camera.isPerspectiveCamera)return;
-      const face=scene.getObjectByName("lobby-artwork-face");
-      if(!face?.material.map.image?.width)return;
+      const faces=scene.getObjectsByProperty("name","lobby-artwork-face");
+      const face=faces.find(m=>m.userData.a.id==="corridor-test");
+      const rear=faces.find(m=>m.userData.a.id==="rear-gallery-test");
+      if(!face?.material.map.image?.width || !rear?.material.map.image?.width)return;
       const work=face.getWorldPosition(new Vector3());
       const project=p=>{
         const {x,y}=p.clone().project(camera),r=canvas.getBoundingClientRect();
@@ -48,7 +54,9 @@ try {
       const gap=leaves[1].position.x-leaves[0].position.x;
       if(Math.abs(z-assembly.position.z)<.4)window.apertures.push(gap);
       const door=project(assembly.position.clone().add(new Vector3(-.2,1.60,0)));
-      window.corridorPose={x,y,z,yaw,pitch,moved,work,art:project(work),door,gap};
+      const centre=rear.getWorldPosition(new Vector3());
+      window.corridorPose={x,y,z,yaw,pitch,moved,work,art:project(work),door,gap,
+        garden:scene.getObjectByName("museum-entry-hit").parent.visible,rear:{point:centre,art:project(centre)}};
     };
   },base);
   const pose=()=>page.evaluate(()=>window.corridorPose);
@@ -134,6 +142,7 @@ try {
   await inLobby();
   // The reverse side of the door takes us back into the lobby.
   await turnTo(Math.atan2(focused.x-2.94,focused.z+9.68));
+  assert((await pose()).garden,"the real garden must remain visible when looking back through both doors");
   await hit((await pose()).door);
   await page.waitForFunction(()=>window.corridorPose.z> -9.4 && performance.now()-window.corridorPose.moved>150);
   await inLobby();
@@ -151,7 +160,19 @@ try {
   await page.waitForFunction(()=>window.corridorPose.gap===0);
   const openings=await page.evaluate(()=>window.apertures);
   assert(openings.length && openings.every(gap=>gap>1.5),"both glass leaves must slide clear at the threshold");
+  // Aim past the inner pier and through the new cross-passage. The route
+  // must reach the work behind the curved screen, then allow walking back.
+  await turnTo(0);
+  await walk("w",()=>window.corridorPose.z< -7.32);
+  const bay=await pose(),target=bay.rear.point;
+  await turnTo(Math.atan2(bay.x-target.x,bay.z-target.z));
+  await hit((await pose()).rear.art);
+  await page.waitForFunction(()=>window.corridorPose.x< -2.9 && performance.now()-window.corridorPose.moved>150);
+  const rear=await pose();
+  assert(rear.x-target.x>2.25 && Math.abs(rear.z-target.z)<.04,"leave space to see the entire frame");
+  await turnTo(-Math.PI/2-.16);
+  await walk("w",()=>window.corridorPose.x>1.7);
   await inLobby();
   assert.deepEqual(errors,[]);
-  console.log(engine,"PASS glass door, corridor artwork, stair flights, landing, upper floor walk and return");
+  console.log(engine,"PASS glass door, corridor artwork, stair flights, upper floor and rear gallery round trips");
 }finally{await browser.close();}
