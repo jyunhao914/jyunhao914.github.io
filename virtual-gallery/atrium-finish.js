@@ -3,13 +3,13 @@
 // sun, changing sky, wall lamps and artwork are evaluated separately at runtime.
 // The atlas uses the lobby's axes in metres, 36 texels/m, with padded borders.
 export function atriumLight(T,texture){
-  const atlas=texture("atrium-light.webp?v=estate119",false,false);
+  const atlas=texture("atrium-light.webp?v=glide123",false,false);
   atlas.generateMipmaps=false;
   atlas.flipY=false;
   atlas.minFilter=T.LinearFilter;
   // Multiple diffuse reflections traced against the same static triangle
   // shell. Channels separate neutral stone, wood, and the indirect cove wash.
-  const returns=texture("atrium-return.webp",false,false);
+  const returns=texture("atrium-return.webp?v=glide123",false,false);
   returns.generateMipmaps=false;
   returns.flipY=false;
   returns.minFilter=T.LinearFilter;
@@ -26,12 +26,13 @@ export function atriumLight(T,texture){
       vec4 shellExposure(vec3 p){
         if(atriumReady<.5)return vec4(1.,0.,0.,0.);
         vec2 uv=vec2(-1.);
+        float coverage=1.;
         ${projection}
         if(uv.x<0.)return vec4(1.,0.,0.,0.);
         vec3 sampleLight=texture2D(atriumLight,uv/vec2(1120.,860.)).rgb;
         vec3 transport=texture2D(atriumReturn,uv/vec2(1120.,860.)).rgb;
-        shellReturn=transport*transport/3.4;
-        return vec4(sampleLight.r,sampleLight.gb*sampleLight.gb,1.);
+        shellReturn=coverage*transport*transport/3.4;
+        return vec4(sampleLight.r,sampleLight.gb*sampleLight.gb,coverage);
       }
     `+shader.fragmentShader;
   }
@@ -45,7 +46,12 @@ export function atriumLight(T,texture){
         if(abs(p.z+3.08)<.002)uv=vec2(839.,3.)+36.*(p.xy+vec2(.9,0.));
         else if(abs(p.z+3.72)<.002)uv=vec2(839.,158.)+36.*(p.xy+vec2(.9,0.));
         else if(abs(p.z-5.90)<.002)uv=vec2(421.,416.)+36.*(p.xy+vec2(5.7,0.));
-        else if(abs(abs(p.x)-5.70)<.002 && p.z>=-9.3)uv=vec2(p.x>0.?3.:559.,579.)+36.*(p.zy+vec2(9.3,0.));
+        else if(abs(abs(p.x)-5.70)<.002 && p.z>=-9.3){
+          // The wall patch ends where the clerestory rises and the stone
+          // turns the corner. Blend into the continuous analytic lighting.
+          uv=vec2(p.x>0.?3.:559.,579.)+36.*(p.zy+vec2(9.3,0.));
+          coverage=smoothstep(-9.25,-8.88,p.z)*(1.-smoothstep(3.68,4.10,p.y));
+        }
         else if(abs(p.x-.42)<.002 && p.y<3.23)uv=vec2(702.,734.)+36.*(p.zy+vec2(9.9,0.));
         else if(p.z<=-3.08 && p.z>=-3.72 && p.y<=3.29){
           vec2 jamb=vec2(0.,734.)+36.*(p.zy+vec2(3.72,0.));

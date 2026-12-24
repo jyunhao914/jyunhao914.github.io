@@ -39,24 +39,14 @@ const {front:bayFront,back:bayBack}=corridor.rearPortal;
 const rearRail=bayBack-.12;
 face("長廊西牆・後段",1,.575,(rearRail-9.395)/2,rearRail+9.395,3,.22,3.5);
 face("長廊東牆・後段",3,5.70,-8.72,1.03,3,.22,3.5);
-face("迎賓背牆",2,-2.76,-4.745,5.44,2.90,.22,1.62);
-face("後廊北牆",0,-2.48,-9.90,4.96,2.99,.22,1.68);
+face("迎賓背牆",2,-2.76,-4.745,5.44,2.90,.22,3.62);
+face("後廊北牆",0,-2.48,-9.90,4.96,2.99,.22,3.68);
 // Leave a free return at either jamb of the passage from the lobby.
 const frontRail=bayFront+.12;
 face("後廊東牆",3,.14,(frontRail-4.935)/2,-4.935-frontRail,3.22,.22,3.3);
 face("後廊東牆・後段",3,.14,(rearRail-9.685)/2,rearRail+9.685,3.22,.22,3.3);
 face("後廊西牆・前段",1,-5.70,-5.70,1.42,3,.22,3.5);
-face("後廊西牆・後段",1,-5.70,-8.11,1.99,3,.22,2.62);
-// Use short tangent runs on both faces of the curved screen. The backing
-// stands clear of the arc so that a flat wood frame cannot cut into the stone.
-for(const [side,title] of [[1,"內側"],[-1,"外側"]]){
-  for(const [t,part] of [[.32,"左段"],[.75,"右段"]]){
-    const u=1-t;
-    const [x,z]=[[-5.92,-4.91,-4.25,-3.57],[-6.67,-6.64,-7.02,-7.61]].map(([a,b,c,d])=>a*u**3+3*b*u*u*t+3*c*u*t*t+d*t**3);
-    const yaw=Math.atan2(-(.03*u*u-.76*t*u-.59*t*t),1.01*u*u+1.32*u*t+.68*t*t)+(side<0?Math.PI:0);
-    face("弧形隔牆・"+title+part,side>0?0:2,x+.23*Math.sin(yaw),z+.23*Math.cos(yaw),.88,2.36,.25,1.48,yaw);
-  }
-}
+face("後廊西牆・後段",1,-5.70,-8.11,1.99,3,.22,4.65);
 // Past the glass, the two stone reveals interrupt the walls. Keep the rail
 // clear of the sliding leaves, skirting, returns, and perpendicular mounts.
 {

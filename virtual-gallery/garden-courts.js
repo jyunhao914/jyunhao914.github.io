@@ -23,9 +23,15 @@ export function gardenCourts(T,root,{materials,daylight,limestone,limeNormal,par
         float tide=1.-smoothstep(-.25,-.16,tor.y+.052*strata);
         float damp=max(tide,.91*gardenWeather.y);
         float ledge=clamp(.73*look.y+.35*strata,0.,1.);
-        float moss=smoothstep(.72,.99,.82*strata+.43*ledge+.14*cos(4.3*tor.x+2.1*tor.z))*(1.-damp*.54);
+        // Porous granite catches pale lichen on sheltered upward ledges.
+        float mottling=texture2D(map,tor.xz*.36+tor.y*.64).r;
+        float moss=smoothstep(.47,.69,.55*strata+.22*ledge+.17*mottling+.15*fleck)
+          *smoothstep(-.22,.38,look.y)*(1.-damp*.32);
         vec3 stone=vec3(.24+.68*mineral+.44*fleck+.27*strata);
-        diffuseColor.rgb=mix(stone,vec3(.23,.36,.102),moss)*(.94-.36*damp);
+        float pits=texture2D(map,vMapUv*14.2).r;
+        float contact=.65+.35*smoothstep(-.082,.105,tor.y);
+        diffuseColor.rgb=mix(stone,vec3(.21,.275,.126)*(.63+1.9*fleck),moss)
+          *(.94-.36*damp)*(.82+.48*pits)*contact;
       `).replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
         roughnessFactor=mix(.68+.21*mineral,.25+.18*fleck,damp);`)
       .replace("#include <emissivemap_fragment>",`#include <emissivemap_fragment>
@@ -109,36 +115,66 @@ export function gardenCourts(T,root,{materials,daylight,limestone,limeNormal,par
     // Bed the lantern on a level base extending into the weathered boulder.
     part(rock,0,-.058,0,.607,.087,.607,.25);
     if(z<0)part(rock,0,-.31,0,.524,.448,.524,.26);
-    for(const u of [-1,1])for(const w of [-1,1]){
-      part(rock,u*.179,.166,w*.179,.089,.304,.089,.29);
-      part(rock,u*.191,.021,w*.191,.145,.074,.145,.24);
-      part(rock,u*.125,.59,w*.125,.042,.281,.042,.31);
-    }
-    part(rock,0,.355,0,.52,.097,.52,.33);
-    part(rock,0,.422,0,.368,.054,.368,.33);
-    part(lampLens,0,.586,0,.23,.274,.23);
-    for(const side of [-1,1]){
-      part(bronze,.12*side,.6,0,.007,.24,.012);
-      part(bronze,0,.6,.12*side,.012,.24,.007);
-    }
-    part(rock,0,.739,0,.436,.085,.436,.41);
     const data=batch(rock);
-    const profile=[[.03,.74],[.45,.754],[.488,.793],[.386,.818],[.241,.86],[.105,.932],
-      [.069,.961],[.093,.998],[.07,1.048],[.005,1.111]];
-    const vertex=(r,h,t,l)=>{
-      const rise=Math.max(0,r-.15)**2*(.19+.29*cos(t*4+PI));
-      const X=x+r*k*cos(t),Z=z+r*k*sin(t),Y=y+k*(h+rise);
-      data.p.push(X,Y,Z);data.n.push(.24*cos(t),1,.24*sin(t));
-      data.color.push(l,l*.99,l*.92);data.uv.push(X,Z);
-    };
-    for(let j=0;j<profile.length;j++)for(let i=0;i<24;i++){
-      const p=data.p.length/3;
-      vertex(...profile[j],PI*i/12,j<2?.105:.33);
-      if(j){
-        const q=i===23?p-23:p+1;
-        data.idx.push(p-24,p,q,q,q-24,p-24);
+    // Radial courses with a chamfer, drip edge and carved finial. Compute
+    // each course's normal from its profile instead of lighting it as a lid.
+    function course(profile,offset=0){
+      for(let j=1;j<profile.length;j++){
+        const [a,b]=profile[j-1],[r,h,tone]=profile[j];
+        const length=Math.hypot(h-b,r-a),ny=(a-r)/length;
+        const ring=data.p.length/3;
+        for(let i=0;i<=40;i++){
+          const t=PI*i/20,dx=cos(t),dz=sin(t);
+          const edge=radius=>Math.max(0,radius-.15)**2*(.19-.29*cos(t*4));
+          for(const [radius,level] of [[a,b],[r,h]]){
+            const X=x+k*radius*dx,Z=z+k*radius*dz,Y=y+k*(level+offset+edge(radius));
+            data.p.push(X,Y,Z);data.n.push(dx*(h-b)/length,ny,dz*(h-b)/length);
+            data.color.push(tone,tone*.99,tone*.92);
+            data.uv.push(X+.57*Y,Z-.46*Y);
+          }
+          const p=ring+2*i;
+          if(i)data.idx.push(p-2,p-1,p+1,p+1,p,p-2);
+        }
       }
     }
+    for(const u of [-1,1])for(const w of [-1,1]){
+      // Four gently splayed carved supports, inset beneath a stone sill.
+      const start=data.p.length/3;
+      const foot=[[.018,.181,.062],[.052,.179,.061],[.109,.164,.05],
+        [.188,.152,.047],[.253,.144,.056],[.308,.142,.089]];
+      for(const [i,[h,reach,width]] of foot.entries()){
+        for(let j=0;j<12;j++){
+          const t=PI*j/6,X=x+(u*reach+width*cos(t))*k,Z=z+(w*reach+width*sin(t))*k;
+          const l=.14+.18*sin(PI*i/5);
+          data.p.push(X,y+h*k,Z);data.n.push(cos(t),0,sin(t));data.uv.push(X+h,Z-h);
+          data.color.push(l,l*.98,l*.93);
+          if(i){
+            const a=start+i*12+j,b=start+i*12+(j+1)%12;
+            data.idx.push(a-12,a,b,b,b-12,a-12);
+          }
+        }
+      }
+      part(rock,u*.182,.01,w*.182,.14,.05,.14,.195);
+      part(rock,u*.127,.583,w*.127,.048,.289,.048,.19);
+    }
+    course([[.02,.303],[.247,.303,.11],[.318,.348,.265],[.318,.386,.345],
+      [.306,.398,.41],[.215,.398,.32],[.20,.419,.235],[.19,.442,.28],[.01,.442,.19]]);
+    part(lampLens,0,.579,0,.212,.268,.212,.60);
+    for(const side of [-1,1]){
+      for(const q of [-.054,.054]){
+        part(bronze,.113*side,.58,q,.011,.258,.008);
+        part(bronze,q,.58,.113*side,.008,.258,.011);
+      }
+      for(const h of [.474,.675]){
+        part(bronze,.115*side,h,0,.01,.012,.213);
+        part(bronze,0,h,.115*side,.213,.012,.01);
+      }
+    }
+    course([[.02,.706],[.21,.706,.105],[.25,.732,.168],[.445,.745,.096],
+      [.482,.757,.128],[.487,.785,.26],[.477,.793,.32],[.401,.801,.42],[.254,.85,.384],
+      [.156,.903,.365],[.109,.945,.32],[.087,.954,.28],[.087,.97,.14],
+      [.111,.979,.23],[.11,.997,.34],[.071,1.01,.33],[.057,1.022,.185],
+      [.079,1.048,.31],[.083,1.087,.35],[.067,1.118,.37],[.022,1.15,.39],[0,1.18,.31]]);
     barrier(x,z,.51*k,.51*k,k);
     lamps.push([x,z]);
   }

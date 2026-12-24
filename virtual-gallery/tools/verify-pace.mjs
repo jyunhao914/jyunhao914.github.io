@@ -79,7 +79,7 @@ try{
   for(const route of ["lobby","calligraphy","grounds"]){
     const room=route==="calligraphy";
     const host=room?"stage":"lobbyStage";
-    const url=base+"?v=pace122"+(room?"#calligraphy":"&entry="+route);
+    const url=base+"?v=glide123"+(room?"#calligraphy":"&entry="+route);
     await page.goto(url,{waitUntil:"domcontentloaded"});
     await page.waitForFunction(host=>window.pose?.host===host,host);
     await page.waitForTimeout(700);

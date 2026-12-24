@@ -55,6 +55,8 @@ try {
       if(Math.abs(z-assembly.position.z)<.4)window.apertures.push(gap);
       const door=project(assembly.position.clone().add(new Vector3(-.2,1.60,0)));
       const centre=rear.getWorldPosition(new Vector3());
+      window.blockingScreen=!!scene.getObjectByName("atrium-curved-partition") ||
+        !!scene.getObjectByName("atrium-partition-coping");
       window.corridorPose={x,y,z,yaw,pitch,moved,work,art:project(work),door,gap,
         garden:scene.getObjectByName("museum-entry-hit").parent.visible,rear:{point:centre,art:project(centre)}};
     };
@@ -116,7 +118,7 @@ try {
     assert(flatRun(5.20)>1,"keep walking on level ground upstairs");
     await inLobby();
   }
-  await page.goto(base+"?entry=lobby",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=lobby&v=glide123",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.corridorPose);
   await inLobby();
   // Step out from behind the wayfinding pier before aiming at the glass.
@@ -161,16 +163,27 @@ try {
   const openings=await page.evaluate(()=>window.apertures);
   assert(openings.length && openings.every(gap=>gap>1.5),"both glass leaves must slide clear at the threshold");
   // Aim past the inner pier and through the new cross-passage. The route
-  // must reach the work behind the curved screen, then allow walking back.
+  // must reach the work across the open west bay, then allow walking back.
   await turnTo(0);
   await walk("w",()=>window.corridorPose.z< -7.32);
   const bay=await pose(),target=bay.rear.point;
+  assert.equal(await page.evaluate(()=>window.blockingScreen),false,"keep the west sightline open");
   await turnTo(Math.atan2(bay.x-target.x,bay.z-target.z));
   await hit((await pose()).rear.art);
-  await page.waitForFunction(()=>window.corridorPose.x< -2.9 && performance.now()-window.corridorPose.moved>150);
+  await page.waitForFunction(()=>{
+    const {x,z,yaw,rear,moved}=window.corridorPose;
+    return x<0 && Math.abs(z-rear.point.z)<.04 && Math.sin(yaw)>.999 && performance.now()-moved>150;
+  });
   const rear=await pose();
   assert(rear.x-target.x>2.25 && Math.abs(rear.z-target.z)<.04,"leave space to see the entire frame");
-  await turnTo(-Math.PI/2-.16);
+  assert(Math.abs(rear.rear.art[0]-width/2)<width*.05,"centre the frame within the current viewport");
+  // Approach the spot formerly occupied by the stone partition. Cross it
+  // in both directions and aim back through the middle of the doorway.
+  await turnTo(Math.atan2(rear.x+4.78,rear.z+6.02));
+  await walk("w",()=>window.corridorPose.z> -6.26);
+  const clear=await pose();
+  assert(clear.x< -4,"the old divider must not deflect the visitor");
+  await turnTo(Math.atan2(clear.x-.28,clear.z+7.425));
   await walk("w",()=>window.corridorPose.x>1.7);
   await inLobby();
   assert.deepEqual(errors,[]);

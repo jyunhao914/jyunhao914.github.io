@@ -212,7 +212,7 @@
     <dl class="guide-steps">
       <dt id="guideStep">從戶外入館</dt><dd id="guideDirection">點入口前的「進入大廳」，沿步道走進室內。</dd>
       <dt>移動</dt>
-      <dd class="guide-key">方向鍵或 WASD 行走，拖曳轉身。</dd>
+      <dd class="guide-key">↑ ↓ 前進後退，← → 轉身，A D 左右平移。</dd>
       <dd class="guide-touch">推搖桿行走，拖曳轉身。</dd>
       <dt>看細節</dt>
       <dd class="guide-key">滾輪縮放，點兩側箭頭換件。</dd>
@@ -283,8 +283,8 @@
         <span id="movementFeedback" aria-hidden="true" hidden></span>
         <div class="move-dial" role="group" aria-label="行走與轉向">
           <button type="button" id="stepForward" aria-label="前進"><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21V3m-8 8 8-8 8 8"/></svg><b>前進</b></span></button>
-          <button type="button" id="turnWest" aria-label="左轉"><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 19v-2a9 9 0 0 0-9-9H4m5-5L4 8l5 5"/></svg><b>左轉</b></span></button>
-          <button type="button" id="turnEast" aria-label="右轉"><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 19v-2a9 9 0 0 1 9-9h7m-5-5 5 5-5 5"/></svg><b>右轉</b></span></button>
+          <button type="button" id="turnWest" aria-keyshortcuts="ArrowLeft" title="左轉（←）" aria-label="左轉"><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 19v-2a9 9 0 0 0-9-9H4m5-5L4 8l5 5"/></svg><b>左轉</b></span></button>
+          <button type="button" id="turnEast" aria-keyshortcuts="ArrowRight" title="右轉（→）" aria-label="右轉"><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 19v-2a9 9 0 0 1 9-9h7m-5-5 5 5-5 5"/></svg><b>右轉</b></span></button>
           <button type="button" id="stepBack" aria-label="後退"><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v18m-8-8 8 8 8-8"/></svg><b>後退</b></span></button>
         </div>
         <div class="view-rockers" role="group" aria-label="觀看角度與高度">
@@ -331,13 +331,13 @@
         visit.hidden=false;
         document.getElementById("roomWait").hidden=false;
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href=cinema?"./cinema.js?v=flora117":"./gallery.js?v=pace122";
+        preload.rel="modulepreload";preload.href=cinema?"./cinema.js?v=flora117":"./gallery.js?v=glide123";
         document.head.append(preload);
         stage.focus({preventScroll:true});
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=pace122";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=glide123";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -381,5 +381,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=garden84"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=pace122"></script>
+  <script type="module" src="app.js?v=glide123"></script>
 </html>

@@ -257,11 +257,12 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
   }
   const upperGlass=new T.ShaderMaterial({
     transparent:true,depthWrite:false,side:T.DoubleSide,
-    uniforms:{...daylight.uniforms,sky:{value:panorama}},
+    uniforms:{...daylight.uniforms,sky:{value:panorama},frontView:{value:null},frontWeight:{value:0}},
     vertexShader:`varying vec3 world;varying vec3 faceNormal;
     void main(){world=(modelMatrix*vec4(position,1.)).xyz;faceNormal=normalize(mat3(modelMatrix)*normal);
       gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);}`,
-    fragmentShader:gardenShader+`uniform sampler2D sky;varying vec3 world;varying vec3 faceNormal;
+    fragmentShader:gardenShader+`uniform sampler2D sky,frontView;uniform float frontWeight;
+    varying vec3 world;varying vec3 faceNormal;
     void main(){
       vec3 eye=normalize(cameraPosition-world);vec3 n=normalize(faceNormal);
       float pane=floor((world.x+13.95)/1.66923);
@@ -269,9 +270,16 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
       vec3 r=reflect(-eye,n);vec2 local=mat2(-.407,-.913,.913,-.407)*r.xz;
       vec2 uv=vec2(fract(atan(local.y,-local.x)/6.283185),asin(clamp(r.y,-1.,1.))/3.141593+.5);uv=crownRay(uv);
       vec3 exterior=gardenRadiance(texture2D(sky,uv,.48).rgb,r,uv);
-      float grazing=pow(1.-abs(dot(n,eye)),3.);
+      float grazing=pow(max(0.,1.-abs(dot(n,eye))),3.);
+      if(frontWeight>0. && abs(world.z-.34*world.x-${(depth+.64).toFixed(3)})<.025){
+        // The slanted front is a single plane. Small local deviations in
+        // each glazed unit soften the reflected canopy at the gaskets.
+        vec2 st=vec2((${R.toFixed(3)}-world.x)/${(R-L).toFixed(3)},(world.y-4.96)/3.94);
+        st+=vec2(.0016*sin(12.2*pane+world.y*1.35),.004*cos(pane*4.37+world.x*2.));
+        exterior=mix(exterior,texture2D(frontView,st).rgb,frontWeight);
+      }
       float value=dot(exterior,vec3(.21,.72,.07));
-      vec3 coated=vec3(.009,.023,.026)+min(value,.72)*vec3(.077,.113,.121)+exterior*vec3(.068,.092,.099)*(.95+.27*grazing);
+      vec3 coated=vec3(.009,.023,.026)+min(value,.72)*vec3(.057,.083,.094)+exterior*vec3(.14,.187,.218)*(.95+.27*grazing);
       coated*=.91+.06*sin(88.*pane)+.08*smoothstep(5.,7.6,world.y);
       gl_FragColor=vec4(coated*mix(.36,1.,gardenAmbient),mix(.78,.49,gardenNight)+.14*grazing);
       #include <tonemapping_fragment>
@@ -309,11 +317,58 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
       block(black,x,low(x)+.30+height/2,face(x)+z,.064,height,.047);
     }
   }
-  mesh("museum-lifted-glass-gallery",upperPanes,upperGlass).renderOrder=2;
+  const glazingBand=mesh("museum-lifted-glass-gallery",upperPanes,upperGlass);
+  glazingBand.renderOrder=2;
   const glazing=mesh("museum-reflective-glazing",glass,windowMaterial);
   glazing.renderOrder=3;glazing.raycast=()=>{};
   for(const [mat,data] of opaque){
     mesh(mat===roof?"museum-roof-deck":mat===flashing?"museum-roof-flashing":mat===lead?"museum-roof-folds":"museum-window-caps",data,mat);
   }
   return group;
+}
+
+// A cropped, off-axis view of the actual sky, moving crowns and garden.
+// The camera looks out from behind the glass, clipped at the front skin.
+// Only eye translation or changes in the garden require another capture.
+export function canopyReflection(T,renderer,scene,facade,compact){
+  const band=facade.getObjectByName("museum-lifted-glass-gallery");
+  const u=band.material.uniforms;
+  const centre=facade.getWorldPosition(new T.Vector3());
+  centre.z+=.64;
+  const normal=new T.Vector3(-.34,0,1).normalize(),along=new T.Vector3(normal.z,0,-normal.x);
+  const scale=Math.hypot(1,.34);
+  const camera=new T.PerspectiveCamera();
+  camera.name="south-glass-camera";
+  camera.rotation.y=Math.atan2(-normal.x,-normal.z);
+  const width=compact?448:832;
+  const offset=new T.Vector3(),lastEye=new T.Vector3();
+  const limits=new T.Box3().setFromObject(band);
+  let target,last=-Infinity;
+  function render(eye,view,now){
+    offset.subVectors(eye,centre);
+    const gap=offset.dot(normal);
+    u.frontWeight.value=view && view.intersectsBox(limits)
+      ? T.MathUtils.smoothstep(gap,.65,1.6)*(1-T.MathUtils.smoothstep(eye.y,8.6,13.)) : 0;
+    if(!u.frontWeight.value)return;
+    const moving=lastEye.distanceToSquared(eye)>.0004;
+    if(now-last<(moving?(compact?90:48):440))return;
+    if(!target){
+      target=new T.WebGLRenderTarget(width,Math.round(width*3.94/(21.7*scale)),{stencilBuffer:false});
+      target.texture.name="south-glass-view";
+    }
+    camera.position.copy(eye).addScaledVector(normal,-2*gap);
+    camera.updateMatrixWorld();
+    const x=offset.dot(along);
+    camera.near=gap;camera.far=460;
+    camera.projectionMatrix.makePerspective(x-7.75*scale,x+13.95*scale,8.90-eye.y,4.96-eye.y,gap,460);
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+    const prior=renderer.getRenderTarget(),visible=band.visible;
+    band.visible=false;
+    try{
+      renderer.setRenderTarget(target);renderer.clear();renderer.render(scene,camera);
+      u.frontView.value=target.texture;
+      lastEye.copy(eye);last=now;
+    }finally{renderer.setRenderTarget(prior);band.visible=visible;}
+  }
+  return {render,dispose(){target?.dispose();}};
 }

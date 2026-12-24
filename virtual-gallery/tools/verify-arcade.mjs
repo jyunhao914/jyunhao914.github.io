@@ -18,6 +18,7 @@ await page.addInitScript(async base=>{
   const {Scene,Vector3}=await import(new URL("vendor/three.module.js",base));
   const original=Scene.prototype.onAfterRender;
   window.trace=[];
+  window.inDoor=[];
   Scene.prototype.onAfterRender=function(renderer,scene,camera){
     original.apply(this,arguments);
     const canvas=renderer.domElement,host=canvas.parentElement?.id;
@@ -29,6 +30,7 @@ await page.addInitScript(async base=>{
       return [r.left+(a.x+1)*r.width/2,r.top+(1-a.y)*r.height/2];
     };
     if(host==="lobbyStage" && z< -7 && z> -11){
+      if(z<=-9.54 && z>=-9.9)window.inDoor.push(x);
       const mat=scene.getObjectByName("lobby-reflective-black-stone").material;
       const leaf=renderer.properties.get(mat).uniforms?.leafOffset;
       window.maxSlide=Math.max(window.maxSlide||0,leaf?.value||0);
@@ -70,7 +72,7 @@ async function tap(x,y,z){
   if(mobile)await page.touchscreen.tap(...pt);else await page.mouse.click(...pt);
 }
 async function start(query=""){
-  await page.goto(base+"?entry=lobby&v=pace122"+query,{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=lobby&v=glide123"+query,{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.pose?.host==="lobbyStage" && document.querySelector("#hallList a"));
   await page.waitForTimeout(620);
 }
@@ -91,7 +93,17 @@ async function enter(name){
 }
 function locationInfo({x,y,z,yaw}){return [x,y,z,yaw].map(x=>x.toFixed(2)).join(" ");}
 try{
-  if(mode==="cinema"){
+  if(mode==="jamb"){
+    await start();await turn(0);
+    await walk("d",()=>pose.x>1.84);
+    const near=await pose();
+    await walk("w",()=>pose.z< -10.20);
+    const end=await pose(),crossing=await page.evaluate(()=>window.inDoor);
+    console.log(engine,"start, crossing, finish",near.x,crossing,end.x,"yaw change",end.yaw-near.yaw);
+    assert(near.x<2.19 && crossing.length>0 && crossing.every(x=>x>=2.19-1e-6 && x<2.64),
+      "approach to the left of the clear path, pass within the opening");
+    assert(Math.abs(end.yaw-near.yaw)<.001,"preserve heading");
+  }else if(mode==="cinema"){
     await start("&view=arcade&fromShow=cinema&fromRoom="+encodeURIComponent("影音館"));
     await page.waitForFunction(()=>pose.x< -25.5);
     await turn(Math.PI/2);

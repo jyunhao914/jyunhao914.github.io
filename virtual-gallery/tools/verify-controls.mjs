@@ -21,7 +21,7 @@ try{
   const wait=t=>page.waitForTimeout(t);
   const bar="#quickControls>#directNavigation .step-controls";
   const opacity=()=>get(bar).evaluate(el=>Number(getComputedStyle(el).opacity));
-  await page.goto(base+"?v=pace122#calligraphy",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?v=glide123#calligraphy",{waitUntil:"domcontentloaded"});
   await get(bar).waitFor();
   const sizeButton=size=>'[data-dial-size="'+size+'"]';
   async function checkDial(side,layout="dial",size="small"){
@@ -131,7 +131,7 @@ try{
   else await page.mouse.wheel(0,-10);
   await get(bar).waitFor();
   assert.equal(await opacity(),1);
-  await page.goto(base+"?v=pace122",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?v=glide123",{waitUntil:"domcontentloaded"});
   await get(bar).waitFor();
   assert.equal(await get("#lobbyDirectory").getAttribute("aria-label"),"選單");
   await settings("#lobbyDirectory");

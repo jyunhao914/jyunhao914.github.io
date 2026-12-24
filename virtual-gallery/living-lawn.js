@@ -25,6 +25,14 @@ export function groundCover(shader,woodland,depth){
     turf*=mix(1.,.79+.19*variation.x,wild);
     vec3 floorColor=leaves*vec3(.39,.52,.36)*mix(1.,.78,wild);
     turf=mix(turf*grain,floorColor,floorMix);
+    // Fine thatch is most distinct in shallow light. Track the turf
+    // direction and wear at the soil edge of the arrival walk.
+    vec2 fibreUV=turn*bed*vec2(1.73,.95);
+    float fibre=dot(texture2D(map,fibreUV).rgb,weights)-.105;
+    float foot=abs(bed.x-.28+2.65*smoothstep(1.,14.,bed.y))-(2.43-1.115*smoothstep(1.,8.,bed.y));
+    float worn=step(.0,bed.y)*(1.-smoothstep(.04,.30,foot+.14*(grain-1.)));
+    turf=mix(turf,vec3(.114,.092,.047)*(.75+.22*grain),.72*worn);
+    turf*=clamp(.96+4.9*fibre+.18*variation.y,.61,1.53);
     float bank=1.-smoothstep(-.36,-.096,groundPoint.y);
     turf=mix(turf,vec3(.114,.083,.049)*grain,bank);
     // A shallow gravel bed raked around the two stone groups. Follow the
@@ -41,7 +49,17 @@ export function groundCover(shader,woodland,depth){
       float near=1.-smoothstep(.002,.046,length(fwidth(bed)));
       vec3 gravel=vec3(.53,.493,.424)*(.61+.18*grain+1.14*granular+.172*near*ripples);
       gravel*=1.-.39*gardenWeather.y;
-      gravel=mix(gravel,turf*.8,.8*(1.-smoothstep(.60,1.03,field+.37*(grain-1.))));
+      // Moss collects against the cool faces of the rocks, following
+      // microvariations in the matrix, leaving the raked sand clear.
+      float mossEdge=field+.26*(grain-1.)+.16*variation.y;
+      float moss=1.-smoothstep(.52,1.16,mossEdge);
+      vec2 lamp=abs(bed-vec2(5.69,12.96))-vec2(.218);
+      float feet=length(max(abs(lamp)-.073,0.));
+      gravel*=1.-.52*exp(-feet*16.);
+      gravel=mix(gravel,vec3(.086,.126,.048)*grain*clamp(1.+fibre*6.,.5,1.4),moss);
+      gravel*=1.-.31*smoothstep(.90,1.04,lip);
+
+      gravel=mix(gravel,turf*.8,.8*(1.-smoothstep(.44,.89,field+.37*(grain-1.))));
       turf=mix(gravel,turf,smoothstep(.983,1.018,lip));
     }
     diffuseColor.rgb=mix(turf,vec3(.67,.72,.71),gardenWeather.z*smoothstep(.47,1.48,grain));
@@ -83,7 +101,7 @@ function bladeMap(T) {
 }
 
 function grassMaterial(T,atlas,daylight,parkShadows,canopy,reach){
-  const m=new T.MeshStandardMaterial({map:atlas,roughness:1,side:T.DoubleSide,alphaTest:.38});
+  const m=new T.MeshStandardMaterial({map:atlas,roughness:1,side:T.DoubleSide,alphaTest:.34});
   m.onBeforeCompile=s=>{
     Object.assign(s.uniforms,daylight.uniforms,{parkShadows,leafLight:{value:canopy}});
     s.vertexShader=`
@@ -100,8 +118,8 @@ function grassMaterial(T,atlas,daylight,parkShadows,canopy,reach){
       .replace("#include <begin_vertex>",`
         vec3 base=clump.xyz;
         vec3 centre=(modelMatrix*vec4(base,1.)).xyz;
-        float radius=${reach.toFixed(2)}*(.68+.32*fract(straw.x*1.2));
-        float factor=1.-smoothstep(radius*.36,radius,distance(cameraPosition,centre));
+        float radius=${reach.toFixed(2)}*(.82+.18*fract(straw.x*1.2));
+        float factor=1.-smoothstep(radius*.50,radius*1.15,distance(cameraPosition,centre));
         vec2 axis=vec2(cos(straw.x),sin(straw.x));
         float sway=sin(dot(parkWind.xy,base.xz)*1.65-parkWind.w*2.63);
         vec2 breeze=(.056+.112*sway)*parkWind.xy*parkWind.z;
@@ -109,19 +127,22 @@ function grassMaterial(T,atlas,daylight,parkShadows,canopy,reach){
         vec2 tip=scale*(blade*breeze+vec2(-axis.y,axis.x)*
           (straw.z*position.z+blade*(straw.z*.63+position.x*.55)));
         vec3 transformed=base;
-        transformed.xz+=axis*(position.x*scale*2.54)+tip;
-        transformed.y+=blade*scale-.009;
+        transformed.xz+=axis*(position.x*scale*2.85)+tip;
+        transformed.y+=blade*scale-.005;
         vec3 field=texture2D(parkShadows,.5+(base.xz+vec2(0.,19.))/128.).rgb;
         vec2 sun=base.xz+gardenRay.xz/max(.15,gardenRay.y)*6.8;
         float through=texture2D(leafLight,vec2(.067*sun.x+.031*sun.y+.39,.082*sun.y-.021*sun.x+.17)).r;
         plotShade=vec3(field.r,field.g*(1.-.30*through)*gardenSunPower,field.b);
-        vec3 green=mix(vec3(.083,.126,.055),vec3(.172,.197,.071),straw.w);
+        vec3 green=mix(vec3(.058,.113,.046),vec3(.190,.195,.069),straw.w);
+        // Keep root thatch dark and let sun pick up thin blade tips.
+        float sheen=.26*max(.0,dot(gardenRay.xz,axis))*gardenSunPower;
+        green+=vec3(.12,.065,.015)*smoothstep(.83,.99,fract(straw.x*9.2))*blade;
         bladeTint=mix(green,green*gardenLeaf/max(.025,dot(gardenLeaf,vec3(.21,.72,.07))),.26)
-          *mix(1.17,1.86,blade)*(.86+.28*fract(straw.x*4.2));
+          *mix(1.09,1.90+sheen,blade)*(.85+.31*fract(straw.x*4.2));
       `);
     s.fragmentShader="varying vec3 bladeTint,plotShade;uniform vec4 gardenWeather;uniform float gardenNight;\n"+s.fragmentShader
       .replace("#include <map_fragment>",`#include <map_fragment>
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.75),.34)*mix(bladeTint,vec3(.6,.62,.55),gardenWeather.z*.8);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.75),.43)*mix(bladeTint,vec3(.6,.62,.55),gardenWeather.z*.8);
       `)
       .replace("#include <normal_fragment_maps>",`
         normal=normalize(mat3(viewMatrix)*vec3(.06,1.,.04));
@@ -158,16 +179,53 @@ function lawnSurface(turf){
   };
 }
 
+// Project stepping-stone triangles once. The clearance also limits the lean
+// of shoots just outside the edge, so gusts cannot push them through stone.
+function slabClearance(geometry){
+  if(!geometry)return ()=>1;
+  const points=geometry.attributes.position,index=geometry.index;
+  const cells=new Map();
+  for(let i=0;i<index.count;i+=3){
+    const tri=[0,1,2].map(k=>[points.getX(index.getX(i+k)),points.getZ(index.getX(i+k))]);
+    const xs=tri.map(p=>p[0]),zs=tri.map(p=>p[1]);
+    for(let a=Math.floor(Math.min(...xs)-.2);a<=Math.max(...xs)+.2;a++){
+      for(let b=Math.floor(Math.min(...zs)-.2);b<=Math.max(...zs)+.2;b++){
+        const key=a*256+b;
+        if(!cells.has(key))cells.set(key,[]);
+        cells.get(key).push(tri);
+      }
+    }
+  }
+  return (x,z)=>{
+    const nearby=cells.get(Math.floor(x)*256+Math.floor(z));
+    if(!nearby)return 1;
+    let d=1;
+    for(const tri of nearby){
+      let positive=false,negative=false;
+      for(let i=0;i<3;i++){
+        const a=tri[i],b=tri[(i+1)%3],dx=b[0]-a[0],dz=b[1]-a[1];
+        const u=x-a[0],v=z-a[1],cross=u*dz-v*dx;
+        if(cross>0)positive=true;
+        if(cross<0)negative=true;
+        const t=Math.min(1,Math.max(0,(u*dx+v*dz)/Math.max(1e-9,dx*dx+dz*dz)));
+        d=Math.min(d,(u-dx*t)**2+(v-dz*t)**2);
+      }
+      if(!positive||!negative)return 0;
+    }
+    return Math.sqrt(d);
+  };
+}
+
 // A fixed pool of small plots follows a visitor. Each plot is seeded by
 // its garden coordinates, so looking away or revisiting never resows it.
-export function meadow(T,root,{materials,textures,daylight,parkShadows,canopy,pathCenter,pathWidth,barriers,turf,lightField}){
+export function meadow(T,root,{materials,textures,daylight,parkShadows,canopy,pathCenter,pathWidth,barriers,turf,slabs,lightField}){
   const phone=matchMedia("(pointer:coarse)").matches;
-  const size=phone?5:6,reach=size*2,density=phone?7:9,rows=size*density;
+  const size=phone?5:6,reach=size*2,density=phone?7:10,rows=size*density;
   const atlas=bladeMap(T),m=grassMaterial(T,atlas,daylight,parkShadows,canopy,reach);
   materials.push(m);textures.push(atlas);
   // Grass plots are instantiated lazily when the eye is near the lawn.
   lightField?.receive(m);
-  const sample=lawnSurface(turf),plots=[],group=new T.Group();
+  const stoneGap=slabClearance(slabs),sample=lawnSurface(turf),plots=[],group=new T.Group();
   group.name="nearby-grasses";root.add(group);
   function plot(){
     const g=new T.InstancedBufferGeometry();
@@ -195,15 +253,20 @@ export function meadow(T,root,{materials,textures,daylight,parkShadows,canopy,pa
       const curve=Math.hypot(Math.max(0,Math.abs(x)-15),Math.max(0,z-14.5,-52-z));
       const border=Math.min(Math.abs(curve-3)-1.29,z>0?Math.abs(x-pathCenter(z))-pathWidth(z)*.5:100);
       if(border<.033 || (z<=0 && z> -12 && Math.abs(x)<7.5))continue;
-      if(Math.hypot((x-5.32)/2.72,(z-9.54)/3.83)<1.08)continue;
+      const lip=Math.hypot((x-5.32)/2.72,(z-9.54)/3.83)+.069*Math.sin((z-9.54)*1.17+(x-5.32)*1.3);
+      if(lip<1.035)continue;
+      const gap=stoneGap(x,z);
+      if(gap<.034)continue;
       if(x>=19.28 && x<=24.95 && z> -22.5 && z< -18.95)continue;
       const h=sample(x,z);
       if(h<-.22 || blocks.some(o=>Math.abs(x-o.x)<o.width*.5+.045 && Math.abs(z-o.z)<o.depth*.5+.045))continue;
       const forest=T.MathUtils.smoothstep(Math.max(Math.abs(x)-19,z-19,-z-56),0,6);
       const clumps=.5+.23*Math.cos(2.14*x+1.3*z)+.16*Math.sin(1.78*z-3.27*x)+.11*Math.cos(8.7*x+3.41*z);
-      if(rand()<.04+.35*forest+.13*(1-clumps))continue;
+      if(rand()<.02+.35*forest+.08*(1-clumps))continue;
       const cut=T.MathUtils.smoothstep(border,0,.74);
-      const length=(.074+.029*clumps+.055*forest)*(.75+rand()*.78)*(.62+.38*cut);
+      const fringe=1-T.MathUtils.smoothstep(lip,1.03,1.17);
+      const height=(.069+.045*clumps+.055*forest+.013*fringe)*(.61+rand()*.94)*(.64+.36*cut);
+      const length=Math.min(height,.018+gap*.43);
       const type=rand()<.037?1:2+Math.floor(rand()*2);
       clump.setXYZW(count,x,h,z,length);
       straw.setXYZW(count,rand()*Math.PI*2,Math.floor(rand()*4)*4+(rand()<.3?0:type),

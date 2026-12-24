@@ -1,19 +1,19 @@
 import {waterResponse} from "./water-response.js?v=pace122";
 import {gardenOcclusion} from "./garden-occlusion.js?v=pace122";
 import {buildEnvelope} from "./pavilion-envelope.js?v=lighting121";
-import {gardenCourts} from "./garden-courts.js?v=estate119";
+import {gardenCourts} from "./garden-courts.js?v=glide123";
 import {runningWater} from "./water-features.js?v=pace122";
 import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=pace122";
-import {buildGrove} from "./grove.js?v=pace122";
-import {meadow,groundCover} from "./living-lawn.js?v=lighting121";
+import {buildGrove} from "./grove.js?v=glide123";
+import {meadow,groundCover} from "./living-lawn.js?v=glide123";
 import {buildSculptures} from "./sculpture-garden.js?v=pace122";
 import {gardenDoors} from "./entrance-doors.js?v=museum98";
-import {parkTrees,parkBirds} from "./park-life.js?v=pace122";
-import {plantBanks} from "./forecourt.js?v=pace122";
+import {parkTrees,parkBirds} from "./park-life.js?v=glide123";
+import {plantBanks} from "./forecourt.js?v=glide123";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
 import {waterMaterial} from "./museum-water.js?v=pace122";
-import {buildFacade,pavilionProfile} from "./museum-glazing.js?v=orbit116";
+import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=glide123";
 
 // Exterior and foyer share metres, the same sun and the same eye height.
 // +z runs from the open south door out to the garden walk.
@@ -364,7 +364,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   barrier(-w-8.41,.90,.27,4.60,1);
   barrier(w+2.47,-2.61,4.80,3.90);
   barrier(bar.right-1.40,bar.face(bar.right-1.40)-4.19,2.64,2.88);
-  buildFacade(T,root,{width:w,depth:d,panorama:surroundings,timberTexture:grain,materials,daylight});
+  const facade=buildFacade(T,root,{width:w,depth:d,panorama:surroundings,timberTexture:grain,materials,daylight});
   const poolX=-7.27,poolZ=8.62,poolW=3.54,poolD=10.55;
   barrier(poolX,poolZ,poolW+.12,poolD+.12);
   // Capped basin with a continuous dark overflow slot inside the coping.
@@ -421,9 +421,10 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   const hit=new T.Mesh(new T.PlaneGeometry(4.80,3.64),hitMaterial);
   hit.name="museum-entry-hit";hit.position.set(0,1.82,.24);root.add(hit);
   root.updateMatrixWorld(true);
+  const reflection=renderer?.isWebGLRenderer ? canopyReflection(T,renderer,scene,facade,matchMedia("(pointer:coarse)").matches) : null;
   const lightField=gardenOcclusion(T,renderer,root,daylight,grass);
   const moveMeadow=meadow(T,root,{materials,textures,daylight,parkShadows,canopy,
-    pathCenter,pathWidth,barriers,turf,lightField});
+    pathCenter,pathWidth,barriers,turf,lightField,slabs:floors.find(o=>o.material===courts.slabs)?.geometry});
   function canWalk(x,worldZ,radius=.16) {
     const z=worldZ-d;
     if(Math.abs(x)>26 || z< -63 || z>27 || inStream(x,z,radius))return false;
@@ -440,7 +441,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
     if(z>0 && Math.abs(x-pathCenter(z))<pathWidth(z)*.5)return 0;
     return Math.max(0,ground(x,z));
   }
-  return {root,hits:[hit],floors,canWalk,heightAt,precipitation,birds,frame(position,now,reduced){
+  return {root,hits:[hit],floors,canWalk,heightAt,precipitation,birds,reflection,frame(position,now,reduced){
     const delta=Math.min(120,Math.max(0,(now-(wetTime??now))/1000));wetTime=now;
     const dry=targetMoisture<moisture.value;
     moisture.value+=(targetMoisture-moisture.value)*(1-Math.exp(-delta/(dry?52:3.2)));
@@ -456,7 +457,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
     lampLens.emissiveIntensity=.48+2.46*sample.night;
     precipitation.update(sample);
   },dispose(){
-    lightField?.dispose();entrance.dispose();precipitation.dispose();
+    reflection?.dispose();lightField?.dispose();entrance.dispose();precipitation.dispose();
     disposed=true;root.removeFromParent();root.traverse(object=>object.geometry?.dispose());
     for(const m of materials)m.dispose();for(const t of textures)t.dispose();
   }};

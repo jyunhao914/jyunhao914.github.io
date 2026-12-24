@@ -2,8 +2,8 @@ import {validateSpaces} from "../space-model.js?v=museum98";
 import {cinemaId,cinemaRoom,ensureCinema,filmProblem} from "./cinema-program.js?v=stairs115";
 import {access,cloud,cloudRead,cloudWrite,setOwner,resolveMedia,comparisonMedia} from "./cloud.js?v=studio112";
 export {cachedMedia,resolveMedia,isPendingMedia,mediaTypeOf} from "./cloud.js?v=studio112";
-import {lobbyId} from "../lobby-walls.js?v=pace122";
-import {lobbyIssues} from "./lobby-placement.js?v=pace122";
+import {lobbyId} from "../lobby-walls.js?v=glide123";
+import {lobbyIssues,restoreLobbyWalls} from "./lobby-placement.js?v=glide123";
 import {indexPhotos,comparisonView,splitImages,commitImages,inlineMedia} from "./public-images.js?v=walk120";
 import {classify} from "./collection.js?v=touch100";
 import {packDraft, expandDraft} from "./private-media.js?v=frame86";
@@ -11,7 +11,7 @@ import {resolveMount} from "./auto-mount.js?v=stairs115";
 import {packCatalogue} from "../visitor-catalogue.js?v=walk120";
 import {prepareWallImages} from "./wall-images.js?v=walk120";
 import { mountFields, validateMount } from "../mount-fields.js?v=touch100";
-import { blobId, describePublication, hasExhibitionContent, lobbyAudio, listChanges, readPages, requireCatalogue, samePublication } from "./publication.js?v=pace122";
+import { blobId, describePublication, hasExhibitionContent, lobbyAudio, listChanges, readPages, requireCatalogue, samePublication } from "./publication.js?v=glide123";
 
 const owner = "jyunhao914",
   privateRepo = "virtual-gallery-private",
@@ -245,6 +245,7 @@ function validate(s) {
       throw Error("請檢查展覽作品、播放清單與檔期。");
     validateSpaces(x);
     Object.values(x.layout).forEach(validateMount);
+    if(x.id===lobbyId)restoreLobbyWalls(x,s.arts,resolveMount);
   }
 }
 function draftConflict() {

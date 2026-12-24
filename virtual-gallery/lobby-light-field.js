@@ -2,7 +2,7 @@
 // the built mesh offline. The directional depth pass uses today's actual sun
 // and the installed exhibition. Neither is recomputed for a mirror camera.
 export function lobbyLightField(T,texture,daylight){
-  const atlas=texture("lobby-field.webp?v=pace122",false,false);
+  const atlas=texture("lobby-field.webp?v=glide123",false,false);
   atlas.flipY=false;atlas.minFilter=T.LinearFilter;atlas.generateMipmaps=false;
   const size=matchMedia("(pointer:coarse), (max-width:700px)").matches?768:1536;
   const depth=new T.DepthTexture(size,size,T.UnsignedIntType);

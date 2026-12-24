@@ -1,6 +1,6 @@
-import {lobbyId} from "../lobby-walls.js?v=pace122";
+import {lobbyId} from "../lobby-walls.js?v=glide123";
 import {cinemaId} from "./cinema-program.js?v=stairs115";
-import {hasExhibitionContent} from "./publication.js?v=pace122";
+import {hasExhibitionContent} from "./publication.js?v=glide123";
 
 const labels = {
   checking: "讀取上架狀態中", draft: "隱藏", archived: "已隱藏",

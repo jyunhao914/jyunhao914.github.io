@@ -1,3 +1,4 @@
+import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=glide123";
 import {galleryLighting} from "./gallery-lighting.js?v=pace122";
 import {galleryPassage,passageLength,passageWidth,passageHeight} from "./gallery-passage.js?v=walk120";
 import {drawingRatio} from "./rendering.js?v=estate119";
@@ -1111,19 +1112,17 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     const z=-(side*Math.sin(yaw)+forward*Math.cos(yaw));
     const length=Math.hypot(x,z);
     if(!length)return;
-    // Only slow down when walking towards a solid wall. A wall behind
-    // the camera must not slow the first steps out of a doorway.
-    const edgeX=x ? (Math.sign(x)*halfWidth-cam.position.x)/x : Infinity;
-    let edgeZ=z ? (Math.sign(z)*halfDepth-cam.position.z)/z : Infinity;
-    if(edgeZ<0 || (passage && Math.sign(z)===passage.side &&
-      inOpening(cam.position.x+x*edgeZ)))edgeZ=Infinity;
-    const ahead=length*Math.min(edgeX,edgeZ);
-    const factor=!onMove && forward>0 ? T.MathUtils.smoothstep(ahead,.45,1.65)*.54+.46 : 1;
-    const steps=Math.max(1,Math.ceil(length*factor/.12));
-    const dx=x*factor/steps,dz=z*factor/steps;
-    for(let i=0;i<steps && !disposed;i++)move(cam.position.x+dx,cam.position.z+dz);
+    const steps=Math.ceil(length/.09),dx=x/steps,dz=z/steps;
+    walked=true;
+    for(let i=0;i<steps && !disposed && !returning;i++){
+      const p=cam.position;
+      const next=onMove ? resolveStep(p,p.x+dx,p.z+dz)
+        : assistedStep(p,dx,dz,resolveStep,forward>0 && Math.abs(side)<forward*.3);
+      p.x=next.x;p.z=next.z;
+      if(approachZ(p)>=sill-.0001)returnToArcade();
+    }
   }
-  function operate(action,dt,speed=1) {
+  function operate(action,dt,speed=1,rotationRate=.48) {
     hideWaypoints();
     wheelZoom=null;
     if(action==="升高" || action==="降低"){
@@ -1143,7 +1142,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       const distance=dt*walkMetres*speed;
       walkAxes(side*distance,forward*distance);
     } else {
-      cam.rotation.y+=(Number(action==="左轉")-Number(action==="右轉"))*dt*.48;
+      cam.rotation.y+=(Number(action==="左轉")-Number(action==="右轉"))*dt*rotationRate;
       cam.rotation.x=T.MathUtils.clamp(cam.rotation.x+(Number(action==="抬頭")-Number(action==="低頭"))*dt*.40,-1.2,1.2);
     }
   }
@@ -1157,7 +1156,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       {},()=>spaceHeld ? "轉動視角" : reading ? "左右閱覽" : preferences.pace) : null;
   const shortcuts={KeyW:"前進",KeyS:"後退",KeyA:"左移",KeyD:"右移",
     KeyE:"升高",PageUp:"升高",KeyQ:"降低",PageDown:"降低",
-    ArrowUp:"前進",ArrowDown:"後退",ArrowLeft:"左移",ArrowRight:"右移"};
+    ArrowUp:"前進",ArrowDown:"後退",ArrowLeft:"左轉",ArrowRight:"右轉"};
   const turning={ArrowUp:"抬頭",ArrowDown:"低頭",ArrowLeft:"左轉",ArrowRight:"右轉"};
   const actionFor=code=>(spaceHeld && turning[code]) || shortcuts[code];
   function blocked(x, z) {
@@ -1166,16 +1165,29 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   let walked=false,nextDetailCheck=0;
   const inspectRay=new T.Raycaster(),nearAim=new T.Vector2();
   const deferredWorks=works.some(a=>typeof a.loadOriginal==="function");
-  function move(x, z) {
-    walked=true;
-    x = T.MathUtils.clamp(x, -halfWidth + .4, halfWidth - .4);
-    if(inPassage(cam.position))x=T.MathUtils.clamp(x,passage.x-jamb,passage.x+jamb);
-    if (!blocked(x, cam.position.z)) cam.position.x = x;
-    z = inOpening(cam.position.x)
+  function resolveStep(pos,x,z) {
+    x=T.MathUtils.clamp(x,-halfWidth+.4,halfWidth-.4);
+    if(inPassage(pos))x=T.MathUtils.clamp(x,passage.x-jamb,passage.x+jamb);
+    z=inOpening(x)
       ? passage.side*T.MathUtils.clamp(z*passage.side,-halfDepth+.4,halfDepth+sill)
       : T.MathUtils.clamp(z,-halfDepth+.4,halfDepth-.4);
-    if (!blocked(cam.position.x, z)) cam.position.z = z;
-    if(approachZ(cam.position)>=sill-.0001)returnToArcade();
+    // Project against the actual face of a rotated display, not the world
+    // axes. This also handles the short segments of a curved partition.
+    for(const b of walking.boxes){
+      const u=(x-b.x)*b.c-(z-b.z)*b.s,v=(x-b.x)*b.s+(z-b.z)*b.c;
+      if(Math.abs(u)>=b.u || Math.abs(v)>=b.v)continue;
+      const prev=(pos.x-b.x)*b.c-(pos.z-b.z)*b.s;
+      if(Math.abs(prev)>=b.u-1e-6){
+        const correction=Math.sign(prev)*(b.u+.00001)-u;
+        x+=correction*b.c;z-=correction*b.s;
+      }else{
+        const correction=Math.sign(v||1)*(b.v+.00001)-v;
+        x+=correction*b.s;z+=correction*b.c;
+      }
+    }
+    if(Math.abs(x)>halfWidth-.4+1e-6 || (Math.abs(z)>halfDepth-.4+1e-6 && !inPassage({x,z})) ||
+       blocked(x,z) || (!blocked(pos.x,pos.z) && !walking.clear(pos,{x,z})))return {x:pos.x,z:pos.z};
+    return {x,z};
   }
   const marker = new T.Mesh(
     new T.RingGeometry(0.12, 0.17, 40),
@@ -1331,7 +1343,10 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     if(e.type==="keyup") {
       if(code==="Space") spaceHeld=false;
       const motion=keys.get(code);
-      if (motion && code.startsWith("Arrow")) {
+      if(motion && turnKey(code)){
+        if(performance.now()-motion.start<arrowTapMs)
+          operate(motion.action,Math.max(0,turnTap-motion.applied),1,1);
+      }else if (motion && code.startsWith("Arrow")) {
         if (performance.now()-motion.start < arrowTapMs && !motion.mixed)
           operate(motion.action, Math.max(0,arrowStep-motion.applied),keyboardPace());
       } else if(motion && elevationKeys[code]){
@@ -1465,7 +1480,11 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       const action=actionFor(code);
       const side=Number(action==="右移")-Number(action==="左移");
       const forward=Number(action==="前進")-Number(action==="後退");
-      if((side || forward) && !(side && reading)){
+      if(turnKey(code)){
+        const angle=dt*turnRate(now-motion.start);
+        operate(action,angle,1,1);
+        motion.applied+=angle;
+      }else if((side || forward) && !(side && reading)){
         const pace=keyboardPace(now-motion.start);
         cap=Math.max(cap,pace);
         lateral+=side*pace;longitudinal+=forward*pace;

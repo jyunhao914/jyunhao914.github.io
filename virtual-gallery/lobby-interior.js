@@ -1,20 +1,19 @@
-import {lobbyLightField} from "./lobby-light-field.js?v=pace122";
+import {lobbyLightField} from "./lobby-light-field.js?v=glide123";
 import {lowerStairs,buildLowerStairs} from "./lower-stairs.js?v=walk120";
 import {indoorPlan,planter} from "./interior-planting.js?v=walk120";
 import {upperDisplays,installDisplays} from "./upper-displays.js?v=estate119";
-import {atriumLight,cutTravertine} from "./atrium-finish.js?v=estate119";
+import {atriumLight,cutTravertine} from "./atrium-finish.js?v=glide123";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
 import {buildSkylight} from "./lobby-skylight.js?v=pace122";
 import {mountPierLetters} from "./pier-lettering.js?v=stairs115";
 import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=pace122";
 import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=pace122";
 import {stairs,buildStairGallery} from "./lobby-stairs.js?v=lighting121";
-import {floorContacts} from "./lobby-contact.js?v=estate119";
+import {floorContacts} from "./lobby-contact.js?v=glide123";
 import {westWindow} from "./pavilion-envelope.js?v=lighting121";
 
-// One sampled centreline is shared by the masonry, the contact shadow, and walking.
-function partitionPlan(w,d,obstacles){
-  const pts=[[-w-.22,-d-.77],[-4.91,-d-.74],[-4.25,-d-1.12],[-3.57,-d-1.71]],line=[];
+// Use the same solid envelope for a walking visitor and a planned route.
+function walkingPlan(w,d,obstacles){
   const blocks=obstacles.map(o=>{
     const c=Math.cos(o.yaw||0),s=Math.sin(o.yaw||0),radius=o.radius??0;
     return {...o,c,s,coreX:o.width/2-radius,coreZ:o.depth/2-radius,reach:Math.hypot(o.width,o.depth)/2+.20,safeRadius:radius+.18};
@@ -28,39 +27,12 @@ function partitionPlan(w,d,obstacles){
     const localZ=Math.sign(lz||1)*(outside>.000001?hz/outside:Number(qz>qx));
     return {gap,nx:b.c*localX+b.s*localZ,nz:-b.s*localX+b.c*localZ};
   }
-  for(let i=0;i<=40;i++){
-    const t=i/40,u=1-t;
-    const [x,z]=[0,1].map(k=>u*u*u*pts[0][k]+3*u*u*t*pts[1][k]+3*u*t*t*pts[2][k]+t*t*t*pts[3][k]);
-    const [dx,dz]=[0,1].map(k=>3*u*u*(pts[1][k]-pts[0][k])+6*u*t*(pts[2][k]-pts[1][k])+3*t*t*(pts[3][k]-pts[2][k]));
-    const len=Math.hypot(dx,dz);line.push({x,z,tx:dx/len,tz:dz/len,nx:-dz/len,nz:dx/len,t});
-  }
-  const half=.19,clear=half+.18,tip=line.at(-1);
-  function nearest(x,z){
-    let best=Infinity,selected=null;
-    for(let i=1;i<line.length;i++){
-      const a=line[i-1],b=line[i],dx=b.x-a.x,dz=b.z-a.z;
-      const along=Math.min(1,Math.max(0,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz)));
-      const px=a.x+along*dx,pz=a.z+along*dz,dist=(px-x)**2+(pz-z)**2;
-      if(dist<best){best=dist;selected={x:px,z:pz,nx:a.nx,nz:a.nz,distance:Math.sqrt(dist)};}
-    }
-    return selected;
-  }
-  function withinBounds(x,z){return x<=tip.x+clear+.06 && z>=tip.z-clear-.06 && z<=line[0].z+clear+.06;}
   function constrainLobbyStep(fromX,fromZ,toX,toZ){
     const dx=toX-fromX,dz=toZ-fromZ;
     const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.13));
     let x=fromX,z=fromZ;
     for(let n=0;n<steps;n++){
       let movedX=x+dx/steps,movedZ=z+dz/steps;
-      if(withinBounds(movedX,movedZ)){
-        const q=nearest(movedX,movedZ);
-        if(q.distance<clear){
-          let nx=movedX-q.x,nz=movedZ-q.z,norm=q.distance;
-          if(norm<.00001){nx=x-q.x;nz=z-q.z;norm=Math.hypot(nx,nz);}
-          if(norm<.00001){nx=q.nx;nz=q.nz;norm=1;}
-          movedX=Math.max(-w+.16,q.x+nx/norm*(clear+.0002));movedZ=q.z+nz/norm*(clear+.0002);
-        }
-      }
       for(const ob of blocks){
         if(Math.abs(movedX-ob.x)>ob.reach||Math.abs(movedZ-ob.z)>ob.reach)continue;
         const contact=clearance(ob,movedX,movedZ);
@@ -74,7 +46,6 @@ function partitionPlan(w,d,obstacles){
     const dx=b.x-a.x,dz=b.z-a.z,steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.09));
     for(let i=0;i<=steps;i++){
       const x=a.x+i/steps*dx,z=a.z+i/steps*dz;
-      if(withinBounds(x,z)&&nearest(x,z).distance<clear-.001)return false;
       for(const ob of blocks){
         if(Math.abs(x-ob.x)<=ob.reach&&Math.abs(z-ob.z)<=ob.reach&&clearance(ob,x,z)?.gap<-.001)return false;
       }
@@ -82,11 +53,6 @@ function partitionPlan(w,d,obstacles){
     return true;
   }
   const guides=[];
-  for(const i of [6,18,30,40]){
-    const q=line[i];
-    for(const sign of [-1,1])guides.push({x:q.x+sign*.68*q.nx,z:q.z+sign*.68*q.nz});
-  }
-  guides.push({x:tip.x+.80*tip.tx,z:tip.z+.80*tip.tz});
   for(const ob of blocks)for(const dx of [-1,1])for(const dz of [-1,1]){
     const lx=dx*(ob.width/2+.24),lz=dz*(ob.depth/2+.24),x=ob.x+lx*ob.c+lz*ob.s,z=ob.z-lx*ob.s+lz*ob.c;
     if(x>(z<stairs.top?stairs.upperLeft:-w)+.20 && x<(z<stairs.top?stairs.upperRight:w)-.20 && z>stairs.upperBack+.28 && z<d-.18 && clearPath({x,z},{x,z}))guides.push({x,z});
@@ -95,11 +61,11 @@ function partitionPlan(w,d,obstacles){
     for(const offset of [-.65,.65])guides.push({x:corridor.doorX,z:z+offset});
   for(const z of [corridor.vestibuleBack,stairs.lowerWall,stairs.top])
     for(const offset of [-.62,.62])guides.push({x:stairs.centre,z:z+offset});
-  // Route round the inner pier, through the opening, then round the curved screen.
+  // Centre the route through the opening to the west gallery.
   const bay=corridor.rearPortal;
   for(const x of [-.34,1.43])guides.push({x,z:(bay.front+bay.back)/2});
   // Only automatic travel needs waypoints. Test each straight segment against the
-  // same inflated masonry and choose the shortest clear route around its round end.
+  // same inflated masonry and choose the shortest clear route.
   function lobbyRoute(start,end){
     if(clearPath(start,end))return [];
     const nodes=[start,end,...guides],distance=nodes.map(()=>Infinity),prev=nodes.map(()=>-1),done=new Set();
@@ -120,7 +86,7 @@ function partitionPlan(w,d,obstacles){
     for(let i=prev[1];i>0;i=prev[i])route.unshift(nodes[i]);
     return route;
   }
-  return {line,half,constrainLobbyStep,lobbyRoute};
+  return {constrainLobbyStep,lobbyRoute};
 }
 
 // Coordinates are metres. Exhibit destinations are placed by the navigation controller.
@@ -226,19 +192,18 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     return {x,z,width:r*2,depth:r*2,radius:r};
   });
   walls.push(...pots,...upperDisplays);
-  const partition=partitionPlan(w,d,[...walls,directorySlab,...furnitureObstacles]),gardenBays=[];
+  const walk=walkingPlan(w,d,[...walls,directorySlab,...furnitureObstacles]),gardenBays=[];
   // Cut the stair opening out of the west wall's ground contact, too.
   const contacts=walls.filter(o=>!pots.includes(o)).flatMap(o=>{
     if(o.depth<=10 || Math.abs(o.x+o.width*.5-doorLeft)>.001)return o;
     return [[o.z+o.depth*.5,lowerStairs.front],[lowerStairs.back,o.z-o.depth*.5]]
       .map(([front,back])=>({...o,z:(front+back)/2,depth:front-back}));
   });
-  const clearanceMap=floorContacts(T,w,d,wallNorth,stairs,contacts,partition);
+  const clearanceMap=floorContacts(T,w,d,wallNorth,stairs,contacts);
   textures.push(clearanceMap.texture);
   const openingLeft=-w+.81,openingRight=w-.82,northSill=3.19,northHead=5.97;
   const slotDepth=wallNorth-corridor.exterior,outerSill=3.30,outerHead=5.90;
-  const slabHeight=t=>2.90-.36*t*t*(3-2*t);
-  const partitionOcclusion=`float partitionVisibility(vec3 o,vec3 r,float limit){
+  const pierOcclusion=`float pierVisibility(vec3 o,vec3 r,float limit){
     float light=1.;
     ${[...piers,
        {x:.28,z:rearMid,width:.28,depth:rearSpan,low:rear.head,height:3.44},
@@ -251,28 +216,6 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
       vec3 a=lo*inverseRay,b=hi*inverseRay,t0=min(a,b),t1=max(a,b);
       float entry=max(.032,max(max(t0.x,t0.y),t0.z)),exitT=min(limit,min(min(t1.x,t1.y),t1.z));
       light*=1.-smoothstep(.003,.042,exitT-entry);}`).join("\n")}
-    if(o.y>2.95 && r.y>=0.)return light;
-    ${[8,16,24,32,40].map(i=>{
-      const a=partition.line[i-8],b=partition.line[i],length=Math.hypot(b.x-a.x,b.z-a.z);
-      return `{vec2 a=vec2(${a.x.toFixed(4)},${a.z.toFixed(4)}),axis=vec2(${((b.x-a.x)/length).toFixed(5)},${((b.z-a.z)/length).toFixed(5)});
-        vec2 n=vec2(-axis.y,axis.x),rel=o.xz-a,org=vec2(dot(rel,axis),dot(rel,n));
-        vec2 dir=vec2(dot(r.xz,axis),dot(r.xz,n));dir+=mix(vec2(-.00001),vec2(.00001),step(vec2(0.),dir));
-        vec2 t0=(vec2(-.015,-.19)-org)/dir,t1=(vec2(${(length+.015).toFixed(4)},.19)-org)/dir;
-        vec2 lo=min(t0,t1),hi=max(t0,t1);float hit=max(.035,max(lo.x,lo.y)),exitT=min(limit,min(hi.x,hi.y));
-        if(hit<exitT){
-          float u=clamp((org.x+hit*dir.x)/${length.toFixed(4)},0.,1.);
-          float head=mix(${slabHeight(a.t).toFixed(4)},${slabHeight(b.t).toFixed(4)},u);
-          float heightAt=o.y+r.y*(r.y<0.?exitT:hit);
-          light=min(light,smoothstep(head-.045,head+.045,heightAt));
-        }}`;}).join("\n")}
-    // Exact circular free end in plan, including rays grazing either cheek.
-    vec2 tip=vec2(${partition.line.at(-1).x.toFixed(4)},${partition.line.at(-1).z.toFixed(4)}),u=o.xz-tip;
-    float rr=dot(r.xz,r.xz);
-    if(rr>.000001){
-      float t=clamp(-dot(u,r.xz)/rr,.035,limit);
-      float span=length(u+r.xz*t);
-      if(span<.19 && o.y+r.y*t<${slabHeight(1).toFixed(4)})light=0.;
-    }
     return light;}
     float warmSpot(vec3 p,vec3 n,vec3 fixture,vec3 aim){
       vec3 diff=fixture-p;float d2=max(.03,dot(diff,diff));
@@ -301,7 +244,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         }}`).join("\n");
       shader.vertexShader="varying vec3 lobbyPoint;\n"+shader.vertexShader.replace("#include <worldpos_vertex>",
         "#include <worldpos_vertex>\nlobbyPoint=(modelMatrix*vec4(transformed,1.)).xyz;");
-      shader.fragmentShader=gardenUniformGLSL+"varying vec3 lobbyPoint;uniform sampler2D treeShadow;\n"+partitionOcclusion+"\n"+skylightSun+"\n"+shader.fragmentShader;
+      shader.fragmentShader=gardenUniformGLSL+"varying vec3 lobbyPoint;uniform sampler2D treeShadow;\n"+pierOcclusion+"\n"+skylightSun+"\n"+shader.fragmentShader;
       field.solar(shader);
       if(patch)shell.install(shader,patch);
       if(mat.map===vein){
@@ -401,7 +344,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
           windowLight=max(windowLight,step(.001,t)*smoothstep(-.08,.08,margin));
         }
         if(windowLight+beam>.001){
-          float passing=partitionVisibility(p,vec3(sunTilt.x,1.,sunTilt.y),max(.1,6.5-p.y));
+          float passing=pierVisibility(p,vec3(sunTilt.x,1.,sunTilt.y),max(.1,6.5-p.y));
           passing*=sunVisibility(p,nWorld,sunFacing);
           // Diffuse sky remains, while the sharp solar patch disappears under cloud.
           float directSky=1.-.94*smoothstep(.42,.95,gardenWeather.x);
@@ -409,8 +352,8 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
           beam*=passing*directSky*skylightTransmission(p,sunTilt);
         }
         if(p.z<${(-d+1.6).toFixed(3)}){
-          sky*=mix(.34,1.,partitionVisibility(p,skyDir,sqrt(sky2)));
-          gardenFactor*=mix(.25,1.,partitionVisibility(p,gardenDir,sqrt(garden2)));
+          sky*=mix(.34,1.,pierVisibility(p,skyDir,sqrt(sky2)));
+          gardenFactor*=mix(.25,1.,pierVisibility(p,gardenDir,sqrt(garden2)));
         }
         float wallEdge=min(${w.toFixed(4)}-abs(p.x),min(p.z-(${wallNorth.toFixed(3)}),${d.toFixed(4)}-p.z));
         float actualHead=${H.toFixed(4)}+2.32*clamp((${pitchStart.toFixed(3)}-p.z)/${(pitchStart-wallNorth).toFixed(3)},0.,1.);
@@ -428,8 +371,8 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         reflectedSky=mix(reflectedSky,exposureMap.b*2.54,exposureMap.a);
         float throughRoof=clamp(windowLight+beam*dapple,0.,1.);
         reflectedLight.directDiffuse*=.27+.19*windowLight+.41*beam*dapple;
-        if(p.z> -9.9 && p.y<4.16)
-          reflectedLight.directDiffuse*=mix(1.,.54+.46*throughRoof,solarWeight);
+        if(p.z> -9.9)
+          reflectedLight.directDiffuse*=mix(1.,.54+.46*throughRoof,solarWeight*(1.-smoothstep(3.80,4.46,p.y)));
         // The outdoor sun is also a light in this scene. Its specular lobe
         // must not shine through the ceiling of either enclosed gallery.
         reflectedLight.directSpecular*=p.z<${doorZ.toFixed(3)} ? .0 :
@@ -482,7 +425,8 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         // surfaces. Keep the skylight cooler, including its reflected fill.
         ${[wallStone,portalStone,innerStone,timberVeneer,darkVeneer,ribOak,limestone].includes(mat)?`
           float baseOcclusion=.54+.46*smoothstep(.0,.24,p.y);
-          float corner=abs(nWorld.x)>.7 ? min(abs(p.z+3.08),abs(p.z-5.90)) : ${w.toFixed(3)}-abs(p.x);
+          float corner=mix(${w.toFixed(3)}-abs(p.x),min(abs(p.z+3.08),abs(p.z-5.90)),
+            smoothstep(.32,.92,abs(nWorld.x)));
           float localAO=baseOcclusion*(.54+.46*smoothstep(0.,.44,corner))*(.62+.38*smoothstep(.0,.48,actualHead-p.y));
           if(abs(p.x)>5.20 && abs(nWorld.x)>.7){
             vec3 niche=p.x>0. ? vec3(-.52,2.65,2.57) : vec3(-2.93,1.85,2.96);
@@ -1014,50 +958,6 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     box(world,bronze,.025,.045,span+.32,b.side*(w-b.push-.030),b.top+.073,mid);
   }
 
-  // Two ashlar skins, a honed cap and a rounded free end wrap the same solid curve.
-  // The nearer partition drops away to reveal the raised ceiling and far end wall.
-  const {line,half}=partition,tip=line.at(-1),front=[],back=[];
-  function edge(q,nx,nz){
-    const top=slabHeight(q.t);
-    return {x:q.x+nx*half,z:q.z+nz*half,nx,nz,top};
-  }
-  for(const q of line){front.push(edge(q,q.nx,q.nz));back.push(edge(q,-q.nx,-q.nz));}
-  const nose=[];
-  for(let i=1;i<20;i++){
-    const t=Math.PI*i/20;
-    nose.push(edge(tip,tip.nx*Math.cos(t)+tip.tx*Math.sin(t),tip.nz*Math.cos(t)+tip.tz*Math.sin(t)));
-  }
-  const outline=[...front,...nose,...back.slice().reverse()],p=[],normal=[],uv=[],indices=[];
-  let length=0;
-  for(let i=0;i<=outline.length;i++){
-    const q=outline[i%outline.length];
-    if(i)length+=Math.hypot(q.x-outline[i-1].x,q.z-outline[i-1].z);
-    for(const y of [.055,q.top-.050]){p.push(q.x,y,q.z);normal.push(q.nx,0,q.nz);uv.push(length,y);}
-    if(i){const k=i*2;indices.push(k-2,k,k+1,k-2,k+1,k-1);}
-  }
-  const wallGeom=new T.BufferGeometry();wallGeom.setAttribute("position",new T.Float32BufferAttribute(p,3));
-  wallGeom.setAttribute("normal",new T.Float32BufferAttribute(normal,3));wallGeom.setAttribute("uv",new T.Float32BufferAttribute(uv,2));wallGeom.setIndex(indices);
-  const screen=new T.Mesh(wallGeom,wallStone);screen.name="atrium-curved-partition";root.add(screen);
-  const capPos=[],capUv=[];
-  function triangle(a,b,c){
-    for(const v of [a,b,c]){capPos.push(...v);capUv.push(v[0]*1.1,(v[2]+v[1])*.77);}
-  }
-  const at=(q,h)=>[q.x,h,q.z];
-  for(let i=0;i<outline.length;i++){
-    const a=outline[i],b=outline[(i+1)%outline.length];
-    for(const [lowA,lowB,highA,highB] of [[a.top-.050,b.top-.050,a.top,b.top],[-.01,-.01,.055,.055]]){
-      triangle(at(a,lowA),at(b,lowB),at(b,highB));triangle(at(a,lowA),at(b,highB),at(a,highA));
-    }
-  }
-  for(let i=1;i<front.length;i++){
-    const a=at(front[i-1],front[i-1].top),b=at(front[i],front[i].top),c=at(back[i],back[i].top),e=at(back[i-1],back[i-1].top);
-    triangle(a,b,c);triangle(a,c,e);
-  }
-  const round=[front.at(-1),...nose,back.at(-1)];
-  for(let i=1;i<round.length;i++)triangle([tip.x,round[i].top,tip.z],at(round[i-1],round[i-1].top),at(round[i],round[i].top));
-  const caps=new T.BufferGeometry();caps.setAttribute("position",new T.Float32BufferAttribute(capPos,3));caps.setAttribute("uv",new T.Float32BufferAttribute(capUv,2));caps.computeVertexNormals();
-  const coping=new T.Mesh(caps,limestone);coping.name="atrium-partition-coping";root.add(coping);
-
   const westWall={x:-w,z:0,yaw:Math.PI/2},southWall={x:0,z:d,yaw:Math.PI};
   function windowBand(wall,left,right,lower,upper,numBays){
     const wide=right-left,mid=(left+right)/2;
@@ -1232,7 +1132,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     bounce.intensity=.46*sample.ambientPower;
   }
   root.updateMatrixWorld(true);
-  return {field,stereo,corridorDoor,signHits,mountDirectory,highlightSign,setDaylight,reflectionFloor,floorMaterial:stone,panorama,garden,constrainLobbyStep:partition.constrainLobbyStep,lobbyRoute:partition.lobbyRoute,dispose(){
+  return {field,stereo,corridorDoor,signHits,mountDirectory,highlightSign,setDaylight,reflectionFloor,floorMaterial:stone,panorama,garden,constrainLobbyStep:walk.constrainLobbyStep,lobbyRoute:walk.lobbyRoute,dispose(){
     disposed=true;field.dispose();clearDirectory();root.removeFromParent();
     root.traverse(node=>node.geometry?.dispose());
     materials.forEach(mat=>mat.dispose());textures.forEach(tex=>tex.dispose());

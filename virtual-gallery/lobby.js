@@ -1,3 +1,4 @@
+import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=glide123";
 import {vestibuleReflection} from "./vestibule-reflection.js?v=pace122";
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
 import {buildArcade} from "./exhibition-arcade.js?v=lighting121";
@@ -5,8 +6,8 @@ import {buildAuditorium} from "./auditorium.js?v=walk120";
 import {connectWalk,below,lowerLevel} from "./lower-walk.js?v=walk120";
 import {lowerStairs as descent} from "./lower-stairs.js?v=walk120";
 import {drawingRatio,atriumDust} from "./rendering.js?v=estate119";
-import {hangLobby} from "./lobby-art.js?v=pace122";
-import {wallPoint} from "./lobby-walls.js?v=pace122";
+import {hangLobby} from "./lobby-art.js?v=glide123";
+import {wallPoint} from "./lobby-walls.js?v=glide123";
 import {corridor} from "./lobby-corridor.js?v=pace122";
 import {stairs,floorAt} from "./lobby-stairs.js?v=lighting121";
 import * as T from "./vendor/three.module.js";
@@ -14,10 +15,10 @@ import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=move109";
 import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=pace122";
 import {footsteps} from "./soundscape.js?v=estate119";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=pace122";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=glide123";
 import {gardenTour} from "./garden-tour.js?v=estate119";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=stairs115";
-import { buildLobby } from "./lobby-interior.js?v=pace122";
+import { buildLobby } from "./lobby-interior.js?v=glide123";
 import {westWindow} from "./pavilion-envelope.js?v=lighting121";
 
 import {gardenLighting} from "./garden-lighting.js?v=garden84";
@@ -325,32 +326,36 @@ export function createLobby(host, doors, onEnter, options = {}) {
     camera.rotation.y+=T.MathUtils.degToRad(yawStep);
     camera.updateMatrixWorld();invalidate();
   }
-  function walk(side, forward) {
-    const pos = camera.position, yaw = camera.rotation.y;
-    const dx = Math.cos(yaw) * side - Math.sin(yaw) * forward;
-    const dz = -Math.sin(yaw) * side - Math.cos(yaw) * forward;
-    let x = pos.x + dx;
-    const z = pos.z + dz, entranceZ=mainDoor.z;
+  // The look-ahead probes cannot change floors, open doors or start a visit.
+  function resolveStep(pos,x,z) {
+    const entranceZ=mainDoor.z;
     if(Math.abs(pos.z-entranceZ)<.33 && Math.abs(pos.x)<=opening+.0001)
       x=clamp(x,-opening,opening);
     if(zone==="grounds") {
-      const eye=localEye();
-      if(grounds.canWalk(x,pos.z,clearRadius))pos.x=x;
-      if(grounds.canWalk(pos.x,z,clearRadius))pos.z=z;
-      pos.y=eye+elevation(pos);
-      syncZone();invalidate();return;
+      // The exterior footprint ends at the portal. Ignore the foundation
+      // beyond the sill during probes into the lobby.
+      if(pos.z>entranceZ-.8 && z<entranceZ && Math.abs(x)<=opening)return {x,z};
+      if(!grounds.canWalk(x,pos.z,clearRadius))x=pos.x;
+      if(!grounds.canWalk(x,z,clearRadius))z=pos.z;
+      return {x,z};
     }
-    if(z>entranceZ-.33 && Math.abs(x)<=opening) {
-      pos.x=x;pos.z=z;syncZone();invalidate();return;
-    }
+    if(z>entranceZ-.33 && Math.abs(x)<=opening)return {x,z};
     const low=below(pos);
     const nextX=low?x:interiorX(x,z);
     const nextZ=low?z:clamp(z,stairs.upperBack+.28,plan.halfDepth-.33);
-    const next=interior.constrainLobbyStep?.(pos.x,pos.z,nextX,nextZ) || {x:nextX,z:nextZ};
-    pos.y+=indoorFloor(next)-indoorFloor(pos);
+    return interior.constrainLobbyStep(pos.x,pos.z,nextX,nextZ);
+  }
+  function walk(side, forward) {
+    const pos=camera.position,yaw=camera.rotation.y;
+    const dx=Math.cos(yaw)*side-Math.sin(yaw)*forward;
+    const dz=-Math.sin(yaw)*side-Math.cos(yaw)*forward;
+    const next=assistedStep(pos,dx,dz,resolveStep,forward>0 && Math.abs(side)<forward*.3);
+    const low=zone==="lobby" && below(pos),travelX=next.x-pos.x;
+    pos.y+=elevation(next)-elevation(pos);
     pos.x=next.x;pos.z=next.z;
-    if(low && !paused){
-      const door=walkPlan.crossing(pos,dx);
+    syncZone();
+    if(low && !paused && travelX){
+      const door=walkPlan.crossing(pos,travelX);
       if(door)crossGallery(door);
     }
     invalidate();
@@ -363,7 +368,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   function moveOrTurn(side, forward, amount, rotate) {
     if (rotate) turn(-side * amount, forward * amount);
     else {
-      const steps=Math.max(1,Math.ceil(Math.hypot(side,forward)*amount/.12));
+      const steps=Math.max(1,Math.ceil(Math.hypot(side,forward)*amount/.09));
       for(let i=0;i<steps && !paused;i++)walk(side*amount/steps,forward*amount/steps);
     }
   }
@@ -538,16 +543,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     const reach=.07+(a.z||0)+s.faceZ+Math.max(s.width/camera.aspect,s.height)/(2*Math.tan(camera.fov*Math.PI/360)*fill);
     const mid=clamp(a.y+(s.bottom+s.top)/2,.65,2.65),seat=w.bottom===.16;
     const u=a.x+(s.left+s.right)/2;
-    let distance=clamp(reach,seat?2.35:.95,w.retreat);
-    // An off-centre work can face the curved partition. Stop at its near
-    // edge even if the intended viewpoint beyond the screen is clear.
-    if(w.name==="後廊西牆・後段"){
-      const z=w.z-u+.06;
-      for(let d=.30;d<=distance+.03;d+=.03){
-        const x=w.x+d,safe=interior.constrainLobbyStep(x,z,x,z);
-        if(Math.hypot(safe.x-x,safe.z-z)>.0001){distance=d-.03;break;}
-      }
-    }
+    const distance=clamp(reach,seat?2.35:.95,w.retreat);
     const p=wallPoint(w,u,seat?Math.max(1.32,mid):mid,distance);
     const end=interior.constrainLobbyStep(p.x,p.z,p.x,p.z);
     end.z=clamp(end.z,stairs.upperBack+.28,plan.halfDepth-.33);
@@ -601,7 +597,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     }
     if (approach) advanceApproach(Math.min(.12,elapsed));
     let side = 0, forward = 0;
-    let topSpeed=0;
+    let topSpeed=0,headingChange=0;
     for (const [code, key] of keys) {
       if(elevationKeys[code]){
         const amount=dt*.52;
@@ -610,6 +606,12 @@ export function createLobby(host, doors, onEnter, options = {}) {
         continue;
       }
       const axis = direction(code);
+      if(turnKey(code)){
+        const delta=dt*turnRate(now-key.start);
+        headingChange-=axis[0]*delta;
+        key.travel+=delta;
+        continue;
+      }
       const rate=space ? .78 : walkMetres*keyboardPace(now-key.start);
       topSpeed=Math.max(topSpeed,rate);
       const amount=dt*rate;
@@ -618,6 +620,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       key.travel += amount;
       if (key.turn !== space) key.mixed = true;
     }
+    if(headingChange)turn(headingChange,0);
     const joy = stick?.vector;
     if (joy?.lengthSq()) {
       const rate=space ? .78 : walkMetres*stick.walkScale(preferences.pace);
@@ -706,6 +709,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       }
       try{
         const inArcade=basement && eye.x<descent.end+2;
+        grounds.reflection?.render(eye,zone==="grounds" && visibleSpace,now);
         doorReflection.render(eye,!basement && seeLobby && visibleSpace.intersectsBox(passage),now);
         floorReflection?.render(camera,!inArcade && seeLobby && visibleSpace.intersectsObject(interior.reflectionFloor),now,level);
         arcadeMirror?.render(camera,inArcade && visibleSpace.intersectsObject(arcade.floors[0]),now,lower.y);
@@ -759,6 +763,10 @@ export function createLobby(host, doors, onEnter, options = {}) {
     keys.delete(e.code);
     if(elevationKeys[e.code]){
       if(performance.now()-key.start<175)setEyeLevel(localEye()+elevationKeys[e.code]*Math.max(0,.04-key.travel));
+      return;
+    }
+    if(turnKey(e.code)){
+      if(performance.now()-key.start<175)turn(-direction(e.code)[0]*Math.max(0,turnTap-key.travel),0);
       return;
     }
     if (!key.mixed && key.turn === space && performance.now() - key.start < 175) {

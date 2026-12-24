@@ -16,7 +16,7 @@ try{
         window.testCamera=camera;
     };
   },base);
-  await page.goto(base+"?v=pace122#calligraphy",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?v=glide123#calligraphy",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.testCamera);
   const stick=page.locator("#stage .walk-stick");
   const bubble=page.locator('#stage .stick-feedback');

@@ -1,7 +1,7 @@
 // Distance from each patch of stone to the nearest wall or plinth, in plan.
 // Rasterise once so the cost of shading a reflection is independent of the
 // number of piers, recesses or steps. The stairwell separates the two floors.
-export function floorContacts(T,w,d,north,stairs,walls,partition){
+export function floorContacts(T,w,d,north,stairs,walls){
   const shell=w;w=Math.max(w,-stairs.upperLeft,stairs.upperRight);
   const pitch=.025,span=.64;
   const width=Math.ceil(2*w/pitch),depth=Math.ceil((d-stairs.upperBack)/pitch);
@@ -30,7 +30,6 @@ export function floorContacts(T,w,d,north,stairs,walls,partition){
   stamp(-shell/2,north,shell/2,0);
   stamp((stairs.upperLeft+stairs.left)/2,stairs.top,(stairs.left-stairs.upperLeft)/2,0);
   stamp((stairs.upperRight+stairs.right)/2,stairs.top,(stairs.upperRight-stairs.right)/2,0);
-  for(const q of partition.line)stamp(q.x,q.z,0,0,partition.half);
   const texture=new T.DataTexture(field,width,depth,T.RedFormat);
   texture.minFilter=texture.magFilter=T.LinearFilter;
   texture.needsUpdate=true;

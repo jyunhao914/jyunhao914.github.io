@@ -6,8 +6,44 @@ import {stream} from "./perimeter-garden.js?v=pace122";
 function shootAtlas(T,rand){
   const canvas=document.createElement("canvas");
   const size=256;
-  canvas.width=canvas.height=size*3;
+  canvas.width=size*3;canvas.height=size*4;
   const ctx=canvas.getContext("2d");
+  // Three full-width lamina textures for the rolled woodland leaves.
+  // Longitudinal veins arc out from the petiole and return at the tip.
+  // This occupies the top row of the existing cutout texture.
+  for(let j=0;j<3;j++){
+    ctx.save();ctx.translate(size*j,0);
+    ctx.beginPath();ctx.rect(0,0,size,size);ctx.clip();
+    const base=ctx.createLinearGradient(0,0,size,0);
+    base.addColorStop(0,j===1?"#f9eebb":"#b0b185");
+    base.addColorStop(.08,"#73766a");base.addColorStop(.32,"#a4af94");
+    base.addColorStop(.48,"#bcc6ab");base.addColorStop(.5,"#889589");
+    base.addColorStop(.53,"#a8ad94");base.addColorStop(.8,"#8f9479");
+    base.addColorStop(.91,"#797954");base.addColorStop(1,j===1?"#f0e4be":"#c1be7f");
+    ctx.fillStyle=base;ctx.fillRect(0,0,size,size);
+    const vein=(u,v,y,w,c)=>{
+      ctx.beginPath();ctx.moveTo(128+u*.57,y);
+      ctx.bezierCurveTo(128+u*.94,y*.85,128+v,y*.24,128+u*.52,-9);
+      ctx.lineWidth=w;ctx.strokeStyle=c;ctx.stroke();
+    };
+    for(let i=-129;i<=129;i++){
+      const u=i*1.44,v=u*(1.24+.46*Math.sin(i*5.79));
+      vein(u,v,264,1,i%2?"#22231334":"#f4eec824");
+      if(i%14===0){
+        vein(u,v,264,7,"#151f1490");
+        vein(u+3,v+3,264,3,"#fffec886");
+      }
+    }
+    for(let i=0;i<1800;i++){
+      const a=(i+.731*j)*13.4;
+      ctx.fillStyle=i%3?"#29331545":"#fff6c050";
+      ctx.fillRect(128+127*Math.sin(a),128+127*Math.sin(2.95*a),1+i%2,1+i%4);
+    }
+    ctx.fillStyle="#e7efb5";ctx.fillRect(127,0,2.5,size);
+    ctx.restore();
+  }
+  ctx.translate(0,size);
+
   const gray=l=>"rgb("+l+","+l+","+l+")";
   const line=(x,y,u,v,w,c)=>{
     ctx.strokeStyle=c;ctx.lineWidth=w;
@@ -112,12 +148,15 @@ function understory(T,atlas,daylight,parkShadows){
     `).replace("#include <color_vertex>",`#include <color_vertex>
       vec3 field=texture2D(bedShade,(position.xz+vec2(64.,83.))/128.).rgb;
       vec3 hue=gardenLeaf/max(.06,dot(gardenLeaf,vec3(.21,.72,.07)));
-      vec3 pigment=mix(color,hue*dot(color,vec3(.21,.72,.07)),.29*step(.335,uv.y));
+      vec3 pigment=mix(color,hue*dot(color,vec3(.21,.72,.07)),.29*step(.25,uv.y));
       pigment=mix(pigment,vec3(.61,.65,.62),gardenWeather.z*.55*normal.y);
-      float sun=.28+.98*max(.0,dot(normal,gardenRay));
+      float transmission=pow(max(.0,dot(normal,-gardenRay)),2.)*.29;
+      float sun=.26+.97*max(.0,dot(normal,gardenRay))+transmission;
       vec3 sky=mix(vec3(.74,.79,.88),gardenSky,.36)*gardenAmbient;
       vec3 rim=gardenSun*gardenSunPower*sun*(1.-.85*field.g);
-      vec3 bounce=sky*(.59+.48*normal.y)*(1.-.18*field.r);
+      vec3 bounce=sky*(.81+.46*normal.y)*(1.-.13*field.r);
+      // Skylight remains visible in the shaded banks behind the trees.
+      bounce+=vec3(.073,.107,.13)*gardenAmbient*(.7+.3*normal.y);
       vec3 spill=vec3(1.,.67,.34)*gardenNight*(.08+1.52*field.b);
       float moon=normal.y*gardenNight*(1.-field.b)*(.58+.21*sun);
       vColor.rgb=pigment*(bounce+rim+spill)+moon*vec3(.009,.024,.036);
@@ -159,11 +198,11 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
       const reach=r*(.66*f+.34*f2);
       const X=x+c*reach,Y=y+f*h+4*lift*f*(1-f),Z=z+s*reach;
       const up=.35+.58*f,n=sqrt(1-up*up);
-      const l=tone*(tile>=6?.35+.68*f:.18+.53*f+.63*f2);
+      const l=tone*(tile>=6?.35+.68*f:.24+.56*f+.55*f2);
       for(let k=0;k<2;k++){
         const d=(2*k-1)*w;
         p.positions.push(X+wx*d,Y+wy*d,Z+wz*d);
-        p.uv.push((u+(flip?1-k:k))/3,(v+j/steps)/3);
+        p.uv.push((u+(flip?1-k:k))/3,(v+j/steps)/4);
         p.colour.push(g.r*l,g.g*l,g.b*l);
         p.normals.push(c*n,up,s*n);
         p.bend.push(flex*f2);
@@ -351,6 +390,84 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
     for(let i=0;i<26;i++){
       const t=i*2.4,a=(.72+.48*rand())*r;
       tuft(x+cos(t)*a,z+sin(t)*a,.18+.21*rand(),i%2?3:4,rand()<.14?7:-1);
+    }
+  }
+  // Hand-set drifts of broad shade foliage between the finer grasses.
+  // Each leaf has a folded midrib, a curved tip and progressive twist. It
+  // shares its wind, illumination and shadow pass with the finer sprays.
+  const mobile=matchMedia("(pointer:coarse)").matches;
+  function rosette(x,z,h,warm){
+    if(!soil(x,z,.64*h))return;
+    h*=.78;
+    const lip=Math.hypot((x-5.32)/2.72,(z-9.54)/3.83)+.069*sin((z-9.54)*1.17+(x-5.32)*1.3);
+    if(lip<1.02 && Math.min(Math.hypot(x-5.58,z-8.02),Math.hypot(x-6.04,z-11.56))>.84)return;
+    const y=ground(x,z);
+    if(y<-.2)return;
+    const p=plot(x,z),phase=rand()*turn,count=mobile?8:12;
+    const hue=rand();
+    for(let j=0;j<count;j++){
+      const angle=phase+2.4*j+.46*rand(),c=cos(angle),s=sin(angle);
+      const f=(j+rand())/count,lean=(rand()-.5)*.54;
+      const reach=h*(.45+.63*f)*(.8+.54*rand());
+      const rise=h*(1.1-.81*f)*(.67+.38*rand());
+      const arch=h*(.13+.25*f),span=h*(.068+.068*rand());
+      const tone=(.56+.52*rand())*(1.16-.27*f),tip=h*(.028+.11*rand());
+      const steps=mobile?4:6;
+      colour.setHex(warm ? (hue<.65?0x989f56:0x7c9449) : (hue<.52?0x6d894a:0x5e7b45));
+      for(let i=0;i<=steps;i++){
+        const t=i/steps,arc=4*t*(1-t);
+        const across=span*(.018+sin(PI*t)**.90)*(.74+.55*t)*(.91+.09*cos(i*4+j));
+        const lift=rise*t+arch*arc-tip*t**4;
+        const length=reach*t*(.42+.58*t);
+        const twist=lean*h*t*t*.71;
+        const cx=x+c*length+s*twist,cz=z+s*length-c*twist;
+        const slope=rise+arch*(4-8*t)-4*tip*t**3;
+        const horizontal=reach*(.42+1.16*t),base=p.bend.length;
+        for(let k=-1;k<=1;k++){
+          const tilt=k*.48+lean*t;
+          const weight=1/Math.hypot(slope,horizontal,tilt*h);
+          const gain=tone*(.28+.95*sqrt(t))*(k ? .86+k*lean : 1.22);
+          p.positions.push(cx+s*k*across,y-.025+lift+across*(k*lean+.19*Math.abs(k)),cz-c*k*across);
+          p.normals.push((-c*slope-s*tilt*h)*weight,horizontal*weight,(-s*slope+c*tilt*h)*weight);
+          p.uv.push(((j%3)+.5+.485*k)/3,(3.02+.96*t)/4);
+          p.colour.push(colour.r*gain,colour.g*gain,colour.b*gain);
+          p.bend.push(.041*h*t*t);
+        }
+        if(i)for(const n of [base,base+1])p.faces.push(n-3,n-2,n,n-2,n+1,n);
+      }
+    }
+    roots.push([x,z,h*1.15]);
+  }
+  // Leave the mineral bed open. Curve planted borders into the clearings
+  // rather than tracing the whole stone perimeter with a continuous hedge.
+  for(const [x,z,dx,dz,count,h] of [
+    [6.73,12.09,1.83,-2.43,12,.43],[8.44,8.52,-1.44,-2.47,11,.56],
+    [8.55,11.71,1.46,-1.89,14,.48],[5.02,7.72,-.62,.79,6,.32],
+    [7.84,12.33,1.78,1.65,9,.37],[4.03,13.59,1.14,.18,7,.26],
+    [3.63,4.62,2.08,.06,7,.43],[-3.34,4.36,-1.86,.33,7,.45],
+    [-9.43,5.41,-.42,7.28,17,.58],[-5.11,6.23,.34,2.96,9,.31],
+    [13.86,-23.95,-2.32,.23,7,.48],[13.41,-30.54,2.2,.82,7,.4],
+    [21.12,-30.45,1.98,-.11,6,.48],[21.45,-23.7,2.64,.42,8,.42]
+  ]){
+    const warm=rand()<.39;
+    for(let i=0;i<count;i++){
+      const t=(i+rand())/count,f=sin(PI*t);
+      const px=x+dx*t+h*(rand()-.5)*1.18,pz=z+dz*t+h*(rand()-.5)*1.51;
+      const height=h*(.42+.58*f)*(.69+.71*rand());
+      rosette(px,pz,height,warm);
+      if(rand()<.65 && Math.hypot((px-5.32)/2.72,(pz-9.54)/3.83)>1.05)tuft(px+h*.62,pz+.42*h,h*(.32+.51*rand()),3);
+    }
+  }
+  // A few low, irregular pockets of sedge and pale seedheads at the
+  // lantern and the bank. Grass never sprouts through the stepping stones.
+  for(const [x,z,dx,dz,h] of [[3.73,12.73,.71,.62,.32],[6.27,13.17,.85,-.46,.26],
+    [8.22,11.5,.35,-2.22,.37],[5.52,6.12,1.58,.42,.41],[-5.21,9.32,.18,2.55,.37],
+    [-4.89,5.01,1.31,-.23,.25],[3.39,5.02,.87,-.12,.27]]){
+    for(let i=0;i<22;i++){
+      const a=rand()*turn,t=rand(),r=.49*sqrt(rand())*sin(t*PI);
+      const px=x+t*dx+r*cos(a),pz=z+t*dz+r*sin(a);
+      if(px<3.58 && px>1 && pz>5.4)continue;
+      tuft(px,pz,h*(.55+.71*rand())*(1-.62*r),rand()<.42?3:4,rand()<.23?6:-1);
     }
   }
   for(const p of plots.values()){

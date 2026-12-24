@@ -1,5 +1,31 @@
-import {wallByName,lobbyWalls} from "../lobby-walls.js?v=pace122";
+import {wallByName,lobbyWalls} from "../lobby-walls.js?v=glide123";
 import {bounds,envelope} from "./wall-tools.js?v=stairs115";
+
+// The four retired runs exist only in older private drafts. Preserve each
+// group and use a real rail with the original orientation when available.
+// Never move a work already mounted on a surviving wall.
+export function restoreLobbyWalls(show,arts,resolveMount){
+  const retired=name=>/^弧形隔牆・(內側|外側)[左右]段$/.test(name);
+  const library=new Map(arts.map(a=>[a.id,a]));
+  if(!show.ids.some(id=>retired(show.layout[id]?.room ?? library.get(id)?.room)))return;
+  const works=show.ids.map(id=>resolveMount({...library.get(id),...show.layout[id]}));
+  for(const work of works){
+    if(!retired(work.room))continue;
+    const group=works.filter(a=>a.room===work.room);
+    const room=work.wall===2?"迎賓背牆":"後廊北牆";
+    const target={...work,room};
+    const fit=lobbyPosition(target,works,group,true,.02);
+    // If every rail is full, show the draft on the intended wall. The
+    // ordinary bounds and overlap checks will still prevent publication.
+    const {x,y}=work;
+    for(const a of group){
+      const next=fit?{room:fit.room,wall:fit.wall,x:fit.x+(a.x-x),y:fit.y+(a.y-y)}
+        :{room,wall:wallByName.get(room).wall};
+      show.layout[a.id]={...show.layout[a.id],...next};
+      Object.assign(a,next);
+    }
+  }
+}
 
 export function lobbyIssues(works){
   const issues=[],boxes=[];
