@@ -25,7 +25,7 @@ subscribeDaylight(light=>{
   const [start,from]=views[index-1], [end,to]=views[index];
   stage.dataset.daylightPhase=light.phase;
   // The woodland link faces away from the building in the arrival stills.
-  if(new URLSearchParams(location.search).get("view")==="grove")return;
+  if(["grove","fireflies"].includes(new URLSearchParams(location.search).get("view")))return;
   for(const format of ["wide","portrait"]){
     const url=name=>{
       const plate=overcast ? "overcast-"+name+"-"+format : name==="morning" ? format : name+"-"+format;

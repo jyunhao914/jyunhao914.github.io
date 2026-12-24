@@ -1,5 +1,5 @@
 import {shrubSway} from "./garden-occlusion.js?v=wildlife125";
-import {stream} from "./perimeter-garden.js?v=pace122";
+import {stream} from "./perimeter-garden.js?v=glow129";
 
 // Nine linear-intensity masks for the finest details on the stems. Each is
 // draped over a curved shoot, rooted in the garden, never facing the camera.

@@ -14,8 +14,8 @@ import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=move109";
 import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=owl127";
-import {footsteps} from "./soundscape.js?v=estate119";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=owl127";
+import {footsteps,wildlifeSound,leaveGarden} from "./soundscape.js?v=glow129";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=glow129";
 import {gardenTour} from "./garden-tour.js?v=estate119";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=stairs115";
 import { buildLobby } from "./lobby-interior.js?v=owl127";
@@ -99,7 +99,9 @@ export function createLobby(host, doors, onEnter, options = {}) {
     adaptedAt=now;
     dust?.frame(now,renderer.getPixelRatio(),!reducedMotion.matches && zone==="lobby" && position.z> -6.8);
   }
-  let daylight,tour,solarTick=-1,restoreDaylight;
+  let daylight,tour,solarTick=-1,restoreDaylight,fireflyWalk;
+  let petHeight,chosenAnimal=-1;
+  const speaker=new T.Vector3();
   const sunFrom=new T.Vector3(),sunTo=new T.Vector3();
   let interior, grounds, stick, observer, zone, artwork, editView, looking;
   let disposed = false, paused = false, entering = false, space = false;
@@ -130,6 +132,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if (value && !stereoOrigin) cancelApproach();
     clearTimeout(weatherTimer);
     paused = Boolean(value);
+    if(paused && !options.editor)leaveGarden();
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
     if (!paused) invalidate();
@@ -238,8 +241,14 @@ export function createLobby(host, doors, onEnter, options = {}) {
     dirty = true;
   }
   function resetView(outdoors,gardenView) {
+    petHeight=undefined;
     stereoBlend=0;
-    if(outdoors && gardenView==="grove"){
+    if(outdoors && gardenView==="fireflies"){
+      // Stand on the stream side of the tea pavilion, clear of its posts.
+      const narrow=host.clientWidth<host.clientHeight,d=grounds.root.position.z;
+      camera.position.set(narrow?22.75:23.25,eyeHeight,d-(narrow?22.6:22.4));
+      camera.lookAt(narrow?26:27,1.1,d-25.5);
+    }else if(outdoors && gardenView==="grove"){
       grounds.wildlife.groveView(camera);
     }else if (outdoors) {
       const phone=matchMedia("(max-width:700px), (pointer:coarse) and (max-height:550px)").matches;
@@ -296,6 +305,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if (disposed) return;
     tour?.stop(false);clearInput();
     cancelApproach();
+    restoreDaylight?.();
     resetView(zone==="grounds");
     canvas.focus({preventScroll: true});
   }
@@ -319,6 +329,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   function setEyeLevel(value) {
     if(!Number.isFinite(value) || disposed)return;
     cancelApproach();
+    petHeight=undefined;
     camera.position.y=elevation(camera.position)+clamp(value,.18,eyeLimit(camera.position));
     invalidate();
   }
@@ -355,6 +366,11 @@ export function createLobby(host, doors, onEnter, options = {}) {
     const next=assistedStep(pos,dx,dz,resolveStep,forward>0 && Math.abs(side)<forward*.3);
     const low=zone==="lobby" && below(pos),travelX=next.x-pos.x;
     pos.y+=elevation(next)-elevation(pos);
+    if(petHeight!==undefined){
+      const rise=petHeight+elevation(next)-pos.y;
+      pos.y+=Math.min(rise,Math.hypot(dx,dz)*.86);
+      if(rise<.005)petHeight=undefined;
+    }
     pos.x=next.x;pos.z=next.z;
     syncZone();
     if(low && !paused && travelX){
@@ -492,7 +508,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       // Leave space for the whole animal. Try the visitor's side first,
       // then either side of a rail, light or pond. Use the normal paths.
       const bearing=Math.atan2(start.x-x,start.z-z);
-      const range=clamp(Math.hypot(start.x-x,start.z-z),1.25,subject.y>1 ? 1.28 : 1.72);
+      const range=clamp(Math.hypot(start.x-x,start.z-z),1.25,subject.y>1 ? 1.28 : 1.33);
       const side=[0,.45,-.45,.94,-.94,1.57,-1.57,2.4,-2.4,Math.PI]
         .map(a=>({x:x+range*Math.sin(bearing+a),z:z+range*Math.cos(bearing+a)}))
         .find(q=>outside(q.x,q.z));
@@ -510,7 +526,11 @@ export function createLobby(host, doors, onEnter, options = {}) {
       if(Math.hypot(safe.x-x,safe.z-z)>.46)return false;
       x=safe.x;z=safe.z;
     }
-    const end=new T.Vector3(x,eye+elevation({x,z}),z);
+    // Lower the camera for a cat, leaving the visitor's normal eye
+    // height intact for the next step or floor destination.
+    const cat=subject && subject.y<1;
+    const targetEye=cat ? Math.min(.81,eye) : petHeight??eye;
+    const end=new T.Vector3(x,targetEye+elevation({x,z}),z);
     // Clicks through the main entrance must use the actual opening. On
     // either side of the sill, use the same obstacle plan as manual walks.
     const via=[];
@@ -537,6 +557,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     const route=viewRoute(end,via);
     if(!subject && route.getLength()<.025)return false;
     cancelApproach();clearInput();artwork?.clearFocus();
+    petHeight=cat ? petHeight??eye : undefined;
     if(!subject)destinationRing.position.set(x,(outdoor?hit.point.y:Math.max(hit.point.y,indoorFloor({x,z})))+.012,z);
     destinationRing.visible=!subject && !reducedMotion.matches;
     const target=camera.quaternion.clone();
@@ -547,7 +568,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     }
     if(!outdoor && z<stairs.start && z>stairs.top && z>start.z && Math.cos(camera.rotation.y)<-.6)
       target.setFromEuler(new T.Euler(Math.min(camera.rotation.x,-.25),camera.rotation.y,0,"YXZ"));
-    looking={floor:true,route,start:camera.quaternion.clone(),target,time:0,
+    looking={animal:hit.animalIndex,floor:true,route,start:camera.quaternion.clone(),target,time:0,
       seconds:clamp(.25+.13*route.getLength(),.4,outdoor?5:1.55),instant:reducedMotion.matches};
     invalidate();
     return true;
@@ -604,6 +625,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       dirty=true;
       if(t===1){
         looking=null;destinationRing.visible=false;
+        if(move.animal!==undefined)chosenAnimal=move.animal;
         if(move.door && lower.doors.includes(move.door))crossGallery(move.door);
         if(paused || disposed){frame=0;return;}
       }
@@ -697,7 +719,8 @@ export function createLobby(host, doors, onEnter, options = {}) {
         const behind=entrancePoint.z>=0, side=Math.sign(entrancePoint.x) || 1;
         entrancePoint.applyMatrix4(camera.projectionMatrix);
         options.onEntranceBearing(behind ? side*2 : entrancePoint.x,behind ? 0 : entrancePoint.y,
-          behind && grounds.wildlife.nearGrove(camera.position));
+          behind && (grounds.wildlife.nearGrove(camera.position) ||
+            Math.hypot(eye.x-23,eye.z-mainDoor.z+22.5)<4));
       }
       if(hoverPosition)updateHover(pick(hoverPosition));
       // The live canopy can use the procedural sky while its cloud atlas loads.
@@ -732,7 +755,17 @@ export function createLobby(host, doors, onEnter, options = {}) {
         arcadeMirror?.render(camera,inArcade && visibleSpace.intersectsObject(arcade.floors[0]),now,lower.y);
       }
       finally{interior.garden.visible=hasDome;scene.background=sky;}
-      if(!editView)footsteps(camera.position,tour?.air?"air":zone,mainDoor.z,camera.rotation.y);
+      if(!options.editor){
+        footsteps(camera.position,tour?.air?"air":zone,mainDoor.z,camera.rotation.y);
+        if(zone==="grounds" && !tour?.air){
+          wildlifeSound(camera.position,camera.rotation.y,daylight.uniforms.gardenNight.value,
+            grounds.wildlife.voices,chosenAnimal);
+        }else if(zone==="lobby"){
+          interior.stereo.hits[0].getWorldPosition(speaker);
+          options.onStereoDistance?.(camera.position.distanceTo(speaker));
+        }
+        chosenAnimal=-1;
+      }
       renderer.render(scene,camera);
       if(openingFrame && (skyReady || interior.panorama.userData.loadFailed || approach || drag?.moved || keys.size || joy?.lengthSq() || zone==="lobby")){
         openingFrame=false;
@@ -856,7 +889,8 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if(action==="stairs-up" || action==="stairs-down")return takeStairs(action==="stairs-up");
     if(action==="floor")return walkToSurface(pickFloor());
     if(action?.startsWith("animal:") && zone==="grounds"){
-      return walkToSurface({animalTarget:grounds.wildlife.observe(Number(action.slice(7)))});
+      const animalIndex=Number(action.slice(7));
+      return walkToSurface({animalIndex,animalTarget:grounds.wildlife.observe(animalIndex)});
     }
     if(action?.startsWith("stereo:") && zone==="lobby" && !options.editor){
       if(action==="stereo:focus")return approachStereo();
@@ -941,6 +975,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   function dispose(discard=false) {
     if (disposed) return;
     disposed = true;
+    if(!options.editor)leaveGarden();
     let clean=false;
     try {
       cancelApproach();
@@ -1061,12 +1096,13 @@ export function createLobby(host, doors, onEnter, options = {}) {
       dust=atriumDust(T,scene);
       if(quality)listen(quality,"change",()=>{adjustedAt=-Infinity;invalidate();});
     }
-    let dusk=options.forestDusk;
+    let lightPreview=options.lightPreview;
     const applyDaylight=sample=>{
       const time=new Date();
-      if(dusk){
-        time.setHours(18,55,0,0);
-        restoreDaylight=()=>{dusk=false;restoreDaylight=null;applyDaylight(localDaylight());};
+      if(lightPreview){
+        const dusk=lightPreview==="dusk";
+        time.setHours(dusk?18:21,dusk?55:0,0,0);
+        restoreDaylight=()=>{lightPreview=null;restoreDaylight=null;applyDaylight(localDaylight());};
         sample=localDaylight(time,{...sample,rain:0,snow:0,mist:0,cloud:.14,weather:"晴朗"});
       }
       dayStrength=(1-sample.night)*Math.min(sample.sunPower,1);
@@ -1084,6 +1120,14 @@ export function createLobby(host, doors, onEnter, options = {}) {
       scene.background.setHex(sample.sky);
       host.dataset.daylightPhase=sample.phase;
       invalidate();
+    };
+    fireflyWalk=()=>{
+      if(disposed || zone!=="grounds" || entering)return;
+      tour?.stop(false);clearInput();cancelApproach();
+      lightPreview="night";
+      applyDaylight(localDaylight());
+      resetView(true,"fireflies");
+      canvas.focus({preventScroll:true});
     };
     unsubscribeLight=subscribeDaylight(applyDaylight);
     updateOcclusion();
@@ -1157,7 +1201,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     throw error;
   }
   return { dispose,setWorks,editView,setDoors,setPaused,upperGallery,landInArcade,
-    enterDoor:enter,enterMuseum,exitMuseum,home,setEyeLevel,setViewAngles,
+    enterDoor:enter,enterMuseum,exitMuseum,home,fireflyWalk,setEyeLevel,setViewAngles,
     leaveStereo(){return approachStereo(true);},
     stepView(distance){if(!paused && !disposed && Number.isFinite(distance)){cancelApproach();moveOrTurn(0,distance,1,false);}},
     get eyeLevel(){return {value:localEye(),min:.18,max:eyeLimit(camera.position),pitch:T.MathUtils.radToDeg(camera.rotation.x),pitchLimit:65};} };

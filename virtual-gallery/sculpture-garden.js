@@ -1,5 +1,6 @@
-import {stream} from "./perimeter-garden.js?v=pace122";
-import {makeFireflies} from "./garden-fireflies.js?v=owl127";
+import {streamGrasses} from "./stream-grasses.js?v=glow129";
+import {stream} from "./perimeter-garden.js?v=glow129";
+import {makeFireflies} from "./garden-fireflies.js?v=glow129";
 
 // Local coordinates share the same beds and waterline as the perimeter walk.
 export function buildSculptures(T,root,{materials,daylight,barrier,ground,trees}){
@@ -103,6 +104,7 @@ export function buildSculptures(T,root,{materials,daylight,barrier,ground,trees}
   const flies=batch("dragonflies",new T.SphereGeometry(1,7,5),body,7,()=>{});
   const wings=batch("iridescent-wings",new T.CircleGeometry(1,9),wing,28,()=>{});
   flies.frustumCulled=wings.frustumCulled=false;
+  streamGrasses(T,root,{materials,daylight,ground,trees});
   const fireflies=makeFireflies(T,root,{materials,ground,trees,night,weather});
   const obj=new T.Object3D();
   const place=(mesh,i)=>{obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);};

@@ -236,16 +236,16 @@ export function makeOwl(T,{materials,textures}){
     oval(2.66*s+.11,.49,1.12,.079,.074,.062,0xffffff,8);
   }
   finish(eyes,light);
-  function pose(time,distance,speed,interest,still,lookUp=0){
+  function pose(time,distance,speed,interest,still,lookUp=0,vocal=0){
     const t=still?0:time;
     const glance=(a,b)=>smooth((t%12.4-a)*3.7)*smooth((b-t%12.4)*2.92);
     const scan=.76*glance(2.6,4.72)-.95*glance(8.22,10.66);
     const tilt=glance(5.8,7.63);
     const yaw=still?0:interest+.066*sin(t*1.32)+scan*(1-abs(interest)*.78);
-    const dip=still?0:-lookUp+.033*sin(1.56*t)-.11*tilt;
+    const dip=still?0:-lookUp-.057*vocal+.033*sin(1.56*t)-.11*tilt;
     head.rotation.set(dip,yaw,.22*tilt+.04*sin(.9*t),"YXZ");
     head.position.y=24.22+.086*sin(2.08*t)-.41*tilt;
-    bird.scale.z=1+.007*sin(2.08*t);
+    bird.scale.z=1+.007*sin(2.08*t)+.029*vocal;
     const blink=min(abs(t%5.37-2.27),abs(t%8.16-5.35));
     eyes.scale.y=.035+.965*smooth(blink*8.4);
   }

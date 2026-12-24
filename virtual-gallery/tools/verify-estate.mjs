@@ -22,7 +22,7 @@ try{
     };
   },base);
   const visit=async q=>{
-    await page.goto(base+"?v=owl127"+q,{waitUntil:"domcontentloaded"});
+    await page.goto(base+"?v=glow129"+q,{waitUntil:"domcontentloaded"});
     await page.waitForFunction(()=>window.lastView&&!document.querySelector(".garden-opening"));
   };
   const click=q=>mobile?page.locator(q).tap():page.locator(q).click();
@@ -48,6 +48,8 @@ try{
   await visit("&entry=lobby&view=upper");await upper();
   await click("#lobbyDirectory");await click("#lobbyDirectoryPanel [data-view-settings]");
   await click("#quickPanel details summary");
+  assert(await page.isChecked("#ambience"));
+  await click("#ambience");assert(!await page.isChecked("#ambience"));
   await click("#ambience");assert(await page.isChecked("#ambience"));
   await page.selectOption("#quality","流暢");await page.waitForFunction(()=>lastView.ratio<=1.01);
   await page.selectOption("#quality","極致");await page.waitForFunction(()=>lastView.ratio>=1.8);

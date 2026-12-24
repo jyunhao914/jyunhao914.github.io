@@ -5,8 +5,8 @@
     name="viewport"
     content="width=device-width,initial-scale=1,viewport-fit=cover"
   /><title>美術館園區｜虛擬策展工作室</title
-  ><link rel="stylesheet" href="style.css?v=pace122" />
-  <link rel="stylesheet" href="museum.css?v=dial101">
+  ><link rel="stylesheet" href="style.css?v=glow129" />
+  <link rel="stylesheet" href="museum.css?v=glow129">
   <link rel="stylesheet" href="typography.css?v=hall34">
   <link rel="stylesheet" href="lobby-music.css?v=stereo114">
   <link rel="stylesheet" href="cinema.css?v=orbit116">
@@ -57,8 +57,8 @@
           <button type="button" id="musicMute" aria-label="靜音" title="靜音">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="sound-icon" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="silent-icon" d="m16 9 6 6m0-6-6 6"/></svg>
           </button>
-          <input id="vol" aria-label="音樂音量" type="range" min="0" max="100" step="1" value="50">
-          <output id="volumeValue" for="vol">50%</output>
+          <input id="vol" aria-label="音樂音量" type="range" min="0" max="100" step="1" value="8">
+          <output id="volumeValue" for="vol">8%</output>
         </div>
         <div id="lobbyMusicStatus" role="status"></div>
         <details class="reference-music"><summary>音樂來源</summary>
@@ -88,6 +88,7 @@
           <button type="button" data-view-settings aria-controls="quickPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6m5 0h7M3 17h9m5 0h4"/><circle cx="11.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>視角與速度</button>
         </div>
         <button type="button" data-music-open aria-controls="lobbyMusicPanel" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V5l12-2v12M9 9l12-2M9 17.5a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0Zm12-2.5a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0Z"/></svg>背景音樂<span data-now-playing></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        <button type="button" id="nightWalk" hidden>溪畔賞螢<span aria-hidden="true">↗</span></button>
         <button type="button" id="lowerGallery" hidden>地下展廊 B1<span aria-hidden="true">↘</span></button>
         <button type="button" id="upperGallery" hidden>二樓展區<span aria-hidden="true">↗</span></button>
         <button type="button" id="lobbyHome">回到大廳起點</button>
@@ -271,7 +272,8 @@
       </div>
       <details><summary>畫質、音效與慣用手</summary><div class="experience">
         <label>畫質 <select id="quality"><option>自動</option><option>極致</option><option>高畫質</option><option>流暢</option></select></label>
-        <label><input type="checkbox" id="ambience">環境音</label>
+        <label><input type="checkbox" id="ambience" checked>環境音</label>
+        <label class="ambient-volume">音量 <input id="ambientVolume" aria-label="環境音量" type="range" min="0" max="100" value="50"></label>
         <label><input type="checkbox" id="hand">右手搖桿</label>
         <label><input type="checkbox" id="rememberVisit">記住參觀位置</label>
       </div></details>
@@ -339,13 +341,13 @@
         visit.hidden=false;
         document.getElementById("roomWait").hidden=false;
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href=cinema?"./cinema.js?v=flora117":"./gallery.js?v=open128";
+        preload.rel="modulepreload";preload.href=cinema?"./cinema.js?v=flora117":"./gallery.js?v=glow129";
         document.head.append(preload);
         stage.focus({preventScroll:true});
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=open128";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=glow129";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -387,7 +389,7 @@
       captureEarlyNavigation(document.getElementById("lobbyStage"),document.getElementById("hallEntrance"));
     })();
   </script>
-  <script type="module" src="arrival-light.js?v=grove126"></script>
+  <script type="module" src="arrival-light.js?v=glow129"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=open128"></script>
+  <script type="module" src="app.js?v=glow129"></script>
 </html>

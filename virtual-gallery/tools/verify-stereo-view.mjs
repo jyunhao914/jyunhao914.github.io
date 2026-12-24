@@ -70,6 +70,7 @@ try{
   assert(start.fill<.3 && await back.isHidden());
   // The aisle now moves the visitor to the tapped spot. Only the cabinet and
   // the short strip directly in front of it should activate the stereo view.
+  assert(await audio.evaluate(a=>a.paused),"wait for the first interaction");
   await hit(start.sideFloor);
   await page.waitForFunction(([x,,z])=>{
     const {pose,movedAt}=window.stereoView;
@@ -79,10 +80,18 @@ try{
   await page.keyboard.press("r");
   await returned(start.pose);
   const fromFloor=await approach(start.frontFloor);
-  assert(await audio.evaluate(a=>a.paused),"the floor shortcut must not start playback");
+  await playing(0);
+  assert.equal(await volume(),8);
+  await page.waitForFunction(()=>document.getElementById("music").volume>.07);
+  const near=await audio.evaluate(a=>a.volume);
+
   await press("#stereoBack");
   await returned(start.pose);
 
+  await page.waitForFunction(near=>document.getElementById("music").volume<near*.8,near);
+  const far=await audio.evaluate(a=>a.volume);
+  assert.equal(await volume(),8,"walking away never changes the slider");
+  console.log(engine,"lobby amplitude near, far",near,far);
   // Even a distant click precisely on the play symbol should only approach.
   const view=await approach(start.keys[2]);
   assert(fromFloor.pose.every((v,i)=>Math.abs(v-view.pose[i])<.005),"the floor and cabinet lead to the same pose");
@@ -91,12 +100,16 @@ try{
   assert(view.left[0]>0 && view.right[0]<width && Math.abs(view.display[0]-width/2)<width*.04,"centre the whole stereo");
   assert(Math.abs(view.left[1]-view.right[1])<2 && Math.abs(view.pose[3])<.03,"face the cabinet squarely");
   assert(view.display[1]>height*.2 && view.keys[2][1]<height*.8,"keep controls away from the edges");
-  assert(await audio.evaluate(a=>a.paused),"approaching must not start audio");
+  await playing(0);
+  await page.waitForFunction(()=>document.getElementById("music").volume>.07);
+  assert.equal(await volume(),8);
   for(const speaker of view.speakers){
     await hit(speaker);
     assert(await panel.isHidden() && await back.isVisible(),"grille taps stay in the close-up");
   }
   const [softer,previous,play,next,louder]=view.keys;
+  await hit(play);
+  await page.waitForFunction(()=>document.getElementById("music").paused);
   await hit(play);
   await playing(0);
   const first=await audio.evaluate(a=>a.currentSrc);

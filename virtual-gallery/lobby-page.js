@@ -81,6 +81,11 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
     if(el("quickPanel").hidden)stage.querySelector("canvas")?.focus({preventScroll:true});
     reveal();
   });
+  const nightWalk=el("nightWalk");
+  nightWalk.onclick=()=>{
+    panel.close();scene?.setPaused(false);
+    scene?.fireflyWalk();
+  };
   arcadeLink.onclick=()=>{
     panel.close();scene?.setPaused(false);
     scene?.landInArcade();
@@ -135,6 +140,8 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
     entrance.dataset.zone=zone;
     const outside=zone==="grounds";
     music.setAvailable(!outside);
+    music.setIndoor(!outside);
+    nightWalk.hidden=!outside || !scene || unavailable;
     if(!outside && !navigator.connection?.saveData)prepareRoom();
     enter.hidden=!outside || unavailable;
     el("entranceTitle").textContent=outside ? "美術館園區" : "展場大廳";
@@ -160,6 +167,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
     destroyScene();
     arcadeLink.hidden=el("upperGallery").hidden=true;
     unavailable=true;
+    nightWalk.hidden=true;
     music.setAvailable(false);
     const outside=zone==="grounds";
     enter.hidden=!outside;
@@ -200,7 +208,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
     message.textContent=startZone==="lobby" ? "大廳載入中…" : "戶外園區載入中…";message.hidden=false;
     el("lobbyHint").hidden=true;
     try {
-      const {createLobby}=await import("./lobby.js?v=open128");
+      const {createLobby}=await import("./lobby.js?v=glow129");
       if(!active || version!==generation)return;
       const search=new URLSearchParams(location.search);
       const signs=rooms.map(({title,room,show,sections})=>({title,room,showId:show.id,show,sections}));
@@ -208,7 +216,8 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
         if(active && !panel.open && rooms[index])enterRoom(rooms[index]);
       },{
         preparedRoom,
-        forestDusk:startZone==="grounds" && search.get("view")==="grove" && search.get("light")==="dusk",
+        lightPreview:startZone==="grounds" && ["grove","fireflies"].includes(search.get("view")) &&
+          ["night","dusk"].includes(search.get("light")) ? search.get("light") : null,
         startZone,gardenView:search.get("view"),fromRoom:{id:search.get("fromShow"),room:search.get("fromRoom")},
         enterArcade:door=>{
           if(!active || panel.open || crossing)return;
@@ -219,6 +228,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
           if(zone!==value)recordZone(value);
           setZone(value);
         },onDirectory:showDirectory,onEntranceBearing:entranceBearing,
+        onStereoDistance:metres=>music.setDistance?.(metres),
         onStereoFocus:focused=>{stereoBack.hidden=!focused;},
         onTravel:(walking,arrived)=>{
           if(walking)music.close();
@@ -236,6 +246,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
         if(!active || version!==generation)return;
         e.preventDefault();failed();
       },{once:true,signal:sceneEvents.signal});
+      nightWalk.hidden=zone!=="grounds";
       arcadeLink.hidden=el("upperGallery").hidden=false;
       home.disabled=false;
       enter.disabled=false;

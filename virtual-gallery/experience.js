@@ -1,6 +1,6 @@
 import {plan} from "./space-model.js?v=museum98";
 import {openReader} from "./reading-room.js?v=museum99";
-import {ambience} from "./soundscape.js?v=estate119";
+import {ambience,ambientVolume} from "./soundscape.js?v=glow129";
 const by=id=>document.getElementById(id);
 const key="museum.visit.v1";
 let options={quality:"自動",right:false,resume:true};
@@ -42,9 +42,57 @@ function quietView(){
   const watch=new MutationObserver(()=>{if(active?.hidden || active?.inert)close();});
   for(const id of ["visit","hallEntrance"])watch.observe(by(id),{attributes:true,attributeFilter:["hidden","inert"]});
 }
+function setupSound(preview){
+  const sound=by("ambience"),volume=by("ambientVolume");
+  if(preview || new URLSearchParams(location.search).has("studio-preview") ||
+    !(window.AudioContext||window.webkitAudioContext)){
+    sound.closest("label").hidden=true;
+    if(volume)volume.closest("label").hidden=true;
+    return;
+  }
+  sound.checked=options.ambience!==false;
+  function setVolume(){
+    ambientVolume(Number(volume.value));
+    volume.setAttribute("aria-valuetext",volume.value+"%");
+  }
+  if(volume){
+    volume.value=Number.isFinite(options.ambientVolume)?options.ambientVolume:50;
+    volume.disabled=!sound.checked;
+    setVolume();
+    volume.oninput=()=>{
+      setVolume();
+      options.ambientVolume=Number(volume.value);
+      persist();
+    };
+  }
+
+  // Mouse activates on press. Touch browsers require the release, and
+  // a real keyboard event should also work for a keyboard-only visitor.
+  let started=false;
+  function activate(){
+    if(started || !sound.checked || document.hidden)return;
+    ambience(true).then(()=>{started=sound.checked;}).catch(()=>{started=false;});
+  }
+  function unlock(event){
+    if(!event.isTrusted || event.repeat || event.ctrlKey || event.metaKey || event.altKey)return;
+    if(event.type==="pointerdown" && event.pointerType!=="mouse")return;
+    if(event.target.closest?.("label")?.contains(sound))return;
+    activate();
+  }
+  for(const type of ["pointerdown","pointerup","touchend","keydown","click"])
+    window.addEventListener(type,unlock,{capture:true,passive:true});
+  sound.onchange=()=>{
+    options.ambience=sound.checked;
+    if(volume)volume.disabled=!sound.checked;
+    persist();
+    if(sound.checked)activate();
+    else{started=false;ambience(false).catch(()=>{});}
+  };
+}
+
 export function experience(viewer,shows,openRoom,menu,preview){
   quietView();
-  const quality=by("quality"),right=by("hand"),resume=by("rememberVisit"),sound=by("ambience");
+  const quality=by("quality"),right=by("hand"),resume=by("rememberVisit");
   function sync(){
     document.body.classList.toggle("right-hand",options.right);
     viewer()?.setQuality(options.quality);
@@ -53,7 +101,7 @@ export function experience(viewer,shows,openRoom,menu,preview){
   }
   right.onchange=()=>{options.right=right.checked;sync();};
   quality.onchange=()=>{options.quality=quality.value;sync();};
-  sound.onchange=async()=>{try{await ambience(sound.checked);}catch{sound.checked=false;}};
+  setupSound(preview);
   resume.onchange=()=>{options.resume=resume.checked;if(!options.resume)delete options.last;sync();};
   resume.closest("label").hidden=preview;
   sync();

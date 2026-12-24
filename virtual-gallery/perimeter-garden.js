@@ -127,7 +127,7 @@ export function gardenShade(T,barriers,trees,lamps,beds) {
     // Warm low-level accents on the three specimens and pool banks.
     // The light field is also sampled by the trunks and shrub canopies.
     for(const [x,z] of [[10.48,9.31],[-10.66,8.92],[-10.13,14.89],[4.52,4.42],[-4.21,4.46],
-      [9.96,-26.66],[26.28,-26.94],[12.8,14.63],[7.49,10.52],[-8.85,1.87],[10.24,-24.51]]){
+      [9.96,-26.66],[12.8,14.63],[7.49,10.52],[-8.85,1.87],[10.24,-24.51]]){
       glow(x,z,2.32,2.06,"#000092");
       glow(x,z,4.73,4.44,"#000041");
     }
@@ -410,7 +410,12 @@ function streamGarden(T,root,{materials,textures,daylight,surroundings,rand,d}) 
         vec3(1.,.60,.23)*(.21*lamp*(.73+.23*ripples)+.50*beam+.42*projection);
       float foam=exp(-length(discharge*vec2(3.7,1.97)))*(.67+.24*pulse+.26*caustic);
       vec3 bubbles=vec3(.79,.92,1.)*gardenAmbient+vec3(1.,.72,.48)*gardenNight;
-      gl_FragColor=vec4((color+(foam+.17*drops.z)*bubbles)*(.37+.63*shadow)+poolLight*gardenNight,min(.97,.46+catchlight*.48+foam));
+      // Preserve the under-bridge lights. Across the unlit pool the dark
+      // bed absorbs most skylight, leaving the broken blue surface reflection.
+      float moon=gardenNight*smoothstep(1.35,4.6,p.x);
+      vec3 pool=(color+(foam+.17*drops.z)*bubbles)*(.37+.63*shadow)+poolLight*gardenNight;
+      pool=mix(pool,pool*vec3(.031,.046,.085)+reflected*vec3(.04,.115,.245),moon);
+      gl_FragColor=vec4(pool,mix(min(.97,.46+catchlight*.48+foam),.90,moon));
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`

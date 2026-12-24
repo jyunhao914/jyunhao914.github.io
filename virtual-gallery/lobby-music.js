@@ -7,7 +7,8 @@ const featured=[
   {title:"馬斯奈 · 泰綺思冥想曲",src:"media/music/meditation.mp3"},
   {title:"巴哈 · G 弦之歌",src:"media/music/air.mp3"}
 ];
-const volumeKey="museum.music.volume";
+const volumeKey="museum.music.volume",pauseKey="museum.music.paused";
+const quiet=8;
 const clamp=value=>Math.min(100,Math.max(0,Math.round(value)));
 
 function uploads(show,room=false){
@@ -29,9 +30,15 @@ export function lobbyMusic(){
   const entries=[...document.querySelectorAll("[data-music-open]")];
   const home=panel.parentElement;
   let lobby=[],room=[],tracks=featured,index=0;
-  let volume=50,unmuteVolume=50,customVolume=false;
+  let volume=quiet,unmuteVolume=quiet,customVolume=false;
+  // Availability controls only the floating lobby button. The audio element
+  // spans the walk from lobby to gallery even while both menus are hidden.
+  let ambience=false,indoor=false,away=false,activated=false,waiting=true;
+  let intent="ambient",inRoom=false;
+  let speaker=1,levelAtEar=1,target=1,ramp=0,lastTick;
   let context,gain,nativeVolume=true,opener,request=0,started=false;
   try{
+    if(localStorage.getItem(pauseKey)==="1")intent="paused";
     const stored=localStorage.getItem(volumeKey);
     if(stored!==null && Number.isFinite(+stored)){
       volume=clamp(+stored);
@@ -51,9 +58,11 @@ export function lobbyMusic(){
       if(!context){
         const AudioEngine=window.AudioContext || window.webkitAudioContext;
         context=new AudioEngine();
-        gain=context.createGain();
+        const level=context.createGain();
+        level.gain.value=volume/100*levelAtEar;
         const source=context.createMediaElementSource(audio);
-        source.connect(gain).connect(context.destination);
+        source.connect(level).connect(context.destination);
+        gain=level;
       }
       if(context.state!=="running")context.resume().catch(()=>{});
     }catch{
@@ -62,12 +71,33 @@ export function lobbyMusic(){
   }
   function applyVolume(){
     const fade=tracks[index].fade;
-    let level=volume/100;
+    let level=volume/100*levelAtEar;
     if(fade>0 && Number.isFinite(audio.duration) && audio.duration>0)
       level*=Math.max(0,Math.min(1,audio.currentTime/fade,(audio.duration-audio.currentTime)/fade));
     if(gain)gain.gain.setTargetAtTime(level,context.currentTime,.012);
     else if(nativeVolume)audio.volume=level;
     audio.muted=volume===0;
+  }
+  // Keep the visitor's volume dial independent of propagation. A soft
+  // diffuse field remains in the galleries beyond the lobby loudspeaker.
+  function easeLevel(now){
+    const dt=Math.min(70,Math.max(0,now-lastTick));
+    lastTick=now;
+    levelAtEar+=(target-levelAtEar)*(1-Math.exp(-dt/155));
+    if(audio.paused || document.hidden || Math.abs(target-levelAtEar)<.001)levelAtEar=target;
+    applyVolume();
+    ramp=levelAtEar===target?0:requestAnimationFrame(easeLevel);
+  }
+  function updateLevel(){
+    target=inRoom ? .42 : speaker;
+    if(ramp || target===levelAtEar)return;
+    if(audio.paused || document.hidden){
+      levelAtEar=target;
+      applyVolume();
+      return;
+    }
+    lastTick=performance.now();
+    ramp=requestAnimationFrame(easeLevel);
   }
   function sync(){
     const playing=!audio.paused && !audio.ended && !audio.error;
@@ -95,6 +125,10 @@ export function lobbyMusic(){
       try{localStorage.setItem(volumeKey,String(volume));}catch{}
     }
     applyVolume();
+    if(save){
+      activated=true;
+      resume();
+    }
     sync();
   }
   function close(restoreFocus=false){
@@ -128,7 +162,11 @@ export function lobbyMusic(){
     tracks=featured.concat(lobby,room);
     const found=tracks.findIndex(t=>t===current || (t.room===current.room && t.src===current.src));
     index=Math.max(0,found);
-    if(found<0)clear();
+    if(found<0){
+      clear();
+      // A track belonging to a previous room must not restart as track 1.
+      intent="paused";
+    }
     picker.replaceChildren();
     for(const [label,items] of [["美術館選曲",featured],["大廳選曲",lobby],["本展音樂",room]]){
       if(!items.length)continue;
@@ -140,22 +178,63 @@ export function lobbyMusic(){
     picker.selectedIndex=index;
     sync();
   }
+  function remember(playing){
+    activated=true;
+    intent=playing?"manual":"paused";
+    try{
+      if(playing)localStorage.removeItem(pauseKey);
+      else localStorage.setItem(pauseKey,"1");
+    }catch{}
+  }
+  function inside(){return indoor && !away && !document.hidden;}
+  function resume(){
+    if(!ambience || !inside() || !activated || !waiting || !volume || intent==="paused")return;
+    if(!audio.paused || audio.error)return;
+    start();
+  }
+  function reconcile(){
+    if(!ambience)return;
+    if(inside()){resume();return;}
+    // Suspend, without losing the visitor's position or recording an explicit pause.
+    waiting=true;
+    ++request;
+    if(!audio.paused)audio.pause();
+  }
+  function gesture(event){
+    // Mouse presses activate immediately. A touch activates on release.
+    if((event.type==="pointerdown" && event.pointerType!=="mouse") ||
+       (event.type==="pointerup" && event.pointerType==="mouse") ||
+       (event.type==="click" && event.detail))return;
+    if(!event.isTrusted || event.repeat || event.metaKey || event.altKey || event.ctrlKey ||
+       event.key==="Escape" || event.target.closest?.("#lobbyMusicPanel,#lobbyMusic,[data-music-open]"))return;
+    activated=true;
+    if(context && context.state==="suspended" && inside() && intent!=="paused")unlock();
+    resume();
+  }
   function start(){
+    waiting=false;
     const id=++request;
     status.textContent="";
     started=true;
     unlock();
+    // A device ignoring media volume must never start at full hardware volume.
+    if(intent==="ambient" && !nativeVolume && !gain)return;
     if(audio.getAttribute("src")!==tracks[index].src)audio.src=tracks[index].src;
     if(audio.error)audio.load();
     applyVolume();
     audio.play().catch(error=>{
       if(id!==request || error.name==="AbortError")return;
+      // A walk initiated outdoors may cross the threshold after activation
+      // expires on mobile. Retry only from the next actual interaction.
+      waiting=error.name==="NotAllowedError";
       status.textContent=error.name==="NotAllowedError"?"請按播放繼續":"音檔無法播放，請換一首";
       sync();
     });
   }
   function togglePlay(){
-    if(audio.paused || audio.error || audio.ended)start();
+    const playing=audio.paused || audio.error || audio.ended;
+    remember(playing);
+    if(playing)start();
     else{++request;audio.pause();}
     sync();
   }
@@ -166,8 +245,19 @@ export function lobbyMusic(){
     else if(audio.hasAttribute("src"))clear();
     sync();
   }
-  function step(by){select(index+by,!audio.paused);}
+  function step(by){
+    remember(!audio.paused);
+    select(index+by,!audio.paused);
+  }
   audio.addEventListener("ended",()=>{
+    if(ambience && (!inside() || intent==="paused"))return;
+    // Automatic ambience stays with the bundled recording. Only an
+    // explicit track choice enters the visitor's or exhibition playlist.
+    if(intent==="ambient"){
+      audio.currentTime=0;
+      start();
+      return;
+    }
     // Exhibition-only tracks keep their own loop once explicitly selected.
     const startAt=tracks[index].room?tracks.length-room.length:0;
     const endAt=tracks[index].room?tracks.length:tracks.length-room.length;
@@ -188,7 +278,7 @@ export function lobbyMusic(){
   el("lobbyPrevious").onclick=()=>step(-1);
   el("lobbyNext").onclick=()=>step(1);
   el("lobbyMusicClose").onclick=()=>close(true);
-  picker.onchange=()=>select(picker.selectedIndex,true);
+  picker.onchange=()=>{remember(true);select(picker.selectedIndex,true);};
   slider.oninput=()=>setVolume(slider.valueAsNumber);
   mute.onclick=()=>setVolume(volume?0:unmuteVolume);
   const actions={
@@ -208,23 +298,44 @@ export function lobbyMusic(){
       e.preventDefault();e.stopPropagation();close(true);
     }
   },true);
-  window.addEventListener("pagehide",()=>{close();audio.pause();});
+  window.addEventListener("pagehide",()=>{
+    close();away=true;
+    if(ambience)reconcile();else audio.pause();
+  });
+  window.addEventListener("pageshow",()=>{away=false;reconcile();});
+  document.addEventListener("visibilitychange",reconcile);
   refresh();
   setVolume(volume,false);
   return {
     get open(){return !panel.hidden;},
     close,
+    enableAmbience(){
+      if(ambience)return;
+      ambience=true;
+      for(const type of ["pointerdown","pointerup","keydown","click"])
+        document.addEventListener(type,gesture,true);
+    },
+    setDistance(metres){
+      if(!Number.isFinite(metres) || inRoom)return;
+      speaker=Math.max(.18,1/(1+.19*Math.max(0,metres-1.1)));
+      updateLevel();
+    },
+    setIndoor(value){indoor=value;reconcile();},
     setAvailable(value){if(!value)close();toggle.hidden=!value;},
     setExhibition(show){
       lobby=uploads(show);
       refresh();
-      if(!started && !customVolume && Number.isFinite(show?.volume))setVolume(100*show.volume,false);
+      if(!ambience && !started && !customVolume && Number.isFinite(show?.volume))setVolume(100*show.volume,false);
     },
-    setRoom(show){
+    setRoom(show,insideGallery){
       close();
       room=uploads(show,true);
+      inRoom=Boolean(show);
+      if(insideGallery!==undefined)indoor=insideGallery;
+      updateLevel();
       refresh();
-      if(!started && !customVolume && room.length && Number.isFinite(show?.volume))setVolume(100*show.volume,false);
+      reconcile();
+      if(!ambience && !started && !customVolume && room.length && Number.isFinite(show?.volume))setVolume(100*show.volume,false);
     }
   };
 }

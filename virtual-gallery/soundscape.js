@@ -1,8 +1,16 @@
-// No context, audio files or autoplay until the visitor enables 環境音.
+// Unlock on a visitor gesture. Admin previews never create an audio context.
+let volume=.5,entranceZ=0,view;
+const names=["ginger","silver","owl"];
+// Positions in metres from the main sill. The same bank and tree groups
+// carry birds during the day and the insect chorus after dark.
+const habitats=[
+  [9.7,20.6],[-8.6,21.5],[-13.2,7.4],[13.8,8.6],
+  [25.8,-25.5],[13.1,-29.6],[-14.1,-24.5],[-9.4,-51.2],[10.5,-52.1]
+];
 let audio,enabled=false,previous,distance=0,lastStep=0,side=1;
 
 function buildAudio(){
-  const ctx=new AudioContext();
+  const ctx=new (window.AudioContext||window.webkitAudioContext)();
   const gain=value=>{
     const node=ctx.createGain();node.gain.value=value;return node;
   };
@@ -34,45 +42,154 @@ function buildAudio(){
   room.normalize=false;room.buffer=impulse;
   room.connect(filter("lowpass",3250)).connect(gain(.45)).connect(master);
 
-  // Independent loops, filtered to the size of the source, with slow
-  // changes in pressure. Use one stereo bearing per source group.
-  function bed(lo,hi,speed,flutter){
-    const src=ctx.createBufferSource(),volume=gain(0),pan=ctx.createStereoPanner();
-    src.buffer=noise;src.loop=true;src.playbackRate.value=speed;
-    const ripple=gain(.81),cycle=ctx.createOscillator();
-    cycle.frequency.value=flutter;
-    cycle.connect(gain(.15)).connect(ripple.gain);
-    src.connect(filter("highpass",lo)).connect(filter("lowpass",hi)).connect(ripple)
-      .connect(volume).connect(pan).connect(master);
-    src.start(0,Math.random()*4);cycle.start();
-    return (level,angle,t)=>{
-      volume.gain.setTargetAtTime(level,t,.20);
-      pan.pan.setTargetAtTime(angle,t,.11);
-    };
+  const recordings=new Map();
+  async function load(name){
+    const url=new URL("./sounds/"+name+".mp3",import.meta.url);
+    const response=await fetch(url);
+    if(!response.ok)throw Error(response.status);
+    return ctx.decodeAudioData(await response.arrayBuffer());
   }
-  const wind=bed(55,407,.67,.107),jets=bed(610,3840,1.01,.377);
-  const fall=bed(176,2360,.85,.209),brook=bed(382,1920,.76,.515);
-  let lastMix=-1,lastZone;
-  function listen(pos,zone,z,yaw,t){
-    if(lastZone===zone && t-lastMix<.04)return;
-    lastMix=t;lastZone=zone;
-    const garden=zone==="grounds" || zone==="air";
-    const throughDoor=zone==="lobby"?Math.exp(-Math.hypot(z,pos.x*.45)*.76):0;
-    const open=garden?1:throughDoor*.46;
-    wind(garden ? .036 : .027*throughDoor,0,t);
-    const rightX=Math.cos(yaw),rightZ=-Math.sin(yaw);
-    function water(bed,x0,z0,level,spread){
-      const dx=x0-pos.x,dz=z0-z;
-      const r2=dx*dx+dz*dz+(pos.y||0)**2;
-      const bearing=(dx*rightX+dz*rightZ)/Math.sqrt(3+r2);
-      bed(open*level/(1+r2/(spread*spread)),.91*bearing,t);
+  // A missing clip must not block the other sources or retry every frame.
+  function recording(name){
+    if(!recordings.has(name)){
+      recordings.set(name,load(name).catch(()=>{
+        setTimeout(()=>recordings.delete(name),60000);
+        return null;
+      }));
     }
-    // Metres from the main threshold, matching water-features and the
-    // curved brook. The nearest length of stream moves with the listener.
-    water(jets,-7.27,8.62,.072,4.8);
-    water(fall,11.84,-27.02,.093,5.7);
-    const x=Math.max(13,Math.min(23,pos.x));
-    water(brook,x,-27+.88*Math.sin((x-18)*.52)+.39*Math.sin((x-18)*1.1),.066,3.6);
+    return recordings.get(name);
+  }
+  function channel(buffer,loop,when=0){
+    const src=ctx.createBufferSource(),amp=gain(0),pan=ctx.createStereoPanner();
+    src.buffer=buffer;src.loop=loop;
+    src.connect(amp).connect(pan).connect(master);
+    src.onended=()=>{src.disconnect();amp.disconnect();pan.disconnect();};
+    const start=Math.max(when,ctx.currentTime);
+    src.start(start,loop?Math.random()*buffer.duration:0);
+    let lastLevel,lastBearing;
+    return {src,start,mix(level,bearing){
+      if(lastLevel!==level)amp.gain.setTargetAtTime(level,ctx.currentTime,loop ? .35 : .025);
+      if(lastBearing!==bearing)pan.pan.setTargetAtTime(bearing,ctx.currentTime,.08);
+      lastLevel=level;lastBearing=bearing;
+    },stop(){
+      amp.gain.setTargetAtTime(0,ctx.currentTime,.014);
+      src.stop(ctx.currentTime+.085);
+    }};
+  }
+  const loops=new Map();
+  function bed(name,level,bearing=0){
+    let slot=loops.get(name);
+    if(!slot){
+      if(level<.002)return;
+      slot={};loops.set(name,slot);
+      recording(name).then(buffer=>{
+        if(loops.get(name)!==slot)return;
+        if(!buffer){
+          setTimeout(()=>{if(loops.get(name)===slot)loops.delete(name);},60000);
+          return;
+        }
+        slot.track=channel(buffer,true);
+        slot.track.mix(slot.level,slot.bearing);
+      });
+    }
+    slot.level=level;slot.bearing=bearing;
+    slot.track?.mix(level,bearing);
+  }
+
+  // Sample the original recording, before distance/volume changes, so
+  // the animal's pose follows syllables even when heard across the brook.
+  let voice,lastMix=-1;
+  const nextCall=[0,0,0];
+  let nearby=-1,nearSince=0;
+  function level(i){
+    if(!voice?.track || voice.id!==i)return 0;
+    const {src,start}=voice.track;
+    const samples=src.buffer.getChannelData(0),rate=src.buffer.sampleRate;
+    const cursor=Math.floor((ctx.currentTime-start)*rate);
+    let sum=0;
+    const count=Math.floor(rate*.048);
+    for(let k=Math.max(0,cursor-count);k<cursor && k<samples.length;k++)sum+=samples[k]*samples[k];
+    // Peak 48 ms RMS is about .23 for the cats and .39 for the owl.
+    return Math.min(1,Math.sqrt(sum/count)/(i===2 ? .39 : .23));
+  }
+  function cancel(){
+    voice?.track?.stop();
+    voice=null;
+  }
+  function call(id,explicit,distance=0){
+    if(voice?.id===id || !explicit && voice)return;
+    cancel();
+    const request=voice={id,at:ctx.currentTime};
+    nextCall[id]=ctx.currentTime+42+Math.random()*48;
+    recording(names[id]).then(buffer=>{
+      if(voice!==request)return;
+      if(!buffer || !view || !enabled || document.hidden || ctx.currentTime-request.at>7){
+        voice=null;return;
+      }
+      // Let a distant visitor catch up to the short meow during the
+      // approach. A nearby tap responds immediately.
+      const delay=Math.min(1.5,Math.max(0,distance-5.5)*.12);
+      request.track=channel(buffer,false,request.at+delay);
+      request.track.src.addEventListener("ended",()=>{if(voice===request)voice=null;});
+      listen();
+    });
+  }
+
+  // THREE camera right is (cos(yaw),0,-sin(yaw)) in world space.
+  function listen(chosen=-1){
+    const t=ctx.currentTime;
+    if(!view || (!voice && chosen<0 && t-lastMix<.06))return;
+    lastMix=t;
+    const {eye,yaw,night,actors}=view;
+    const rightX=Math.cos(yaw),rightZ=-Math.sin(yaw);
+    const pan=(dx,dz)=>.91*(dx*rightX+dz*rightZ)/Math.hypot(dx,dz,1.1);
+    const z=eye.z-entranceZ;
+    let nearest=0,power=0,direction=0;
+    function source(x0,y0,z0,spread){
+      const dx=x0-eye.x,dz=z0-z;
+      const r=Math.hypot(dx,y0-eye.y,dz);
+      const strength=Math.min(1,Math.max(0,(22-r)/6))/(1+(r/spread)**2);
+      // Sum the bearings by power so passing between two sources never
+      // flips the sound abruptly from the left ear to the right.
+      nearest=Math.max(nearest,strength);
+      power+=strength*strength;
+      direction+=pan(dx,dz)*strength*strength;
+    }
+    for(const [x0,z0] of habitats)source(x0,1.4,z0,5.6);
+    const field=.14+.46*nearest;
+    const bearing=.73*nearest*direction/Math.max(.001,power);
+    bed("day",field*Math.sqrt(1-night),bearing);
+    bed("night",field*Math.sqrt(night),bearing);
+
+    // A softly centred bed remains between plantings. Water itself recedes
+    // to silence as the walker leaves the fountain, waterfall or rill.
+    nearest=power=direction=0;
+    const x=Math.max(11.84,Math.min(26,eye.x));
+    source(x,-.28,-27+.88*Math.sin((x-18)*.52)+.39*Math.sin((x-18)*1.1),4.2);
+    source(11.84,.53,-27.02,4.8);
+    source(-7.27,.37,8.62,4.1);
+    bed("brook",.66*nearest,direction/Math.max(.001,power));
+
+    let closest=-1,range=Infinity;
+    for(let i=0;i<actors.length;i++){
+      const dx=actors[i].x-eye.x,dz=actors[i].z-eye.z;
+      const r=Math.hypot(dx,actors[i].y-eye.y,dz);
+      if(i===chosen)call(i,true,r);
+      if(voice?.id===i){
+        const level=(i===2 ? .69 : 1)/Math.hypot(1,r/(i===2 ? 3 : 2.3));
+        voice.track?.mix(level,pan(dx,dz));
+      }
+      if(i===2 && night<.42)continue;
+      if(r<range && r<(i===2?7:4.6)){closest=i;range=r;}
+    }
+    if(closest!==nearby){nearby=closest;nearSince=t;}
+    if(nearby>=0 && t-nearSince>2.1 && t>=nextCall[nearby])call(nearby,false);
+  }
+  function quiet(){
+    lastMix=-1;nearby=-1;
+    cancel();
+    for(const bed of loops.values())bed.track?.stop();
+    loops.clear();
   }
 
   function foot(surface,indoor,t){
@@ -103,25 +220,47 @@ function buildAudio(){
     }
   }
   function fade(){
-    master.gain.setTargetAtTime(enabled && !document.hidden ? .34 : 0,ctx.currentTime,.035);
+    master.gain.setTargetAtTime(enabled && !document.hidden ? .68*volume : 0,ctx.currentTime,.035);
   }
-  document.addEventListener("visibilitychange",fade);
-  return {ctx,fade,listen,foot};
+  return {ctx,fade,listen,foot,quiet,level};
+}
+
+export function ambientVolume(percent){
+  volume=Math.min(1,Math.max(0,percent/100));
+  audio?.fade();
+}
+export function leaveGarden(){
+  if(!view)return;
+  view=null;
+  audio?.quiet();
+}
+export function wildlifeSound(eye,yaw,night,actors,chosen=-1){
+  view={eye,yaw,night:Math.min(1,Math.max(0,night)),actors};
+  if(enabled && audio && !document.hidden)audio.listen(chosen);
+}
+export function wildlifeLevel(i){
+  return enabled && !document.hidden && audio ? audio.level(i) : 0;
 }
 
 export async function ambience(on){
   enabled=Boolean(on);
   previous=null;distance=0;
-  if(!enabled){
+  if(!enabled || document.hidden){
     if(!audio)return;
+    audio.quiet();
     audio.fade();
     await new Promise(done=>setTimeout(done,135));
-    if(!enabled)await audio.ctx.suspend();
+    if(!enabled || document.hidden)await audio.ctx.suspend();
     return;
   }
-  audio??=buildAudio();
+  if(!audio){
+    audio=buildAudio();
+    document.addEventListener("visibilitychange",()=>{
+      if(enabled)ambience(true).catch(()=>{});
+    });
+  }
   await audio.ctx.resume();
-  audio.fade();
+  if(enabled && !document.hidden){audio.fade();audio.listen();}
 }
 
 function groundMaterial(x,z){
@@ -135,9 +274,10 @@ function groundMaterial(x,z){
 }
 
 export function footsteps(pos,location,entrance=0,yaw=0,material="stone"){
+  if(location!=="grounds")leaveGarden();
+  entranceZ=entrance;
   if(!enabled || audio?.ctx.state!=="running" || document.hidden)return;
   const t=audio.ctx.currentTime,z=pos.z-entrance;
-  audio.listen(pos,location,z,yaw,t);
   if(previous && previous.location===location){
     const step=Math.hypot(previous.x-pos.x,previous.z-pos.z);
     // A jump to a viewpoint has no audible stride.

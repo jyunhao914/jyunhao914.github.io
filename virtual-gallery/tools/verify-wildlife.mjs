@@ -9,7 +9,10 @@ try{
     ...(mobile?devices["iPhone 13"]:{viewport:{width:1200,height:760}}),
     timezoneId:"Asia/Taipei"
   });
-  const errors=[];
+  const errors=[],sounds=new Set();
+  page.on("response",r=>{
+    if(r.ok() && r.url().includes("/sounds/"))sounds.add(new URL(r.url()).pathname.split("/").pop());
+  });
   page.setDefaultTimeout(23000);
   page.on("pageerror",e=>errors.push(e.message));
   page.on("console",m=>{
@@ -21,6 +24,8 @@ try{
     sessionStorage.setItem("museum.environment.v1",JSON.stringify({weather:"晴朗",season:"夏季"}));
     localStorage.setItem("virtual-gallery.visitor-controls",JSON.stringify({welcomed:true,controlsDelay:0,landmarks:false}));
     const T=await import(new URL("vendor/three.module.js",base));
+    const {wildlifeLevel}=await import(new URL("soundscape.js?v=glow129",base));
+    window.heard=[0,0,0];
     const after=T.Scene.prototype.onAfterRender;
     T.Scene.prototype.onAfterRender=function(r,s,c){
       after.apply(this,arguments);
@@ -31,6 +36,7 @@ try{
       const {clock,strength}=lights.material.uniforms;
       window.flashes={visible:lights.visible,time:clock.value,strength:strength.value};
       window.gardenCamera=c;
+      for(let i=0;i<3;i++)window.heard[i]=Math.max(window.heard[i],wildlifeLevel(i));
       const rect=r.domElement.getBoundingClientRect();
       window.gardenActors=group.children.map(animal=>{
         const pos=new T.Vector3();
@@ -49,7 +55,7 @@ try{
     };
   },base);
   const visit=async(view="")=>{
-    await page.goto(base+"?entry=grounds&v=owl127"+view,{waitUntil:"domcontentloaded"});
+    await page.goto(base+"?entry=grounds&v=glow129"+view,{waitUntil:"domcontentloaded"});
     await page.waitForFunction(()=>window.gardenActors?.length===3&&!document.querySelector(".garden-opening"));
   };
   const read=()=>page.evaluate(()=>window.gardenActors);
@@ -78,6 +84,18 @@ try{
   await shot("entrance");
   await tap(0);
   await shot("ginger");
+  await page.waitForFunction(()=>heard[0]>.05);
+  assert((await page.evaluate(()=>gardenEye[1]))<1);
+  const press=id=>mobile?page.locator(id).tap():page.locator(id).click();
+  await press("#lobbyDirectory");
+  await press("#nightWalk");
+  await page.waitForFunction(()=>gardenEye[0]>22 && flashes.visible && flashes.strength>.92);
+  await page.waitForTimeout(750);await shot("river");
+  assert(sounds.has("night.mp3") && sounds.has("brook.mp3"));
+  await press("#lobbyDirectory");
+  await press("#lobbyHome");
+  await page.waitForFunction(()=>!flashes.visible && gardenEye[2]>15);
+  assert(sounds.has("day.mp3"));
   await visit("&view=grove");
   const {xyz:[ox,oy,oz],dist}=(await read())[2];
   assert(ox>9 && ox<10 && oz>25.7 && oz<26.4 && oy>1.6 && oy<2 && dist<3 && dist>2);
@@ -87,6 +105,7 @@ try{
   await shot("grove");
   await tap(2);
   await shot("owl");
+  await page.waitForFunction(()=>heard[2]>.05);
   await visit("&view=grove&light=dusk");
   await page.waitForFunction(()=>window.flashes.visible && window.flashes.strength>.8);
   await page.waitForFunction(t=>window.flashes.time>t+.2,await page.evaluate(()=>window.flashes.time));
@@ -113,6 +132,8 @@ try{
   const [x,,z]=await page.evaluate(()=>window.gardenEye);
   assert(Math.abs(x-18)<1.05 && Math.abs(z+21.1)<3.55);
   await shot("silver");
+  await page.waitForFunction(()=>heard[1]>.05);
+  assert(sounds.has("ginger.mp3") && sounds.has("silver.mp3") && sounds.has("owl.mp3"));
   await page.emulateMedia({reducedMotion:"reduce"});
   await visit("&view=grove&light=dusk");
   const still=await read();

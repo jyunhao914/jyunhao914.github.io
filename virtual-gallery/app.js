@@ -1,9 +1,9 @@
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
-import {experience} from "./experience.js?v=estate119";
+import {experience} from "./experience.js?v=glow129";
 import {lobbyId} from "./lobby-walls.js?v=owl127";
 import {relatedSections,wing} from "./sections.js?v=studio85";
-import {lobbyMusic} from "./lobby-music.js?v=audio113";
-import {lobbyPage} from "./lobby-page.js?v=open128";
+import {lobbyMusic} from "./lobby-music.js?v=glow129";
+import {lobbyPage} from "./lobby-page.js?v=glow129";
 import {visitorGuide} from "./visitor-controls.js?v=owl127";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=walk120";
 
@@ -538,6 +538,7 @@ document.addEventListener("keydown", (e) => {
 });
 const embeddedPreview = new URLSearchParams(location.search).has("studio-preview") && parent !== window;
 const privatePreview = embeddedPreview || location.pathname.startsWith("/preview/");
+if(!privatePreview && !new URLSearchParams(location.search).has("studio-preview"))music.enableAmbience();
 const bindExperience=experience(()=>viewer,()=>shows,openRoom,menu,privatePreview);
 visit.addEventListener("showhud",()=>{if(!viewer?.touring)revealControls();});
 if(privatePreview || new URLSearchParams(location.search).has("studio-preview")){
@@ -634,7 +635,7 @@ let collectionReady=false;
 const doors=[];
 let incomingDoor;
 function loadRoomRenderer(show) {
-  return show?.id==="cinema"?import("./cinema.js?v=flora117"):import("./gallery.js?v=open128");
+  return show?.id==="cinema"?import("./cinema.js?v=flora117"):import("./gallery.js?v=glow129");
 }
 // Reuse a small public wall response only for its own directory revision.
 // A directory refresh creates new row objects, so stale arrivals cannot replace new shows.
@@ -710,7 +711,7 @@ function displayShow(show,room,work,catalogue) {
     $("shows").value=$("visitShows").value=String(shows.indexOf(show));
     draw();
   }
-  music.setRoom(show);
+  music.setRoom(show,!catalogue && show.id!=="cinema");
   if(room && show.works.some(a=>a.room===room))$("room").value=room;
   else $("room").selectedIndex=0;
   document.title=show.title+"｜虛擬策展工作室";
@@ -1095,6 +1096,6 @@ const guide=visitorGuide(()=>{
   return {zone:"catalogue"};
 },zone=>(zone==="room" ? $("startRoomTour") : $("museumTour")).click());
 applyRoute();
-const exteriorLink=!location.hash && ["air","ring","grove"].includes(launchQuery.get("view"));
+const exteriorLink=!location.hash && ["air","ring","grove","fireflies"].includes(launchQuery.get("view"));
 if(!invitedUrl && !privatePreview && !launchQuery.has("studio-preview") && location.hash!=="#cinema" && !exteriorLink)guide.welcome();
 openCollection();

@@ -1,5 +1,6 @@
-import {makeCat} from "./garden-cat.js?v=wildlife125";
-import {makeOwl} from "./garden-owl.js?v=owl127";
+import {wildlifeLevel} from "./soundscape.js?v=glow129";
+import {makeCat} from "./garden-cat.js?v=glow129";
+import {makeOwl} from "./garden-owl.js?v=glow129";
 
 // Walk each side of a path and round the ends, using the distance along
 // the curve (not a clock) to keep footfalls in step even as the cat slows.
@@ -45,11 +46,13 @@ function addContact(T,{root,paws},materials){
         return v*v*v;
       }
       void main(){
-        float shade=.32*falloff(contactXZ/vec2(.27,.47));
-        vec2 size=vec2(.052,.083);
+        float shade=.36*falloff(contactXZ/vec2(.29,.50));
+        vec2 size=vec2(.067,.088);
         for(int i=0;i<FEET;i++){
           vec3 foot=feet[i];
-          float contact=.69*(1.-smoothstep(.0,.037,foot.y));
+          float contact=.73*(1.-smoothstep(.0,.037,foot.y));
+          vec2 sole=contactXZ-foot.xz;
+          shade+=(1.-shade)*.58*contact*falloff(sole/vec2(.036,.051));
           shade+=(1.-shade)*contact*falloff((contactXZ-foot.xz)/size);
         }
         gl_FragColor=vec4(0.,0.,0.,shade);
@@ -66,7 +69,7 @@ export function gardenWildlife(T,garden,{materials,textures,pathCenter,lightFiel
   const colony=new T.Group();
   colony.name="garden-wildlife";
   garden.add(colony);
-  const animals=[],hits=[];
+  const animals=[],hits=[],voices=[];
   const focus=perch.clone().add(new T.Vector3(0,.186,garden.position.z));
   const hitMaterial=new T.MeshBasicMaterial({visible:false});
   materials.push(hitMaterial);
@@ -106,7 +109,10 @@ export function gardenWildlife(T,garden,{materials,textures,pathCenter,lightFiel
     }
     const hit=new T.Mesh(route?new T.BoxGeometry(.23,.39,.54):new T.BoxGeometry(.29,.39,.27),hitMaterial);
     hit.position.set(0,route ? .22 : .18,route ? .035 : 0);
-    hit.userData.animal=hits.length;
+    const id=hits.length;
+    hit.userData.animal=id;
+    const voice=new T.Vector3();
+    voices.push(voice);
     root.add(hit);hits.push(hit);
     lightField?.castMoving(root);
     if(route)route(root,0);
@@ -114,7 +120,10 @@ export function gardenWildlife(T,garden,{materials,textures,pathCenter,lightFiel
     let time=offset,distance=0,interest=0,speed=0,lastPose=-1;
     let pause=0,lookUp=0;
     function frame(eye,dt,still){
-      const dx=eye.x-root.position.x,dz=eye.z-garden.position.z-root.position.z;
+      // Use the animal, not the path centre, as the moving sound source.
+      voice.copy(root.position).add(garden.position);
+      voice.y+=route ? .31 : .235;
+      const dx=eye.x-voice.x,dz=eye.z-voice.z;
       const range=Math.hypot(dx,dz),view=Math.hypot(range,eye.y-root.position.y);
       root.visible=view<39;
       if(!root.visible)return;
@@ -143,7 +152,7 @@ export function gardenWildlife(T,garden,{materials,textures,pathCenter,lightFiel
       lookUp+=(elevation*watch-lookUp)*follow;
       // Pose distant animals less frequently, without slowing their paths.
       if(time-lastPose>=(view>19 ? .12 : view>9 ? .049 : 0)){
-        pose(time,distance,speed,interest,false,lookUp);
+        pose(time,distance,speed,interest,false,lookUp,wildlifeLevel(id));
         lastPose=time;
       }
     }
@@ -169,5 +178,5 @@ export function gardenWildlife(T,garden,{materials,textures,pathCenter,lightFiel
     camera.position.set(focus.x-.39,1.53,focus.z-2.03);
     camera.lookAt(focus.x,focus.y-.19,focus.z);
   }
-  return {frame,hits,groveView,nearGrove:eye=>eye.distanceToSquared(focus)<16,observe:i=>animals[i].observe()};
+  return {frame,hits,voices,groveView,nearGrove:eye=>eye.distanceToSquared(focus)<16,observe:i=>animals[i].observe()};
 }
