@@ -20,12 +20,12 @@ export function makeCat(T, { materials, textures, coat }) {
   const color = (hex) => new T.Color(hex);
   const white = color(0xffffff);
   const cream = color(0xf2e9d9),
-    fur = color(ginger ? 0xc18d5b : 0x8d857e);
-  const dark = color(ginger ? 0x914f28 : 0x353330),
+    fur = color(ginger ? 0xce925e : 0x938b7f);
+  const dark = color(ginger ? 0x894223 : 0x302e2a),
     chin = color(ginger ? 0xecc79a : 0xd3caba);
-  const lip = color(0x3a211e),
+  const lip = color(0x51362e),
     pupil = color(0x111516);
-  const pink = color(0xb67164);
+  const pink = color(0xb77e77);
   // A single tile of fine guard hairs, tangent to each body part.
   const grain = new Uint8Array(128 * 128 * 4);
   let seed = ginger ? 491 : 8617;
@@ -54,7 +54,7 @@ export function makeCat(T, { materials, textures, coat }) {
   map.needsUpdate = true;
   textures.push(map);
   const coatMat = new T.MeshStandardMaterial({ vertexColors: true, map, roughness: 0.96 });
-  const wet = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.33 });
+  const wet = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.39 });
   const glints = new T.MeshBasicMaterial({ color: 0xe1ebf1 });
   // Bake continuous mackerel stripes at fur resolution, independent of the
   // mesh tessellation. The two atlas halves are the trunk and head.
@@ -117,7 +117,7 @@ export function makeCat(T, { materials, textures, coat }) {
         y = random() * 768;
       const head = y >= 384;
       const length = 5 + random() * (head ? 12 : 9),
-        gain = (random() - 0.47) * 0.71;
+        gain = (random() - 0.45) * 0.83;
       const angle = head
         ? 0.96 * sin((x - 384) * 0.014) * (0.86 + 0.19 * sin(y * 0.07)) + 0.13 * (random() - 0.5)
         : 0.21 * cos(x * 0.019) + 0.49 * sin(x * 0.01) + 0.18 * (random() - 0.5);
@@ -249,7 +249,7 @@ export function makeCat(T, { materials, textures, coat }) {
   // Tapered, combed guard hairs share the coat atlas and the normal of
   // the skin underneath. A little lift breaks up the silhouette.
   function groom(g, head) {
-    const count = head ? 2640 : 4550;
+    const count = head ? 3370 : 5060;
     const { position, normal, uv } = g.attributes;
     const index = [...g.index.array],
       srcLength = index.length;
@@ -277,9 +277,9 @@ export function makeCat(T, { materials, textures, coat }) {
           .addScaledVector(temp.fromBufferAttribute(attr, c), y);
       blend(p, position);
       blend(n, normal).normalize();
-      const cheek = ramp((abs(p.x) - 25) / 21);
+      const cheek = ramp((abs(p.x) - 27) / 28);
       if (head && p.z > 37 && p.y < 18 && p.y > -19 && !cheek) continue;
-      const len = head ? 2.7 + 5 * cheek : 10;
+      const len = head ? 3.2 + 7 * cheek : 10 + 4 * ramp((155 - p.y) / 35);
       if (head) t.set(p.x * 0.018, 0.8 - 1.7 * cheek, -1);
       else t.set(0.004 * p.x, -0.62 + 0.35 * n.y, -1);
       t.addScaledVector(n, -t.dot(n)).normalize();
@@ -315,16 +315,16 @@ export function makeCat(T, { materials, textures, coat }) {
       [0, 221, -202, 0, 0],
       [0, 222, -192, 32, 49],
       [0, 224, -163, 60, 74],
-      [0, 220, -132, 71, 88],
-      [0, 224, -89, 61, 80],
-      [0, 225, -57, 57, 72],
-      [0, 216, -12, 64, 80],
+      [0, 222, -132, 74, 85],
+      [0, 223, -89, 66, 77],
+      [0, 220, -57, 61, 73],
+      [0, 217, -12, 64, 79],
       [0, 216, 36, 68, 84],
-      [0, 214, 84, 66, 87],
-      [0, 218, 126, 60, 89],
-      [0, 230, 156, 56, 85],
-      [0, 256, 185, 51, 66],
-      [0, 277, 204, 48, 62],
+      [0, 217, 84, 65, 91],
+      [0, 222, 126, 64, 92],
+      [0, 234, 156, 59, 89],
+      [0, 251, 181, 55, 78],
+      [0, 267, 202, 48, 63],
       [0, 284, 226, 38, 45],
       [0, 296, 243, 0, 0],
     ],
@@ -332,19 +332,27 @@ export function makeCat(T, { materials, textures, coat }) {
     3,
     (x, y, z, t, u, v) => {
       const back = v + 0.07 * sin(z * 0.12);
+      // Thin broken mackerel bars on the ginger, paired saddle swirls
+      // curling around a warm flank on the silver.
+      const flank = Math.hypot((z - 7) * .014, (v - .06) * .94);
+      const spiral = 1.61 * sin(4.3 * flank + 1.9 * v) + .86 * sin(7 * v + z * .025);
+      const ridge = ramp((v - .81) * 6) * ramp((.99 - v) * 21);
+      const guard = ramp((sin(.16 * z + v * 8 + sin(z*.067)) + .13) * 2.5);
       const line =
-        z * 0.209 + 0.77 * sin(z * 0.065 + v * 4) + 0.58 * sin(v * 6 + z * 0.03) - 2.1 * v + (x > 0 ? 0.8 : 0);
+        z * (ginger ? .186 : .156) + (ginger ? .73 : 1.23) * spiral + .48 * sin(z * .065 + v * 4) + 0.58 * sin(v * 6 + z * 0.03) - 2.1 * v + (x > 0 ? 0.8 : 0);
       const breakUp = sin(z * 0.069 + v * 9) * cos(v * 6 - z * 0.093);
       const stripe =
-        ramp((sin(line + 0.65 * breakUp + 0.87 * sin(z * 0.041 - v * 2)) + 0.41 * breakUp - 0.05) * 1.1) *
+        ramp((sin(line + 0.65 * breakUp + 0.87 * sin(z * 0.041 - v * 2)) + 0.41 * breakUp + .19 * sin(.13*z + 19*v) - 0.08) * 1.41) *
         (0.55 + 0.45 * ramp(0.62 + 0.6 * sin(z * 0.091 - v * 5))) *
         ramp((back + 0.58 + 0.26 * sin(z * 0.1)) * 2) *
         (0.58 + 0.42 * ramp((94 - abs(z)) / 50 + max(v, 0)));
       return fur
         .clone()
         .lerp(chin, ramp(0.38 - v) * 0.55)
-        .lerp(dark, max(stripe * 0.98, ramp((back - 0.76) * 4) * 0.71))
-        .lerp(cream, ramp((-v - 0.48) * 2.1 + ramp((z - 117) / 63) * 0.63));
+        .lerp(dark, max(stripe * .99, .68 * ridge, ramp((back - .83) * 6) * .82))
+        .lerp(chin,.28*guard*ramp((.35-v)*1.7))
+        .lerp(cream, ramp((-v - .58 + .09*sin(z*.057 + x*.08)) * 2.3 + ramp((z - 106) / 80) * .56))
+        .multiplyScalar(1 - .26*ramp((210-y)/72) - .31*ramp((z-164)/47)*ramp((y-207)/58));
     },
     false,
     5,
@@ -393,13 +401,13 @@ export function makeCat(T, { materials, textures, coat }) {
     // width, rear and front of skull at 10 mm intervals
     [0, -12, -12],
     [33, -43, 28],
-    [49, -54, 42],
-    [55, -58, 49],
+    [51, -54, 43],
+    [57, -58, 49],
     [59, -60, 52],
     [61, -58, 56],
-    [64, -54, 58],
-    [60, -49, 62],
-    [49, -36, 66],
+    [65, -56, 58],
+    [63, -50, 61],
+    [51, -36, 65],
     [36, -17, 62],
     [20, 13, 56],
     [0, 32, 32],
@@ -425,7 +433,7 @@ export function makeCat(T, { materials, textures, coat }) {
     const pad = bell((ax - 13) / 14, (y + 24) / 13);
     const cheek = bell((ax - 36) / 17, (y + 9) / 13);
     const bridge = bell(x / 12, (y + 10) / 20);
-    return z + v * (5 * bridge + 13 * pad + 5 * cheek - 1.3 * socket - 2.6 * bell(x / 4, (y + 29) / 7));
+    return z + v * (6 * bridge + 14.3 * pad + 6.1 * cheek - 1.3 * socket - 2.6 * bell(x / 4, (y + 29) / 7));
   }
   function frontZ(x, y) {
     return skin(x, y, Math.sqrt(max(0, 1 - (x / facialProfile(y, 0)) ** 2)));
@@ -439,7 +447,11 @@ export function makeCat(T, { materials, textures, coat }) {
     const ax = abs(x),
       r = ramp((z - 9) / 30);
     const a = ax + 0.8 * sin(0.52 * y + 0.3 * x) + 0.39 * sin(0.48 * z);
-    const crown = cos(0.37 * a - 0.11 * y + 0.47 * sin(y * 0.3) + 0.33 * sin(x * 0.38));
+    const crown = cos(.352 * a - .079 * y + .32 * sin(y * .2) + .32 * sin(x * .38)
+      + .06 * (x > 0 ? 1 : -1)*y);
+    const bridge = bell((a - 4 - .27 * (y - 22)) / 2.6, (y - 25) / 11);
+    const browHook = bell((a - 9 + .21*(y-25)) / 2.5,(y-22)/6);
+    const blaze = bell((x + 1.4 * sin(y * .14)) / (6.4+.03*(y+6)**2), (y+9)/20);
     const brow = bell((a - 22) / 18, (y - 17) / 6);
     const orbit = bell((ax - 23) / 18, (y - 6) / 14);
     const tear = bell((ax - 12 + y * 0.27) / 2.1, (y + 3) / 10);
@@ -447,21 +459,23 @@ export function makeCat(T, { materials, textures, coat }) {
     const temple = bell((ax - 40) / 11, (y - 10 - 0.49 * (ax - 35)) / 2.5);
     const flare = bell((ax - 29) / 19, (y - 16 - 0.23 * (ax - 25)) / 4);
     const whisker = ramp((-y - 8) / 13) * ramp((34 - ax) / 15);
-    const cheek = cos(0.4 * y - 0.17 * z + 0.65 * sin(0.3 * y));
+    const cheek = cos(.33 * y - .132 * z + .58 * sin(.23 * y) + .04 * a + .67*sin(.121*z) + .33*sin(.31*x));
     const m = max(
-      ramp((crown + 0.04) * 1.3) * ramp((y - 10 + 0.18 * ax) / 14),
-      ramp((cheek + 0.03) * 1.44) * ramp((ax - 27) / 13) * ramp((16 - y) / 16),
+      ramp((crown -.05) * 1.44) * ramp((y - 19 + .14 * ax) / 18),
+      bridge, .82 * browHook,
+      ramp((cheek + .17 * cos(.19*x) - .1) * 1.22) * ramp((ax - 27) / 13) * ramp((16 - y) / 16),
       r * bell((a - 13 + 0.23 * y) / 3, (y - 14) / 10),
       0.83 * r * bell((y - 10 + 0.11 * (a - 34)) / 2.5, (a - 37) / 12),
       0.72 * r * bell((y + 3 - 0.21 * (a - 29)) / 2, (a - 31) / 10),
     );
     return fur
       .clone()
-      .lerp(chin, r * (0.36 + 0.48 * brow))
+      .lerp(chin, r * (0.36 + 0.32 * brow))
       .lerp(cream, r * (0.71 * brow + 0.86 * lid))
-      .lerp(dark, 0.91 * m)
-      .lerp(lip, min(0.95, 1.48 * r * orbit + 0.84 * tear + 0.65 * temple))
-      .lerp(cream, r * (0.79 * lid + 0.52 * flare))
+      .lerp(dark, .89 * m)
+      .lerp(cream, r * blaze * (ginger ? .51 : .15))
+      .lerp(lip, min(0.95, 1.12 * r * orbit + .77 * tear + 0.65 * temple))
+      .lerp(cream, r * (.79 * lid + .62 * flare))
       .lerp(cream, max(whisker * r, ramp((-y - 24) / 19)))
       .multiplyScalar(1 - 0.32 * r * bell(ax / 11, (y + 23) / 8) - 0.24 * ramp((-y - 36) / 13));
   }
@@ -477,7 +491,7 @@ export function makeCat(T, { materials, textures, coat }) {
   // between them exposes a little of the tongue during a call.
   const mouth = part(face),
     tongue = color(0xa85a56);
-  const mouthLine = (x) => -34 - 0.39 * abs(x) + 8 * (x / 18) ** 2;
+  const mouthLine = (x) => -34 - .45 * abs(x) + 6.6 * (x / 18) ** 2;
   mouth.rings(
     10,
     32,
@@ -520,14 +534,14 @@ export function makeCat(T, { materials, textures, coat }) {
   for (const s of [-1, 1]) {
     const ear = part(face);
     ear.rings(
-      15,
+      18,
       24,
       (t, u, v) => {
-        const w = (1 - t) ** 0.68;
+        const w = (1 - t) ** .61;
         const curl = max(0, -v);
         return [
           s * (16 * t + 5 * sin(t * PI)) + u * 28 * w,
-          68 * t + u * s * 3 * w,
+          64 * t + u * s * 4 * w,
           -4 * t + 8 * sin(t * PI) - 22 * v * w - 16 * w * curl ** 5 - 11 * s * u * w,
         ];
       },
@@ -537,10 +551,10 @@ export function makeCat(T, { materials, textures, coat }) {
           .clone()
           .lerp(dark, ramp(t) * 0.7)
           .lerp(cream, ramp((-v - 0.22) * 4) * 0.57);
-        return shell.lerp(pink.clone().lerp(lip, (1 - t) * 0.88), lining);
+        return shell.lerp(pink.clone().lerp(lip, (1 - t) * .94).lerp(chin,.15*ramp((t-.63)*6)), lining);
       },
     );
-    for (let i = 0; i < 29; i++) {
+    for (let i = 0; i < 53; i++) {
       const a = 0.24 + 0.48 * random(),
         w = (1 - a) ** 0.68;
       const x = s * (16 * a + 5 * sin(a * PI)) + (i % 2 ? 1 : -1) * 19 * w;
@@ -551,7 +565,7 @@ export function makeCat(T, { materials, textures, coat }) {
         3,
         (t, u, v) => [
           x + t * (i % 2 ? -1 : 1) * length + u * 0.36 * (1 - t),
-          a * 68 + t * length * (0.46 + 0.35 * sin(i * 38)),
+          a * 64 + t * length * (0.46 + 0.35 * sin(i * 38)),
           z + 4 * t + v * 0.36 * (1 - t),
         ],
         chin,
@@ -562,29 +576,29 @@ export function makeCat(T, { materials, textures, coat }) {
     ears.push(pinna);
 
     // Almond shaped eyelids, radial flecks in the iris and a dark limbus.
-    const green = color(ginger ? 0x879562 : 0x9b8746),
-      amber = color(ginger ? 0xafa565 : 0xd8ac56);
+    const green = color(ginger ? 0x89a27a : 0x9c8a54),
+      amber = color(ginger ? 0xc7bd72 : 0xdbc17d);
     const rim = color(0x2e231d),
       sky = color(0x929fab);
     iris.rings(
-      14,
-      40,
+      19,
+      64,
       (t, u, v) => {
         const r = 1 - t,
-          x = 23 * s + 12.2 * u * r;
-        const y = 8.5 * v * r * (1 - 0.48 * (u * r) ** 2) + 2.53 * s * u * r;
-        return [x, y, frontZ(x, 6 + y) + 0.96 + 4.86 * (1 - r * r)];
+          x = 23 * s + 11.1 * u * r;
+        const y = (v > 0 ? 7.5 : 8.4) * v * r * (1 - .38 * (u * r) ** 2) + 1.92 * s * u * r;
+        return [x, y, frontZ(x, 6 + y) + 0.96 + 4.48 * (1 - r * r)];
       },
       (x, y, z, t, u, v) => {
         const r = 1 - t;
-        const streak = 0.52 + 0.27 * sin(41 * u + 14 * v) + 0.18 * sin(34 * v);
+        const streak = .5 + .34 * sin(71 * u + 23 * v) + .15 * sin(24 * v + 9 * r);
         const stone = green.clone().lerp(amber, streak * ramp((0.89 - r) * 2.8));
-        stone.multiplyScalar(0.9 + 0.24 * streak - 0.74 * ramp((y + 3) / 12));
-        const slit = ramp((1.1 - Math.hypot((x - 22 * s) / 4.36, y / 8.45)) * 5);
+        stone.multiplyScalar(.67 + .41 * streak - .67 * ramp((y + 2) / 10.5));
+        const slit = ramp((1.05 - Math.hypot((x - 22.3 * s) / (ginger ? 3.1 : 3.45), y / 8.1)) * 5);
         const reflection = ramp((y - 1.23 - 0.62 * sin(x * 0.68)) / 2.1) * ramp((0.93 - r) * 4.2);
         return stone
-          .lerp(pupil, max(ramp((r - 0.79) * 6.8), slit))
-          .lerp(sky, 0.14 * reflection)
+          .lerp(pupil, max(ramp((r - .71) * 4.3), slit))
+          .lerp(sky, 0.21 * reflection)
           .lerp(rim, ramp((r - 0.93) * 15));
       },
     );
@@ -594,8 +608,8 @@ export function makeCat(T, { materials, textures, coat }) {
       40,
       (t, u, v) => {
         const r = 1.085 - 0.158 * t,
-          x = 23 * s + 12.2 * u * r;
-        const y = 6 + 8.5 * v * r * (1 - 0.48 * u * u) + 2.53 * s * u * r;
+          x = 23 * s + 11.1 * u * r;
+        const y = 6 + (v > 0 ? 7.5 : 8.4) * v * r * (1 - .38 * u * u) + 1.92 * s * u * r;
         return [x, y - 6, frontZ(x, y) - 0.35 + 1.61 * sin(t * 2.23)];
       },
       (x, y, z, t, u, v) => {
@@ -604,24 +618,24 @@ export function makeCat(T, { materials, textures, coat }) {
       },
     );
     for (const [dx, y, r] of [
-      [-2.7, 2.9, 1.12],
+      [-2.75, 3.05, .92],
       [0.4, 3.2, 0.38],
     ]) {
       const x = 23 * s + dx;
-      light.oval(x, y, frontZ(x, y + 6) + 5.14, r, 0.71 * r, 0.5, cream, 0, 8);
+      light.oval(x, y, frontZ(x, y + 6) + 4.68, r, 0.71 * r, 0.5, cream, 0, 8);
     }
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 12; i++) {
       const x = s * (10 + (i % 3) * 5 + random() * 3),
         y = -21 - i * 0.94 + random() * 1.6;
-      const length = 45 + random() * 34;
-      skull.oval(x, y, frontZ(x, y), 0.49, 0.47, 0.52, dark, 0, 6);
+      const length = 35 + random() * 42;
+      skull.oval(x, y, frontZ(x, y), .45, .42, .46, dark, 0, 6);
       skull.rings(
         6,
         4,
         (t, u, v) => [
           x + s * t * length,
-          y - (i - 5) * 3.24 * t - 11 * t * t + u * 0.35 * (1 - t),
-          frontZ(x, y) + 10 * t - (20 + i * 1.9) * t * t + v * 0.35 * (1 - t) * s,
+          y - (i - 5) * 3.36 * t - 15 * t * t + u * .27 * (1 - t),
+          frontZ(x, y) + 10 * t - (20 + i * 1.9) * t * t + v * .27 * (1 - t) * s,
         ],
         cream,
       );
@@ -646,7 +660,7 @@ export function makeCat(T, { materials, textures, coat }) {
       (t, u, v) => {
         const x = s * 18 * t,
           y = mouthLine(x);
-        return [x, y + u * 0.45 * (1 - t), frontZ(x, y) + 0.22 + v * s * 0.56 * (1 - t)];
+        return [x, y + u * 0.34 * (1 - t), frontZ(x, y) + 0.22 + v * s * 0.56 * (1 - t)];
       },
       lip,
     );
@@ -665,13 +679,13 @@ export function makeCat(T, { materials, textures, coat }) {
     (x, y) => pink.clone().lerp(lip, 0.52 * ramp((-y - 16) / 6)),
     true,
   );
-  for (const s of [-1, 1]) detail.oval(s * 5.5, -17.5, 77.2, 2.1, 1.03, 1, lip, s * 0.53, 10);
+  for (const s of [-1, 1]) detail.oval(s * 5.4, -17.8, 77.28, 1.93, .86, .88, lip, s * .66, 12);
   detail.rings(
     10,
     6,
     (t, u, v) => {
       const y = -22 - 12.4 * t;
-      return [u * 0.48, y, frontZ(0, y) + 0.33 + v * 0.59];
+      return [u * .36, y, frontZ(0, y) + .21 + v * .47];
     },
     lip,
   );
@@ -691,22 +705,22 @@ export function makeCat(T, { materials, textures, coat }) {
       leg.loft(
         fore
           ? [
-              [0, 301, -12, 0, 0],
-              [0, 274, -9, 14, 25],
-              [0, 225, -9, 19, 39],
+              [0, 254, -12, 0, 0],
+              [0, 235, -9, 11, 18],
+              [0, 210, -9, 17, 32],
               [0, 182, -11, 25, 34],
-              [0, 143, -21, 21, 24],
-              [0, 109, -10, 16, 19],
-              [0, 60, 1, 15, 16],
+              [0, 143, -16, 22, 26],
+              [0, 109, -9, 17, 20],
+              [0, 60, -1, 15, 16],
               [0, 31, 2, 14, 15],
               [0, 15, 7, 13, 15],
               [0, 8, 8, 0, 0],
             ]
           : [
-              [0, 284, 0, 0, 0],
-              [0, 262, 0, 24, 43],
-              [0, 210, 4, 30, 55],
-              [0, 164, 17, 29, 49],
+              [0, 256, 0, 0, 0],
+              [0, 227, 0, 17, 34],
+              [0, 203, 4, 26, 50],
+              [0, 164, 12, 28, 45],
               [0, 136, 17, 26, 37],
               [0, 109, -2, 21, 33],
               [0, 80, -22, 16, 21],
@@ -723,18 +737,23 @@ export function makeCat(T, { materials, textures, coat }) {
           );
           return fur
             .clone()
-            .lerp(dark, stripe * ramp((y - 45) / 42) * (0.71 - 0.43 * ramp((y - 107) / 84)))
+            .lerp(dark, stripe * ramp((y - 45) / 42) * (.86 - .33 * ramp((y - 107) / 84)))
             .lerp(
               cream,
-              ramp(((ginger ? 53 : 44) - y + z * 0.29 + side * 5 + sin(x * 0.21 - z * 0.1) * 4) / 20),
-            );
+              ramp(((ginger ? 53 : 44) - y + z * 0.29 + side * 5 + sin(x * .21 - z * .1) * 6) / 22),
+            )
+            .multiplyScalar(1 - .26*ramp((170-y)/30)*ramp((y-68)/59) - .26*ramp((8-y)/9));
         },
         true,
         2,
         4,
       );
-      leg.oval(0, 14, 13, 17, 14, 25, cream, 0, 16);
-      for (let j = -1; j <= 1; j++) leg.oval(j * 10, 10, 30 - abs(j) * 3, 8, 9.8, 13, cream, 0, 10);
+      const pawCoat = (x,y,z) => cream.clone().lerp(chin, .17 + .14*sin(z*.33))
+        .multiplyScalar(.46+.54*ramp(y/13));
+      leg.oval(0, 13.2, 13, 17.6, 13.5, 25, pawCoat, 0, 16);
+      for (let j = -1.5; j <= 1.5; j++) {
+        leg.oval(j*8.25, 9, 32 - abs(j)*3.9, 6.8, 9.2, 12, pawCoat, 0, 10);
+      }
       const m = leg.mesh(fore ? "front paw" : "hind paw");
       m.position.set(side * (fore ? 33 : 39), 0, fore ? 128 : -136);
       const g = m.geometry,
@@ -757,11 +776,11 @@ export function makeCat(T, { materials, textures, coat }) {
           swing = clamp((q - 0.56) / 0.44);
         const lift = sin(swing * PI) ** 2 * walking;
         const reach = (q < 0.56 ? 0.28 - q : 0.56 * ramp(swing) - 0.28) * 402 * walking;
-        const bend = lift * (fore ? -18 : 28);
-        const rise = lift * (fore ? 42 : 37);
+        const bend = lift * (fore ? -15 : 24);
+        const rise = lift * (fore ? 33 : 31);
         const tilt = (fore ? 1 : 0.54) * lift * (0.23 + 0.46 * cos(swing * PI));
-        const shift = -side * (fore ? 8 : 4) * walking;
-        const idle = (1 - walking) * side * (fore ? 15 : -19);
+        const shift = -side * (fore ? 7 : 5) * walking;
+        const idle = (1 - walking) * side * (fore ? 17 : -19);
         const balance = fore ? spine[0] * 5 : spine[1] * 6;
         paw.set(m.position.x + shift, rise, m.position.z + reach + 15 + idle).multiplyScalar(0.001);
         for (let i = 1; i < raw.length; i += 3) {
@@ -787,7 +806,8 @@ export function makeCat(T, { materials, textures, coat }) {
     segments,
     sides,
     (t, u, v) => {
-      const r = (18 - 5.8 * t) * Math.sqrt(clamp((1 - t) * 23));
+      const tuft = .64*sin(94*t + 8*u) + .42*sin(66*t - 7*v);
+      const r = (20 - 5.4*t + tuft) * Math.sqrt(clamp((1 - t) * 16));
       return [u * r, v * r, -t * 393];
     },
     (x, y, z, t, u, v) => {
@@ -797,6 +817,7 @@ export function makeCat(T, { materials, textures, coat }) {
         .lerp(chin, 0.28 * ramp(v))
         .lerp(dark, max(0.26 + 0.53 * ramp((band - 0.19) * 1.42), ramp((t - 0.89) * 15)));
     },
+    2, 5,
   );
   const tail = tailPart.mesh("tail");
   tail.position.set(0, 264, -169);
@@ -809,7 +830,7 @@ export function makeCat(T, { materials, textures, coat }) {
     let x = 0,
       y = 0,
       z = 0;
-    const curl = 0.57 + 0.2 * sin(0.42 * time) + 0.37 * attention - 0.41 * walking;
+    const curl = .6 + .25 * sin(.55 * time) + .3 * attention - .38 * walking;
     tail.position.x = spine[1] * 6;
     for (let i = 0; i <= segments; i++) {
       const t = i / segments;
@@ -818,10 +839,11 @@ export function makeCat(T, { materials, textures, coat }) {
         curl * 0.63 +
         ramp(t * 3.7) * (0.88 * curl - 0.76) +
         0.17 * sin(time * 1.55 - t * 4.6) +
-        ramp((t - 0.55) * 2.22) * (1.18 + 0.42 * sin(time * 1.1));
+        ramp((t - 0.55) * 2.22) * (1.36 + 0.36 * sin(time * 1.1));
       const yaw =
-        t * (0.72 * sin(time * 1.41 - t * 2.55) + 0.27 * sin(time * 2.52 - t * 5)) +
-        0.09 * sin(time * 1.33 - t * 0.7);
+        t * (.52 * sin(time * 1.05 - t * 2.55) + 0.27 * sin(time * 2.52 - t * 5)) +
+        0.09 * sin(time * 1.33 - t * 0.7)
+        + .42 * ramp((t-.66)/.34) * ramp(1-abs(time%6.4-2.8)/.81) * sin(time*9.21 - 3*t);
       const a = cos(pitch),
         b = sin(pitch),
         c = cos(yaw),
@@ -858,16 +880,16 @@ export function makeCat(T, { materials, textures, coat }) {
     vocalMouth.visible = voice > 0.016;
     mouthPosition[0] = voice;
     body.position.y = bob;
-    body.rotation.z = 0.012 * sin(t * 1.2) + 0.009 * spine[0];
+    body.rotation.z = .016 * sin(t * 1.2) + .011 * spine[0];
     face.position.set(
       3 * walking * sin(step),
       309 - 13 * walking - bob * 0.68 + 3.2 * sin(t * 1.83) + attention * 5,
-      217 + walking * 11,
+      214 + walking * 8,
     );
     face.rotation.set(
       -0.014 + 0.051 * sin(t * 1.88) + 0.086 * walking - lookUp * 0.98 - voice * 0.068,
-      interest * 0.83 + 0.109 * sin(t * 1.15) * (1 - attention * 0.75),
-      0.032 * sin(t * 1.54) - 0.038 * interest,
+      interest * 0.83 + .12 * sin(t * 1.03) * (1 - attention * 0.75),
+      0.029 * sin(t * 1.54) - .061 * interest + .064 * ramp(1-abs((t%11)-6.9)/.91),
       "YXZ",
     );
     for (const [i, ear] of ears.entries()) {
@@ -878,8 +900,10 @@ export function makeCat(T, { materials, textures, coat }) {
       ear.rotation.x = -0.055 + 0.064 * sin(t * 2.1 + i) + lookUp * 0.35 - 0.18 * twitch;
       ear.rotation.z = -side * (0.097 + 0.048 * sin(t * 1.16 + i) + 0.23 * twitch);
     }
-    const blink = (t + (ginger ? 1 : 2) + 0.27 * sin(0.91 * t)) % 5.19;
-    eyes.scale.y = (1 - 0.95 * ramp(1 - abs(blink - 0.14) / 0.137)) * (1 - 0.076 * voice);
+    const blink = (t + (ginger ? 1 : 2) + .31 * sin(.91 * t)) % 5.19;
+    const squint = ramp(1 - abs(blink - 3.42) / .68);
+    const lid = ramp(1 - abs(blink - .19) / (blink < .19 ? .12 : .21));
+    eyes.scale.y = (1 - .94 * lid) * (1 - .16 * squint - .076 * voice);
     if (still && resting) return;
     resting = still;
     for (const animate of legs) animate(phase, walking, bob);

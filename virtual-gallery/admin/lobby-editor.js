@@ -1,6 +1,6 @@
 import * as T from "../vendor/three.module.js";
 import {mountCorner} from "../mount-render.js?v=estate119";
-import {createLobby} from "../lobby.js?v=threshold130";
+import {createLobby} from "../lobby.js?v=habitat131";
 import {wallPoint,wallByName} from "../lobby-walls.js?v=owl127";
 import {corridor} from "../lobby-corridor.js?v=owl127";
 import {stairs} from "../lobby-stairs.js?v=lighting121";

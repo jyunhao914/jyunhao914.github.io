@@ -1,6 +1,6 @@
 import {wildlifeLevel} from "./soundscape.js?v=threshold130";
-import {makeCat} from "./garden-cat.js?v=glow129";
-import {makeOwl} from "./garden-owl.js?v=glow129";
+import {makeCat} from "./garden-cat.js?v=habitat131";
+import {makeOwl} from "./garden-owl.js?v=habitat131";
 
 // Walk each side of a path and round the ends, using the distance along
 // the curve (not a clock) to keep footfalls in step even as the cat slows.

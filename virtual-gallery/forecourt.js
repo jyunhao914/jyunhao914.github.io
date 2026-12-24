@@ -101,7 +101,10 @@ function shootAtlas(T,rand){
         ctx.beginPath();ctx.moveTo(x-w,253);
         ctx.bezierCurveTo(x-w*1.45,162,elbow-w,h,u,y);
         ctx.bezierCurveTo(elbow+w,h+2,x+w,169,x+w,253);
-        ctx.fillStyle=gray(l);ctx.fill();
+        const rib=ctx.createLinearGradient(x,252,u,y);
+        rib.addColorStop(0,gray(.41*l));rib.addColorStop(.63,gray(.88*l));
+        rib.addColorStop(1,gray(Math.min(255,1.22*l)));
+        ctx.fillStyle=rib;ctx.fill();
         if(rush){
           ctx.beginPath();ctx.moveTo(x,253);
           ctx.bezierCurveTo(x,162,elbow,h,u,y);
@@ -113,22 +116,27 @@ function shootAtlas(T,rand){
       // Seed heads, flat umbels and flower spikes. Tint the florets with the
       // specimen's colour, keeping the narrow stems dull green.
       const umbel=tile===7,spike=tile===8;
-      line(128,253,128,umbel?52:12,11,"#2a4920");
+      line(128,253,128,umbel?52:12,6,"#476638");
       for(let j=0;j<(spike?37:81);j++){
         const t=rand(),side=j%2?1:-1;
         const u=128+side*(umbel?102:t*(spike?57:83))*Math.sqrt(rand());
         const v=umbel?11+rand()*19+(u-128)**2*.0017:10+91*t;
         if(umbel||spike){
           line(128,umbel?55:v+6,u,v,1,umbel?"#698456":"#b7b7b7");
-          ctx.fillStyle=gray(70+rand()*166);
-          ctx.beginPath();ctx.ellipse(u,v,spike?12:7,spike?5:4,side*-.28,0,Math.PI*2);ctx.fill();
+          const luminance=101+rand()*149;
+          for(let k=0;k<5;k++){
+            const a=j*.91+k*1.257;
+            ctx.fillStyle=gray(luminance*(.81+.19*Math.sin(a)));
+            ctx.beginPath();ctx.ellipse(u+Math.cos(a)*4,v+Math.sin(a)*2.4,spike?6:4,2.7,a,0,Math.PI*2);ctx.fill();
+          }
+          ctx.fillStyle="#bf9543";ctx.fillRect(u-1,v-1,2.5,2.5);
         }else line(128,v+22,u,v,1.7+rand()*2,gray(88+149*rand()));
       }
     }
     ctx.restore();
   }
   const tex=new T.CanvasTexture(canvas);
-  tex.anisotropy=2;
+  tex.anisotropy=3;
   return tex;
 }
 
@@ -150,7 +158,9 @@ function understory(T,atlas,daylight,parkShadows){
       vec3 hue=gardenLeaf/max(.06,dot(gardenLeaf,vec3(.21,.72,.07)));
       vec3 pigment=mix(color,hue*dot(color,vec3(.21,.72,.07)),.29*step(.25,uv.y));
       pigment=mix(pigment,vec3(.61,.65,.62),gardenWeather.z*.55*normal.y);
-      float transmission=pow(max(.0,dot(normal,-gardenRay)),2.)*.29;
+      vec3 eye=normalize(cameraPosition-(modelMatrix*vec4(position,1.)).xyz);
+      float through=pow(max(0.,dot(-eye,gardenRay)),4.);
+      float transmission=pow(max(.0,dot(normal,-gardenRay)),2.)*(.21+.61*through);
       float sun=.26+.97*max(.0,dot(normal,gardenRay))+transmission;
       vec3 sky=mix(vec3(.74,.79,.88),gardenSky,.36)*gardenAmbient;
       vec3 rim=gardenSun*gardenSunPower*sun*(1.-.85*field.g);
@@ -159,6 +169,9 @@ function understory(T,atlas,daylight,parkShadows){
       bounce+=vec3(.073,.107,.13)*gardenAmbient*(.7+.3*normal.y);
       vec3 spill=vec3(1.,.67,.34)*gardenNight*(.08+1.52*field.b);
       float moon=normal.y*gardenNight*(1.-field.b)*(.58+.21*sun);
+      float exposed=.5+.5*sin(dot(position,vec3(6.9,5.64,-4.28)))*cos(dot(position,vec3(5.4,-4.73,8.14)));
+      rim*=mix(vec3(.58,.71,.84),vec3(1.18,1.12,.91),exposed);
+      rim+=gardenSun*vec3(1.6,1.19,.54)*gardenSunPower*through*(1.-field.r)*(.19+.67*exposed);
       vColor.rgb=pigment*(bounce+rim+spill)+moon*vec3(.009,.024,.036);
     `);
     // Preserve pigment at the translucent margins of small, mipmapped leaves.
@@ -229,7 +242,7 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
     }
     return true;
   }
-  const shrubs=[0x617b43,0x56724d,0x6e8641,0x93a455,0x728843,0x486850];
+  const shrubs=[0x5e7f43,0x507858,0x7c9543,0x93a455,0x617535,0x426850];
   function shrub(x,z,h,shade,far){
     const width=h*(.63+.36*rand()),y=ground(x,z);
     if(y<-.16 || !soil(x,z,width))return;
@@ -240,36 +253,70 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
     const count=far?8:17;
     for(let i=0;i<count;i++){
       const t=i/count,a=phase+i*2.4+rand()*.8;
-      const r=width*sqrt(1-t*t)*(.8+.29*rand())*(1+.09*cos(a-phase));
+      const r=width*sqrt(1-t*t)*(.72+.46*rand())*(1+.21*cos(a-phase));
       const top=h*(.24+.6*t**.73)*(.82+.28*rand())*(1+.14*sin(phase+a));
-      const span=(far?.83:.56)*width*(1.03-.33*t);
+      const span=(far?.83:.49)*width*(1.03-.33*t);
       shoot(p,x,y-.11,z,a,r,top+.1,span,h*(.14+.17*rand()),type,shrubs[shade],(.6+.68*rand())*(.61+.64*t),far && i%3!==0);
     }
     roots.push([x,z,width*1.52,h*.81]);
   }
-  // Fronds droop at the tips. The shorter leaves below them make a dark
-  // contact layer, with grasses and flowering stems emerging above the mat.
+  // A few individual ribbon blades escape from the edges of the low
+  // rosettes. Their rolled tips hang at different angles to the wind.
+  function bladeFan(p,x,y,z,phase,h){
+    const n=mobile?4:6,steps=mobile?4:6;
+    for(let i=0;i<n;i++){
+      const a=phase+i*2.4,s=sin(a),c=cos(a);
+      const arch=h*(.36+.175*cos(4*a));
+      const rise=h*(.36+.26*sin(a*7)),reach=h*(.42+.63*arch/h);
+      const width=.006+.003*sin(a*18),twist=.69*sin(phase+3*a);
+      const base=p.bend.length;
+      for(let j=0;j<=steps;j++){
+        const t=j/steps,tip=t*t;
+        const X=x+c*reach*(.13+.87*tip),Z=z+s*reach*(.13+.87*tip);
+        const Y=y-.012+rise*t+4*arch*t*(1-t);
+        const A=a+twist*tip,v=width*(1.-tip*.98),tone=(.41+.93*t)*(.93+.39*sin(a));
+        const lean=rise+4*arch*(1-2*t),run=reach*(.02+1.74*t),length=Math.hypot(lean,run);
+        for(let k=-1;k<=1;k+=2){
+          p.positions.push(X+k*v*sin(A),Y+k*v*twist,Z-k*v*cos(A));
+          p.uv.push((1.5+.47*k)/3,(3.02+.96*t)/4);
+          p.colour.push(.23*tone,.34*tone,.097*tone);
+          p.normals.push(-c*lean/length,run/length,-s*lean/length);
+          p.bend.push(.082*h*tip);
+        }
+        const b=base+j*2;
+        if(j)p.faces.push(b-2,b-1,b,b-1,b+1,b);
+      }
+    }
+  }
+  const mobile=matchMedia("(pointer:coarse)").matches;
+  // Reserve the raked gravel for the stones and the two planted islands.
+  function raked(x,z){
+    if(x<2 || x>8.4 || z<5.3 || z>13.8)return false;
+    const lip=Math.hypot((x-5.32)/2.72,(z-9.54)/3.83)+.069*sin((z-9.54)*1.17+(x-5.32)*1.3);
+    return lip<1.02 && Math.min(Math.hypot(x-5.58,z-8.02),Math.hypot(x-6.04,z-11.56))>.84;
+  }
   function tuft(x,z,h,tile,bloom=-1,y=ground(x,z)){
     const fern=tile===3,rush=tile===5;
     const width=h*(fern?.96:rush?.62:.83);
-    if(y<-.49 || !soil(x,z,width*.83))return;
+    if(y<-.49 || !soil(x,z,width*.83) || raked(x,z))return;
     const phase=rand()*turn,p=plot(x,z);
     const count=fern?6:4;
-    const tint=fern?0x719247:rush?0x738f50:0x7c934e;
+    const tint=fern?(phase<3?0x70934a:0x528052):rush?0x648852:(phase<3.8?0x78924e:0x91974c);
+    if(!fern && z>3 && z<14 && Math.abs(x)<10 && h>.21)bladeFan(p,x,y,z,phase,h);
     const tone=.6+.67*rand();
     for(let i=0;i<count;i++){
       const a=phase+i*2.4+rand()*.69;
       const f=(i+rand())/count;
       const r=width*(1-f*.84);
       const rise=fern?.17+f*.53:rush?.46+.63*f:.31+.58*f;
-      shoot(p,x,y-.08,z,a,r,h*rise+.06,width*(fern?.26:rush?.55:.52),h*(fern?.29:rush?.09:.14),tile,tint,tone*(.61+.66*rand()));
+      shoot(p,x,y-.08,z,a,r,h*rise+.06,width*(fern?.236:rush?.41:.39),h*(fern?.29:rush?.09:.14),tile,tint,tone*(.61+.66*rand()));
     }
     if(bloom>=6){
       const heads=2;
       for(let j=0;j<heads;j++){
         const a=phase+j*2.4+rand()*.71;
-        const tint=bloom===6?0xe2c98c:bloom===7?0xfff3da:0xc09ced;
-        shoot(p,x,y-.07,z,a,h*(.1+.37*rand()),h*(.93+rand()*.32)+.08,(bloom===7?.16:.103)*h,0,bloom,tint,.71);
+        const tint=bloom===6?0xc2ad77:bloom===7?0xffefc9:0xb698ca;
+        shoot(p,x,y-.07,z,a,h*(.1+.37*rand()),h*(1.04+rand()*.59)+.08,(bloom===7?.16:.103)*h,0,bloom,tint,.71);
       }
     }
     roots.push([x,z,width*1.3]);
@@ -395,12 +442,10 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
   // Hand-set drifts of broad shade foliage between the finer grasses.
   // Each leaf has a folded midrib, a curved tip and progressive twist. It
   // shares its wind, illumination and shadow pass with the finer sprays.
-  const mobile=matchMedia("(pointer:coarse)").matches;
   function rosette(x,z,h,warm){
     if(!soil(x,z,.64*h))return;
     h*=.78;
-    const lip=Math.hypot((x-5.32)/2.72,(z-9.54)/3.83)+.069*sin((z-9.54)*1.17+(x-5.32)*1.3);
-    if(lip<1.02 && Math.min(Math.hypot(x-5.58,z-8.02),Math.hypot(x-6.04,z-11.56))>.84)return;
+    if(raked(x,z))return;
     const y=ground(x,z);
     if(y<-.2)return;
     const p=plot(x,z),phase=rand()*turn,count=mobile?8:12;
@@ -410,7 +455,7 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
       const f=(j+rand())/count,lean=(rand()-.5)*.54;
       const reach=h*(.45+.63*f)*(.8+.54*rand());
       const rise=h*(1.1-.81*f)*(.67+.38*rand());
-      const arch=h*(.13+.25*f),span=h*(.068+.068*rand());
+      const arch=h*(.13+.31*f),span=h*(.052+.064*rand());
       const tone=(.56+.52*rand())*(1.16-.27*f),tip=h*(.028+.11*rand());
       const steps=mobile?4:6;
       colour.setHex(warm ? (hue<.65?0x989f56:0x7c9449) : (hue<.52?0x6d894a:0x5e7b45));
@@ -468,6 +513,14 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
       const px=x+t*dx+r*cos(a),pz=z+t*dz+r*sin(a);
       if(px<3.58 && px>1 && pz>5.4)continue;
       tuft(px,pz,h*(.55+.71*rand())*(1-.62*r),rand()<.42?3:4,rand()<.23?6:-1);
+    }
+  }
+  // Stagger flower drifts around the outer bank rather than rim the stone path.
+  for(const [x,z,angle] of [[3.51,4.65,.35],[-4.58,4.32,-.27],[8.1,9.71,1.34],[7.14,12.42,.94]]){
+    for(let j=0;j<13;j++){
+      const f=rand()-.5,span=f*1.46;
+      const X=x+span*cos(angle)+.26*(rand()-.5),Z=z+span*sin(angle)+.36*(rand()-.5);
+      tuft(X,Z,(.21+.27*rand())*(1.-.47*Math.abs(f)),rand()<.4?3:4,j%3?8:7);
     }
   }
   for(const p of plots.values()){

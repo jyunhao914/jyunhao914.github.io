@@ -9,6 +9,7 @@ function sprays(T){
   const canvas=document.createElement("canvas"),size=448,rand=generator(40919);
   canvas.width=size*3;canvas.height=size*2;
   const ctx=canvas.getContext("2d");
+  const detail=generator(317);
   function stem(x,y,u,v,w){
     ctx.strokeStyle="#65503a";ctx.lineWidth=w;
     ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke();
@@ -20,6 +21,10 @@ function sprays(T){
     ctx.bezierCurveTo(x+dx*.13+dy*w,y+dy*.13-dx*w,x+dx*.64+dy*w,y+dy*.64-dx*w,x+dx,y+dy);
     ctx.quadraticCurveTo(x+dx*.47-dy*w,y+dy*.47+dx*w,x,y);
     ctx.fillStyle='rgb('+r+','+l+','+b+')';ctx.fill();
+    ctx.fillStyle="rgba(43,53,39,.28)";
+    ctx.beginPath();ctx.moveTo(x,y);
+    ctx.quadraticCurveTo(x+dx*.47-dy*w,y+dy*.47+dx*w,x+dx,y+dy);
+    ctx.closePath();ctx.fill();
     ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+dx*.79,y+dy*.79);
     ctx.strokeStyle="rgba(255,238,178,.37)";ctx.lineWidth=.85;ctx.stroke();
   }
@@ -56,23 +61,35 @@ function sprays(T){
     ctx.save();ctx.beginPath();ctx.rect(3,3,size-6,size-6);ctx.clip();
     function mapleLeaf(x,y,angle,r){
       ctx.save();ctx.translate(x,y);ctx.rotate(angle);
-      ctx.scale(r,r*(.61+.41*rand()));
-      const intensity=138+106*rand(),tint=.85+.24*rand();
+      ctx.scale(r*(.78+.21*detail()),r*(.57+.42*rand()));
+      const intensity=121+122*rand(),tint=.73+.49*rand();
       const tone=v=>`rgb(${intensity*v},${intensity*v*tint},${intensity*v*.81})`;
       for(let j=-3;j<=3;j++){
-        ctx.save();ctx.rotate(j*.57+(rand()-.5)*.08);
+        ctx.save();ctx.rotate(j*.56+(rand()-.5)*.136);
         const l=(1-.064*j*j)*(.92+.16*rand());
-        ctx.scale(l,Math.sqrt(l));
+        ctx.scale(l*(.81+.24*detail()),Math.sqrt(l)*(.82+.18*detail()));
         const mid=.86+rand()*.22;
         for(const side of [-1,1]){
           ctx.save();ctx.scale(1,side);
-          ctx.fillStyle=tone(mid+side*.115);
+          const vein=ctx.createLinearGradient(0,0,.97,.07);
+          vein.addColorStop(0,tone(mid*.62));
+          vein.addColorStop(.48,tone(mid+side*.16));
+          vein.addColorStop(.91,tone(mid*(1.04+detail()*.21)));
+          vein.addColorStop(1,"#f6d595");
+          ctx.fillStyle=vein;
           ctx.beginPath();ctx.moveTo(0,-.018);
           ctx.lineTo(.27,.163);ctx.lineTo(.43,.156);
           ctx.lineTo(.415,.121);ctx.lineTo(.59,.141);
           ctx.lineTo(.553,.103);ctx.lineTo(.75,.092);
           ctx.lineTo(.716,.061);ctx.lineTo(1,0);
-          ctx.closePath();ctx.fill();ctx.restore();
+          ctx.closePath();ctx.fill();
+          ctx.strokeStyle="rgba(246,219,155,.38)";ctx.lineWidth=.011;
+          ctx.beginPath();
+          for(let i=0;i<4;i++){
+            const t=.17+i*.135+detail()*.04;
+            ctx.moveTo(t,0);ctx.lineTo(t+.115,.156-.021*i);
+          }
+          ctx.stroke();ctx.restore();
         }
         ctx.strokeStyle="rgba(255,241,179,.51)";ctx.lineWidth=.016;
         ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(.85,0);ctx.stroke();
@@ -136,10 +153,10 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
         ${treeSway}
       `);
       if(mat===bark){
-        s.vertexShader="attribute vec3 woodAxis; varying vec3 grainPoint;\n"+s.vertexShader.replace("#include <begin_vertex>",
-          "#include <begin_vertex>\ngrainPoint=woodAxis;");
+        s.vertexShader="attribute vec3 woodAxis; varying vec3 grainPoint,stemView;\n"+s.vertexShader.replace("#include <begin_vertex>",
+          "#include <begin_vertex>\ngrainPoint=woodAxis;stemView=(modelViewMatrix*vec4(position,1.)).xyz;");
         s.fragmentShader=`
-          varying vec3 grainPoint;
+          varying vec3 grainPoint,stemView;
           varying float lamp;
           uniform float gardenNight;
           float seedWood(vec2 p){
@@ -174,6 +191,16 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
           diffuseColor.rgb*=1.+(.19-.33*grooves+.31*(cork-.5)*fine)*(1.-smoothstep(.017,.092,scale));
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.154,.16,.104),moss*.54);
           diffuseColor.rgb*=.83+.31*patches+.11*lichen+.88*ridges;
+        `).replace("#include <normal_fragment_maps>",`
+          #include <normal_fragment_maps>
+          // Follow the same cork furrows in relief as in colour. Attenuate
+          // sub-pixel detail before differentiating to avoid glitter in motion.
+          float relief=(.0047*ridges-.0022*grooves+.0019*cork)*fine;
+          vec3 dx=dFdx(stemView),dy=dFdy(stemView);
+          vec3 sx=cross(dy,normal),sy=cross(normal,dx);
+          float det=dot(dx,sx);
+          vec3 gradient=dFdx(relief)*sx+dFdy(relief)*sy;
+          normal=normalize(normal-sign(det)*gradient/max(1e-9,abs(det)));
         `).replace("#include <opaque_fragment>",`
           outgoingLight+=diffuseColor.rgb*vec3(.117,.129,.14)*(1.-gardenNight);
           outgoingLight+=vec3(.007,.010,.015)*gardenNight;
@@ -184,13 +211,13 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
         s.vertexShader=s.vertexShader.replace("#include <color_vertex>",`
           #include <color_vertex>
           vec3 hue=gardenLeaf/max(.04,dot(gardenLeaf,vec3(.21,.72,.07)));
-          vec3 pigment=mix(color,hue*dot(color,vec3(.21,.72,.07)),.29);
+          vec3 pigment=mix(color,hue*dot(color,vec3(.21,.72,.07)),.19);
           if(uv.x>.667){
             // The spring flush ripens into a bronze or green canopy. Only
             // in autumn does the yellow-red pigment dominate the whole tree.
             float autumn=smoothstep(.04,.23,gardenLeaf.r-gardenLeaf.g);
             float flush=smoothstep(.31,.57,gardenLeaf.g);
-            vec3 mature=mix(pigment,vec3(1.04,1.22,.43)*dot(color,vec3(.21,.72,.07)),flush*.54);
+            vec3 mature=mix(pigment,vec3(.91,1.22,.43)*dot(color,vec3(.21,.72,.07)),flush*.33);
             float blush=smoothstep(.66,1.28,color.r/max(.002,color.g));
             vec3 autumnTint=mix(vec3(1.86,.91,.25),vec3(2.53,.34,.17),blush);
             vec3 copper=autumnTint*dot(color,vec3(.21,.72,.07));
@@ -200,13 +227,21 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
           float ndl=dot(normal,gardenRay);
           float light=clamp(.25+.92*ndl,0.,1.);
           float top=.57+.43*normal.y;
+          // Each cluster screens its neighbours. The two scales represent
+          // shadows thrown by a branch and by the tips of finer sprays.
+          vec3 shadePoint=position-gardenRay*position.y;
+          float mass=.5+.25*sin(dot(shadePoint,vec3(2.6,.8,3.4)))+.25*cos(dot(shadePoint,vec3(5.1,-.65,-3.2)));
+          float lace=.5+.25*sin(dot(shadePoint,vec3(10.3,5.1,7.1)))+.25*cos(dot(shadePoint,vec3(-6.7,6.1,12.3)));
+          float sky=smoothstep(.08,.94,.36*mass+.27*lace+.37*top);
           float through=pow(max(0.,dot(-eye,gardenRay)),4.);
           float rim=pow(1.-min(1.,abs(dot(normal,eye))),3.);
           vec3 ambient=mix(vec3(.82,.9,1.),gardenSky,.37)*(.67+.35*top)*gardenAmbient;
           vec3 sun=gardenSun*gardenSunPower*(.115+.89*light);
           // Light transmitted through thin leaves is warmer than light
           // reflected from their waxy surface. Keep the interior cool.
-          sun+=vec3(1.25,1.04,.52)*gardenSunPower*through*(.21+.58*top);
+          sun+=vec3(1.47,1.16,.49)*gardenSunPower*through*(.42+1.08*top);
+          sun*=.24+1.05*sky;
+          ambient*=mix(vec3(.46,.55,.66),vec3(1.04,1.05,1.04),sky);
           pigment=mix(pigment,vec3(.7,.77,.83),gardenWeather.z*top*.66);
           vColor.rgb=pigment*(ambient+sun)*(.86-.37*gardenNight);
           vColor.rgb+=vec3(.061,.066,.053)*rim*light*gardenSunPower*(.31+.7*gardenWeather.y);
@@ -284,15 +319,19 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
     const arch=axis.clone().cross(side).multiplyScalar(width*(tile>3?.09+rand()*.083:.11+rand()*.18));
     const j=g.bend.length,left=tile>3?2:tile%2,bottom=1-(tile>3?tile-4:tile>>1),flip=rand()<.5;
     const rows=tile>3?3:fine?2:1;
+    const twist=tile>3?Math.sin(base.x*31+tip.z*21)*.28:.0;
     for(let row=0;row<=rows;row++)for(let i=-1;i<=1;i++){
       const f=row/rows,mid=row>0 && row<rows;
       const p=base.clone().lerp(tip,f).addScaledVector(side,width*i*(mid?.56:.45));
       if(i)p.addScaledVector(arch,.44+f*.75);
       if(mid)p.y+=width*(tile>3?.045:.085);
-      if(tile>3)p.y-=width*f*f*.14;
+      if(tile>3){
+        p.y-=width*f*f*(.18+twist*.5);
+        p.y+=i*width*twist*f;
+      }
       const normal=p.clone().sub(center).multiplyScalar(.5);
       normal.addScaledVector(axis,.28).addScaledVector(side,i*.53);
-      normal.y+=.37+(mid?.31:0);normal.normalize();
+      normal.y+=.37+(mid?.31:0)+twist*i;normal.normalize();
       const brightness=(.51+.65*f)*(.88+rand()*.22);
       vertex(g,p,coat,tone*brightness,flex+(1-flex)*f);
       g.n.push(normal.x,normal.y,normal.z);
@@ -338,9 +377,13 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       [5,2.07,.69,.565],[6,-.49,.93,.735],[6,1.11,.71,.69],
       [7,-2.37,.71,.756],[7,2.50,.78,.817],[8,.8,.52,.901],
       [8,-1.28,.42,.859],[9,2.4,.32,.937],[9,.04,.31,.965]];
-    const palette=front?[0x578046,0xa44b29,0x878942,0x765137,0x959343]:
+    // Copper Japanese maple at the rock basin. A shaded branch carries
+    // older olive leaves while the exposed tips flush a much lighter bronze.
+    const palette=front?[0x854336,0xa6442c,0x935239,0x7d4936,0x916133]:
       west?[0x708048,0x8b8945,0x728e58,0x567446,0x748547]:
         [0x637a40,0x7d8646,0x90843d,0x577248,0x898340];
+    const lightTip=new T.Color(front?0xc67132:0x9db753);
+    const basal=new T.Color(front?0x685137:0x3d6a42);
     for(const [joint,bearing,reach,rise] of arms){
       const [start,gauge,flex]=trunk[joint];
       const direction=angle+bearing+(branch()-.5)*.38;
@@ -367,7 +410,8 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
         const bend=t<.5?.27+.26*t:.4+.30*(t-.5);
         limb(frame,[[bud,.009*scale,bend],[twig,.006*scale,.63],[tip,.002*scale,.75]],4,wood);
         const colour=coat.clone().lerp(new T.Color(palette[Math.floor(branch()*palette.length)]),.36);
-        if(front)colour.lerp(new T.Color(rise>.69?0x97a94d:0x638043),.48);
+        colour.lerp(basal,.36*(1-t));
+        const blush=colour.clone();
         const fans=7;
         for(let m=0;m<fans;m++){
           const f=m/(fans-1);
@@ -375,16 +419,17 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
           const leafRoot=f<.5?bud.clone().lerp(twig,stemT):twig.clone().lerp(tip,stemT);
           const flexAtNode=f<.5?bend+(.63-bend)*stemT:.63+.12*stemT;
           const sign=m%2?1:-1;
-          const size=scale*(.398+.19*branch());
+          const size=scale*(.324+.205*branch())*(.88+.19*t);
+          blush.copy(colour).lerp(lightTip,.58*t*f);
           const leafTip=leafRoot.clone().addScaledVector(horizontal(az+sign*(1.45-.96*f)*(.75+.45*branch())),size);
           leafTip.y+=size*((branch()-.5)*.66+.32-.79*f);
-          const tone=(.74+rise*.48)*(.73+.44*branch());
-          spray(crown,leafRoot,leafTip,size,(branch()-.5)*1.53,4+(m%2),colour,tone,center,flexAtNode,true);
+          const tone=(.57+rise*.65)*(.63+.65*branch())*(.81+.36*t);
+          spray(crown,leafRoot,leafTip,size,(branch()-.5)*2.05,4+(m%2),blush,tone,center,flexAtNode,true);
         }
       }
     }
   }
-  const palette=[0x748b43,0x587547,0x83944e,0x54704a,0x708548,0x847e45,0x647b48,0x5d734c];
+  const palette=[0x768e46,0x477454,0x8e9e4e,0x4e7555,0x637f48,0x9f8947,0x647b48,0x517561];
   const horizontal=a=>new V(Math.cos(a),0,Math.sin(a));
   // Capture the actual trunk centreline. The low lateral is added after
   // the seeded forest, so the existing trees and their wind phases stay put.
