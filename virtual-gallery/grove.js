@@ -1,4 +1,4 @@
-import {treeSway} from "./garden-occlusion.js?v=pace122";
+import {treeSway} from "./garden-occlusion.js?v=wildlife125";
 // Build a small linear-colour atlas from individual twigs, leaf pairs and their
 // midribs. Each spray has open forks and a broken outline, even in its mipmaps.
 function generator(seed){

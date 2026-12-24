@@ -1,15 +1,16 @@
+import {gardenWildlife,poolSeat} from "./garden-wildlife.js?v=wildlife125";
 import {waterResponse} from "./water-response.js?v=pace122";
-import {gardenOcclusion} from "./garden-occlusion.js?v=pace122";
+import {gardenOcclusion} from "./garden-occlusion.js?v=wildlife125";
 import {buildEnvelope} from "./pavilion-envelope.js?v=lighting121";
 import {gardenCourts} from "./garden-courts.js?v=stone124";
 import {runningWater} from "./water-features.js?v=pace122";
 import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=pace122";
-import {buildGrove} from "./grove.js?v=glide123";
+import {buildGrove} from "./grove.js?v=wildlife125";
 import {meadow,groundCover} from "./living-lawn.js?v=stone124";
 import {buildSculptures} from "./sculpture-garden.js?v=pace122";
 import {gardenDoors} from "./entrance-doors.js?v=museum98";
-import {parkTrees,parkBirds} from "./park-life.js?v=glide123";
-import {plantBanks} from "./forecourt.js?v=glide123";
+import {parkTrees,parkBirds} from "./park-life.js?v=wildlife125";
+import {plantBanks} from "./forecourt.js?v=wildlife125";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
 import {waterMaterial} from "./museum-water.js?v=pace122";
@@ -384,6 +385,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
       }
     }
   }
+  poolSeat(block,barrier,ashlar,concrete,bronze);
   const waterMat=waterMaterial(T,surroundings,d,w,daylight);
   materials.push(waterMat);
   const water=new T.Mesh(new T.PlaneGeometry(poolW-.13,poolD-.13),waterMat);
@@ -428,6 +430,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   const lightField=gardenOcclusion(T,renderer,root,daylight,grass);
   const moveMeadow=meadow(T,root,{materials,textures,daylight,parkShadows,canopy,
     pathCenter,pathWidth,barriers,turf,lightField,slabs:floors.find(o=>o.material===courts.slabs)?.geometry});
+  const wildlife=gardenWildlife(T,root,{materials,textures,pathCenter,lightField,night:daylight.uniforms.gardenNight});
   function canWalk(x,worldZ,radius=.16) {
     const z=worldZ-d;
     if(Math.abs(x)>26 || z< -63 || z>27 || inStream(x,z,radius))return false;
@@ -444,12 +447,13 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
     if(z>0 && Math.abs(x-pathCenter(z))<pathWidth(z)*.5)return 0;
     return Math.max(0,ground(x,z));
   }
-  return {root,hits:[hit],floors,canWalk,heightAt,precipitation,birds,reflection,frame(position,now,reduced){
+  return {root,hits:[hit,...wildlife.hits],wildlife,floors,canWalk,heightAt,precipitation,birds,reflection,frame(position,now,reduced){
     const delta=Math.min(120,Math.max(0,(now-(wetTime??now))/1000));wetTime=now;
     const dry=targetMoisture<moisture.value;
     moisture.value+=(targetMoisture-moisture.value)*(1-Math.exp(-delta/(dry?52:3.2)));
     const moving=gardenLife?.(position,now,reduced);
     moveMeadow(position);
+    wildlife.frame(position,now,reduced);
     const relit=lightField?.frame(position,now,reduced);
     return entrance.frame(position,d,now,reduced) || moving || relit;
   },setDaylight(sample){

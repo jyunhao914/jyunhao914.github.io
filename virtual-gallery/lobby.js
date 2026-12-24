@@ -15,7 +15,7 @@ import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=move109";
 import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=pace122";
 import {footsteps} from "./soundscape.js?v=estate119";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=stone124";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=wildlife125";
 import {gardenTour} from "./garden-tour.js?v=estate119";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=stairs115";
 import { buildLobby } from "./lobby-interior.js?v=glide123";
@@ -481,11 +481,22 @@ export function createLobby(host, doors, onEnter, options = {}) {
   }
   function walkToSurface(hit){
     if(!hit || paused || disposed || entering)return false;
-    const outdoor=grounds.floors.includes(hit.object),door=mainDoor.z;
-    let {x,z}=hit.point;
+    const subject=hit.animalTarget;
+    const outdoor=Boolean(subject)||grounds.floors.includes(hit.object),door=mainDoor.z;
+    let {x,z}=subject || hit.point;
     const eye=localEye(),start=camera.position.clone();
     const outside=(x,z)=>grounds.canWalk(x,z,clearRadius) && outsideAt({x,z});
-    if(outdoor){
+    if(subject){
+      // Leave space for the whole animal. Try the visitor's side first,
+      // then either side of a rail, light or pond. Use the normal paths.
+      const bearing=Math.atan2(start.x-x,start.z-z);
+      const range=clamp(Math.hypot(start.x-x,start.z-z),1.25,1.72);
+      const side=[0,.45,-.45,.94,-.94,1.57,-1.57,2.4,-2.4,Math.PI]
+        .map(a=>({x:x+range*Math.sin(bearing+a),z:z+range*Math.cos(bearing+a)}))
+        .find(q=>outside(q.x,q.z));
+      if(!side)return false;
+      ({x,z}=side);
+    }else if(outdoor){
       if(Math.abs(x)<=opening && z>door-.38)z=Math.max(z,door+.46);
       if(!outside(x,z))return false;
     }else if(below({x,z}) && zone==="lobby"){
@@ -522,11 +533,16 @@ export function createLobby(host, doors, onEnter, options = {}) {
       if(!(outdoor?outsideLeg:insideLeg)(far,end))return false;
     }
     const route=viewRoute(end,via);
-    if(route.getLength()<.025)return false;
+    if(!subject && route.getLength()<.025)return false;
     cancelApproach();clearInput();artwork?.clearFocus();
-    destinationRing.position.set(x,(outdoor?hit.point.y:Math.max(hit.point.y,indoorFloor({x,z})))+.012,z);
-    destinationRing.visible=!reducedMotion.matches;
+    if(!subject)destinationRing.position.set(x,(outdoor?hit.point.y:Math.max(hit.point.y,indoorFloor({x,z})))+.012,z);
+    destinationRing.visible=!subject && !reducedMotion.matches;
     const target=camera.quaternion.clone();
+    if(subject){
+      const dx=end.x-subject.x,dz=end.z-subject.z;
+      const pitch=Math.atan2(subject.y-end.y,Math.hypot(dx,dz));
+      target.setFromEuler(new T.Euler(clamp(pitch,-1.13,1.13),Math.atan2(dx,dz),0,"YXZ"));
+    }
     if(!outdoor && z<stairs.start && z>stairs.top && z>start.z && Math.cos(camera.rotation.y)<-.6)
       target.setFromEuler(new T.Euler(Math.min(camera.rotation.x,-.25),camera.rotation.y,0,"YXZ"));
     looking={floor:true,route,start:camera.quaternion.clone(),target,time:0,
@@ -811,6 +827,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if(hits[0]?.object===interior.corridorDoor.hit && stairSigns.includes(hits[1]?.object) &&
       !blockedAt(hits[1].distance))return hits[1].object.userData.signAction;
     const hit=hits.find(({object})=>{
+      if(object.userData.animal!==undefined)return object.parent.visible;
       // An open cinema doorway must not swallow taps on the screen, carpet or exit.
       return !(object.name==="arcade-threshold" && filmHall &&
         object.userData.signAction==="arcade:"+lower.doors.indexOf(filmHall.door) &&
@@ -823,6 +840,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       if(grounds.floors.includes(surface.object) && !grounds.canWalk(x,z,clearRadius))return null;
       return "floor";
     }
+    if(hit.object.userData.animal!==undefined)return "animal:"+hit.object.userData.animal;
     if(interior.stereo.hits.includes(hit.object)){
       const focalPixels=canvas.clientHeight*camera.projectionMatrix.elements[5]/2;
       const control=interior.stereo.pick(hit,camera.position,focalPixels,Boolean(stereoOrigin));
@@ -836,6 +854,9 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if(action?.startsWith("arcade:"))return lowerTrip(action,lower.doors[Number(action.slice(7))]);
     if(action==="stairs-up" || action==="stairs-down")return takeStairs(action==="stairs-up");
     if(action==="floor")return walkToSurface(pickFloor());
+    if(action?.startsWith("animal:") && zone==="grounds"){
+      return walkToSurface({animalTarget:grounds.wildlife.observe(Number(action.slice(7)))});
+    }
     if(action?.startsWith("stereo:") && zone==="lobby" && !options.editor){
       if(action==="stereo:focus")return approachStereo();
       host.dispatchEvent(new CustomEvent("lobbystereo",{detail:{action:action.slice(7)}}));

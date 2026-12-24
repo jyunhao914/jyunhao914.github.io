@@ -162,11 +162,36 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
     if(o.name==="garden-understory")beds.push(proxy);
     casters.add(proxy);
   });
+  // Moving meshes share their source geometry. Exclude them from the static
+  // sky bake and refresh joint transforms only when drawing the sun map.
+  const movingGroups=[];
+  function castMoving(group){
+    const parts=[];
+    group.traverse(o=>{
+      if(!o.isMesh || o.material.transparent || !o.material.isMeshStandardMaterial)return;
+      const proxy=new T.Mesh(o.geometry,sharedDepth);
+      proxy.matrixAutoUpdate=false;
+      proxy.visible=false;
+      casters.add(proxy);
+      parts.push({source:o,proxy});
+    });
+    movingGroups.push({group,parts});
+  }
+  function updateCasters(baking){
+    for(const {group,parts} of movingGroups){
+      const visible=!baking && group.visible;
+      if(visible)group.updateWorldMatrix(true,true);
+      for(const {source,proxy} of parts){
+        proxy.visible=visible && source.visible;
+        if(proxy.visible)proxy.matrix.copy(source.matrixWorld);
+      }
+    }
+  }
   let baked=false,last=-Infinity;
   function reset(){baked=false;last=-Infinity;}
   renderer.domElement.addEventListener("webglcontextrestored",reset);
   return {
-    receive,
+    receive,castMoving,
     frame(position,now,still){
       if(!root.visible||position.y<-.2)return false;
       const ray=gardenRay.value;
@@ -176,19 +201,21 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
       // considerably less foliage motion. Never throttle a new sun angle.
       const throughGlass=Math.abs(position.x)<5.5&&Math.abs(position.z)<root.position.z;
       const interval=(mobile?260:115)*(throughGlass||position.y>8?3:1);
-      const moving=!still&&parkWind.value.z>.01&&now-last>=interval;
+      const moving=!still&&(parkWind.value.z>.01||movingGroups.some(({group})=>group.visible))&&now-last>=interval;
       const refresh=sun&&(last===-Infinity||lastDirection.distanceToSquared(ray)>.000001||moving);
       if(baked&&!refresh)return false;
       const previous=renderer.getRenderTarget();
       try{
         if(!baked){
           for(const b of beds)b.visible=true;
+          updateCasters(true);
           bakeSky(T,renderer,casters,centre,atlas);
           if(mobile)for(const b of beds)b.visible=false;
           if(!sun){renderer.setRenderTarget(sunMap);renderer.clear();}
           baked=true;
         }
         if(refresh){
+          updateCasters(false);
           sunView.position.copy(centre).addScaledVector(ray,81);sunView.lookAt(centre);
           sunView.updateMatrixWorld();
           matrix.multiplyMatrices(sunView.projectionMatrix,sunView.matrixWorldInverse);
