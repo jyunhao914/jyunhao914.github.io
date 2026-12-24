@@ -70,11 +70,15 @@ try{
   await page.waitForFunction(()=>window.light.sun===0);
   await capture("night");
   // Start after dusk without a previously allocated solar depth map.
+  await page.waitForSelector("#hallList a",{state:"attached"});
   await page.reload({waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.light?.enabled && window.light.sun===0);
   assert.equal(await page.evaluate(()=>window.light.gl),0);
   assert.equal(await page.evaluate(()=>window.passes||0),0);
-  await at(10);
+  await page.waitForSelector("#hallList a",{state:"attached"});
+  // The next page starts in the morning. A visibility event on the outgoing
+  // document would trigger a catalogue check immediately before unload.
+  await page.clock.setFixedTime(new Date(Date.UTC(2026,5,6,2,20)));
   await page.goto(base+"?entry=grounds&v=lighting121",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.windPasses>3 && !document.querySelector(".garden-opening"));
   if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+engine+"-park.jpg",quality:94,scale:"css"});
