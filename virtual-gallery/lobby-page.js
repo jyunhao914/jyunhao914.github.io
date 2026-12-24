@@ -8,12 +8,12 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music) {
   let scene, sceneEvents, generation=0, active=false, unavailable=false, fallbackFull=false, quietTimer, zone="grounds";
   let works=[],previewWork,rooms=[], directoryState="loading", pointer, crossing=false, blend, pendingEntry=false;
   let arrivalRoute=null, lastBearing="";
-  function entranceBearing(x,y) {
+  function entranceBearing(x,y,keepClear) {
     if(!Number.isFinite(x) || !Number.isFinite(y))return;
     const left=Math.max(-50,Math.min(150,(x+1)*50)).toFixed(2);
     // Leave the eye-level sightline through the doors unobstructed.
     const lift=Math.abs(x)<.9 && Math.abs(y)<.7 ? 18 : 0;
-    const top=Math.max(-50,Math.min(150,(1-y)*50+lift)).toFixed(2);
+    const top=keepClear ? "0" : Math.max(-50,Math.min(150,(1-y)*50+lift)).toFixed(2);
     const angle=Math.abs(x)>1 || Math.abs(y)>1 ? Math.atan2(-y,x)*180/Math.PI : lift ? -90 : -45;
     const key=[left,top,angle.toFixed(1)].join("/");
     if(key===lastBearing)return;
@@ -200,7 +200,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music) {
     message.textContent=startZone==="lobby" ? "大廳載入中…" : "戶外園區載入中…";message.hidden=false;
     el("lobbyHint").hidden=true;
     try {
-      const {createLobby}=await import("./lobby.js?v=wildlife125");
+      const {createLobby}=await import("./lobby.js?v=grove126");
       if(!active || version!==generation)return;
       const search=new URLSearchParams(location.search);
       const signs=rooms.map(({title,room,show,sections})=>({title,room,showId:show.id,show,sections}));

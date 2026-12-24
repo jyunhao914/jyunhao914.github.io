@@ -3,7 +3,7 @@ import {experience} from "./experience.js?v=estate119";
 import {lobbyId} from "./lobby-walls.js?v=glide123";
 import {relatedSections,wing} from "./sections.js?v=studio85";
 import {lobbyMusic} from "./lobby-music.js?v=audio113";
-import {lobbyPage} from "./lobby-page.js?v=wildlife125";
+import {lobbyPage} from "./lobby-page.js?v=grove126";
 import {visitorGuide} from "./visitor-controls.js?v=pace122";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=walk120";
 
@@ -1091,6 +1091,6 @@ const guide=visitorGuide(()=>{
   return {zone:"catalogue"};
 },zone=>(zone==="room" ? $("startRoomTour") : $("museumTour")).click());
 applyRoute();
-const exteriorLink=!location.hash && ["air","ring"].includes(launchQuery.get("view"));
+const exteriorLink=!location.hash && ["air","ring","grove"].includes(launchQuery.get("view"));
 if(!invitedUrl && !privatePreview && !launchQuery.has("studio-preview") && location.hash!=="#cinema" && !exteriorLink)guide.welcome();
 openCollection();

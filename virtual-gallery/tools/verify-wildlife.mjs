@@ -45,8 +45,8 @@ try{
       window.gardenGL=r.getContext().getError();
     };
   },base);
-  const visit=async()=>{
-    await page.goto(base+"?entry=grounds&v=wildlife125",{waitUntil:"domcontentloaded"});
+  const visit=async(view="")=>{
+    await page.goto(base+"?entry=grounds&v=grove126"+view,{waitUntil:"domcontentloaded"});
     await page.waitForFunction(()=>window.gardenActors?.length===4&&!document.querySelector(".garden-opening"));
   };
   const read=()=>page.evaluate(()=>window.gardenActors);
@@ -74,7 +74,14 @@ try{
   await shot("entrance");
   await tap(0);
   await shot("ginger");
-  await visit();
+  await visit("&view=grove");
+  const family=(await read()).slice(2);
+  for(const {xyz:[x,y,z],dist} of family){
+    assert(x>9 && x<10 && z>25.7 && z<26.4 && y<.25 && dist<3 && dist>2);
+  }
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector("#lobbyStage canvas")).opacity==="1");
+  assert.equal(await page.locator("#visitorGuide").isVisible(),false);
+  await shot("grove");
   await tap(2);
   await shot("macaques");
   if(!mobile){
@@ -100,7 +107,7 @@ try{
   assert(Math.abs(x-18)<1.05 && Math.abs(z+21.1)<3.55);
   await shot("silver");
   await page.emulateMedia({reducedMotion:"reduce"});
-  await visit();
+  await visit("&view=grove");
   const still=await read();
   await page.waitForTimeout(440);
   assert.deepEqual((await read()).map(a=>a.joints),still.map(a=>a.joints));

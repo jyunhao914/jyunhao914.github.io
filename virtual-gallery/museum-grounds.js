@@ -1,4 +1,4 @@
-import {gardenWildlife,poolSeat} from "./garden-wildlife.js?v=wildlife125";
+import {gardenWildlife,reserveClearing} from "./garden-wildlife.js?v=grove126";
 import {waterResponse} from "./water-response.js?v=pace122";
 import {gardenOcclusion} from "./garden-occlusion.js?v=wildlife125";
 import {buildEnvelope} from "./pavilion-envelope.js?v=lighting121";
@@ -385,7 +385,6 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
       }
     }
   }
-  poolSeat(block,barrier,ashlar,concrete,bronze);
   const waterMat=waterMaterial(T,surroundings,d,w,daylight);
   materials.push(waterMat);
   const water=new T.Mesh(new T.PlaneGeometry(poolW-.13,poolD-.13),waterMat);
@@ -403,6 +402,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   runningWater(T,root,{daylight,materials});
   buildGrove(T,root,{materials,textures,daylight,parkShadows,barrier,ground,trees});
   const gardenLife=buildSculptures(T,root,{materials,textures,daylight,barrier,ground});
+  reserveClearing(barrier);
   const beds=plantBanks(T,root,materials,daylight,ground,trees,parkShadows,textures,barriers);
   const shadows=gardenShade(T,barriers,trees,lamps,beds);
   parkShadows.value=shadows.tex;textures.push(shadows.tex);
@@ -430,7 +430,8 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   const lightField=gardenOcclusion(T,renderer,root,daylight,grass);
   const moveMeadow=meadow(T,root,{materials,textures,daylight,parkShadows,canopy,
     pathCenter,pathWidth,barriers,turf,lightField,slabs:floors.find(o=>o.material===courts.slabs)?.geometry});
-  const wildlife=gardenWildlife(T,root,{materials,textures,pathCenter,lightField,night:daylight.uniforms.gardenNight});
+  const wildlife=gardenWildlife(T,root,{materials,textures,pathCenter,lightField,ground,
+    night:daylight.uniforms.gardenNight,ambient:daylight.uniforms.gardenAmbient});
   function canWalk(x,worldZ,radius=.16) {
     const z=worldZ-d;
     if(Math.abs(x)>26 || z< -63 || z>27 || inStream(x,z,radius))return false;

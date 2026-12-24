@@ -15,7 +15,7 @@ import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=move109";
 import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=pace122";
 import {footsteps} from "./soundscape.js?v=estate119";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=wildlife125";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=grove126";
 import {gardenTour} from "./garden-tour.js?v=estate119";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=stairs115";
 import { buildLobby } from "./lobby-interior.js?v=glide123";
@@ -236,9 +236,11 @@ export function createLobby(host, doors, onEnter, options = {}) {
     step.arrived=t===1;
     dirty = true;
   }
-  function resetView(outdoors) {
+  function resetView(outdoors,gardenView) {
     stereoBlend=0;
-    if (outdoors) {
+    if(outdoors && gardenView==="grove"){
+      grounds.wildlife.groveView(camera);
+    }else if (outdoors) {
       const phone=matchMedia("(max-width:700px), (pointer:coarse) and (max-height:550px)").matches;
       camera.position.set(phone ? -1.22 : 7.5,eyeHeight,plan.halfDepth+(phone ? 16.8 : 20.3));
       camera.lookAt(phone ? .12 : -1.55,phone ? 3.07 : 4.34,plan.halfDepth+.36);
@@ -679,7 +681,8 @@ export function createLobby(host, doors, onEnter, options = {}) {
         camera.worldToLocal(entrancePoint);
         const behind=entrancePoint.z>=0, side=Math.sign(entrancePoint.x) || 1;
         entrancePoint.applyMatrix4(camera.projectionMatrix);
-        options.onEntranceBearing(behind ? side*2 : entrancePoint.x,behind ? 0 : entrancePoint.y);
+        options.onEntranceBearing(behind ? side*2 : entrancePoint.x,behind ? 0 : entrancePoint.y,
+          behind && grounds.wildlife.nearGrove(camera.position));
       }
       if(hoverPosition)updateHover(pick(hoverPosition));
       // The live canopy can use the procedural sky while its cloud atlas loads.
@@ -1132,7 +1135,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     observer.observe(host);
     resize();
     if(!options.editor){
-      resetView(options.startZone!=="lobby");
+      resetView(options.startZone!=="lobby",options.gardenView);
       if(zone==="grounds" && ["air","ring"].includes(options.gardenView))tour.start(options.gardenView);
       if(options.startZone==="lobby" && options.gardenView==="upper")upperGallery();
       if(options.startZone==="lobby" && options.gardenView==="arcade"){
