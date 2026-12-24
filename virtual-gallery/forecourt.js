@@ -1,4 +1,4 @@
-import {shrubSway} from "./garden-occlusion.js?v=wildlife125";
+import {shrubSway} from "./garden-occlusion.js?v=threshold130";
 import {stream} from "./perimeter-garden.js?v=glow129";
 
 // Nine linear-intensity masks for the finest details on the stems. Each is

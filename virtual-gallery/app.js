@@ -1,9 +1,9 @@
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
-import {experience} from "./experience.js?v=glow129";
+import {experience} from "./experience.js?v=threshold130";
 import {lobbyId} from "./lobby-walls.js?v=owl127";
 import {relatedSections,wing} from "./sections.js?v=studio85";
-import {lobbyMusic} from "./lobby-music.js?v=glow129";
-import {lobbyPage} from "./lobby-page.js?v=glow129";
+import {lobbyMusic} from "./lobby-music.js?v=threshold130";
+import {lobbyPage} from "./lobby-page.js?v=threshold130";
 import {visitorGuide} from "./visitor-controls.js?v=owl127";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=walk120";
 
@@ -635,7 +635,7 @@ let collectionReady=false;
 const doors=[];
 let incomingDoor;
 function loadRoomRenderer(show) {
-  return show?.id==="cinema"?import("./cinema.js?v=flora117"):import("./gallery.js?v=glow129");
+  return show?.id==="cinema"?import("./cinema.js?v=flora117"):import("./gallery.js?v=threshold130");
 }
 // Reuse a small public wall response only for its own directory revision.
 // A directory refresh creates new row objects, so stale arrivals cannot replace new shows.

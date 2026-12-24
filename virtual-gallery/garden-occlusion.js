@@ -134,9 +134,13 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
         #include <lights_fragment_end>
         float directLoss=estateShade(estatePoint,inverseTransformDirection(normal,viewMatrix));
         float skyLoss=estateSky(estatePoint);
-        reflectedLight.directDiffuse*=1.-.91*directLoss;
+        // Strong direct sun and cool hemispherical fill. Retain the
+        // underlying albedo in penumbra and on overcast days.
+        float clearSun=estateStrength*(1.-directLoss);
+        reflectedLight.directDiffuse*=(1.-.95*directLoss)*(1.+.87*clearSun);
         reflectedLight.directSpecular*=1.-.96*directLoss;
-        reflectedLight.indirectDiffuse*=1.-.42*skyLoss-.10*directLoss;
+        reflectedLight.indirectDiffuse*=(1.-.44*skyLoss-.07*directLoss)*
+          mix(vec3(1.),vec3(.76,.88,1.075),directLoss);
         reflectedLight.indirectSpecular*=1.-.30*skyLoss;`);
     };
   }

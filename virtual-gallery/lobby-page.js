@@ -208,7 +208,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
     message.textContent=startZone==="lobby" ? "大廳載入中…" : "戶外園區載入中…";message.hidden=false;
     el("lobbyHint").hidden=true;
     try {
-      const {createLobby}=await import("./lobby.js?v=glow129");
+      const {createLobby}=await import("./lobby.js?v=threshold130");
       if(!active || version!==generation)return;
       const search=new URLSearchParams(location.search);
       const signs=rooms.map(({title,room,show,sections})=>({title,room,showId:show.id,show,sections}));
@@ -228,7 +228,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
           if(zone!==value)recordZone(value);
           setZone(value);
         },onDirectory:showDirectory,onEntranceBearing:entranceBearing,
-        onStereoDistance:metres=>music.setDistance?.(metres),
+        onStereoDistance:(metres,blocked)=>music.setDistance?.(metres,blocked),
         onStereoFocus:focused=>{stereoBack.hidden=!focused;},
         onTravel:(walking,arrived)=>{
           if(walking)music.close();

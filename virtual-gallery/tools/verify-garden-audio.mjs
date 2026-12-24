@@ -20,8 +20,8 @@ try{
     <input id="quality"><input id="hand"><label><input id="rememberVisit"></label><button id="resumeVisit"></button>
     <div id="lobbyDirectory"></div><button id="closeMap"></button><div id="stage"></div>
     <script type="module">
-      import {experience} from "./experience.js?v=glow129";
-      import * as audio from "./soundscape.js?v=glow129";
+      import {experience} from "./experience.js?v=threshold130";
+      import * as audio from "./soundscape.js?v=threshold130";
       window.audio=audio;
       window.tracks=[];
       // Observe the gain and pan immediately downstream of each source.
@@ -90,6 +90,9 @@ try{
     await p.waitForFunction(i=>audio.wildlifeLevel(i)>.02,i);
   }
   await p.evaluate(()=>audio.footsteps({x:0,y:2,z:4},"lobby",5.9));
+  await p.waitForTimeout(220);
+  assert(await p.evaluate(()=>tracks.some(t=>t.live && t.src.loop)),"foyer retains the outdoor sound field");
+  await p.evaluate(()=>audio.footsteps({x:0,y:1.6,z:1},"gallery"));
   await p.waitForFunction(()=>tracks.every(t=>!t.live));
   await p.fill("#ambientVolume","24");
   await p.evaluate(()=>frame(18,-27,1));

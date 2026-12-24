@@ -20,14 +20,14 @@ try{
   await page.route("**/*",route=>{
     const url=route.request().url();
     if(url===base+"indoor-qa.html")return route.fulfill({body,contentType:"text/html"});
-    if(url===base+"lobby-music.js")return route.continue();
+    if(url===base+"lobby-music.js?v=threshold130")return route.continue();
     unexpected.push(url);
     return route.abort();
   });
   async function visit(enable=true){
     await page.goto(base+"indoor-qa.html");
     await page.evaluate(async enable=>{
-      const {lobbyMusic}=await import("./lobby-music.js");
+      const {lobbyMusic}=await import("./lobby-music.js?v=threshold130");
       const a=document.getElementById("music");
       window.events=[];
       Object.assign(a,{
@@ -101,6 +101,11 @@ try{
   await page.waitForFunction(()=>media.volume<.062 && media.volume>.043);
   assert.equal(await page.locator("#vol").inputValue(),"23");
   await page.evaluate(()=>player.setDistance(.6));
+  await page.waitForFunction(()=>media.volume>.222);
+  await page.evaluate(()=>player.setDistance(.6,true));
+  await page.waitForFunction(()=>Math.abs(media.volume-.23*.34)<.003);
+  assert.equal(await page.locator("#vol").inputValue(),"23");
+  await page.evaluate(()=>player.setDistance(.6,false));
   await page.waitForFunction(()=>media.volume>.222);
   await page.evaluate(()=>{player.setRoom({id:"calligraphy"},true);player.setDistance(100);});
   await page.waitForFunction(()=>Math.abs(media.volume-.23*.42)<.001);

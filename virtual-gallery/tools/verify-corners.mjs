@@ -57,7 +57,7 @@ try{
   await page.route(url,route=>route.fulfill({contentType:"text/html",body:'<!doctype html><style>main{width:800px;height:520px}</style><main></main>'}));
   await page.goto(url);
   await page.evaluate(async()=>{
-    const {gallery}=await import("./gallery.js?v=glow129");
+    const {gallery}=await import("./gallery.js?v=threshold130");
     const a=(await (await fetch("./exhibitions.json")).json())[0].works[0];
     const walls=[0,3,2,1];
     // Interleave the catalogue order, so a list offset cannot pass this test.

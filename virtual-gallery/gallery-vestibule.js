@@ -3,7 +3,7 @@ import {buildAuditorium} from "./auditorium.js?v=walk120";
 import {buildArcade} from "./exhibition-arcade.js?v=open128";
 import * as T from "./vendor/three.module.js";
 import {passageWidth,passageHeight,passageLength} from "./gallery-passage.js?v=walk120";
-import {planter} from "./interior-planting.js?v=walk120";
+import {planter} from "./interior-planting.js?v=threshold130";
 
 // A shallow sound lock between the gallery and the shared underground arcade.
 // The view back into the arcade stays open at every distance.

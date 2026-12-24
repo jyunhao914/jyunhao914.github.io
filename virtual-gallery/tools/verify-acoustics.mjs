@@ -1,0 +1,25 @@
+// Run with Node. Compare unobstructed and occluded paths at equal range.
+import {strict as assert} from "node:assert";
+import {readFile} from "node:fs/promises";
+const sourceCode=await readFile(new URL("../building-acoustics.js",import.meta.url),"base64");
+const {buildingAcoustics}=await import("data:text/javascript;base64,"+sourceCode);
+const door={x:0,z:5.9,width:4.8};
+const pier={x:0,z:3,width:1,depth:.38,height:3};
+const model=buildingAcoustics(door,[pier],[{...pier,z:-2}]);
+const eye={x:0,y:1.6,z:1.9};
+const direct=model.entrance({...eye,x:1},1,false);
+const obscured=model.entrance(eye,1,false);
+const shut=model.entrance({...eye,x:1},0,false);
+assert(direct.gain>obscured.gain*3 && direct.cutoff>obscured.cutoff*2);
+assert(direct.gain>shut.gain*5 && direct.cutoff>shut.cutoff*3);
+assert.equal(model.entrance(eye,1,true).gain,0);
+assert.equal(model.entrance({...eye,z:door.z},1,false).gain,1);
+const source={x:0,y:1.2,z:5};
+assert(model.throughWall(eye,source));
+assert(model.throughWall(source,eye));
+assert(!model.throughWall({...eye,y:4},{...source,y:4}));
+assert(!model.throughWall({...eye,x:2},{...source,x:2}));
+assert(model.transmission(-3,1,-2,3,1,-2,null)<.1);
+assert.equal(model.transmission(-3,1,1,3,1,1,null),1);
+assert(model.transmission(1,1,-4,-1,1,4,direct)>model.transmission(1,1,-4,8,1,4,direct));
+console.log("PASS open and shut doors, partition, overhead and outdoor paths");

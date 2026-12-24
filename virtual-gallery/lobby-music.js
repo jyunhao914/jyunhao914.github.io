@@ -315,9 +315,9 @@ export function lobbyMusic(){
       for(const type of ["pointerdown","pointerup","keydown","click"])
         document.addEventListener(type,gesture,true);
     },
-    setDistance(metres){
+    setDistance(metres,blocked=false){
       if(!Number.isFinite(metres) || inRoom)return;
-      speaker=Math.max(.18,1/(1+.19*Math.max(0,metres-1.1)));
+      speaker=(blocked ? .34 : 1)*Math.max(.18,1/(1+.19*Math.max(0,metres-1.1)));
       updateLevel();
     },
     setIndoor(value){indoor=value;reconcile();},

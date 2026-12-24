@@ -31,14 +31,14 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
           float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
           // Combine prefiltered reflection levels instead of ghosting five
           // sharp duplicates of the directory, lettering and spotlights.
-          float lod=clamp(.37+roughnessFactor*4.1+facing*.45+min(.63,floorImage.w*.037),.75,4.1);
+          float lod=clamp(.05+roughnessFactor*4.85+facing*.26+min(.69,floorImage.w*.044),.75,4.3);
           vec2 blur=reflectionPixel*exp2(lod)*vec2(.52,.93);
           vec3 nWorldFloor=inverseTransformDirection(normal,viewMatrix);
-          projected+=clamp(nWorldFloor.xz,vec2(-.16),vec2(.16))*blur*2.;
+          projected+=clamp(nWorldFloor.xz,vec2(-.16),vec2(.16))*blur*3.6;
           vec3 field=textureLod(floorMirror,projected,lod).rgb*.5;
           field+=(textureLod(floorMirror,projected+blur*vec2(.32,1.),lod).rgb+
                   textureLod(floorMirror,projected-blur*vec2(.32,1.),lod).rgb)*.25;
-          float fresnel=(.048+.52*pow(1.-facing,4.))*(1.-.42*roughnessFactor)*reflectionStrength;
+          float fresnel=(.05+.49*pow(1.-facing,4.))*(1.-.78*roughnessFactor)*reflectionStrength;
           vec2 edge=min(floorPoint.xz-floorEdgeBounds.xy,floorEdgeBounds.zw-floorPoint.xz);
           float contact=floorEdgeFade>0. ? smoothstep(.035,floorEdgeFade,min(edge.x,edge.y)) : 1.;
           outgoingLight=mix(outgoingLight,field,min(.76,fresnel*contact));

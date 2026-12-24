@@ -14,11 +14,12 @@ import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=move109";
 import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=owl127";
-import {footsteps,wildlifeSound,leaveGarden} from "./soundscape.js?v=glow129";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=glow129";
+import {buildingAcoustics} from "./building-acoustics.js?v=threshold130";
+import {footsteps,wildlifeSound,leaveGarden} from "./soundscape.js?v=threshold130";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=threshold130";
 import {gardenTour} from "./garden-tour.js?v=estate119";
-import {createFloorReflection} from "./lobby-floor-reflection.js?v=stairs115";
-import { buildLobby } from "./lobby-interior.js?v=owl127";
+import {createFloorReflection} from "./lobby-floor-reflection.js?v=threshold130";
+import { buildLobby } from "./lobby-interior.js?v=threshold130";
 import {westWindow} from "./pavilion-envelope.js?v=lighting121";
 
 import {gardenLighting} from "./garden-lighting.js?v=garden84";
@@ -92,8 +93,13 @@ export function createLobby(host, doors, onEnter, options = {}) {
       clearTimeout(settleTimer);settleTimer=setTimeout(invalidate,680);
     }
     const inside=zone==="grounds"?0:1-T.MathUtils.smoothstep(position.z,mainDoor.z-3,mainDoor.z);
-    const goal=1.04+dayStrength*(inside*.10-.065);
-    const blend=adaptedAt?1-Math.exp((adaptedAt-now)/280):1;
+    // Adapt to the field of view as well as the threshold. Turning
+    // back towards the luminous garden should protect the highlights.
+    const facing=-Math.cos(camera.rotation.y)*Math.cos(camera.rotation.x);
+    const windowView=T.MathUtils.smoothstep(facing,.26,.94)*
+      T.MathUtils.smoothstep(position.z,-4.6,2.6)*(1-T.MathUtils.smoothstep(Math.abs(position.x),2.4,5.65));
+    const goal=1.04+dayStrength*(inside*(.225-.275*windowView)-.072);
+    const blend=adaptedAt?1-Math.exp((adaptedAt-now)/(goal>renderer.toneMappingExposure?490:230)):1;
     renderer.toneMappingExposure+=blend*(goal-renderer.toneMappingExposure);
     if(Math.abs(renderer.toneMappingExposure-goal)>.003)dirty=true;
     adaptedAt=now;
@@ -103,7 +109,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   let petHeight,chosenAnimal=-1;
   const speaker=new T.Vector3();
   const sunFrom=new T.Vector3(),sunTo=new T.Vector3();
-  let interior, grounds, stick, observer, zone, artwork, editView, looking;
+  let acoustics, interior, grounds, stick, observer, zone, artwork, editView, looking;
   let disposed = false, paused = false, entering = false, space = false;
   let drag = null, dirty = true, frame = 0, last = 0;
   let approach = null, hoverPosition=null, hovered=null;
@@ -132,7 +138,6 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if (value && !stereoOrigin) cancelApproach();
     clearTimeout(weatherTimer);
     paused = Boolean(value);
-    if(paused && !options.editor)leaveGarden();
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
     if (!paused) invalidate();
@@ -707,6 +712,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     const basement=zone==="lobby" && below(eye);
     if(basement)grounds.root.visible=false;
     if(grounds.frame(eye,now,still))dirty=true;
+    interior.frontOpening.value=grounds.opening;
     const flying=grounds.birds.frame(still);
     const raining=grounds.precipitation.frame(daylight.uniforms.parkWind.value.w*1000);
     const animated=!still && host.clientWidth>0;
@@ -757,12 +763,15 @@ export function createLobby(host, doors, onEnter, options = {}) {
       finally{interior.garden.visible=hasDome;scene.background=sky;}
       if(!options.editor){
         footsteps(camera.position,tour?.air?"air":zone,mainDoor.z,camera.rotation.y);
-        if(zone==="grounds" && !tour?.air){
-          wildlifeSound(camera.position,camera.rotation.y,daylight.uniforms.gardenNight.value,
-            grounds.wildlife.voices,chosenAnimal);
-        }else if(zone==="lobby"){
-          interior.stereo.hits[0].getWorldPosition(speaker);
-          options.onStereoDistance?.(camera.position.distanceTo(speaker));
+        if(!tour?.air){
+          acoustics??=buildingAcoustics(mainDoor,interior.partitions,grounds.shell);
+          const entry=zone==="lobby"?acoustics.entrance(eye,grounds.opening,basement):null;
+          wildlifeSound(eye,camera.rotation.y,daylight.uniforms.gardenNight.value,
+            grounds.wildlife.voices,chosenAnimal,acoustics,entry);
+          if(entry){
+            interior.stereo.hits[0].getWorldPosition(speaker);
+            options.onStereoDistance?.(eye.distanceTo(speaker),acoustics.throughWall(eye,speaker));
+          }
         }
         chosenAnimal=-1;
       }

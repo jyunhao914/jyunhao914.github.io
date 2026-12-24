@@ -1,16 +1,16 @@
-import {gardenWildlife} from "./garden-wildlife.js?v=glow129";
+import {gardenWildlife} from "./garden-wildlife.js?v=threshold130";
 import {waterResponse} from "./water-response.js?v=pace122";
-import {gardenOcclusion} from "./garden-occlusion.js?v=wildlife125";
+import {gardenOcclusion} from "./garden-occlusion.js?v=threshold130";
 import {buildEnvelope} from "./pavilion-envelope.js?v=lighting121";
 import {gardenCourts} from "./garden-courts.js?v=stone124";
 import {runningWater} from "./water-features.js?v=pace122";
 import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=glow129";
-import {buildGrove} from "./grove.js?v=owl127";
+import {buildGrove} from "./grove.js?v=threshold130";
 import {meadow,groundCover} from "./living-lawn.js?v=stone124";
 import {buildSculptures} from "./sculpture-garden.js?v=glow129";
-import {gardenDoors} from "./entrance-doors.js?v=museum98";
-import {parkTrees,parkBirds} from "./park-life.js?v=glow129";
-import {plantBanks} from "./forecourt.js?v=glow129";
+import {gardenDoors} from "./entrance-doors.js?v=threshold130";
+import {parkTrees,parkBirds} from "./park-life.js?v=threshold130";
+import {plantBanks} from "./forecourt.js?v=threshold130";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
 import {waterMaterial} from "./museum-water.js?v=pace122";
@@ -393,7 +393,9 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   const birds=parkBirds(T,root,materials,daylight);
   const trees=[{x:11.05,z:8.85,height:8,radius:4},{x:-11.42,z:9.36,height:8,radius:4},{x:-10.15,z:15.64,height:5.8,radius:2.6}];
   const lamps=[];
+  const shellStart=barriers.length;
   buildEnvelope(T,root,{w,d,block,turf,barrier,materials,daylight,surroundings,ashlar,concrete,exposed,pale,timber,bronze,dark,fascia,lampLens,rand});
+  const shell=barriers.slice(shellStart);
   gardenWalk(T,root,{block,barrier,materials,daylight,textures,surroundings,rand,
     timber,pale,bronze,ashlar,dark,lampLens,d,batch,lamps});
   const courts=gardenCourts(T,root,{materials,texture,textures,daylight,limestone,limeNormal,parkShadows,
@@ -448,7 +450,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
     if(z>0 && Math.abs(x-pathCenter(z))<pathWidth(z)*.5)return 0;
     return Math.max(0,ground(x,z));
   }
-  return {root,hits:[hit,...wildlife.hits],wildlife,floors,canWalk,heightAt,precipitation,birds,reflection,frame(position,now,reduced){
+  return {root,shell,get opening(){return entrance.opening;},hits:[hit,...wildlife.hits],wildlife,floors,canWalk,heightAt,precipitation,birds,reflection,frame(position,now,reduced){
     const delta=Math.min(120,Math.max(0,(now-(wetTime??now))/1000));wetTime=now;
     const dry=targetMoisture<moisture.value;
     moisture.value+=(targetMoisture-moisture.value)*(1-Math.exp(-delta/(dry?52:3.2)));

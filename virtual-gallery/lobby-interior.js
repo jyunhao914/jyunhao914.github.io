@@ -1,12 +1,12 @@
 import {lobbyLightField} from "./lobby-light-field.js?v=glide123";
 import {lowerStairs,buildLowerStairs} from "./lower-stairs.js?v=walk120";
-import {indoorPlan,planter} from "./interior-planting.js?v=walk120";
+import {indoorPlan,planter} from "./interior-planting.js?v=threshold130";
 import {upperDisplays,installDisplays} from "./upper-displays.js?v=estate119";
 import {atriumLight,cutTravertine} from "./atrium-finish.js?v=glide123";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
 import {buildSkylight} from "./lobby-skylight.js?v=pace122";
 import {mountPierLetters} from "./pier-lettering.js?v=stairs115";
-import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=pace122";
+import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=threshold130";
 import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=owl127";
 import {stairs,buildStairGallery} from "./lobby-stairs.js?v=lighting121";
 import {floorContacts} from "./lobby-contact.js?v=glide123";
@@ -185,6 +185,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   const directorySlab=piece("lobby-directory-facing",.10,entryZ-.037,1.60,.028,1.85);
   const jambs=[galleryLeft+.026,galleryRight-.026].map(x=>piece("jamb",x,entryZ-.365,.052,.31,head));
   const walls=[...piers,...cheeks,...galleryLeaves,...corridorObstacles(w),...jambs];
+  const partitions=walls.slice();
   const pots=indoorPlan.map(([x,z,scale,tall],i)=>{
     const pot=planter(T,root,x,z<stairs.top?stairs.rise:0,z,91+i*1589,scale,tall);
     materials.push(...pot.materials);
@@ -225,12 +226,16 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   const skylightSun=buildSkylight(T,root,{rim,mouth,soffitY:H,halfWidth:w,northWall:wallNorth,
     southWall:d,texture,material,daylight:period});
 
+  // The animated door and its moving shadow share the same travel fraction.
+  const frontOpening={value:0};
   function daylight(mat) {
     const patch=mat===stone?shell.floor:mat===soffit?shell.ceiling:mat===galleryDeck?shell.passage:
       mat.map===vein?shell.masonry:[timberVeneer,darkVeneer,ribOak].includes(mat)?shell.niches:null;
     mat.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,period.uniforms);
       shader.uniforms.treeShadow={value:canopy};
+      shader.uniforms.frontOpening=frontOpening;
+      shader.fragmentShader="uniform float frontOpening;\n"+shader.fragmentShader;
       const sideGlass=gardenBays.map(({low,high,sill,head})=>`{
         vec3 source=vec3(${(-w-.23).toFixed(3)},${((sill+head)/2).toFixed(3)},${((low+high)/2).toFixed(3)})-p;
         float dist2=max(.06,dot(source,source)),area=${((high-low)*(head-sill)).toFixed(3)};
@@ -268,12 +273,16 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
           cutGrid.x+=.5*mod(floor(cutGrid.y),2.);
           vec2 edge=min(fract(cutGrid),1.-fract(cutGrid))*vec2(1.85,1.05);
           float gap=min(edge.x,edge.y),aa=max(.00045,fwidth(gap));
-          float joint=1.-smoothstep(.00065-aa,.002+aa,gap);
+          float joint=(1.-smoothstep(.0009-aa,.0025+aa,gap))*min(1.,.0045/aa);
           diffuseColor.rgb*=1.-.48*joint;
           // Vary the polish gently across saw cuts, without changing the grain scale.
           vec2 slabId=floor(cutGrid);
           float polish=fract(dot(slabId,vec2(.613,.417)));
-          diffuseColor.rgb*=.94+.11*polish;`);
+          // Vary the mineral content between slabs without changing the
+          // scale of the stone. Thin joints have finite pixel coverage.
+          float flecks=texture2D(map,paving*.43+polish*.36).g;
+          diffuseColor.rgb*=.91+.19*polish+.35*smoothstep(.01,.12,flecks);
+          diffuseColor.rgb+=vec3(.004,.005,.007)*(1.-joint);`);
         shader.fragmentShader=shader.fragmentShader.replace("#include <roughnessmap_fragment>",`
           #include <roughnessmap_fragment>
           vec2 axis=vec2(.767,.642);
@@ -281,7 +290,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
           float brush=texture2D(roughnessMap,traffic*vec2(.92,16.)).g-textureLod(roughnessMap,traffic*vec2(.92,16.),5.).g;
           float scuff=brush*(1.-smoothstep(.001,.008,length(fwidth(paving))));
           float wear=(1.-smoothstep(.63,2.16,abs(paving.x-.2)))*.032;
-          roughnessFactor=clamp(roughnessFactor*(.85+.15*polish)+joint*.108+.35*scuff-wear,.19,.84);`);
+          roughnessFactor=clamp(roughnessFactor*(.84+.28*polish)+joint*.32+.35*scuff-wear,.19,.84);`);
       }else if(mat===oak || mat===timberVeneer || mat===ribOak || mat===darkVeneer){
         shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`#include <map_fragment>
           vec3 axes=abs(inverseTransformDirection(normalize(vNormal),viewMatrix));
@@ -311,7 +320,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         float beam=smoothstep(-pn,pn,min(freeRay.x,freeRay.y))*step(p.y,${H.toFixed(4)}+.002);
         // Soft branch shadows from the measured park canopy, projected along the same ray as the roof.
         float leaves=texture2D(treeShadow,(hi-upperCenter-movingShade(hi))*vec2(.116,.139)+vec2(.37,.64)).r;
-        float dapple=mix(.48,1.,smoothstep(.14,.83,leaves));
+        float dapple=mix(.55,1.,smoothstep(.14,.83,leaves));
         float sunFacing=max(0.,dot(nWorld,normalize(vec3(sunTilt.x,1.,sunTilt.y))));
         vec3 toSky=vec3(upperCenter.x,${rim.y.toFixed(4)},upperCenter.y)-p;
         float sky2=max(.05,dot(toSky,toSky));vec3 skyDir=toSky*inversesqrt(sky2);
@@ -340,8 +349,18 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         if(sunTilt.y>.001){
           float t=(${d.toFixed(3)}-p.z)/sunTilt.y;
           vec2 entry=p.xy+vec2(sunTilt.x,1.)*t;
-          float margin=min(2.4-abs(entry.x),min(entry.y,3.64-entry.y));
-          windowLight=max(windowLight,step(.001,t)*smoothstep(-.08,.08,margin));
+          // Trace the ray through the actual portico and both sliding pairs.
+          // The low sun enters under the overhang. At noon it shades the glass.
+          float distToEave=(3.62-entry.y)*sunTilt.y;
+          float pen=.012+.009*max(0.,t);
+          float edge=min(3.58-abs(entry.x),min(entry.y,3.36-entry.y));
+          float direct=smoothstep(3.48,3.74,distToEave)*smoothstep(-pen,pen,edge);
+          float x=abs(entry.x);
+          vec2 stile=abs(vec2(x)-mix(vec2(.60,1.80),vec2(3.01),frontOpening));
+          float frame=min(abs(stile.x-.593),abs(stile.y-.593));
+          float bars=1.-min(1.,.016/pen)*(1.-smoothstep(.006,.008+pen,frame));
+          float glazing=mix(.76,1.,smoothstep(-pen,pen,2.40*frontOpening-x));
+          windowLight=max(windowLight,step(.001,t)*direct*bars*glazing);
         }
         if(windowLight+beam>.001){
           float passing=pierVisibility(p,vec3(sunTilt.x,1.,sunTilt.y),max(.1,6.5-p.y));
@@ -379,7 +398,17 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
           .15+.85*clamp(windowLight+beam*dapple,0.,1.);
         reflectedLight.indirectDiffuse*=mix(ao*(.67+.19*skyVisible),.42+.24*openArea,exposureMap.a);
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*(gardenWindow*gardenAmbient*vec3(.83,.95,1.13)*(reflectedSky+sky*3.20)+
-          gardenWindow*gardenAmbient*bounce*.54*openSky+gardenSun*gardenSunPower*sunFacing*(1.65*windowLight+3.48*beam*dapple));
+          gardenWindow*gardenAmbient*bounce*.54*openSky+gardenSun*gardenSunPower*sunFacing*(4.10*windowLight+6.9*beam*dapple));
+        // The bright limestone apron is a broad, cool secondary source.
+        // Its projected solid angle diminishes inside the entrance.
+        float setback=${d.toFixed(3)}-p.z;
+        vec3 portal=vec3(-.64*p.x,1.56-p.y,setback+1.0);
+        float entryFill=max(0.,dot(nWorld,normalize(portal)))*12./(12.+dot(portal,portal))
+          *(1.-smoothstep(7.,10.,setback))*smoothstep(-.2,.12,setback);
+        vec3 daylightFill=gardenWindow*vec3(.69,.90,1.23)*gardenAmbient*entryFill;
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*daylightFill*(1.36+.29*frontOpening);
+        float shelter=(1.-smoothstep(0.,.8,throughRoof))*(1.-gardenNight)*gardenAmbient;
+        reflectedLight.indirectDiffuse*=mix(vec3(1.),vec3(.78,.82,.89),shelter);
         // Low warm light from the reading bay and its concealed cove takes over after dusk.
         float bayFalloff=1./(1.+.21*dot(p.xz-vec2(-2.3,-3.),p.xz-vec2(-2.3,-3.)));
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.74,.52)*gardenNight*(.18+.62*bayFalloff);
@@ -1132,7 +1161,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     bounce.intensity=.46*sample.ambientPower;
   }
   root.updateMatrixWorld(true);
-  return {field,stereo,corridorDoor,signHits,mountDirectory,highlightSign,setDaylight,reflectionFloor,floorMaterial:stone,panorama,garden,constrainLobbyStep:walk.constrainLobbyStep,lobbyRoute:walk.lobbyRoute,dispose(){
+  return {field,partitions,frontOpening,stereo,corridorDoor,signHits,mountDirectory,highlightSign,setDaylight,reflectionFloor,floorMaterial:stone,panorama,garden,constrainLobbyStep:walk.constrainLobbyStep,lobbyRoute:walk.lobbyRoute,dispose(){
     disposed=true;field.dispose();clearDirectory();root.removeFromParent();
     root.traverse(node=>node.geometry?.dispose());
     materials.forEach(mat=>mat.dispose());textures.forEach(tex=>tex.dispose());

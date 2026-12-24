@@ -6,8 +6,10 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const v=(...args)=>new T.Vector3(...args),tau=2*Math.PI;
   const polar=(a,r,h)=>v(Math.cos(a)*r,h,Math.sin(a)*r);
-  const p=[],c=[],idx=[];
-  function vert(point,col){p.push(...point.toArray());c.push(...col.toArray());}
+  const p=[],c=[],idx=[],surface=[];
+  function vert(point,col,u=0,t=0,kind=0){
+    p.push(...point.toArray());c.push(...col.toArray());surface.push(u,t,kind);
+  }
   function stitch(first,sides){
     for(let j=0;j<sides;j++){
       const a=first+j,b=a+sides+1;
@@ -19,7 +21,7 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       const [r,h,k]=profile[i],start=p.length/3;
       for(let j=0;j<=52;j++){
         const a=tau*j/52;
-        vert(polar(a,r,h),new T.Color(base).multiplyScalar(k*(.95+.09*random())));
+        vert(polar(a,r,h),new T.Color(base).multiplyScalar(k*(.975+.045*random())),j/52,h,1);
       }
       if(i)stitch(start-53,52);
     }
@@ -35,7 +37,7 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
     for(const [center,radius] of [[a,r],[b,tip]])for(let i=0;i<=6;i++){
       const angle=i*tau/6;
       vert(center.clone().addScaledVector(u,radius*Math.cos(angle)).addScaledVector(w,radius*Math.sin(angle)),
-        new T.Color(0x716043).multiplyScalar((.76+.33*random())*(tip<.003?.75:1)));
+        new T.Color(0x584731).multiplyScalar((.76+.33*random())*(tip<.003?.75:1)));
     }
     stitch(start,6);
   }
@@ -49,14 +51,16 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       const offset=p.length/3;
       for(const d of [-1,-.055,0,.055,1]){
         const point=centre.clone().addScaledVector(axis,d*span);
-        point.y+=span*(tilt*d-.27*Math.abs(d)+.08*d*Math.cos(t*12));
-        vert(point,colour.clone().multiplyScalar((d===0?1.64:d<0?.84:1)*(.58+.46*t)));
+        point.y+=span*(tilt*d-.27*Math.abs(d)+.115*d*Math.cos(t*12+2*a));
+        // The longer cast-iron blades turn and droop at the unsupported tip.
+        point.y-=length*t*t*t*(.13+.10*Math.sin(a*3));
+        vert(point,colour.clone().multiplyScalar((d===0?1.29:d<0?.87:1)*(.44+.60*t)),d,t,2);
       }
       if(j)stitch(offset-5,4);
     }
   }
   const colour=()=>{
-    const shade=new T.Color(0x22472c).lerp(new T.Color(0x98a740),random()**2*.81);
+    const shade=new T.Color(0x153c28).lerp(new T.Color(0x8ea64c),random()**2*.61);
     return shade.multiplyScalar(.7+.5*random());
   };
   for(let i=0;i<(tall?28:56);i++){
@@ -85,13 +89,32 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
   const geometry=new T.BufferGeometry();
   geometry.setAttribute("position",new T.Float32BufferAttribute(p,3));
   geometry.setAttribute("color",new T.Float32BufferAttribute(c,3));
+  geometry.setAttribute("surface",new T.Float32BufferAttribute(surface,3));
   geometry.setIndex(idx);geometry.computeVertexNormals();
   const mat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.64});
   mat.onBeforeCompile=shader=>{
-    shader.fragmentShader=shader.fragmentShader.replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
-      float green=smoothstep(.001,.05,diffuseColor.g-diffuseColor.b);
-      reflectedLight.indirectDiffuse+=diffuseColor.rgb*(.19+.32*green);
-      reflectedLight.directSpecular*=.35;
+    shader.vertexShader="attribute vec3 surface;varying vec3 finishCoord;varying vec3 localLeaf;\n"+shader.vertexShader.replace(
+      "#include <begin_vertex>","#include <begin_vertex>\nfinishCoord=surface;localLeaf=position;");
+    shader.fragmentShader="varying vec3 finishCoord;varying vec3 localLeaf;\n"+shader.fragmentShader.replace("#include <color_fragment>",`
+      #include <color_fragment>
+      float blade=step(1.5,finishCoord.z);
+      float ware=step(.5,finishCoord.z)-blade;
+      float u=abs(finishCoord.x),v=finishCoord.y;
+      // Filter the fine veins in screen space so they disappear cleanly at a distance.
+      float phase=(v-.15*u+.043*u*u)*64.;
+      float rib=pow(max(0.,cos(phase)),8.)*(1.-smoothstep(.35,3.,fwidth(phase)));
+      float centre=1.-smoothstep(.006,.033+fwidth(u),u);
+      float furrow=finishCoord.x*6.283185*53.;
+      float flute=cos(furrow)*(1.-smoothstep(.55,3.14,fwidth(furrow)));
+      float spread=smoothstep(.06,.44,length(localLeaf.xz));
+      float sunward=smoothstep(.62,1.85,localLeaf.y);
+      float overlap=mix(.53,1.,max(spread,sunward));
+      diffuseColor.rgb*=1.+blade*(overlap*(1.+.24*rib+.18*centre-.17*u*u)-1.);
+      diffuseColor.rgb*=1.+ware*(.032*flute-.36*smoothstep(.29,.43,v));
+    `).replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
+      reflectedLight.indirectDiffuse+=diffuseColor.rgb*(.07+.17*blade);
+      reflectedLight.directSpecular*=.23+.31*blade;
+      reflectedLight.indirectSpecular*=.62;
     `);
   };
   const mesh=new T.Mesh(geometry,mat);mesh.name="ceramic-and-foliage";

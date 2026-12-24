@@ -2,8 +2,8 @@ import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=glide
 import {galleryLighting} from "./gallery-lighting.js?v=pace122";
 import {galleryPassage,passageLength,passageWidth,passageHeight} from "./gallery-passage.js?v=walk120";
 import {drawingRatio} from "./rendering.js?v=estate119";
-import {roomPlanting} from "./interior-planting.js?v=walk120";
-import {footsteps} from "./soundscape.js?v=glow129";
+import {roomPlanting} from "./interior-planting.js?v=threshold130";
+import {footsteps} from "./soundscape.js?v=threshold130";
 import {circulation} from "./space-model.js?v=museum98";
 import {furnishing} from "./space-scene.js?v=museum98";
 import {rollSurface,artworkSource,paperFinish} from "./art-surface.js?v=estate119";
@@ -19,8 +19,8 @@ import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
 import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=estate119";
-import { architecture } from "./architecture.js?v=open128";
-import { createFloorReflection } from "./lobby-floor-reflection.js?v=stairs115";
+import { architecture } from "./architecture.js?v=threshold130";
+import { createFloorReflection } from "./lobby-floor-reflection.js?v=threshold130";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 export function gallery(host, works, onPick, onMove, onRead = () => {}, tools, portalEntry = false, reuseCanvas = false, connection = null) {

@@ -40,5 +40,5 @@ export function gardenDoors(T,root,materials,panorama){
     for(const {side,i,leaf} of leaves)leaf.position.x=side*T.MathUtils.lerp(.60+1.20*i,3.01,T.MathUtils.smoothstep(open,0,1));
     return moving;
   }
-  return {frame,dispose:()=>reflection.dispose()};
+  return {frame,get opening(){return T.MathUtils.smoothstep(open,0,1);},dispose:()=>reflection.dispose()};
 }
