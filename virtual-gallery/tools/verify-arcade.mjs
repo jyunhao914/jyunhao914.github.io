@@ -52,6 +52,13 @@ await page.addInitScript(async base=>{
         .filter(m=>m.geometry.parameters.height>2 && m.userData.signAction.startsWith("arcade:"));
       const blocked=[];
       const test=(parent,x,y,z,side)=>{
+        // The open sill needs exactly one walking surface. Two at the
+        // same level flicker at shallow viewing angles.
+        const above=parent.localToWorld(new Vector3(x+.102*side,y+.25,z+.32));
+        const down=new Vector3(0,-1,0).transformDirection(parent.matrixWorld);
+        const surfaces=new Raycaster(above,down,.24,.26).intersectObject(parent,true)
+          .filter(({object:m})=>m.visible && m.material.visible);
+        if(surfaces.length!==1)blocked.push("threshold surfaces: "+surfaces.length);
         for(const dy of [.41,1.41,2.16])for(const dz of [-.74,0,.74]){
           const origin=parent.localToWorld(new Vector3(x-.58*side,y+dy,z+dz));
           const dir=new Vector3(side,0,0).transformDirection(parent.matrixWorld);
@@ -105,7 +112,7 @@ async function tap(x,y,z){
   if(mobile)await page.touchscreen.tap(...pt);else await page.mouse.click(...pt);
 }
 async function start(query=""){
-  await page.goto(base+"?entry=lobby&v=owl127"+query,{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=lobby&v=open128"+query,{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.pose?.host==="lobbyStage" && document.querySelector("#hallList a"));
   await page.waitForTimeout(620);
 }

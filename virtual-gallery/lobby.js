@@ -1,7 +1,7 @@
 import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=glide123";
 import {vestibuleReflection} from "./vestibule-reflection.js?v=pace122";
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
-import {buildArcade} from "./exhibition-arcade.js?v=owl127";
+import {buildArcade} from "./exhibition-arcade.js?v=open128";
 import {buildAuditorium} from "./auditorium.js?v=walk120";
 import {connectWalk,below,lowerLevel} from "./lower-walk.js?v=walk120";
 import {lowerStairs as descent} from "./lower-stairs.js?v=walk120";

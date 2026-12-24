@@ -364,8 +364,9 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null){
       fitting(black,-.022,height-.016,0,.094,.032,width);
       fitting(black,.024,height-.019,0,.045,.044,.193);
       fitting(lamp,.049,height-.019,0,.007,.006,.011,.36);
-      // Recessed threshold in the same plane as the arcade.
-      fitting(black,-.05,-.034,0,.1,.068,width);
+      // The carpet starts 10 cm inside the cinema. In the other rooms
+      // the passage paving already reaches the edge of the arcade.
+      if(door.cinema)fitting(black,-.05,-.034,0,.1,.068,width);
       hit(index,x-side*.056,1.299,z,.018,2.598,width+.20);
     }
 

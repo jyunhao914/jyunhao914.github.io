@@ -1,6 +1,6 @@
 import {lowerStairs} from "./lower-stairs.js?v=walk120";
 import {buildAuditorium} from "./auditorium.js?v=walk120";
-import {buildArcade} from "./exhibition-arcade.js?v=owl127";
+import {buildArcade} from "./exhibition-arcade.js?v=open128";
 import * as T from "./vendor/three.module.js";
 import {passageWidth,passageHeight,passageLength} from "./gallery-passage.js?v=walk120";
 import {planter} from "./interior-planting.js?v=walk120";
