@@ -183,21 +183,47 @@ export function lightCourt(scene,passage,texture,daylight){
   const {width:w,depth:l,theme}=passage.size;
   const study=theme==="calligraphy",z=study?0:-4.5,span=study?2*l:4.92;
   const group=new T.Group();group.name="gallery-light-court";group.position.set(-w,0,z);scene.add(group);
-  const plaster=new T.MeshStandardMaterial({color:0xa79e8c,map:texture("plaster-color.webp",true),roughness:.91});
+  const count=Math.min(10,Math.max(2,Math.floor(span/2.18)));
+  const spacing=span/count;
+  const plaster=new T.MeshStandardMaterial({color:0x9cacae,map:texture("limestone-color.webp",true),roughness:.84});
   plaster.onBeforeCompile=shader=>{
     shader.uniforms.level=daylight.skyLevel;
+    shader.uniforms.outsideLight=daylight.windowRGB;
+    shader.uniforms.courtSun=daylight.sunDir;
+    shader.uniforms.courtDirect=daylight.sunLevel;
     shader.vertexShader="varying vec3 well;\n"+shader.vertexShader.replace("#include <begin_vertex>",
       "#include <begin_vertex>\nwell=(modelMatrix*vec4(position,1.)).xyz;");
-    shader.fragmentShader="varying vec3 well;uniform float level;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",`
+    // Sample the same PCF result as the key. Only the west face of the
+    // light well sees sun past the parapet. Never project across the roof.
+    const lights=T.ShaderChunk.lights_fragment_begin.replace(
+      /directLight\.color \*= ([^;]+getShadow\( directionalShadowMap[^;]+);/,
+      "directLight.color *= (wellVisibility = $1);");
+    shader.fragmentShader="varying vec3 well;uniform float level,courtDirect;uniform vec3 courtSun,outsideLight;\n"+shader.fragmentShader
+      .replace("#include <map_fragment>",`#include <map_fragment>
+        diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*vec3(.62,.54,.41),.52);`)
+      .replace("#include <lights_fragment_begin>","float wellVisibility=1.;\n"+lights)
+      .replace("#include <lights_fragment_end>",`
       #include <lights_fragment_end>
       float along=well.z-(${z.toFixed(3)});
       float joint=abs(fract(along/1.17)-.5);
       float corner=max(0.,${(span/2).toFixed(3)}-abs(along));
       float shade=(.43+.57*smoothstep(.33,1.58,well.y))*(.56+.44*smoothstep(.02,.69,corner));
-      shade*=.60+.40*smoothstep(0.,.002+fwidth(joint),joint);
-      float light=1.36*level*exp(.50*(well.y-2.5))+.54*exp(-.64*well.y);
-      reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.94,.94,.89)*light;
-      reflectedLight.indirectDiffuse*=shade;
+      shade*=1.-.40*(1.-smoothstep(0.,.002+fwidth(joint),joint))*min(1.,.007/max(.001,fwidth(joint)));
+      vec3 n=inverseTransformDirection(normal,viewMatrix);
+      float rise=max(0.,5.605-well.y);
+      vec2 roof=vec2(well.x+${w.toFixed(4)},along)+courtSun.xz*rise/max(.06,courtSun.y);
+      float opening=min(min(-.16-roof.x,roof.x+3.42),${(span*.5-.14).toFixed(3)}-abs(roof.y));
+      float key=smoothstep(-.22,.22,opening)*max(0.,dot(n,courtSun))*courtDirect;
+      float rim=.16+.84*smoothstep(.3,2.1,well.y);
+      float sky=level*exp(.54*(well.y-2.5))*rim*(.61+.51*wellVisibility);
+      float offset=mod(along+${(span*.5).toFixed(4)},${spacing.toFixed(5)})-${(spacing*.5).toFixed(5)};
+      float spread=.24+.30*max(0.,well.y-.44);
+      float uplight=exp(-1.55*offset*offset/(spread*spread))/(1.+.27*well.y*well.y);
+      vec3 wash=outsideLight*(sky*.87+key*1.33*wellVisibility)
+        +vec3(1.,.73,.40)*uplight*(.28+2.88*(1.-level));
+      reflectedLight.indirectDiffuse+=diffuseColor.rgb*wash;
+      reflectedLight.indirectDiffuse*=shade*(.5+.5*level);
+      reflectedLight.directDiffuse*=.34+.34*level;
     `);
   };
   const dark=new T.MeshStandardMaterial({color:0x464035,roughness:.8});
@@ -206,7 +232,7 @@ export function lightCourt(scene,passage,texture,daylight){
     const g=new T.BoxGeometry(a,b,c);
     const {uv,position:p}=g.attributes;
     if(m.map)for(let j=0;j<p.count;j++)uv.setXY(j,(p.getX(j)+p.getZ(j))/1.6,p.getY(j)/1.6);
-    const mesh=new T.Mesh(g,m);mesh.position.set(x,y,z);group.add(mesh);
+    const mesh=new T.Mesh(g,m);mesh.position.set(x,y,z);mesh.receiveShadow=true;group.add(mesh);
   }
   block(plaster,-3.52,2.84,0,.2,5.80,span);
   for(const side of [-1,1])block(plaster,-1.87,2.84,side*(span-.14)/2,3.34,5.80,.14);
@@ -214,12 +240,35 @@ export function lightCourt(scene,passage,texture,daylight){
   block(plaster,-1.87,-.06,0,3.82,.09,span);
   block(dark,-2.45,.21,0,1.95,.45,span-.03);
   block(plaster,-1.51,.26,0,.12,.56,span-.03);
-  const count=Math.min(10,Math.max(2,Math.floor(span/2.18)));
+  // Stagger short runs of ash fins against the stone. Their return edges,
+  // grain and cast shade all move in parallax behind the living canopy.
+  const fins=[];
+  const segments=Math.max(1,Math.floor(span/4.6));
+  for(let k=0;k<segments;k++){
+    const center=(k+.62+.10*Math.sin(k*4.1))*span/segments-span/2;
+    const amount=7+(k*3)%5;
+    for(let j=0;j<amount;j++)fins.push(center+(j-amount*.5)*.093);
+  }
+  const timber=new T.MeshStandardMaterial({map:texture("mount/veneer/ash_veneer_Diffuse.webp",true),
+    color:0x917957,roughness:.74});
+  const slats=new T.InstancedMesh(new T.BoxGeometry(.12,5.10,.045),timber,fins.length);
+  const m=new T.Matrix4(),uv=slats.geometry.attributes.uv;
+  for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getY(i)*2.55,uv.getX(i)*.067);
+  fins.forEach((position,i)=>{
+    slats.setMatrixAt(i,m.makeTranslation(-3.36,3.0,position));
+    slats.setColorAt(i,new T.Color().setScalar(.75+.25*Math.cos(i*3.58)));
+  });
+  slats.name="light-court-baffles";slats.castShadow=slats.receiveShadow=true;
+  slats.computeBoundingSphere();group.add(slats);
   for(let i=0;i<count;i++){
     // Set each root ball below the common bed, with an irregular understory.
     const t=(i+.51+.12*Math.sin(i*4.9))*span/count-span/2;
     const scale=1.57+.39*Math.cos(i*1.67+.88);
-    const place=(x,z,seed,k,tall)=>planter(T,group,x,.435-.44*k,z,seed,k,tall).group;
+    const place=(x,z,seed,k,tall)=>{
+      const tree=planter(T,group,x,.435-.44*k,z,seed,k,tall);
+      tree.mesh.castShadow=tree.mesh.receiveShadow=true;
+      return tree.group;
+    };
     place(-2.62+.17*Math.cos(i*2.3),t,107+i*3,scale,true).rotation.y=i*1.78;
     if(!study||i%2===0)place(-2.05,t+.54,77+i,1+.36*Math.sin(2.7*i+.72),false);
   }

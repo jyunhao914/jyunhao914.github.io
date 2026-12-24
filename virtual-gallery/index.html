@@ -5,7 +5,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1,viewport-fit=cover"
   /><title>美術館園區｜虛擬策展工作室</title
-  ><link rel="stylesheet" href="style.css?v=walk120" />
+  ><link rel="stylesheet" href="style.css?v=pace122" />
   <link rel="stylesheet" href="museum.css?v=dial101">
   <link rel="stylesheet" href="typography.css?v=hall34">
   <link rel="stylesheet" href="lobby-music.css?v=stereo114">
@@ -222,12 +222,13 @@
     <details id="guideSettings" hidden>
       <summary>視角、速度與控制鍵</summary>
       <div id="viewAdjustFields">
-        <div><label for="joystickSpeed">搖桿與長按速度上限 <output id="joystickValue" for="joystickSpeed"></output></label>
-          <input type="range" id="joystickSpeed" min=".5" max="12" step=".5" value="2.5">
-          <div class="pace-options" role="group" aria-label="快速設定搖桿與長按速度">
+        <div><label for="walkSpeed">行走速度 <output id="walkValue" for="walkSpeed"></output></label>
+          <input type="range" id="walkSpeed" aria-describedby="walkHint" min=".5" max="12" step=".5" value="2.5">
+          <div class="pace-options" role="group" aria-label="快速設定行走速度">
             <button type="button" data-pace="1">慢行</button><button type="button" data-pace="2.5">一般</button>
             <button type="button" data-pace="5">快走</button><button type="button" data-pace="12">最快</button>
           </div>
+          <small id="walkHint">搖桿、鍵盤與長按共用，輕推可慢走。</small>
         </div>
         <div class="idle-setting">
           <span id="dialSizeLabel">控制盤大小</span>
@@ -252,8 +253,6 @@
           <input type="range" id="eyeHeight" min="18" max="300" step="1" value="160" disabled></div>
         <div><label for="eyePitch">抬頭與低頭 <output id="pitchValue" for="eyePitch"></output></label>
           <input type="range" id="eyePitch" min="-65" max="65" step="1" value="0" disabled></div>
-        <div class="key-speed"><label for="keyboardSpeed">鍵盤行走速度 <output id="keyboardValue" for="keyboardSpeed"></output></label>
-          <input type="range" id="keyboardSpeed" min=".5" max="12" step=".5" value="1"></div>
       </div>
       <label class="guide-check"><input type="checkbox" id="showLandmarks" checked> 輕點空牆時短暫提示觀賞點</label>
     </details>
@@ -320,7 +319,7 @@
         // Start the two shared WebGL dependencies in parallel with the first route.
         const modules=["./vendor/three.core.js","./vendor/three.module.js"];
         if(direct || (entrance.dataset.zone==="lobby" && !navigator.connection?.saveData)){
-          modules.push("./architecture.js?v=lighting121","./room-climate.js?v=estate119");
+          modules.push("./architecture.js?v=pace122","./room-climate.js?v=estate119");
         }
         for(const href of modules){
           const link=document.createElement("link");
@@ -332,13 +331,13 @@
         visit.hidden=false;
         document.getElementById("roomWait").hidden=false;
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href=cinema?"./cinema.js?v=flora117":"./gallery.js?v=lighting121";
+        preload.rel="modulepreload";preload.href=cinema?"./cinema.js?v=flora117":"./gallery.js?v=pace122";
         document.head.append(preload);
         stage.focus({preventScroll:true});
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=lighting121";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=pace122";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -382,5 +381,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=garden84"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=lighting121"></script>
+  <script type="module" src="app.js?v=pace122"></script>
 </html>

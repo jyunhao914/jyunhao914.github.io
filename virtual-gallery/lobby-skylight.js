@@ -111,15 +111,54 @@ export function buildSkylight(T,root,{rim,mouth,soffitY,halfWidth,northWall,sout
         vec3 run=(wall-origin)/(sign(ray+vec3(.000001))*max(abs(ray),vec3(.00001)));
         return normalize(origin+ray*min(run.x,min(run.y,run.z))-probe);
       }
+      // A wet exterior surface has both pinned beads and short draining
+      // rivulets. They are anchored to the glazing, not to screen pixels.
+      vec3 seed(vec2 p){
+        vec3 r=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
+        r+=dot(r,r.yzx+33.33);
+        return fract((r.xxy+r.yzz)*r.zyx);
+      }
+      vec3 waterFilm(vec2 p,vec2 cell,float t,float aa,bool run){
+        vec2 id=floor(p/cell);
+        vec3 r=seed(id);
+        float phase=fract(t*(run?.19:.24)*(.6+r.z)+r.x);
+        vec2 center=.15+.70*r.xy;
+        if(run){
+          center.y=.12+.76*smoothstep(.16,.93,phase);
+          center.x+=.036*sin(phase*14.+r.y*31.);
+        }
+        vec2 offset=(fract(p/cell)-center)*cell;
+        float size=(run?.008:.004)*(.58+.72*r.z);
+        vec2 delta=offset/vec2(size,run?size*1.43:size);
+        float pulse=smoothstep(.0,.16,phase)*(1.-smoothstep(.83,1.,phase));
+        float edge=clamp(aa/size,.04,1.5);
+        float cap=1.-smoothstep(max(.0,1.-edge),1.+edge,length(delta));
+        float trace=run ? exp(-abs(delta.x)*2.8+min(0.,delta.y)*.14)*step(delta.y,0.)*
+          smoothstep(.06,.12,offset.y/cell.y+center.y) : 0.;
+        float strength=pulse*smoothstep(.16,.36,r.z)*min(1.,1.5*size/aa);
+        return vec3(clamp(delta,vec2(-1.),vec2(1.))*(cap+.32*trace),cap+.29*trace)*strength;
+      }
       void main(){
         vec3 look=normalize(point-cameraPosition);
+        vec3 film=vec3(0.);
+        if(gardenWeather.y>.001){
+          float aa=max(.0003,length(fwidth(point.xz))*.32);
+          vec2 pos=point.xz+vec2(.03*parkWind.x*point.z,0.);
+          float time=parkWind.w;
+          film=waterFilm(pos,vec2(.032,.037),time,aa,false)
+              +waterFilm(pos,vec2(.073,.241),time,aa,true);
+          // Seals break the flow between panes.
+          vec2 clear=min(paneUv,1.-paneUv)*baySize;
+          film*=gardenWeather.y*smoothstep(.0,.028,min(clear.x,clear.y));
+        }
         // Small elastic bowing affects reflected lines near each pane edge.
         vec2 bow=.0024*sin(6.283185*paneUv)*sin(3.141593*paneUv.yx);
-        vec3 normal=normalize(vec3(bow.x,1.,paneFall+bow.y));
+        vec2 slopes=bow+film.xy*.18;
+        vec3 normal=normalize(vec3(slopes.x,1.,paneFall+slopes.y));
         float incidence=abs(dot(look,normal));
         vec3 reflected=reflect(look,normal);
         bool below=look.y>0.;
-        vec3 exteriorRay=below?look:reflected;
+        vec3 exteriorRay=below?normalize(look+vec3(film.x,0.,film.y)*.115):reflected;
         vec3 exterior=museumSky(exteriorRay);
         vec3 ray=below?reflected:look;
         vec3 interior=texture2D(insideView,sphereUV(interiorRay(point,ray),.5)).rgb*mix(vec3(1.),vec3(.36,.25,.18),gardenNight);
@@ -127,11 +166,9 @@ export function buildSkylight(T,root,{rim,mouth,soffitY,halfWidth,northWall,sout
         // increases with optical path length; the laminate edge stays blue-green.
         float f=.04+.96*pow(1.-incidence,5.);
         float reflectance=min(.97,2.*f/(1.+f)+.032);
-        vec2 cell=paneUv*baySize*58.;
-        vec2 bead=fract(cell)-.5;
-        float id=fract(sin(dot(floor(cell),vec2(31.11,8.33)))*174.72);
-        float rain=step(.80,id)*gardenWeather.y*(1.-smoothstep(.05,.26,length(bead)));
-        reflectance+=rain*.16*(1.-reflectance);
+        reflectance+=film.z*.28*(1.-reflectance);
+        exterior*=1.-.37*film.z;
+        exterior+=gardenSky*film.z*max(0.,film.y+.46*film.x)*2.4;
         vec2 border=min(paneUv,1.-paneUv)*baySize;
         float spacer=(1.-smoothstep(.009,.020,min(border.x,border.y)));
         vec3 transmission=exp(-vec3(.130,.054,.069)*(1.+.52*(1.-incidence)+2.3*spacer));

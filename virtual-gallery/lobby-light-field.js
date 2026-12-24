@@ -2,7 +2,7 @@
 // the built mesh offline. The directional depth pass uses today's actual sun
 // and the installed exhibition. Neither is recomputed for a mirror camera.
 export function lobbyLightField(T,texture,daylight){
-  const atlas=texture("lobby-field.webp?v=lighting121",false,false);
+  const atlas=texture("lobby-field.webp?v=pace122",false,false);
   atlas.flipY=false;atlas.minFilter=T.LinearFilter;atlas.generateMipmaps=false;
   const size=matchMedia("(pointer:coarse), (max-width:700px)").matches?768:1536;
   const depth=new T.DepthTexture(size,size,T.UnsignedIntType);
@@ -23,10 +23,10 @@ export function lobbyLightField(T,texture,daylight){
   }
   function render(renderer,world,door,active){
     uniforms.leafOffset.value=door.slide;
-    const {gardenRay,gardenSunPower,gardenNight}=daylight.uniforms;
+    const {gardenRay,gardenSunPower,gardenNight,gardenWeather}=daylight.uniforms;
     const dir=gardenRay.value;
     uniforms.solarWeight.value=active?T.MathUtils.smoothstep(dir.y,.06,.23)*
-      (1-gardenNight.value)*T.MathUtils.smoothstep(gardenSunPower.value,.025,.24):0;
+      (1-gardenNight.value)*(1-T.MathUtils.smoothstep(gardenWeather.value.x,.44,.97))*T.MathUtils.smoothstep(gardenSunPower.value,.025,.24):0;
     if(!uniforms.solarWeight.value)return;
     if(!rebuild && previous.distanceToSquared(dir)<1e-9)return;
     if(rebuild){

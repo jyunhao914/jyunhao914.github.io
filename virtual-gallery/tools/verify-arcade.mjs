@@ -70,7 +70,7 @@ async function tap(x,y,z){
   if(mobile)await page.touchscreen.tap(...pt);else await page.mouse.click(...pt);
 }
 async function start(query=""){
-  await page.goto(base+"?entry=lobby&v=lighting121"+query,{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=lobby&v=pace122"+query,{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.pose?.host==="lobbyStage" && document.querySelector("#hallList a"));
   await page.waitForTimeout(620);
 }

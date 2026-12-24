@@ -1,4 +1,4 @@
-import {galleryLighting} from "./gallery-lighting.js?v=lighting121";
+import {galleryLighting} from "./gallery-lighting.js?v=pace122";
 import {galleryPassage,passageLength,passageWidth,passageHeight} from "./gallery-passage.js?v=walk120";
 import {drawingRatio} from "./rendering.js?v=estate119";
 import {roomPlanting} from "./interior-planting.js?v=walk120";
@@ -13,12 +13,12 @@ import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
 import {artworkDetails} from "./art-detail.js?v=estate119";
 import {mountFields} from "./mount-fields.js?v=touch100";
 import {mobileControls} from "./mobile-controls.js?v=move109";
-import {elevationKeys,keyboardPace,preferences} from "./visitor-controls.js?v=walk120";
+import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=pace122";
 import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
 import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=estate119";
-import { architecture } from "./architecture.js?v=lighting121";
+import { architecture } from "./architecture.js?v=pace122";
 import { createFloorReflection } from "./lobby-floor-reflection.js?v=stairs115";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
@@ -1096,7 +1096,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   function stepView(distance) {
     if(!Number.isFinite(distance) || !distance)return;
     if(guide<0){
-      operate(distance>0 ? "前進" : "後退",Math.abs(distance)/.9);
+      operate(distance>0 ? "前進" : "後退",Math.abs(distance)/walkMetres);
       return;
     }
     adjustCamera();
@@ -1104,6 +1104,24 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     const point={x:rect.left+rect.width/2,y:rect.top+rect.height/2};
     const view=zoomAnchor(point,rect);
     placeZoom(view,point,view.depth-distance*Math.min(1,view.depth));
+  }
+  function walkAxes(side,forward){
+    const yaw=cam.rotation.y;
+    const x=side*Math.cos(yaw)-forward*Math.sin(yaw);
+    const z=-(side*Math.sin(yaw)+forward*Math.cos(yaw));
+    const length=Math.hypot(x,z);
+    if(!length)return;
+    // Only slow down when walking towards a solid wall. A wall behind
+    // the camera must not slow the first steps out of a doorway.
+    const edgeX=x ? (Math.sign(x)*halfWidth-cam.position.x)/x : Infinity;
+    let edgeZ=z ? (Math.sign(z)*halfDepth-cam.position.z)/z : Infinity;
+    if(edgeZ<0 || (passage && Math.sign(z)===passage.side &&
+      inOpening(cam.position.x+x*edgeZ)))edgeZ=Infinity;
+    const ahead=length*Math.min(edgeX,edgeZ);
+    const factor=!onMove && forward>0 ? T.MathUtils.smoothstep(ahead,.45,1.65)*.54+.46 : 1;
+    const steps=Math.max(1,Math.ceil(length*factor/.12));
+    const dx=x*factor/steps,dz=z*factor/steps;
+    for(let i=0;i<steps && !disposed;i++)move(cam.position.x+dx,cam.position.z+dz);
   }
   function operate(action,dt,speed=1) {
     hideWaypoints();
@@ -1119,16 +1137,11 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     }
     stopInspection();
     travel=null;
-    const yaw=cam.rotation.y;
     const forward=Number(action==="前進")-Number(action==="後退");
     const side=Number(action==="右移")-Number(action==="左移");
     if (forward || side) {
-      const edge=inOpening(cam.position.x) && approachZ(cam.position)>-1.65 ? 1.65 :
-        Math.min(halfWidth-Math.abs(cam.position.x),halfDepth-Math.abs(cam.position.z));
-      const factor=!onMove && forward>0 ? T.MathUtils.smoothstep(edge,.45,1.65)*.54+.46 : 1;
-      const distance=dt*.9*speed*factor,steps=Math.max(1,Math.ceil(distance/.12)),step=distance/steps;
-      for(let i=0;i<steps;i++)move(cam.position.x+step*(side*Math.cos(yaw)-forward*Math.sin(yaw)),
-           cam.position.z-step*(side*Math.sin(yaw)+forward*Math.cos(yaw)));
+      const distance=dt*walkMetres*speed;
+      walkAxes(side*distance,forward*distance);
     } else {
       cam.rotation.y+=(Number(action==="左轉")-Number(action==="右轉"))*dt*.48;
       cam.rotation.x=T.MathUtils.clamp(cam.rotation.x+(Number(action==="抬頭")-Number(action==="低頭"))*dt*.40,-1.2,1.2);
@@ -1141,7 +1154,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   }
   const mobile = (!onMove || tools) && !tools?.mountPreview
     ? mobileControls(host,turn,()=>Boolean(travel || guide>=0 || drag || multiTouch || wheelZoom),
-      {},()=>spaceHeld ? "轉動視角" : reading ? "左右閱覽" : preferences.joystick) : null;
+      {},()=>spaceHeld ? "轉動視角" : reading ? "左右閱覽" : preferences.pace) : null;
   const shortcuts={KeyW:"前進",KeyS:"後退",KeyA:"左移",KeyD:"右移",
     KeyE:"升高",PageUp:"升高",KeyQ:"降低",PageDown:"降低",
     ArrowUp:"前進",ArrowDown:"後退",ArrowLeft:"左移",ArrowRight:"右移"};
@@ -1256,7 +1269,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       started: performance.now(),
       duration: look
         ? Math.min(2800, Math.max(750, distance*250))
-        : reducedMotion.matches ? 1 : T.MathUtils.clamp(280+distance*125/Math.sqrt(preferences.keyboard),400,1300),
+        : reducedMotion.matches ? 1 : T.MathUtils.clamp(280+distance*125/Math.sqrt(preferences.pace),400,1300),
       rotation: cam.quaternion.clone(),savedRotation,
     };
   }
@@ -1305,7 +1318,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       angles.append(wide,reset);host.append(angles);
     }else host.append(reset);
   }
-  const arrowTapMs=180, arrowStep=.12/.9, arrowPrecision=.18/.9;
+  const arrowTapMs=180, arrowStep=.14/walkMetres;
   let tapTravel = [];
   function key(e) {
     if(host.closest("[inert]"))return;
@@ -1414,7 +1427,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   let last = performance.now();
   function renderFrame(now) {
     if(disposed)return;
-    let dt = Math.min(0.040, Math.max(0, (now - last) / 1000));
+    let dt = Math.min(0.045, Math.max(0, (now - last) / 1000));
     const ms=now-last;
     last = now;
     if (ms>0 && ms<300 && !document.hidden) {
@@ -1429,6 +1442,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
         elapsed=frames=fastFrames=0;
       }
     } else {elapsed=frames=fastFrames=0;}
+    let lateral=0,longitudinal=0,cap=0;
     if(mobile && mobile.vector.lengthSq()>0) {
       endTour();
       const {x,y}=mobile.vector;
@@ -1443,19 +1457,35 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
         }
       }
       else {
-        const rate=mobile.walkScale(preferences.joystick);
-        if(x) operate(x>0?"右移":"左移",dt*Math.abs(x),rate);
-        if(y) operate(y>0?"後退":"前進",dt*Math.abs(y),rate);
+        cap=mobile.walkScale(preferences.pace);
+        lateral=x*cap;longitudinal=-y*cap;
       }
     }
     for(const [code,motion] of keys) {
-      const ramp=Math.max(0,Math.min(1,(now-motion.start)/180));
-      const arrow=code.startsWith("Arrow"), action=actionFor(code);
-      const amount=dt*(.3+.7*ramp*ramp*(3-2*ramp))*(arrow ? arrowPrecision : 1);
-      operate(action,amount,keyboardPace(now-motion.start));
-      motion.applied+=amount;
+      const action=actionFor(code);
+      const side=Number(action==="右移")-Number(action==="左移");
+      const forward=Number(action==="前進")-Number(action==="後退");
+      if((side || forward) && !(side && reading)){
+        const pace=keyboardPace(now-motion.start);
+        cap=Math.max(cap,pace);
+        lateral+=side*pace;longitudinal+=forward*pace;
+        motion.applied+=dt;
+      }else{
+        const ramp=Math.max(0,Math.min(1,(now-motion.start)/180));
+        const amount=dt*(.3+.7*ramp*ramp*(3-2*ramp))*(code.startsWith("Arrow") ? .2 : 1);
+        operate(action,amount);
+        motion.applied+=amount;
+      }
       if(action!==motion.action) motion.mixed=true;
       if (dt>0) motion.moved=true;
+    }
+    // Combine directions before collision testing. Diagonals, duplicate keys
+    // and simultaneous stick + key input cannot outrun the selected pace.
+    const length=Math.hypot(lateral,longitudinal);
+    if(length){
+      hideWaypoints();wheelZoom=null;stopInspection();travel=null;
+      const amount=walkMetres*dt*Math.min(1,cap/length);
+      walkAxes(lateral*amount,longitudinal*amount);
     }
     for(const tap of tapTravel) {
       const step=Math.min(tap.remaining,dt);

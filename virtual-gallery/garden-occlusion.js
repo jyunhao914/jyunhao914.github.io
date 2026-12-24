@@ -1,3 +1,4 @@
+import {waterExposure} from "./water-response.js?v=pace122";
 // Reuse the same bending functions in the visible and depth passes. Both
 // atlases are cut out with the plant's own opacity threshold.
 export const treeSway=`
@@ -140,6 +141,16 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
     };
   }
   root.traverse(o=>{
+    if(o.name==="garden-reflecting-pool" || o.name==="garden-rill"){
+      // Attenuate the light at the bed and the highlights, leaving the
+      // reflected sky exposed. The water plane itself must not cast a shadow.
+      Object.assign(o.material.uniforms,cells);
+      o.material.fragmentShader=o.material.fragmentShader.replace(waterExposure,uniforms+`
+        vec2 waterExposure(vec3 p){
+          return vec2(1.-estateShade(p,vec3(0.,1.,0.)),1.-.54*estateSky(p));
+        }`);
+      return;
+    }
     if(!o.isMesh||o.material.transparent||!o.material.visible)return;
     const leaf=o.name==="woodland-canopy"||o.name==="garden-understory";
     if(!leaf&&!o.material.isMeshStandardMaterial&&o.name!=="woodland-branches")return;

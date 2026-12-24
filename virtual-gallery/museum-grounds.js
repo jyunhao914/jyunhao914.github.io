@@ -1,17 +1,18 @@
-import {gardenOcclusion} from "./garden-occlusion.js?v=lighting121";
+import {waterResponse} from "./water-response.js?v=pace122";
+import {gardenOcclusion} from "./garden-occlusion.js?v=pace122";
 import {buildEnvelope} from "./pavilion-envelope.js?v=lighting121";
 import {gardenCourts} from "./garden-courts.js?v=estate119";
-import {runningWater} from "./water-features.js?v=estate119";
-import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=estate119";
-import {buildGrove} from "./grove.js?v=lighting121";
+import {runningWater} from "./water-features.js?v=pace122";
+import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=pace122";
+import {buildGrove} from "./grove.js?v=pace122";
 import {meadow,groundCover} from "./living-lawn.js?v=lighting121";
-import {buildSculptures} from "./sculpture-garden.js?v=estate119";
+import {buildSculptures} from "./sculpture-garden.js?v=pace122";
 import {gardenDoors} from "./entrance-doors.js?v=museum98";
-import {parkTrees,parkBirds} from "./park-life.js?v=lighting121";
-import {plantBanks} from "./forecourt.js?v=lighting121";
-import {gardenWeather} from "./garden-weather.js?v=museum98";
+import {parkTrees,parkBirds} from "./park-life.js?v=pace122";
+import {plantBanks} from "./forecourt.js?v=pace122";
+import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
-import {waterMaterial} from "./museum-water.js?v=estate119";
+import {waterMaterial} from "./museum-water.js?v=pace122";
 import {buildFacade,pavilionProfile} from "./museum-glazing.js?v=orbit116";
 
 // Exterior and foyer share metres, the same sun and the same eye height.
@@ -21,7 +22,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   root.name="museum-grounds";
   root.position.z=d;
   scene.add(root);
-  const precipitation=gardenWeather(T,root);
+  const precipitation=gardenWeather(T,root,daylight.uniforms.parkWind);
   let disposed=false, seed=1049;
   const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
   function texture(file,color=false) {
@@ -103,7 +104,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
       }
       if(m===lawn)groundCover(s,woodland,d);
       const wetStone=m===pale || m===concrete || m===ashlar;
-      s.fragmentShader=(wetStone?gardenShader:gardenUniformGLSL)+"varying vec3 groundPoint;uniform sampler2D leafLight,gardenSurroundings,parkShadows;\n"+s.fragmentShader.replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
+      s.fragmentShader=(wetStone?gardenShader+waterResponse:gardenUniformGLSL)+"varying vec3 groundPoint;uniform sampler2D leafLight,gardenSurroundings,parkShadows;\n"+s.fragmentShader.replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
         vec3 p=groundPoint-vec3(0.,0.,${d.toFixed(3)});
         vec2 tilt=gardenRay.xz/max(.15,gardenRay.y);
         vec2 atLeaves=p.xz+tilt*max(0.,6.8-p.y);
@@ -195,15 +196,22 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
         s.fragmentShader="uniform float parkMoisture;\n"+s.fragmentShader;
         s.fragmentShader=s.fragmentShader.replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
           vec3 faceNormal=normalize(cross(dFdx(groundPoint),dFdy(groundPoint)));
-          roughnessFactor=mix(roughnessFactor,.22,parkMoisture*smoothstep(.67,1.,abs(faceNormal.y)));
+          vec3 paving=groundPoint-vec3(0.,0.,${d.toFixed(3)});
+          float exposedStone=smoothstep(.68,.97,faceNormal.y)*
+            min(1.,smoothstep(3.42,4.28,paving.z)+smoothstep(5.4,6.2,abs(paving.x)))*
+            max(max(smoothstep(-.25,.85,paving.z-.34*paving.x),smoothstep(12.,15.,abs(paving.x))),smoothstep(48.,51.,-paving.z));
+          float film=parkMoisture*exposedStone;
+          roughnessFactor=mix(roughnessFactor,.22,film);
         `);
         s.fragmentShader=s.fragmentShader.replace("#include <opaque_fragment>",`
           vec3 wn=inverseTransformDirection(normal,viewMatrix);
           float basin=.43*sin(p.x*2.1+p.z*.77)+.26*cos(3.6*p.z-p.x)+.16*sin(9.3*p.x-1.45*p.z)+.15*cos(12.*p.z+4.*p.x);
           float pools=smoothstep(.75-parkMoisture,.94-parkMoisture,basin);
-          float uncovered=smoothstep(3.42,4.28,p.z)+smoothstep(5.4,6.2,abs(p.x));
-          float wet=parkMoisture*(.28+.72*pools)*min(1.,uncovered)*smoothstep(.68,.97,wn.y)*max(max(smoothstep(-.25,.85,p.z-.34*p.x),smoothstep(12.,15.,abs(p.x))),smoothstep(48.,51.,-p.z));
+          float wet=film*(.28+.72*pools);
+          float footprint=length(fwidth(groundPoint.xz));
           if(wet>.01){
+            vec3 impacts=rainWave(p.xz,footprint)*pools;
+            wn=normalize(wn+vec3(impacts.x,0.,impacts.y)*.059);
             vec3 eye=normalize(cameraPosition-groundPoint),r=reflect(-eye,wn);
             vec2 l=mat2(-.407,-.913,.913,-.407)*r.xz;
             vec2 uv=vec2(fract(atan(l.y,-l.x)/6.283185),asin(clamp(r.y,-1.,1.))/3.141593+.5);uv=crownRay(uv);
@@ -215,6 +223,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
             }
             float fresnel=.06+.72*pow(1.-max(0.,dot(eye,wn)),4.);
             outgoingLight=mix(outgoingLight*(1.-wet*.23),reflected,wet*fresnel*.76);
+            outgoingLight+=impacts.z*wet*gardenAmbient*vec3(.070,.081,.093);
           }
           #include <opaque_fragment>`);
       }
@@ -237,8 +246,15 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   for(let i=0;i<5;i++){
     const z=1.8+4.8*i-(i===3?.36:0),x=pathCenter(z)-pathWidth(z)*.5-.12;
     bollardFootprints.push({x,z,width:.095,depth:.125});
-    block(bronze,x,.17,z,.095,.34,.125);
-    block(lampLens,x+.049,.234,z,.004,.026,.084);
+    // Recessed brass louvers shield the lens at eye level. Keep the
+    // foundation below the lowest turf, including along the sloping entry.
+    block(concrete,x,-.092,z,.153,.198,.186,.74);
+    block(bronze,x,.009,z,.119,.018,.148);
+    block(bronze,x,.175,z,.095,.322,.125);
+    block(dark,x,.34,z,.087,.011,.117);
+    block(bronze,x,.35,z,.112,.013,.141,1.22);
+    block(lampLens,x+.048,.239,z,.003,.071,.092);
+    for(let k=0;k<4;k++)block(bronze,x+.053,.207+k*.023,z,.015,.006,.099);
   }
   function flagstone(z0,z1,u0,u1,tone) {
     const data=batch(pale),first=data.p.length/3;
@@ -339,6 +355,8 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   for(let k=0;k<17;k++)block(timber,7.48+k*.188,1.837,-.555,.064,3.545,.15,.80+rand()*.27,true);
   block(ashlar,9.05,.157,-.237,3.47,.32,.82);
   // Low mineral garden walls finish the lawn and leave the shadow line beneath the upper volume visible.
+  block(dark,-w-4.45,-.096,3.12,8.16,.218,.32);
+  block(dark,-w-8.41,-.096,.90,.25,.218,4.58);
   block(ashlar,-w-4.45,.485,3.12,8.20,.97,.34);
   block(concrete,-w-4.45,.987,3.12,8.22,.036,.36);
   block(exposed,-w-8.41,.485,.90,.27,.97,4.6);
@@ -349,9 +367,23 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   buildFacade(T,root,{width:w,depth:d,panorama:surroundings,timberTexture:grain,materials,daylight});
   const poolX=-7.27,poolZ=8.62,poolW=3.54,poolD=10.55;
   barrier(poolX,poolZ,poolW+.12,poolD+.12);
-  block(dark,poolX,-.035,poolZ,poolW,.14,poolD);
-  for(const x of [poolX-poolW/2,poolX+poolW/2])block(concrete,x,.026,poolZ,.125,.12,poolD+.12);
-  for(const z of [poolZ-poolD/2,poolZ+poolD/2])block(concrete,poolX,.026,z,poolW-.125,.12,.125);
+  // Capped basin with a continuous dark overflow slot inside the coping.
+  block(dark,poolX,-.105,poolZ,poolW,.28,poolD);
+  for(const side of [-1,1]){
+    const x=poolX+side*poolW/2,z=poolZ+side*poolD/2;
+    block(dark,x,-.058,poolZ,.119,.249,poolD+.112);
+    block(dark,poolX,-.058,z,poolW-.118,.249,.119);
+    block(bronze,x-side*.059,.065,poolZ,.009,.027,poolD-.118);
+    block(bronze,poolX,.065,z-side*.059,poolW-.118,.027,.009);
+    for(const along of [true,false]){
+      const n=along?9:3,span=(along?poolD+.124:poolW-.124)/n;
+      for(let i=0;i<n;i++){
+        const t=(i+.5-n*.5)*span;
+        block(concrete,along?x+side*.011:poolX+t,.076,along?poolZ+t:z+side*.011,
+          along?.103:span-.006,.028,along?span-.006:.103,.94+.07*Math.cos(i*17.2));
+      }
+    }
+  }
   const waterMat=waterMaterial(T,surroundings,d,w,daylight);
   materials.push(waterMat);
   const water=new T.Mesh(new T.PlaneGeometry(poolW-.13,poolD-.13),waterMat);

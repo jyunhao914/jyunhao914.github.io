@@ -339,3 +339,46 @@ export function satinFloor(shader,study,main){
       #include <tonemapping_fragment>
     `);
 }
+
+// Small shielded luminaires in the skirting, below even the lowest mount.
+// The chamfer, recessed diffuser and shading lip project about 25 mm beyond
+// the skirting. Keep all three in instance batches regardless of room length.
+export function aisleLights(T,scene,w,l,study,theater){
+  const count=study?Math.max(1,Math.round(2*l/2.95)):Math.ceil(2*l/3.75);
+  const pitch=2*l/count,metal=[],dark=[],emitters=[];
+  for(const side of [-1,1])for(let i=0;i<count;i++){
+    const z=(i+.5)*pitch-l;
+    const part=(list,d,y,a,b,c,r=0)=>list.push([side*(w-d),y,z,a,b,c,r*side]);
+    part(dark,.087,.049,.013,.072,.206);
+    part(metal,.095,.062,.006,.039,.194);
+    part(metal,.101,.046,.012,.007,.194,-.29);
+    part(emitters,.095,.036,.006,.012,.164);
+    part(metal,.095,.020,.006,.007,.194);
+  }
+  const transform=new T.Object3D();
+  function fit(parts,finish){
+    const group=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshStandardMaterial(finish),parts.length);
+    for(const [i,[x,y,z,a,b,c,r]] of parts.entries()){
+      transform.position.set(x,y,z);
+      transform.scale.set(a,b,c);
+      transform.rotation.z=r;
+      transform.updateMatrix();
+      group.setMatrixAt(i,transform.matrix);
+    }
+    group.name="aisle-light";
+    group.computeBoundingSphere();scene.add(group);
+  }
+  fit(metal,{color:0x886d4e,roughness:.38,metalness:.56});
+  fit(dark,{color:0x261f18,roughness:.72});
+  fit(emitters,{color:0xffe6ba,emissive:0xffdaa3,emissiveIntensity:theater?.76:1.68,roughness:.64});
+  // Local throw of the nearest lamp. The beam fans out from the actual
+  // 164 mm aperture. The louvre keeps it off the art and out of the eye.
+  return point=>`
+    float fromWall=max(0.,${(w-.098).toFixed(4)}-abs(${point}.x));
+    float offAxis=abs(mod(${point}.z+${l.toFixed(4)},${pitch.toFixed(5)})-${(pitch*.5).toFixed(5)});
+    float spread=.070+.74*fromWall;
+    float fan=exp(-1.12*offAxis*offAxis/(spread*spread))/(1.+13.*fromWall*fromWall);
+    float cutoffFan=smoothstep(.001,.064,fromWall)*(1.-smoothstep(.58,.98,fromWall));
+    reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.66,.33)*fan*cutoffFan*${theater?".72":"2.55"};
+  `;
+}

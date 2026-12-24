@@ -73,7 +73,7 @@ function ambientVisibility(T,size,fixtures,compact){
     }
     float vis=texture2D(ambientVisibility,aoStrip/vec2(${f(span)},${f(total)})+vec2(.5,0.)).r;
     float facingKey=max(0.,dot(roomAxis,gallerySun));
-    float galleryDarkening=(1.-galleryShadow)*(.11+.23*facingKey);
+    float galleryDarkening=(1.-galleryShadow)*(.34*facingKey);
     reflectedLight.indirectDiffuse*=vis*(1.-galleryDarkening);
     reflectedLight.indirectSpecular*=mix(1.,vis,.66);
     reflectedLight.directDiffuse*=mix(1.,vis,.32);
@@ -96,7 +96,10 @@ export function galleryLighting(T,scene,renderer,building,size,fixtures,compact,
   shadow.bias=-.00013;
   shadow.normalBias=.009;
   const {width:w,depth:l,height:h}=size;
-  const diagonal=Math.hypot(w+.5,l+2,h/2);
+  // Include the planted light well when there is one. Extending the camera
+  // near/far bounds also keeps its foliage from clipping in low light.
+  const court=scene.getObjectByName("gallery-light-court")?3.65:0;
+  const diagonal=Math.hypot(w+.5+court,l+2,h/2);
   light.target.position.set(0,h/2,0);
   function orient(){
     const dir=sun.value;
@@ -104,7 +107,7 @@ export function galleryLighting(T,scene,renderer,building,size,fixtures,compact,
     // Fit the projected bounds, including the recessed doorway, not an
     // oversized square enclosing the entire diagonal of a long scroll hall.
     const u=new T.Vector3(dir.z,0,-dir.x).normalize(),v=new T.Vector3().crossVectors(dir,u);
-    const extent=b=>Math.abs(b.x)*w+Math.abs(b.y)*h/2+Math.abs(b.z)*(l+1.7)+.16;
+    const extent=b=>Math.abs(b.x)*(w+court)+Math.abs(b.y)*(court?Math.max(h/2,5.68-h/2):h/2)+Math.abs(b.z)*(l+1.7)+.16;
     const x=extent(u),y=extent(v);
     Object.assign(camera,{left:-x,right:x,top:y,bottom:-y,near:.1,far:2*diagonal+4});
     camera.updateProjectionMatrix();
@@ -154,6 +157,8 @@ export function galleryLighting(T,scene,renderer,building,size,fixtures,compact,
     if(!force && (!moving || stamp===tick))return;
     tick=stamp;
     sun.value.copy(from).lerp(to,moving?(now%60000)/60000:0).normalize();
+    // Keep the shaft through the opening and the PCF occluders on the same ray.
+    if(moving && building.solarRay)building.solarRay.value.copy(sun.value);
     updateCasters();
     orient();
   }

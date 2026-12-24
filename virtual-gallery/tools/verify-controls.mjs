@@ -21,7 +21,7 @@ try{
   const wait=t=>page.waitForTimeout(t);
   const bar="#quickControls>#directNavigation .step-controls";
   const opacity=()=>get(bar).evaluate(el=>Number(getComputedStyle(el).opacity));
-  await page.goto(base+"?v=mini111#calligraphy",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?v=pace122#calligraphy",{waitUntil:"domcontentloaded"});
   await get(bar).waitFor();
   const sizeButton=size=>'[data-dial-size="'+size+'"]';
   async function checkDial(side,layout="dial",size="small"){
@@ -66,6 +66,7 @@ try{
       }
     }
   }
+  await get("#roomWait").waitFor({state:"hidden"});
   await checkDial("left");
   assert.equal(await get("#quickToggle").count(),0);
   await page.mouse.move(120,240);
@@ -89,9 +90,9 @@ try{
   }
   await settings("#menuButton");
   assert.equal(await get("#controlsDelay").inputValue(),"3");
-  assert.equal(await get("#joystickSpeed").inputValue(),"2.5");
-  assert.equal(await get('[data-pace="2.5"]').getAttribute("aria-pressed"),"true");
-  assert.equal(await get("#keyboardSpeed").inputValue(),"4");
+  assert.equal(await get("#walkSpeed").inputValue(),"4");
+  assert.equal(await get("#walkValue").textContent(),"4 倍");
+  assert.equal(await get("#keyboardSpeed,#joystickSpeed").count(),0);
   for(const size of ["medium","large"]){
     await click(sizeButton(size));
     await click("#quickClose");
@@ -99,7 +100,7 @@ try{
     await settings("#menuButton");
   }
   await click('[data-pace="12"]');
-  assert.equal(await get("#joystickSpeed").inputValue(),"12");
+  assert.equal(await get("#walkSpeed").inputValue(),"12");
   assert.equal(await get('[data-pace="12"]').getAttribute("aria-pressed"),"true");
   for(const [id,slider] of [["pitchUp","eyePitch"],["raiseEye","eyeHeight"]]){
     const before=Number(await get("#"+slider).inputValue());
@@ -113,7 +114,7 @@ try{
   await page.reload({waitUntil:"domcontentloaded"});
   await get(bar).waitFor();
   await checkDial("left","compact","large");
-  assert.equal(await get("#joystickSpeed").inputValue(),"12");
+  assert.equal(await get("#walkSpeed").inputValue(),"12");
   const r=await get("#turnWest span").boundingBox();
   await page.mouse.move(r.x+r.width/2,r.y+r.height/2);
   await page.mouse.down();
@@ -130,10 +131,11 @@ try{
   else await page.mouse.wheel(0,-10);
   await get(bar).waitFor();
   assert.equal(await opacity(),1);
-  await page.goto(base+"?v=mini111",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?v=pace122",{waitUntil:"domcontentloaded"});
   await get(bar).waitFor();
   assert.equal(await get("#lobbyDirectory").getAttribute("aria-label"),"選單");
   await settings("#lobbyDirectory");
+  assert.equal(await get("#walkSpeed").inputValue(),"12");
   assert.equal(await get("#controlsDelay").inputValue(),"custom");
   assert.equal(await get("#customDelay").inputValue(),"4");
   await get("#controlsDelay").selectOption("0");

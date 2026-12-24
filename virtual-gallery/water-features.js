@@ -8,13 +8,28 @@ export function runningWater(T,root,{daylight,materials}){
   let seed=428;
   const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
   const tau=2*Math.PI;
-  const p=[],u=[],idx=[],src=[],motion=[],size=[];
+  // Water emerges through the open core of each machined nozzle.
+  const lip=[[.102,.032],[.102,.049],[.099,.052],[.07,.052],[.066,.057],
+    [.066,.069],[.061,.073],[.052,.073],[.049,.069],[.049,.039]];
+  const nozzle=new T.InstancedMesh(new T.LatheGeometry(lip.map(r=>new T.Vector2(...r)),32),
+    new T.MeshStandardMaterial({color:0x967b4d,emissive:0x362610,metalness:.48,roughness:.29}),sprays.length);
+  nozzle.name="garden-aerators";
+  sprays.forEach(([x,z],i)=>nozzle.setMatrixAt(i,new T.Matrix4().makeTranslation(x,0,z)));
+  root.add(nozzle);materials.push(nozzle.material);
+  const p=[],u=[],idx=[],src=[],motion=[],size=[],impacts=[],arc=[];
   // A small stream leaves a nozzle radially and falls outward under gravity.
   // Most of its water stays coherent for less than half the arc. The rest
   // breaks into drops; the two phases use the same flight time.
   function mist(x,y,z,dx,dy,dz,diameter,level){
     const seconds=(dy+Math.sqrt(Math.max(0,dy*dy+19.62*(y-level))))/9.81;
-    src.push(x,y,z);motion.push(dx,dy,dz,seconds);size.push(rand(),diameter);
+    const phase=rand();
+    src.push(x,y,z);motion.push(dx,dy,dz,seconds);size.push(phase,diameter);
+    // Follow a sparse subset of large droplets through the exact end of
+    // their trajectory. Leave out the upper spillway's intermediate shelf.
+    if(level<.1 && diameter>.018 && dy>1.2 && size.length%28===0){
+      impacts.push(x+dx*seconds,level+.002,z+dz*seconds);
+      arc.push(phase,seconds,diameter,dy);
+    }
   }
   for(const [x,z,h] of sprays){
     const height=Math.sqrt(2*9.81*h),v=.21+.1*h;
@@ -137,7 +152,59 @@ export function runningWater(T,root,{daylight,materials}){
         #include <colorspace_fragment>
       }`
   });
-  for(const [obj,name] of [[new T.Mesh(curtain,ribbons),"garden-water-jets"],[new T.Points(drops,spray),"garden-spray"]]){
+  // A single instanced pass on the water surface. At the instant a drop
+  // reaches the basin, elapsed wraps to zero and the capillary wave starts.
+  const rings=new T.InstancedBufferGeometry();
+  rings.setAttribute("position",new T.Float32BufferAttribute([-1,0,-1,1,0,-1,1,0,1,-1,0,1],3));
+  rings.setIndex([0,2,1,0,3,2]);
+  rings.setAttribute("impact",new T.InstancedBufferAttribute(new Float32Array(impacts),3));
+  rings.setAttribute("arc",new T.InstancedBufferAttribute(new Float32Array(arc),4));
+  rings.instanceCount=impacts.length/3;
+  rings.computeBoundingSphere();
+  rings.boundingSphere.radius=46;
+  const crests=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms,
+    vertexShader:`
+      attribute vec3 impact;
+      attribute vec4 arc;
+      uniform vec4 parkWind;
+      varying vec2 radial;
+      varying float radius,energy;
+      void main(){
+        float elapsed=fract(arc.x+parkWind.w/arc.y)*arc.y;
+        float life=min(arc.y,.48);
+        float strength=min(1.,arc.w*.19);
+        radius=elapsed*(.34+.11*strength);
+        float extent=radius+.018;
+        vec3 p=impact;
+        // Match drift at the end of the arc. The wave centre stays at the
+        // landing distance while the next drop starts at the nozzle.
+        p.xz+=.15*arc.y*arc.y*parkWind.xy*parkWind.z;
+        if(p.y<0.)p.x+=elapsed*.27;
+        radial=position.xz*extent;
+        vec4 v=modelViewMatrix*vec4(p,1.);
+        energy=arc.z*32.*(.45+.55*strength)*(1.-smoothstep(.05,life,elapsed))*
+               (1.-smoothstep(5.,15.,-v.z));
+        p.xz+=radial;
+        gl_Position=energy>.002?projectionMatrix*modelViewMatrix*vec4(p,1.):vec4(2.,2.,2.,1.);
+      }`,
+    fragmentShader:light+`
+      varying vec2 radial;
+      varying float radius,energy;
+      void main(){
+        float d=length(radial)-radius;
+        float blur=.0027+.68*fwidth(d);
+        float crest=exp(-d*d/(blur*blur));
+        float echo=exp(-(d+.032)*(d+.032)/(blur*blur));
+        float brightness=clamp(.38+dot(normalize(radial+vec2(.00001)),vec2(.36,.21)),.05,1.);
+        float alpha=(crest+.4*echo)*energy*min(.72,.0028/blur)*brightness;
+        gl_FragColor=vec4(glint(brightness),alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  });
+  for(const [obj,name] of [[new T.Mesh(curtain,ribbons),"garden-water-jets"],[new T.Points(drops,spray),"garden-spray"],
+      [new T.Mesh(rings,crests),"garden-impact-rings"]]){
     obj.name=name;obj.renderOrder=2;obj.userData.decorative=true;obj.raycast=()=>{};
     root.add(obj);materials.push(obj.material);
   }

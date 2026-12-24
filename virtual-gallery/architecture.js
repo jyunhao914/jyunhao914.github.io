@@ -1,7 +1,7 @@
 import {endWallRuns,passageHeight} from "./gallery-passage.js?v=walk120";
-import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=lighting121";
+import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=pace122";
 import {roomClimate} from "./room-climate.js?v=estate119";
-import {architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=walk120";
+import {aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=pace122";
 import {roomBounce} from "./gallery-bounce.js?v=lighting121";
 import * as T from "./vendor/three.module.js";
 
@@ -228,6 +228,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     }
     const lampPitch=l*2/Math.max(1,Math.ceil(l*2/4.1));
     if(fitted)architecturalTrim(T,scene,w,l,height,study,{x:apertureX,z:apertureZ,a:halfPaneX,b:halfPaneZ},passage);
+    const aisle=design?null:aisleLights(T,scene,w,l,study,theater);
     const layout={study,w,l,height,apertureX,halfPaneX,halfPaneZ,bayPitch,openingWidth};
     const diffuseField=roomBounce(T,{...layout,apertureZ,
       skyOpening:!design||design.ceiling==="天窗",gain:fitted ? 1 : theater ? .29 : .53});
@@ -339,6 +340,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
             reflectedLight.indirectDiffuse+=diffuseColor.rgb*(vec3(1.,.93,.87)*wash*${design?(design.wash/150).toFixed(3):".44"}+
               sunRGB*sunLevel*opening*max(0.,dot(worldNormal,sunDir))*${roofGallery?"1.21":"1.8"});
           `}
+          ${mesh===floor && aisle?aisle("roomPoint"):""}
           ${diffuseField?.glsl||""}
           ${fitted?roomFinish({...layout,wall:!horizontal,ceiling:ceilings.includes(mesh)}):""}
           `);
@@ -413,12 +415,13 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       plane:-w-.206,halfLength:l,pitch:bayPitch,openingWidth,
       tint:daylight.windowRGB,level:daylight.skyLevel
     } : null;
-    return {receivers:[floor,...walls].map(m=>m.material),vestibule,floor, height, wood, textures, westWindow, updateTracks, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(arrivals), ready: Promise.all(loads)};
+    return {solarRay:daylight.sunDir,receivers:[floor,...walls].map(m=>m.material),vestibule,floor, height, wood, textures, westWindow, updateTracks, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(arrivals), ready: Promise.all(loads)};
   }
   const illumination = texture("daylight.webp");
   illumination.channel = 1;
   illumination.flipY = false;
   illumination.wrapS = illumination.wrapT = T.ClampToEdgeWrapping;
+  const aisle=aisleLights(T,scene,6,7,false,false);
   const receivers=[];
   function bake(mesh, face) {
     if(mesh===floor || face>0 && face<5)receivers.push(mesh.material);
@@ -429,6 +432,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       shader.fragmentShader=uniformHeader+"varying vec3 galleryPoint;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",`
         #include <lights_fragment_end>
         vec2 edge=max(vec2(0.),vec2(6.,7.)-abs(galleryPoint.xz));
+        ${mesh===floor?aisle("galleryPoint"):""}
         float contact=${face === 0 || face > 4 ? "min(edge.x,edge.y)" : "min(galleryPoint.y,5.26-galleryPoint.y)"};
         reflectedLight.indirectDiffuse*=.67+.33*smoothstep(0.,.46,contact);
         // Project the two continuous skylights and west window onto each receiving surface.
@@ -721,7 +725,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     key.color.setHex(light.sun);
     key.intensity=.035+.44*light.sunPower*(1-light.night);
   }
-  return { shadowKey:key, receivers, vestibule, floor, bench, height:5.26, textures, wood, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(arrivals), ready: Promise.all(loads) };
+  return { solarRay:daylight.sunDir, shadowKey:key, receivers, vestibule, floor, bench, height:5.26, textures, wood, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(arrivals), ready: Promise.all(loads) };
 }
 
 // The west wall of the calligraphy study overlooks one continuous planted court.
@@ -820,6 +824,16 @@ function studyWindows(scene, texture, detail, plaster, wood, wallTone, halfWidth
     // pane gives the viewer an uninterrupted view across the court.
     const rail=head-.432;
     block(bronze,glassX-.026,glassX+.027,rail-.015,rail+.015,left+.075,meeting-.022);
+    // A small bronze espagnolette closes the vent against its weather seal.
+    // The keeper and the return lie on the room side, clear of the daylight.
+    const latch=(meeting+left+.053)*.5;
+    block(bronze,glassX+.027,glassX+.037,rail-.021,rail+.024,latch-.031,latch+.031);
+    block(bronze,glassX+.037,glassX+.068,rail-.011,rail+.011,latch-.013,latch+.013);
+    block(bronze,glassX+.067,glassX+.082,rail-.008,rail+.008,latch-.012,latch+.106);
+    for(const edge of [left+.116,meeting-.139]){
+      block(bronze,glassX+.04,glassX+.056,head-.074,head-.046,edge,edge+.084);
+      block(seals,glassX+.055,glassX+.057,head-.061,head-.059,edge,edge+.084);
+    }
     const bays=[
       [left+.075,meeting-.022,sill+.084,rail-.015],
       [left+.075,meeting-.022,rail+.015,head-.076],

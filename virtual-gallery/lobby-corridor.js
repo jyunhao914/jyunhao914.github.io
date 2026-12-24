@@ -176,7 +176,7 @@ export function buildCorridorDoor(T,root,options){
       part(leaf,new T.BoxGeometry(.022,.021,.156),pull,side*.115,y);
   }
   let openness=0;
-  return {hit,get slide(){return leaves[1].position.x;},update(position,instant,dt){
+  return {hit,glass,assembly,get slide(){return leaves[1].position.x;},update(position,instant,dt){
     // Proximity works in both directions. At high walking speeds the leaves
     // must be clear before the camera reaches the threshold.
     const distance=Math.abs(position.z-doorZ);

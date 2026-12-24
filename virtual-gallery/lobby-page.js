@@ -200,7 +200,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music) {
     message.textContent=startZone==="lobby" ? "大廳載入中…" : "戶外園區載入中…";message.hidden=false;
     el("lobbyHint").hidden=true;
     try {
-      const {createLobby}=await import("./lobby.js?v=lighting121");
+      const {createLobby}=await import("./lobby.js?v=pace122");
       if(!active || version!==generation)return;
       const search=new URLSearchParams(location.search);
       const signs=rooms.map(({title,room,show,sections})=>({title,room,showId:show.id,show,sections}));

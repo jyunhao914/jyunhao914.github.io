@@ -1,3 +1,5 @@
+// One world-space metre scale for the garden, lobby, stairs and rooms.
+export const walkMetres=1.45;
 // Reserve the first fraction of a hold for precise positioning. A smooth
 // ramp avoids a sudden jump from tapping speed to a fast walking preset.
 export function heldSpeed(limit,milliseconds){
@@ -157,7 +159,7 @@ export function directNavigation(getView,walkSpeed,delaySeconds) {
       if(press.view!==getView().controller || document.hidden){cancelPress();return;}
       const dt=Math.max(0,Math.min(.045,(now-press.last)/1000));
       const speed=heldSpeed(kind==="turn" ? 1.5 : (kind || press.view.inspecting) ? 1 : walkSpeed(),now-press.start);
-      const amount=dt*speed;
+      const amount=dt*speed*(kind || press.view.inspecting ? 1 : walkMetres);
       if(amount>0){
         step(press.view,amount);
         press.applied+=amount;

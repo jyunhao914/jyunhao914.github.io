@@ -1,5 +1,6 @@
+import {waterExposure,waterResponse} from "./water-response.js?v=pace122";
 import {gardenShader} from "./garden-lighting.js?v=garden84";
-import {sprays} from "./water-features.js?v=estate119";
+import {sprays} from "./water-features.js?v=pace122";
 // Pool and façade geometry share metres. Trace the first opaque architectural
 // surface in the reflected direction, then composite any glass in front of it.
 export function waterMaterial(T, panorama, front, halfWidth, daylight) {
@@ -13,7 +14,7 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         waterPoint=world.xyz;
         gl_Position=projectionMatrix*viewMatrix*world;
       }`,
-    fragmentShader: gardenShader+`
+    fragmentShader: gardenShader+waterExposure+waterResponse+`
       uniform sampler2D skyMap;
       uniform float front,hallWidth;
       uniform vec3 jets[3];
@@ -147,28 +148,57 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         float swell=sin(local.x*.77+local.z*.51-.58*tide)+.57*sin(local.z*1.47-local.x*.61+.77*tide);
         vec3 normal=normalize(vec3(.0038*sin(local.z*10.6+local.x*3.7+swell-2.12*tide)
           +.0015*sin(local.z*17.2-swell+2.64*tide),1.,.0041*sin(local.x*8.4+local.z*3.1+swell-1.8*tide)));
-        normal=normalize(vec3(normal.x*(1.+1.7*gardenWeather.y),normal.y,normal.z*(1.+2.1*gardenWeather.y)));
+        float footprint=length(fwidth(local.xz));
+        vec3 rains=rainWave(local.xz,footprint);
+        vec2 exposure=waterExposure(waterPoint);
+        vec2 breeze=parkWind.xy*parkWind.z;
+        normal.xz*=.55+.88*parkWind.z;
+        normal.xz+=breeze*.008*sin(14.1*dot(local.xz,parkWind.xy)-3.5*tide+swell);
+        normal.xz+=rains.xy*.079;
         float foam=0.,light=0.,mirror=0.;
+        float chop=sin(6.2*local.x-4.1*local.z+tide*1.9)*sin(local.z*9.6-tide*1.4)+
+                   .48*sin(16.*local.z+11.*local.x-2.52*tide);
         for(int i=0;i<3;i++){
-          vec2 delta=local.xz-jets[i].xy;
-          float radius=length(delta),phase=radius*28.-tide*14.+.73*swell;
+          // Mean landing centre after the same lateral acceleration as
+          // the flying drops. Keep the nozzle and reflected plume anchored.
+          vec2 nozzle=local.xz-jets[i].xy;
+          vec2 delta=nozzle-.09*jets[i].z*breeze;
+          float radius=length(delta),phase=radius*28.-tide*14.+.73*swell+chop*(.62+.31*parkWind.z);
           float disturbed=exp(-radius*1.44);
           normal.xz+=delta/max(.04,radius)*disturbed*(.108*sin(phase)+.068*cos(1.64*phase));
-          foam+=exp(-12.*abs(radius/jets[i].z-.32))*(.52+.3*sin(phase+2.*sin(delta.y*67.)));
-          light+=disturbed*(.84+.17*cos(phase));
+          float froth=.58+.25*sin(phase+2.*sin(delta.y*67.))+.17*sin(57.*delta.x+11.*tide);
+          float landing=.28*pow(jets[i].z,.72);
+          foam+=exp(-9.4*abs(radius-landing))*froth*.67;
+          light+=disturbed*(.78+.083*cos(phase)+.061*chop+.052*sin(1.84*phase));
           vec3 ray=reflect(-eye,normalize(normal));
-          float along=dot(-delta,ray.xz)/max(.01,dot(ray.xz,ray.xz));
+          float along=dot(-nozzle,ray.xz)/max(.01,dot(ray.xz,ray.xz));
           float ht=ray.y*along/jets[i].z;
-          float plume=length(delta+ray.xz*along);
-          mirror+=smoothstep(0.,.12,ht)*(1.-smoothstep(.87,1.17,ht))*exp(-6.8*plume);
+          float plume=length(nozzle+ray.xz*along-.066*breeze*clamp(ht,0.,1.));
+          mirror+=smoothstep(0.,.12,ht)*(1.-smoothstep(.87,1.17,ht))*exp(-6.8*plume)*
+            (.79+.21*sin(64.*radius+phase*1.2));
         }
         normal=normalize(normal);
         vec3 reflected=reflection(local,reflect(-eye,normal));
         float fresnel=.024+.976*pow(1.-clamp(dot(normal,eye),0.,1.),5.);
         vec3 white=vec3(.74,.92,1.)*gardenAmbient+vec3(1.,.71,.46)*gardenNight;
-        vec3 pool=mix(vec3(.027,.054,.049)*gardenAmbient,reflected,fresnel);
-        pool+=white*(foam*.38+light*.14+mirror*(.12+.43*fresnel));
-        pool+=vec3(.81,.52,.22)*light*light*gardenNight;
+        // Trace the refracted view into a shallow lined basin. Caustic
+        // ribbons and the waterline stay registered when the camera pans.
+        vec3 through=refract(-eye,normal,.751);
+        vec2 bed=local.xz+through.xz*.38/max(.1,-through.y);
+        float beam=exposure.x*gardenSunPower*(1.-gardenWeather.x)*(1.-gardenNight);
+        float caustic=sin(10.*bed.x+swell+2.*sin(6.*bed.y-tide))+
+                      cos(11.*bed.y+1.4*sin(4.*bed.x+1.6*tide));
+        vec2 edge=vec2(1.705,5.21)-abs(local.xz-vec2(-7.27,8.62));
+        float contact=.50+.50*smoothstep(.0,.21,min(edge.x,edge.y));
+        float focus=pow(max(0.,1.-abs(caustic)),8.)*(1.-smoothstep(.016,.09,footprint));
+        vec3 bottom=vec3(.032,.069,.067)*exposure.y*gardenAmbient*
+                    (.73+.50*beam+.91*focus*beam)*contact;
+        vec3 pool=mix(bottom,reflected,fresnel);
+        float gleam=pow(clamp(dot(reflect(-eye,normal),gardenRay),0.,1.),260.);
+        pool+=gardenSun*beam*gleam*.87+white*rains.z*.14;
+        white*=mix(.6,1.,exposure.x);
+        pool+=white*(foam*.38+light*.116+mirror*(.086+.48*fresnel));
+        pool+=vec3(.67,.47,.26)*light*light*gardenNight;
         gl_FragColor=vec4(pool,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

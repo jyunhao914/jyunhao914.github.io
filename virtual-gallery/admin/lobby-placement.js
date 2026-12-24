@@ -1,4 +1,4 @@
-import {wallByName,lobbyWalls} from "../lobby-walls.js?v=lighting121";
+import {wallByName,lobbyWalls} from "../lobby-walls.js?v=pace122";
 import {bounds,envelope} from "./wall-tools.js?v=stairs115";
 
 export function lobbyIssues(works){

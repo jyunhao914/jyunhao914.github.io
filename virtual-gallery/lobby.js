@@ -1,22 +1,23 @@
+import {vestibuleReflection} from "./vestibule-reflection.js?v=pace122";
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
 import {buildArcade} from "./exhibition-arcade.js?v=lighting121";
 import {buildAuditorium} from "./auditorium.js?v=walk120";
 import {connectWalk,below,lowerLevel} from "./lower-walk.js?v=walk120";
 import {lowerStairs as descent} from "./lower-stairs.js?v=walk120";
 import {drawingRatio,atriumDust} from "./rendering.js?v=estate119";
-import {hangLobby} from "./lobby-art.js?v=lighting121";
-import {wallPoint} from "./lobby-walls.js?v=lighting121";
-import {corridor} from "./lobby-corridor.js?v=lighting121";
+import {hangLobby} from "./lobby-art.js?v=pace122";
+import {wallPoint} from "./lobby-walls.js?v=pace122";
+import {corridor} from "./lobby-corridor.js?v=pace122";
 import {stairs,floorAt} from "./lobby-stairs.js?v=lighting121";
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=move109";
-import {elevationKeys,keyboardPace,preferences} from "./visitor-controls.js?v=walk120";
+import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=pace122";
 import {footsteps} from "./soundscape.js?v=estate119";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=lighting121";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=pace122";
 import {gardenTour} from "./garden-tour.js?v=estate119";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=stairs115";
-import { buildLobby } from "./lobby-interior.js?v=lighting121";
+import { buildLobby } from "./lobby-interior.js?v=pace122";
 import {westWindow} from "./pavilion-envelope.js?v=lighting121";
 
 import {gardenLighting} from "./garden-lighting.js?v=garden84";
@@ -68,7 +69,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   const passage=new T.Box3(new T.Vector3(corridor.doorLeft,0,corridor.doorZ-.18),
     new T.Vector3(corridor.doorRight,corridor.doorHead,corridor.doorZ+.18));
   let lower,arcade,arcadeMirror,filmHall,arcadeKey,walkPlan,doorBlend;
-  let floorReflection, unsubscribeLight, weatherTimer, floorTargets, stairSigns, destinationRing;
+  let doorReflection, floorReflection, unsubscribeLight, weatherTimer, floorTargets, stairSigns, destinationRing;
   const compact=matchMedia("(any-pointer:coarse), (max-width:700px)").matches;
   const quality=document.getElementById("quality");
   const sampledPosition=new T.Vector3(),sampledRotation=new T.Quaternion();
@@ -609,8 +610,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
         continue;
       }
       const axis = direction(code);
-      const speed = code.startsWith("Arrow") ? .47 : 1.45;
-      const rate=space ? .78 : speed*keyboardPace(now-key.start);
+      const rate=space ? .78 : walkMetres*keyboardPace(now-key.start);
       topSpeed=Math.max(topSpeed,rate);
       const amount=dt*rate;
       side += axis[0] * amount;
@@ -620,7 +620,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     }
     const joy = stick?.vector;
     if (joy?.lengthSq()) {
-      const rate=space ? .78 : 1.45*stick.walkScale(preferences.joystick);
+      const rate=space ? .78 : walkMetres*stick.walkScale(preferences.pace);
       topSpeed=Math.max(topSpeed,rate);
       const amount=dt*rate;
       side += joy.x * amount;
@@ -706,6 +706,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       }
       try{
         const inArcade=basement && eye.x<descent.end+2;
+        doorReflection.render(eye,!basement && seeLobby && visibleSpace.intersectsBox(passage),now);
         floorReflection?.render(camera,!inArcade && seeLobby && visibleSpace.intersectsObject(interior.reflectionFloor),now,level);
         arcadeMirror?.render(camera,inArcade && visibleSpace.intersectsObject(arcade.floors[0]),now,lower.y);
       }
@@ -925,7 +926,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       tour?.dispose();
       artwork?.dispose();
       grounds?.dispose();
-      floorReflection?.dispose();
+      doorReflection?.dispose();floorReflection?.dispose();
       arcadeMirror?.dispose();filmHall?.dispose();arcade?.dispose();
       destinationRing?.geometry.dispose();
       destinationRing?.material.dispose();
@@ -1011,6 +1012,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     renderer.toneMapping = T.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.04;
     interior = buildLobby(T, scene, doors, {...plan, invalidate, daylight,directoryState:options.directoryState});
+    doorReflection=vestibuleReflection(T,renderer,scene,interior.corridorDoor,compact);
     floorReflection=createFloorReflection(T,renderer,scene,interior.reflectionFloor,invalidate);
     grounds = buildMuseumGrounds(T,scene,{renderer,halfWidth:plan.halfWidth,halfDepth:plan.halfDepth,panorama:interior.panorama,invalidate,daylight});
     floorTargets=[interior.reflectionFloor,...grounds.floors];
@@ -1062,7 +1064,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       stick = mobileControls(host, turn, () => paused || disposed || tour.active || Boolean(approach || stereoOrigin), {
         toggle: document.getElementById("lobbyGyro"),
         status: document.getElementById("lobbyGyroStatus")
-      }, () => space ? "轉動視角" : preferences.joystick);
+      }, () => space ? "轉動視角" : preferences.pace);
       earlyInput = input=>{
         if (input.type === "entrylook") {
           if (Number.isFinite(input.dx) && Number.isFinite(input.dy)) turn(-input.dx * .0034, -input.dy * .0034);

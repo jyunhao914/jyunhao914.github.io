@@ -1,13 +1,13 @@
-import {lobbyLightField} from "./lobby-light-field.js?v=lighting121";
+import {lobbyLightField} from "./lobby-light-field.js?v=pace122";
 import {lowerStairs,buildLowerStairs} from "./lower-stairs.js?v=walk120";
 import {indoorPlan,planter} from "./interior-planting.js?v=walk120";
 import {upperDisplays,installDisplays} from "./upper-displays.js?v=estate119";
 import {atriumLight,cutTravertine} from "./atrium-finish.js?v=estate119";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
-import {buildSkylight} from "./lobby-skylight.js?v=museum98";
+import {buildSkylight} from "./lobby-skylight.js?v=pace122";
 import {mountPierLetters} from "./pier-lettering.js?v=stairs115";
-import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=relief118";
-import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=lighting121";
+import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=pace122";
+import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=pace122";
 import {stairs,buildStairGallery} from "./lobby-stairs.js?v=lighting121";
 import {floorContacts} from "./lobby-contact.js?v=estate119";
 import {westWindow} from "./pavilion-envelope.js?v=lighting121";
@@ -403,7 +403,10 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         if(windowLight+beam>.001){
           float passing=partitionVisibility(p,vec3(sunTilt.x,1.,sunTilt.y),max(.1,6.5-p.y));
           passing*=sunVisibility(p,nWorld,sunFacing);
-          windowLight*=passing;beam*=passing*skylightTransmission(p,sunTilt);
+          // Diffuse sky remains, while the sharp solar patch disappears under cloud.
+          float directSky=1.-.94*smoothstep(.42,.95,gardenWeather.x);
+          windowLight*=passing*directSky;
+          beam*=passing*directSky*skylightTransmission(p,sunTilt);
         }
         if(p.z<${(-d+1.6).toFixed(3)}){
           sky*=mix(.34,1.,partitionVisibility(p,skyDir,sqrt(sky2)));
@@ -922,12 +925,15 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   // incidence. At a slant it picks up the real corridor's ceiling light axis.
   const glassMat=material(T.ShaderMaterial,{
     transparent:true,depthWrite:false,side:T.DoubleSide,
-    uniforms:{corridorNear:{value:start},corridorFar:{value:doorZ},lightAxis:{value:slotX}},
+    uniforms:{glassImage:{value:null},glassProjection:{value:new T.Matrix4()},mirrorBlend:{value:0},
+      corridorNear:{value:start},corridorFar:{value:doorZ},lightAxis:{value:slotX}},
     vertexShader:`varying vec3 doorPoint;
       void main(){vec4 point=modelMatrix*vec4(position,1.);doorPoint=point.xyz;
         gl_Position=projectionMatrix*viewMatrix*point;}`,
     fragmentShader:`varying vec3 doorPoint;
-      uniform float corridorNear, corridorFar, lightAxis;
+      uniform float corridorNear, corridorFar, lightAxis, mirrorBlend;
+      uniform sampler2D glassImage;
+      uniform mat4 glassProjection;
       void main(){
         vec3 sight=normalize(cameraPosition-doorPoint);
         float fresnel=.04+.96*pow(1.-abs(sight.z),5.);
@@ -939,7 +945,19 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
           step(corridorFar,ceilingHit.z)*step(ceilingHit.z,corridorNear);
         vec3 coolGlass=mix(vec3(.065,.11,.098),vec3(.29,.35,.34),smoothstep(-.12,.63,reflected.y));
         vec3 colour=mix(coolGlass,vec3(.95,.80,.58),highlight*.85);
-        gl_FragColor=vec4(colour,.035+.71*fresnel+highlight*.24);
+        // Two air/glass interfaces. Retain a small fallback for distant
+        // glazing and a soft highlight on the fine polished edges.
+        float opacity=.035+.71*fresnel+highlight*.24;
+        if(mirrorBlend>.001){
+          vec4 q=glassProjection*vec4(doorPoint,1.);
+          vec2 st=.5+.5*q.xy/max(.001,q.w);
+          vec2 edge=min(st,1.-st);
+          float blend=mirrorBlend*smoothstep(.0,.022,min(edge.x,edge.y));
+          vec3 view=texture2D(glassImage,st).rgb;
+          colour=mix(colour,view*vec3(.94,.99,.98)+.042*coolGlass,blend);
+          opacity=mix(opacity,min(.77,2.*fresnel/(1.+fresnel)+.031),blend);
+        }
+        gl_FragColor=vec4(colour,opacity);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -1200,7 +1218,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   function highlightSign(action){
     for(const row of signRows)row.face.emissive.setHex(row.action===action?0xa57947:row.base);
   }
-  const {adjustSeating,stereo}=buildSeating(T,root,{texture,materials,stoneMap,stoneNormal,shell});
+  const {adjustSeating,stereo}=buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNormal,shell,field,period});
   function setDaylight(sample){
     adjustSeating(sample.night);
     lamp.intensity=3.35+3.1*sample.night;

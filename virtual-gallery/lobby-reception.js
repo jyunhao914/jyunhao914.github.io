@@ -8,7 +8,7 @@ export const furnitureObstacles=Object.freeze([
   stereoFootprint
 ]);
 
-export function buildSeating(T,root,{texture,materials,stoneMap,stoneNormal,shell}){
+export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNormal,shell,field,period}){
   function finish(settings){
     const m=new T.MeshStandardMaterial(settings);materials.push(m);return m;
   }
@@ -54,7 +54,9 @@ export function buildSeating(T,root,{texture,materials,stoneMap,stoneNormal,shel
       bevelThickness:bevel,bevelSize:bevel,bevelSegments:2,steps:1});
     geom.rotateX(-Math.PI/2);return add(parent,grainUV(geom,m),m,x,bottom+bevel,z);
   }
-  function floorContact(parent,w,d,opacity){
+  function floorContact(parent,w,d,opacity,scale=1){
+    // Scale the corner radius, falloff and depth bias with the casting object.
+    w/=scale;d/=scale;
     const extW=w+.91,extD=d+.91;
     const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,
       uniforms:{outer:{value:new T.Vector2(extW,extD)},halfSize:{value:new T.Vector2(w/2-.045,d/2-.045)},strength:{value:opacity}},
@@ -67,7 +69,8 @@ export function buildSeating(T,root,{texture,materials,stoneMap,stoneNormal,shel
           #include <colorspace_fragment>
         }`
     });materials.push(mat);
-    const sheet=add(parent,new T.PlaneGeometry(extW,extD),mat,0,.005,0);
+    const sheet=add(parent,new T.PlaneGeometry(extW,extD),mat,0,.005*scale,0);
+    sheet.scale.setScalar(scale);
     sheet.rotation.x=-Math.PI/2;sheet.raycast=()=>{};sheet.renderOrder=2;
   }
   // Batch each piece of furniture by finish to keep draw calls low.
@@ -156,15 +159,58 @@ export function buildSeating(T,root,{texture,materials,stoneMap,stoneNormal,shel
   }
   const bench=group("museum-lobby-bench",furnitureObstacles[1]);
   floorContact(bench,2.34,.48,.24);
-  // A continuous oak apron carries three independent upholstered seat pads.
+  // A continuous oak apron carries the two seat pads and the end table.
   // The stone feet stop short of the ends and are set back from the visitor.
   for(const x of [-.81,.81]){
     slab(bench,deep,x,.008,0,.234,.026,.376,.025);
     slab(bench,footStone,x,.034,0,.219,.30,.382,.026);
   }
   slab(bench,ash,0,.334,0,2.52,.081,.57,.051);
-  for(const x of [-.817,0,.817])slab(bench,pad,x,.416,.002,.782,.053,.503,.048,.012);
-  for(const x of [-.817,0,.817])block(bench,welt,x,.437,.266,.686,.003,.003);
+  for(const x of [-.817,0]){
+    slab(bench,pad,x,.416,.002,.782,.053,.503,.048,.012);
+    block(bench,welt,x,.437,.266,.686,.003,.003);
+  }
+  // The end table is integrated into the existing bench footprint, keeping
+  // both the walking clearance and the hanging surface behind it intact.
+  slab(bench,deep,.817,.415,0,.709,.017,.452,.021,.002);
+  slab(bench,walnut,.817,.432,0,.786,.041,.519,.026,.005);
+  slab(bench,brass,.817,.451,0,.796,.003,.529,.027,.001);
+  const paper=finish({color:0xe8dfcc,roughness:.96});
+  const cover=finish({color:0x17383a,roughness:.76});
+  const binding=finish({color:0x925131,roughness:.79});
+  const book=(x,z,w,d,h,angle,base,cloth)=>{
+    const volume=new T.Group();volume.position.set(x,base,z);volume.rotation.y=angle;
+    bench.add(volume);
+    block(volume,cloth,0,.001,0,w,.002,d);
+    block(volume,paper,0,h/2,0,w-.005,h-.004,d-.006);
+    block(volume,cloth,0,h-.001,0,w,.002,d);
+    block(volume,cloth,-w/2+.001,h/2,0,.003,h,d);
+    block(volume,brass,-w*.41,h+.00019,0,.0009,.0003,d-.003);
+    return volume;
+  };
+  const stack=book(.728,.006,.234,.293,.026,-.031,.473,binding);
+  floorContact(stack,.234,.293,.55,.108);
+  const top=book(.719,.017,.218,.276,.022,.119,.499,cover);
+  const sheet=document.createElement("canvas");sheet.width=512;sheet.height=640;
+  const ctx=sheet.getContext("2d");
+  ctx.fillStyle="#183638";ctx.fillRect(0,0,512,640);
+  ctx.fillStyle="#d4be88";ctx.font='500 35px "Songti TC",serif';
+  ctx.fillText("館 藏 選 輯",40,81);
+  ctx.fillRect(42,108,412,2);
+  ctx.strokeStyle="#bca36d";ctx.lineWidth=1.7;
+  for(let i=0;i<25;i++){
+    ctx.beginPath();ctx.moveTo(40,393+6*i);ctx.bezierCurveTo(150,383+3*i,122+6*i,188,454,179+9*i);ctx.stroke();
+  }
+  const face=new T.CanvasTexture(sheet);face.colorSpace=T.SRGBColorSpace;face.anisotropy=4;
+  textures.push(face);
+  const leaf=add(top,new T.PlaneGeometry(.188,.243),finish({map:face,roughness:.81}),.006,.0226,0);
+  leaf.rotation.x=-Math.PI/2;
+  // A linen-bound companion volume sits beside the stack.
+  const companion=book(1.013,-.035,.162,.218,.018,-.035,.473,linen);
+  floorContact(companion,.162,.218,.48,.074);
+  block(companion,deep,.027,.01845,-.027,.052,.0008,.106);
+  block(companion,brass,.027,.019,-.061,.032,.0005,.002);
+  block(companion,brass,.027,.019,-.048,.018,.0005,.002);
   slab(bench,diffuser,0,.328,0,2.35,.006,.412,.027,.001);
   batchJoinery(bench);
   // Concealed cove light continues across the two seating bays at night.
@@ -173,15 +219,25 @@ export function buildSeating(T,root,{texture,materials,stoneMap,stoneNormal,shel
     finish.onBeforeCompile=function(shader,renderer){
       compile.call(this,shader,renderer);
       shader.uniforms.receptionFill=coveFill;
+      field.solar(shader);
+      shader.uniforms.seatRay=period.uniforms.gardenRay;
       shader.vertexShader="varying vec3 seatPoint;\n"+shader.vertexShader.replace("#include <begin_vertex>",
         "#include <begin_vertex>\nseatPoint=(modelMatrix*vec4(position,1.)).xyz;");
-      shader.fragmentShader="uniform float receptionFill; varying vec3 seatPoint;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",
+      shader.fragmentShader="uniform float receptionFill; uniform vec3 seatRay; varying vec3 seatPoint;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",
         `#include <lights_fragment_end>
          vec3 facing=inverseTransformDirection(normal,viewMatrix);
+         float lit=sunVisibility(seatPoint,facing,max(0.,dot(facing,seatRay)));
+         reflectedLight.directDiffuse*=.28+.72*lit;
+         reflectedLight.directSpecular*=lit;
          reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.69,.43)*receptionFill*(.21+.34*max(0.,facing.z));
          ${finish.map===weave?`
            float crease=exp(-18.*abs(seatPoint.z+4.056))*exp(-12.*abs(seatPoint.y-.45));
-           float edge=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
+           float edge=pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),3.);
+           // A shallow shadow in the stitched return and the pad joints.
+           float across=seatPoint.x<0.?seatPoint.x+3.23:seatPoint.z-.94;
+           float pitch=seatPoint.x<0.?1.094:.817;
+           float seam=pitch*abs(fract(across/pitch)-.5);
+           crease=max(crease,.53*exp(-max(0.,seam-.007)*51.));
            reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.99,.83,.68)*(.19+.43*max(0.,facing.y)+.18*edge);
            reflectedLight.indirectDiffuse*=1.-.72*crease;
            reflectedLight.directDiffuse*=1.-.69*crease;`:""}

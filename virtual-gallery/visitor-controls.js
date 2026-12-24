@@ -1,6 +1,7 @@
-import {directNavigation,heldSpeed} from "./direct-navigation.js?v=move109";
+import {directNavigation,heldSpeed,walkMetres} from "./direct-navigation.js?v=pace122";
+export {walkMetres};
 const storageKey="virtual-gallery.visitor-controls";
-const defaults={keyboard:1,joystick:2.5,controlsDelay:3,dialSize:"small",layout:"dial",landmarks:true,welcomed:false};
+const defaults={pace:2.5,controlsDelay:3,dialSize:"small",layout:"dial",landmarks:true,welcomed:false};
 export const preferences={...defaults};
 try {
   const saved=JSON.parse(localStorage.getItem(storageKey) || "{}");
@@ -8,10 +9,12 @@ try {
   // pace and 15-second timeout. Adopt the new defaults once for those profiles.
   const legacy=saved?.dialSize===undefined;
   if(["small","medium","large"].includes(saved?.dialSize))preferences.dialSize=saved.dialSize;
-  for(const name of ["keyboard","joystick"]) {
-    if(legacy && name==="joystick")continue;
-    if(Number.isFinite(saved?.[name]))preferences[name]=Math.max(.5,Math.min(12,saved[name]));
-  }
+  // Prefer a deliberately adjusted stick. If it was left at its old default,
+  // carry forward a custom keyboard speed from the two-slider UI.
+  const stick=!legacy && Number.isFinite(saved?.joystick) ? saved.joystick : defaults.pace;
+  const keys=Number.isFinite(saved?.keyboard) ? saved.keyboard : 1;
+  const prior=stick!==defaults.pace || keys===1 ? stick : keys;
+  preferences.pace=validPace(Number.isFinite(saved?.pace) ? saved.pace : prior);
   if(["split","compact"].includes(saved?.layout))preferences.layout=saved.layout;
   if(Number.isInteger(saved?.controlsDelay) && saved.controlsDelay>=0 && saved.controlsDelay<=3600 &&
      !(legacy && saved.controlsDelay===15))
@@ -21,11 +24,14 @@ try {
   }
 } catch {}
 
+function validPace(value){
+  return Math.max(.5,Math.min(12,Math.round(value*2)/2));
+}
 function save() {
   try {localStorage.setItem(storageKey,JSON.stringify(preferences));} catch {}
 }
 
-export const keyboardPace=(held=0)=>heldSpeed(preferences.keyboard,held);
+export const keyboardPace=(held=0)=>heldSpeed(preferences.pace,held);
 export const elevationKeys={KeyE:1,PageUp:1,KeyQ:-1,PageDown:-1};
 
 export function visitorGuide(getView,startTour) {
@@ -34,7 +40,7 @@ export function visitorGuide(getView,startTour) {
   const height=byId("eyeHeight"), heightText=byId("eyeValue");
   const pitch=byId("eyePitch"),pitchText=byId("pitchValue");
   const quick=byId("quickControls"), panel=byId("quickPanel"), fields=byId("viewAdjustFields");
-  const direct=directNavigation(getView,()=>preferences.joystick,()=>preferences.controlsDelay);
+  const direct=directNavigation(getView,()=>preferences.pace,()=>preferences.controlsDelay);
   const delay=byId("controlsDelay"), seconds=byId("customDelay");
   const layout=byId("controlLayout");
   const sizes=fields.querySelectorAll("[data-dial-size]");
@@ -128,22 +134,26 @@ export function visitorGuide(getView,startTour) {
       height.setAttribute("aria-valuetext",text);
     }
   }
-  for(const name of ["keyboard","joystick"]) {
-    const input=byId(name+"Speed"), output=byId(name+"Value");
-    const presets=name==="joystick"?document.querySelectorAll("[data-pace]"):[];
-    function display(){
-      input.value=preferences[name];
-      for(const button of presets)button.setAttribute("aria-pressed",String(Number(button.dataset.pace)===preferences[name]));
-      output.textContent=input.value+" 倍";
-      input.setAttribute("aria-valuetext",output.textContent);
-    }
-    display();
-    input.oninput=()=>{preferences[name]=Number(input.value);display();save();};
-    for(const button of presets)button.onclick=()=>{
-      input.value=button.dataset.pace;
-      input.dispatchEvent(new Event("input",{bubbles:true}));
-    };
+  const speed=byId("walkSpeed"),readout=byId("walkValue");
+  const presets=fields.querySelectorAll("[data-pace]");
+  function displayPace(value){
+    preferences.pace=validPace(value);
+    speed.value=preferences.pace;
+    readout.textContent=speed.value+" 倍";
+    speed.setAttribute("aria-valuetext",readout.textContent);
+    for(const button of presets)
+      button.setAttribute("aria-pressed",String(Number(button.dataset.pace)===preferences.pace));
   }
+  displayPace(preferences.pace);
+  speed.oninput=()=>{displayPace(speed.valueAsNumber);save();};
+  for(const button of presets)button.onclick=()=>{displayPace(Number(button.dataset.pace));save();};
+  window.addEventListener("storage",e=>{
+    if(e.key!==storageKey)return;
+    try{
+      const value=JSON.parse(e.newValue)?.pace;
+      if(Number.isFinite(value))displayPace(value);
+    }catch{}
+  });
   const pins=byId("showLandmarks");
   pins.checked=preferences.landmarks;
   pins.onchange=()=>{preferences.landmarks=pins.checked;save();};
@@ -216,7 +226,7 @@ export function visitorGuide(getView,startTour) {
     (full && full!==document.documentElement ? full : document.body).append(dialog);
     sync();
     dialog.showModal();
-    if(adjust)byId("keyboardSpeed").focus({preventScroll:true});
+    if(adjust)speed.focus({preventScroll:true});
     refreshTimer=setInterval(sync,220);
   }
   close.onclick=()=>dialog.close();

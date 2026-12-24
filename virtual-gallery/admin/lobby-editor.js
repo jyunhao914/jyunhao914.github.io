@@ -1,8 +1,8 @@
 import * as T from "../vendor/three.module.js";
 import {mountCorner} from "../mount-render.js?v=estate119";
-import {createLobby} from "../lobby.js?v=lighting121";
-import {wallPoint,wallByName} from "../lobby-walls.js?v=lighting121";
-import {corridor} from "../lobby-corridor.js?v=lighting121";
+import {createLobby} from "../lobby.js?v=pace122";
+import {wallPoint,wallByName} from "../lobby-walls.js?v=pace122";
+import {corridor} from "../lobby-corridor.js?v=pace122";
 import {stairs} from "../lobby-stairs.js?v=lighting121";
 
 // Use the actual lobby, including its furniture. All editing takes place in

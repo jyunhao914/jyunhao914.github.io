@@ -1,8 +1,9 @@
+import {waterExposure,waterResponse} from "./water-response.js?v=pace122";
 // All dimensions in garden metres. The porch sill is local z=0.
 // The same cross sections cut the ground, position the stones and reeds,
 // and keep walkers out of the water on either side of the footbridge.
 import {gardenShader} from "./garden-lighting.js?v=garden84";
-import {plunge} from "./water-features.js?v=estate119";
+import {plunge} from "./water-features.js?v=pace122";
 
 const smooth=t=>(t=Math.min(1,Math.max(0,t)),t*t*(3-2*t));
 export function stream(x) {
@@ -209,7 +210,7 @@ export function gardenWalk(T,root,{block,barrier,materials,daylight,textures,sur
   for(const side of [-1,1]){
     for(const z of [-50,-42,-34,side===1?-22.85:-20,-12,-4,4,12])lamp(side*19.55,z,-side,0);
     for(const x of [5.3,12.7])lamp(side*x,-56.56,0,1);
-    for(const x of [6.8,13.4])lamp(side*x,19.06,0,-1);
+    for(const x of [5.8,13.4])lamp(side*x,19.06,0,-1);
   }
   function seat(x,z){
     block(ashlar,x,.18,z,.55,.47,2.72);
@@ -352,7 +353,7 @@ function streamGarden(T,root,{materials,textures,daylight,surroundings,rand,d}) 
       positionWorld=(modelMatrix*vec4(position,1.)).xyz;
       gl_Position=projectionMatrix*viewMatrix*vec4(positionWorld,1.);
     }`,
-    fragmentShader:gardenShader+`
+    fragmentShader:gardenShader+waterExposure+waterResponse+`
     varying vec3 positionWorld; uniform sampler2D panorama; uniform float front;
     uniform vec2 waterfall;
     void main(){
@@ -363,6 +364,10 @@ function streamGarden(T,root,{materials,textures,daylight,surroundings,rand,d}) 
       float ripples=.83*sin(4.7*p.x+2.8*y-2.3*t)+.45*sin(8.3*y-1.7*p.x+2.8*t);
       vec2 slope=vec2(.021*sin(14.*p.x-2.7*t+ripples)+.014*sin(29.*p.x+7.*y-4.2*t),
         .018*cos(17.*y+4.*p.x+2.1*t+ripples)+.016*cos(35.*y-7.*p.x+3.*t));
+      // The bridge deck shelters the water directly below it.
+      vec3 drops=rainWave(positionWorld.xz,length(fwidth(p)))*smoothstep(1.19,1.34,abs(p.x));
+      vec2 exposure=waterExposure(positionWorld);
+      slope+=drops.xy*.08;
       vec2 discharge=p-waterfall;
       float radius=length(discharge*vec2(1.,.66));
       float pulse=sin(26.*radius-11.8*t+ripples);
@@ -388,7 +393,9 @@ function streamGarden(T,root,{materials,textures,daylight,surroundings,rand,d}) 
       float sun=pow(max(0.,dot(r,gardenRay)),260.)*gardenSunPower;
       float shadow=smoothstep(.8,1.54,abs(p.x+.28*gardenRay.x/max(.17,gardenRay.y)));
       vec3 water=mix(vec3(.011,.057,.053),vec3(.031,.11,.094),.54+.2*ripples);
-      water+=vec3(.023,.032,.029)*caustic*gardenSunPower;
+      water+=vec3(.023,.032,.029)*caustic*gardenSunPower*exposure.x;
+      water*=exposure.y*mix(.68,1.,exposure.x);
+      sun*=exposure.x;
       vec3 color=mix(water*gardenAmbient,reflected*vec3(.85,.91,.93),catchlight)+sun*gardenSun;
       // Shielded linear lights under both bridge beams graze the water.
       // Break the reflected slots of the west screen into vertical ripples.
@@ -403,7 +410,7 @@ function streamGarden(T,root,{materials,textures,daylight,surroundings,rand,d}) 
         vec3(1.,.60,.23)*(.21*lamp*(.73+.23*ripples)+.50*beam+.42*projection);
       float foam=exp(-length(discharge*vec2(3.7,1.97)))*(.67+.24*pulse+.26*caustic);
       vec3 bubbles=vec3(.79,.92,1.)*gardenAmbient+vec3(1.,.72,.48)*gardenNight;
-      gl_FragColor=vec4((color+foam*bubbles)*(.37+.63*shadow)+poolLight*gardenNight,min(.97,.46+catchlight*.48+foam));
+      gl_FragColor=vec4((color+(foam+.17*drops.z)*bubbles)*(.37+.63*shadow)+poolLight*gardenNight,min(.97,.46+catchlight*.48+foam));
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`
