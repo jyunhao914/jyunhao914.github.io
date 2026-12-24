@@ -3,7 +3,7 @@ import {experience} from "./experience.js?v=estate119";
 import {lobbyId} from "./lobby-walls.js?v=glide123";
 import {relatedSections,wing} from "./sections.js?v=studio85";
 import {lobbyMusic} from "./lobby-music.js?v=audio113";
-import {lobbyPage} from "./lobby-page.js?v=glide123";
+import {lobbyPage} from "./lobby-page.js?v=stone124";
 import {visitorGuide} from "./visitor-controls.js?v=pace122";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=walk120";
 

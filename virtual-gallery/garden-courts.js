@@ -1,7 +1,12 @@
+import {buildSlabs} from "./garden-slabs.js?v=stone124";
+import {buildShingle} from "./garden-shingle.js?v=stone124";
+import {stoneShade} from "./garden-footing.js?v=stone124";
+import {outcropBatch,stoneFinishes} from "./garden-outcrops.js?v=stone124";
+
 // Reset the scale between the long gallery and the trees: a gravel court at
 // the threshold, a recirculating cascade and a covered seat across the brook.
 // All positions use the promenade's local metre grid.
-export function gardenCourts(T,root,{materials,daylight,limestone,limeNormal,parkShadows,
+export function gardenCourts(T,root,{materials,texture,textures,daylight,limestone,limeNormal,parkShadows,
   block,batch,barrier,ground,lamps,ashlar,bronze,timber,dark,pale,lampLens}){
   let seed=7610;
   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
@@ -39,52 +44,26 @@ export function gardenCourts(T,root,{materials,daylight,limestone,limeNormal,par
         totalEmissiveRadiance+=diffuseColor.rgb*gardenNight*(vec3(.083,.11,.19)+vec3(.69,.41,.15)*field.b);
       `);
   };
-  // Fractured shoulders retain small planar faces; the weathered top and
-  // buried footing vary independently. Batch the stones in the masonry pass.
-  const blank=new T.IcosahedronGeometry(1,3),chip=new T.IcosahedronGeometry(1,0);
-  const v=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3(),n=new T.Vector3(),c=new T.Color();
-  const pad=(x,y,z,w,h,d,tint,slope=0,small=false)=>{
-    const g=small?chip:blank,p=g.attributes.position,r=random()*8;
-    const data=batch(rock),start=data.p.length/3;
-    c.setHex(tint).multiplyScalar(.81+random()*.25);
-    const edge=f=>Math.sign(f)*Math.abs(f)**.69;
-    for(let i=0;i<p.count;i++){
-      v.fromBufferAttribute(p,i);
-      const f=.96+.15*v.z*v.x+.072*sin(v.y*9+r+v.x*3)*cos(6*v.z+v.y*2);
-      const X=x+w*(edge(v.x)*f+v.y*slope),Y=y+h*edge(v.y)*f*(1-.27*v.x),Z=z+d*edge(v.z)*(1+.13*v.x);
-      data.p.push(X,Y,Z);
-      const l=.44+.64*T.MathUtils.smoothstep(v.y,-.45,.8);
-      data.color.push(c.r*l,c.g*l,c.b*l);
-      if(i%3===2){
-        const j=start+i;
-        a.fromArray(data.p,(j-1)*3);b.fromArray(data.p,(j-2)*3);
-        n.set(X,Y,Z).sub(b);n.crossVectors(a.sub(b),n).normalize();
-        for(let k=j-2;k<=j;k++){
-          data.n.push(n.x,n.y,n.z);
-          v.fromArray(data.p,k*3);
-          data.uv.push((Math.abs(n.x)>.7?v.z:v.x)*1.27,(Math.abs(n.y)>.64?v.z:v.y)*1.27);
-          data.idx.push(k);
-        }
-      }
-    }
-  };
-  const shale=[0x73716b,0x5f6367,0x878173,0x555756,0x878481];
-  for(const [x,z,w,h,d,slope] of [
-    [5.56,8.02,.46,1.02,.41,.28],[5.01,7.71,.42,.43,.25,-.18],[5.54,8.67,.41,.23,.34,.32],
-    [6.12,11.59,.63,.58,.39,-.37],[5.56,11.81,.33,.33,.24,-.23],[6.43,11.08,.49,.24,.26,.04],
-    [7.46,10.41,.4,.51,.45,.23],[7.71,7.91,.42,.28,.67,.12]
+  const {boulders,river,slabs}=stoneFinishes(T,{texture,materials,daylight,parkShadows});
+  const place=outcropBatch(T,batch(boulders));
+  for(const [id,x,z,w,h,d,angle,slope,tone] of [
+    [4,5.56,8.02,.52,.79,.49,.38,.10,1.04],[1,5.01,7.71,.44,.43,.32,-.16,-.11,.81],
+    [0,5.55,8.62,.39,.23,.315,-1.32,.08,.88],[5,6.12,11.59,.64,.61,.46,-.10,-.26,.96],
+    [4,5.56,11.81,.32,.32,.26,-.41,-.15,.93],[2,6.43,11.08,.47,.28,.31,-1.03,.02,1.05],
+    [2,7.46,10.41,.41,.45,.45,2.12,.18,1.01],[1,7.71,7.91,.42,.31,.64,3.08,.06,.87]
   ]){
-    pad(x,ground(x,z)+h*.12,z,w,h,d,shale[Math.floor(random()*shale.length)],slope);
+    place(id,x,ground(x,z)-h*.006,z,w,h,d,angle,slope,tone);
     barrier(x,z,w*1.84,d*1.84,h);
   }
-  // A broken rim of river stone follows the same sinuous edge as the sand.
-  for(let i=0;i<196;i++){
-    const t=2*PI*(i+random())/196;
-    const radius=1.02-.069*sin(4.48*sin(t)+3.54*cos(t))+.054*random();
-    const x=5.32+2.72*radius*cos(t),z=9.54+3.83*radius*sin(t);
-    const size=.039+.074*random();
-    pad(x,ground(x,z),z,size,size*.67,size*1.2,shale[i%5],.14,true);
+  // Submerged toe stones break up the sand at the foot of the tall groups.
+  for(const [id,x,z,w,h,d,r] of [[2,5.00,8.31,.22,.175,.18,-1.1],
+    [1,5.96,8.02,.245,.185,.34,.25],[5,5.21,8.53,.16,.092,.158,.94],[4,4.72,7.94,.136,.094,.164,.42],
+    [0,6.08,8.26,.18,.107,.165,-.36],[1,6.35,11.97,.322,.18,.19,1.44],
+    [4,5.36,11.36,.29,.17,.23,1.52]]){
+    place(id,x,ground(x,z),z,w,h,d,r,0,.8);
   }
+  const pebbles=buildShingle(T,batch(river),ground);
+  let profileId=0;
   // Mounded sandstone on two levels. The flat shelf meets the water sheets
   // at their lip. The neighbouring rocks sit clear of the swimming fish.
   for(const [x,y,z,w,h,d,slope] of [
@@ -99,14 +78,15 @@ export function gardenCourts(T,root,{materials,daylight,limestone,limeNormal,par
     [22.36,-.16,-29.46,.65,.63,.53,.26],[23.13,-.06,-29.56,.46,.47,.36,-.11],
     [24.53,-.23,-25.08,.48,.63,.54,.32],[24.92,-.15,-24.82,.61,.32,.43,.19]
   ]){
-    pad(x,y,z,w,h,d,shale[Math.floor(random()*5)],slope);
+    const id=[5,2,0,1,4,5,2,0,1,4,2,1,0,5,1,2,0,5,4,1][profileId++];
+    place(id,x,y,z,w,h,d,(random()-.5)*.92,slope,.74+random()*.31);
     if(y+h>.12)barrier(x,z,w*1.73,d*1.75,y+h);
   }
   block(rock,10.39,.712,-26.9,.86,.144,1.24,.131);
   block(rock,11.04,.085,-27.02,.82,.22,1.32,.099);
   block(rock,11.11,-.284,-27.02,.55,.54,1.21,.088);
   lamps.push([11.5,-26.91],[10.2,-26.1]);
-  blank.dispose();chip.dispose();
+
 
   // Snow-viewing stone lantern: splayed feet, framed opal panes, curved
   // cap with a curved waist and shallow upturn at each corner.
@@ -186,28 +166,9 @@ export function gardenCourts(T,root,{materials,daylight,limestone,limeNormal,par
 
   // Shallow, irregular stepping slabs. Their tops are real walk targets;
   // stone and grass remain on the same navigation plane.
-  const slabs=rock.clone();
-  slabs.onBeforeCompile=rock.onBeforeCompile;
-  materials.push(slabs);
-  const step=(x,z,w,d)=>{
-    const data=batch(slabs),start=data.p.length/3;
-    const l=.19+.17*random(),offset=random();
-    for(let i=0;i<9;i++){
-      const a=2*PI*i/9+.2*random(),f=.82+.18*random();
-      const X=x+cos(a)*w*f,Z=z+sin(a)*d*f;
-      for(const [scale,y,m] of [[.87,-.043,l],[1,-.055,l*.64],[1.04,-.139,l*.21]]){
-        data.p.push(x+(X-x)*scale,y,z+(Z-z)*scale);data.n.push(0,1,0);
-        data.color.push(m,m*.97,m*.92);data.uv.push(X+offset,Z+offset);
-      }
-      const p=start+i*3,q=start+((i+1)%9)*3;
-      data.idx.push(p,q,q+1,p,q+1,p+1,p+1,q+1,q+2,p+1,q+2,p+2);
-      if(i>1)data.idx.push(start,p,p-3);
-    }
-  };
-  for(let j=0;j<17;j++){
-    const z=4.26+.72*j;
-    step(2.26+.65*cos(z*.74)+.16*sin(j*2.42),z,.39+random()*.12,.32+random()*.05);
-  }
+  buildSlabs(T,batch(slabs),ground);
+  const footing=stoneShade(T,batch(slabs),pebbles,batch(boulders));
+  textures.push(footing);
   // Open timber shelter. The broad deck is flush with the walk; slender
   // columns stay on its perimeter and leave the view to the cascade open.
   const x=22.39,z=-20.71;
@@ -250,5 +211,5 @@ export function gardenCourts(T,root,{materials,daylight,limestone,limeNormal,par
     for(let j=start;j<start+3;j++)roof.idx.push(j,j+4,j+1,j+1,j+4,j+5);
   }
   block(bronze,x,3.306,z,1.854,.098,.189);
-  return {deck,slabs};
+  return {deck,slabs,footing,boulders,river};
 }

@@ -318,6 +318,14 @@
       if(visiting && !cinema && !["#works","#exhibits"].includes(location.hash)){
         // Start the two shared WebGL dependencies in parallel with the first route.
         const modules=["./vendor/three.core.js","./vendor/three.module.js"];
+        if(!preview && (!location.hash || location.hash==="#entrance")){
+          modules.push("./materials/outcrops.js?v=stone124");
+          if(entrance.dataset.zone!=="lobby" && !navigator.connection?.saveData){
+            const stone=document.createElement("link");
+            stone.rel="preload";stone.as="image";stone.crossOrigin="anonymous";
+            stone.href="./materials/outcrop-color.webp";document.head.append(stone);
+          }
+        }
         if(direct || (entrance.dataset.zone==="lobby" && !navigator.connection?.saveData)){
           modules.push("./architecture.js?v=pace122","./room-climate.js?v=estate119");
         }
@@ -337,7 +345,7 @@
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=glide123";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=stone124";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -381,5 +389,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=garden84"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=glide123"></script>
+  <script type="module" src="app.js?v=stone124"></script>
 </html>

@@ -126,3 +126,13 @@ vein-cut-color.webp and vein-cut-surface.webp are derived from the 2K color,
 normal and roughness set. The surface file packs fine normal slopes in RG
 and variation in roughness in B. atrium-light.webp is calculated from the
 gallery's static interior geometry, independent of the exhibition catalogue.
+
+Forecourt and stream stones, CC0 (https://polyhaven.com/license).
+Rock Moss Set 01 by Kless Gyzen, https://polyhaven.com/a/rock_moss_set_01
+Five reduced meshes from the glTF set share the original UV atlas. outcrops.js
+contains quantized positions, normals, UVs and triangle indices. outcrop-color,
+outcrop-normal and outcrop-ao are WebP versions of the matching maps.
+Lichen Rock by Rico Cilliers, https://polyhaven.com/a/lichen_rock
+Dark Rock 02 by Amal Kumar, https://polyhaven.com/a/dark_rock_02
+The lichen colour and normal textures and shale-colour texture are WebP
+versions of the 1K maps, projected onto the stepping stones and river gravel.

@@ -1,11 +1,11 @@
 import {waterResponse} from "./water-response.js?v=pace122";
 import {gardenOcclusion} from "./garden-occlusion.js?v=pace122";
 import {buildEnvelope} from "./pavilion-envelope.js?v=lighting121";
-import {gardenCourts} from "./garden-courts.js?v=glide123";
+import {gardenCourts} from "./garden-courts.js?v=stone124";
 import {runningWater} from "./water-features.js?v=pace122";
 import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=pace122";
 import {buildGrove} from "./grove.js?v=glide123";
-import {meadow,groundCover} from "./living-lawn.js?v=glide123";
+import {meadow,groundCover} from "./living-lawn.js?v=stone124";
 import {buildSculptures} from "./sculpture-garden.js?v=pace122";
 import {gardenDoors} from "./entrance-doors.js?v=museum98";
 import {parkTrees,parkBirds} from "./park-life.js?v=glide123";
@@ -102,7 +102,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
           float pour=.013*sin(floor(grainUV.y/1.54)*15.8+2.);
           diffuseColor.rgb=vec3(.59,.57,.50)*(.69+.38*smoothstep(.10,.66,mineral)+pour-.34*hole-.13*(1.-smoothstep(.002,.010,castJoint)));`);
       }
-      if(m===lawn)groundCover(s,woodland,d);
+      if(m===lawn)groundCover(s,woodland,d,courts.footing);
       const wetStone=m===pale || m===concrete || m===ashlar;
       s.fragmentShader=(wetStone?gardenShader+waterResponse:gardenUniformGLSL)+"varying vec3 groundPoint;uniform sampler2D leafLight,gardenSurroundings,parkShadows;\n"+s.fragmentShader.replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
         vec3 p=groundPoint-vec3(0.,0.,${d.toFixed(3)});
@@ -395,7 +395,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   buildEnvelope(T,root,{w,d,block,turf,barrier,materials,daylight,surroundings,ashlar,concrete,exposed,pale,timber,bronze,dark,fascia,lampLens,rand});
   gardenWalk(T,root,{block,barrier,materials,daylight,textures,surroundings,rand,
     timber,pale,bronze,ashlar,dark,lampLens,d,batch,lamps});
-  const courts=gardenCourts(T,root,{materials,daylight,limestone,limeNormal,parkShadows,
+  const courts=gardenCourts(T,root,{materials,texture,textures,daylight,limestone,limeNormal,parkShadows,
     block,batch,barrier,ground,lamps,ashlar,bronze,timber,dark,pale,lampLens});
   floors.push(courts.deck);
   runningWater(T,root,{daylight,materials});
@@ -415,6 +415,9 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
       g.setAttribute(name,new T.Float32BufferAttribute(data,size));
     g.setIndex(b.idx);g.computeBoundingSphere();
     const mesh=new T.Mesh(g,m);root.add(mesh);
+    if(m===courts.slabs)mesh.name="garden-stepping-stones";
+    if(m===courts.boulders)mesh.name="garden-outcrops";
+    if(m===courts.river)mesh.name="garden-shingle";
     if(m===pale || m===courts.slabs)floors.push(mesh);
   }
   const hitMaterial=new T.MeshBasicMaterial({visible:false,side:T.DoubleSide});materials.push(hitMaterial);

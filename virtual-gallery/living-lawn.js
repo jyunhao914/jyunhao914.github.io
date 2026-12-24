@@ -1,8 +1,9 @@
 // The cut lawn, wooded banks and stream bed share one surface. Vary the
 // undergrowth at plot, patch and blade scales to avoid repeating sod squares.
-export function groundCover(shader,woodland,depth){
+export function groundCover(shader,woodland,depth,footing){
+  shader.uniforms.footing={value:footing};
   shader.uniforms.woodland={value:woodland};
-  shader.fragmentShader="uniform sampler2D woodland;\n"+shader.fragmentShader.replace("#include <map_fragment>",`
+  shader.fragmentShader="uniform sampler2D woodland,footing;\n"+shader.fragmentShader.replace("#include <map_fragment>",`
     vec2 bed=groundPoint.xz-vec2(0.,${depth.toFixed(3)});
     vec3 weights=vec3(.2126,.7152,.0722);
     mat2 turn=mat2(.819,.574,-.574,.819);
@@ -40,14 +41,15 @@ export function groundCover(shader,woodland,depth){
     vec2 court=bed-vec2(5.32,9.54);
     float lip=length(court/vec2(2.72,3.83))+.069*sin(court.y*1.17+1.3*court.x)+.03*(grain-1.);
     if(lip<1.08){
-      float rake=court.x+.21*sin(court.y*1.8);
+      float rake=court.x+.16*sin(court.y*1.48)+.038*variation.x;
       float island=length((bed-vec2(5.58,8.02))*vec2(.91,1.13));
       float reef=length((bed-vec2(6.04,11.56))*vec2(.94,1.18));
       float field=min(island,reef);
       float granular=texture2D(woodland,bed*2.47).g;
-      float ripples=mix(sin(86.*rake),cos(82.*field),1.-smoothstep(1.4,1.57,field));
+      float drift=.29*(grain-1.)+.26*variation.y;
+      float ripples=mix(sin(76.*rake+drift),cos(78.*field+drift),1.-smoothstep(1.14,1.67,field));
       float near=1.-smoothstep(.002,.046,length(fwidth(bed)));
-      vec3 gravel=vec3(.53,.493,.424)*(.61+.18*grain+1.14*granular+.172*near*ripples);
+      vec3 gravel=vec3(.53,.493,.424)*(.54+.13*grain+1.43*granular+.115*near*ripples);
       gravel*=1.-.39*gardenWeather.y;
       // Moss collects against the cool faces of the rocks, following
       // microvariations in the matrix, leaving the raked sand clear.
@@ -62,6 +64,7 @@ export function groundCover(shader,woodland,depth){
       gravel=mix(gravel,turf*.8,.8*(1.-smoothstep(.44,.89,field+.37*(grain-1.))));
       turf=mix(gravel,turf,smoothstep(.983,1.018,lip));
     }
+    turf*=1.-.74*texture2D(footing,(bed-vec2(0.,2.))/vec2(10.,16.)).r;
     diffuseColor.rgb=mix(turf,vec3(.67,.72,.71),gardenWeather.z*smoothstep(.47,1.48,grain));
   `);
 }
@@ -179,38 +182,48 @@ function lawnSurface(turf){
   };
 }
 
-// Project stepping-stone triangles once. The clearance also limits the lean
-// of shoots just outside the edge, so gusts cannot push them through stone.
+// Each slab is a stitched shell with a single open rim buried in the
+// soil. Opposite edge pairs cancel, leaving the footprint alone for lawn
+// clearance. A plot then checks a few rims instead of every bevel triangle.
 function slabClearance(geometry){
   if(!geometry)return ()=>1;
   const points=geometry.attributes.position,index=geometry.index;
-  const cells=new Map();
+  const rim=new Map(),count=points.count,shapes=[];
   for(let i=0;i<index.count;i+=3){
-    const tri=[0,1,2].map(k=>[points.getX(index.getX(i+k)),points.getZ(index.getX(i+k))]);
-    const xs=tri.map(p=>p[0]),zs=tri.map(p=>p[1]);
-    for(let a=Math.floor(Math.min(...xs)-.2);a<=Math.max(...xs)+.2;a++){
-      for(let b=Math.floor(Math.min(...zs)-.2);b<=Math.max(...zs)+.2;b++){
-        const key=a*256+b;
-        if(!cells.has(key))cells.set(key,[]);
-        cells.get(key).push(tri);
-      }
+    for(let j=0;j<3;j++){
+      const a=index.getX(i+j),b=index.getX(i+(j+1)%3);
+      if(!rim.delete(b*count+a))rim.set(a*count+b,b);
     }
   }
+  const next=new Map();
+  for(const [key,b] of rim)next.set((key-b)/count,b);
+  while(next.size){
+    const edges=[];
+    let a=next.keys().next().value;
+    let left=Infinity,right=-Infinity,front=Infinity,back=-Infinity;
+    while(next.has(a)){
+      const b=next.get(a),x=points.getX(a),z=points.getZ(a);
+      next.delete(a);
+      const dx=points.getX(b)-x,dz=points.getZ(b)-z;
+      edges.push({x,z,dx,dz,inv:1/(dx*dx+dz*dz)});
+      left=Math.min(left,x);right=Math.max(right,x);
+      front=Math.min(front,z);back=Math.max(back,z);
+      a=b;
+    }
+    shapes.push({edges,left:left-.32,right:right+.32,front:front-.32,back:back+.32});
+  }
   return (x,z)=>{
-    const nearby=cells.get(Math.floor(x)*256+Math.floor(z));
-    if(!nearby)return 1;
     let d=1;
-    for(const tri of nearby){
-      let positive=false,negative=false;
-      for(let i=0;i<3;i++){
-        const a=tri[i],b=tri[(i+1)%3],dx=b[0]-a[0],dz=b[1]-a[1];
-        const u=x-a[0],v=z-a[1],cross=u*dz-v*dx;
-        if(cross>0)positive=true;
-        if(cross<0)negative=true;
-        const t=Math.min(1,Math.max(0,(u*dx+v*dz)/Math.max(1e-9,dx*dx+dz*dz)));
-        d=Math.min(d,(u-dx*t)**2+(v-dz*t)**2);
+    for(const shape of shapes){
+      if(x<shape.left||x>shape.right||z<shape.front||z>shape.back)continue;
+      let inside=false;
+      for(const e of shape.edges){
+        const u=x-e.x,v=z-e.z;
+        if((v<0)!==(v<e.dz) && u<e.dx*v/e.dz)inside=!inside;
+        const t=Math.min(1,Math.max(0,(u*e.dx+v*e.dz)*e.inv));
+        d=Math.min(d,(u-e.dx*t)**2+(v-e.dz*t)**2);
       }
-      if(!positive||!negative)return 0;
+      if(inside)return 0;
     }
     return Math.sqrt(d);
   };
