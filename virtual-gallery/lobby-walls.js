@@ -1,3 +1,4 @@
+import {lowerStairs} from "./lower-stairs.js?v=walk120";
 import {corridor} from "./lobby-corridor.js?v=estate119";
 import {screens,upperDisplays} from "./upper-displays.js?v=estate119";
 import {stairs} from "./lobby-stairs.js?v=estate119";
@@ -66,7 +67,13 @@ for(const [side,title] of [[1,"內側"],[-1,"外側"]]){
     face("玻璃門後・左牆"+part,1,left,z,width,head-.22,.22,retreat);
     face("玻璃門後・右牆"+part,3,right,z,width,head-.22,.22,retreat);
   }
-  pair("前段",doorLeft,doorRight,doorZ-.72,firstTurn.z+firstTurn.depth/2+.27,nearHead);
+  // The lower stair cuts the west rail only. Keep the original name on
+  // its front segment and reserve both jambs for the bronze surround.
+  const first=doorZ-.72,last=firstTurn.z+firstTurn.depth/2+.27;
+  const retreat=doorRight-doorLeft-.54;
+  for(const [part,a,b] of [["前段",first,lowerStairs.front+.12],["梯旁",lowerStairs.back-.12,last]])
+    face("玻璃門後・左牆"+part,1,doorLeft,(a+b)/2,a-b,nearHead-.22,.22,retreat);
+  face("玻璃門後・右牆前段",3,doorRight,(first+last)/2,first-last,nearHead-.22,.22,retreat);
   pair("中段",doorLeft,doorRight,firstTurn.z-firstTurn.depth/2-.20,
     secondTurn.z+secondTurn.depth/2+.20,nearHead);
   // Preserve the existing rail lengths and wall names when the stair foyer

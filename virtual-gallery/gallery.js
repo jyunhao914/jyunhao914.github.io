@@ -1,5 +1,6 @@
+import {galleryPassage,passageLength,passageWidth,passageHeight} from "./gallery-passage.js?v=walk120";
 import {drawingRatio} from "./rendering.js?v=estate119";
-import {roomPlanting} from "./interior-planting.js?v=estate119";
+import {roomPlanting} from "./interior-planting.js?v=walk120";
 import {footsteps} from "./soundscape.js?v=estate119";
 import {circulation} from "./space-model.js?v=museum98";
 import {furnishing} from "./space-scene.js?v=museum98";
@@ -11,16 +12,16 @@ import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
 import {artworkDetails} from "./art-detail.js?v=estate119";
 import {mountFields} from "./mount-fields.js?v=touch100";
 import {mobileControls} from "./mobile-controls.js?v=move109";
-import {elevationKeys,keyboardPace,preferences} from "./visitor-controls.js?v=studio112";
+import {elevationKeys,keyboardPace,preferences} from "./visitor-controls.js?v=walk120";
 import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
 import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=estate119";
-import { architecture } from "./architecture.js?v=estate119";
+import { architecture } from "./architecture.js?v=walk120";
 import { createFloorReflection } from "./lobby-floor-reflection.js?v=stairs115";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
-export function gallery(host, works, onPick, onMove, onRead = () => {}, tools, portalEntry = false, reuseCanvas = false) {
+export function gallery(host, works, onPick, onMove, onRead = () => {}, tools, portalEntry = false, reuseCanvas = false, connection = null) {
   // A long roll can open a 74 m gallery. Keep a 1 mm print distinct from
   // the wall even at the opposite end without clipping close reading views.
   const options={antialias:true,logarithmicDepthBuffer:true};
@@ -36,14 +37,14 @@ export function gallery(host, works, onPick, onMove, onRead = () => {}, tools, p
     }
   }
   try {
-    return buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,renderer,signal:events.signal,release});
+    return buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connection,renderer,signal:events.signal,release});
   } catch(error) {
     release(true);
     throw error;
   }
 }
 
-function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,renderer,signal,release}) {
+function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connection,renderer,signal,release}) {
   const family=getComputedStyle(host).getPropertyValue("--gallery-font-family").trim() || "sans-serif";
   const canvasFont=(px,weight)=>weight+" "+px+"px "+family;
   const scene = new T.Scene(),
@@ -84,7 +85,9 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
   renderer.shadowMap.type = T.PCFShadowMap;
-  const size=roomSize(works),design=works[0]?.space;
+  const passage=!onMove && connection?.exit ? galleryPassage(works) : null;
+  const size=passage?.size||roomSize(works),design=works[0]?.space;
+  if(passage)passage.arcade=connection;
   const {theme,width:halfWidth,depth:halfDepth,height:roomHeight}=size;
   let reflectionDirty=true;
   const invalidateReflection=()=>{reflectionDirty=true;};
@@ -97,9 +100,25 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   const building = architecture(scene, box, renderer, theme, halfWidth, halfDepth, roomHeight,()=>{
     invalidateReflection();
     queueProbe?.();
-  },design);
+  },design,passage);
+  const gate=building.vestibule;
+  if(gate)signal.addEventListener("abort",gate.dispose,{once:true});
+  const jamb=passageWidth/2-.28,sill=passageLength-.21;
+  const approachZ=p=>passage ? passage.side*p.z-halfDepth : -Infinity;
+  const inOpening=x=>passage && Math.abs(x-passage.x)<=jamb+1e-6;
+  const inPassage=p=>approachZ(p)>-.39999 && inOpening(p.x);
+  function clearance(p){
+    if(!passage || Math.abs(p.x-passage.x)>jamb+.2)return building.height-.18;
+    return T.MathUtils.lerp(building.height-.18,passageHeight-.31,T.MathUtils.smoothstep(approachZ(p),-1.35,-.4));
+  }
+  let returning=false;
+  function returnToArcade(){
+    if(returning || disposed)return;
+    returning=true;
+    queueMicrotask(()=>{if(!disposed)connection.exit();});
+  }
   const foliage=[];
-  const fixtures=design?.items||roomPlanting(T,scene,works,size,design,foliage);
+  const fixtures=design?.items||roomPlanting(T,scene,works,size,design,foliage,passage);
   furnishing(scene,box,design,roomHeight,halfWidth,halfDepth);
   // The built-in bench also belongs to the route graph when the room has
   // custom partitions. Its padded bounds match the keyboard walking limits.
@@ -108,6 +127,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   const obstacles=scene.children.filter(o=>o.name.startsWith("fixture-"))
     .flatMap(group=>group.children.filter(m=>m.isMesh && m.position.y>.005));
   obstacles.push(...foliage);
+  if(gate)obstacles.push(...gate.barriers);
   if(building.bench)obstacles.push(...building.bench);
   function visibleHit(objects,caster=ray){
     const target=caster.intersectObjects(objects,false)[0];
@@ -523,6 +543,11 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   setEntrance();
   cam.position.copy(station);
   cam.lookAt(entranceLook);
+  if(passage && connection.walking){
+    cam.position.set(passage.x,1.6,passage.side*(halfDepth+passageLength-.39));
+    cam.lookAt(passage.x,1.55,0);
+    gate.update(1);
+  }
   cam.aspect=Math.max(.22,host.clientWidth/Math.max(1,host.clientHeight));
   cam.updateProjectionMatrix();
   cam.updateMatrixWorld();
@@ -757,6 +782,12 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       fractionInside(eye.y,destination.y,.18,building.height-.18),
       fractionInside(eye.z,destination.z,-halfDepth+.25,halfDepth-.25));
     destination.lerpVectors(eye,destination,fraction);
+    if(inPassage(eye)){
+      // Pinching is for detail, never for passing through the side lining.
+      destination.lerpVectors(eye,destination,Math.min(
+        fractionInside(eye.x,destination.x,passage.x-jamb,passage.x+jamb),
+        fractionInside(eye.y,destination.y,.18,passageHeight-.31)));
+    }
     if(fixtures.length && !walking.clear(eye,destination)){
       let lo=0,hi=1;
       for(let i=0;i<16;i++){
@@ -1016,10 +1047,11 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       }
     } else if (drag.obj) onMove(drag.obj.userData.a,drag.members ?? [drag.obj.userData.a]);
     else if (isTap && !onMove && !hit(e)) {
-      const floorHit = visibleHit([building.floor]);
+      const floorHit = visibleHit(gate ? [building.floor,gate.floor,...gate.screens] : [building.floor]);
       if (floorHit && !tour) {
         remember();stopInspection();hideWaypoints();
-        navigate(floorHit.point);
+        if(gate && gate.screens.includes(floorHit.object))walkOut();
+        else navigate(floorHit.point);
       } else if(e.button===0 && e.timeStamp-drag.started<600) {
         host.dispatchEvent(new Event("galleryblanktap",{cancelable:true}));
       }
@@ -1044,7 +1076,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   function setEyeLevel(value) {
     if(!Number.isFinite(value))return;
     adjustCamera();
-    cam.position.y=T.MathUtils.clamp(value,.18,building.height-.18);
+    cam.position.y=T.MathUtils.clamp(value,.18,clearance(cam.position));
     if(reading)reading.origin.y=cam.position.y-reading.axis.y*reading.x;
     cam.updateMatrixWorld();
   }
@@ -1086,7 +1118,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     const forward=Number(action==="前進")-Number(action==="後退");
     const side=Number(action==="右移")-Number(action==="左移");
     if (forward || side) {
-      const edge=Math.min(halfWidth-Math.abs(cam.position.x),halfDepth-Math.abs(cam.position.z));
+      const edge=inOpening(cam.position.x) && approachZ(cam.position)>-1.65 ? 1.65 :
+        Math.min(halfWidth-Math.abs(cam.position.x),halfDepth-Math.abs(cam.position.z));
       const factor=!onMove && forward>0 ? T.MathUtils.smoothstep(edge,.45,1.65)*.54+.46 : 1;
       const distance=dt*.9*speed*factor,steps=Math.max(1,Math.ceil(distance/.12)),step=distance/steps;
       for(let i=0;i<steps;i++)move(cam.position.x+step*(side*Math.cos(yaw)-forward*Math.sin(yaw)),
@@ -1118,9 +1151,13 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   function move(x, z) {
     walked=true;
     x = T.MathUtils.clamp(x, -halfWidth + .4, halfWidth - .4);
-    z = T.MathUtils.clamp(z, -halfDepth + .4, halfDepth - .4);
+    if(inPassage(cam.position))x=T.MathUtils.clamp(x,passage.x-jamb,passage.x+jamb);
     if (!blocked(x, cam.position.z)) cam.position.x = x;
+    z = inOpening(cam.position.x)
+      ? passage.side*T.MathUtils.clamp(z*passage.side,-halfDepth+.4,halfDepth+sill)
+      : T.MathUtils.clamp(z,-halfDepth+.4,halfDepth-.4);
     if (!blocked(cam.position.x, z)) cam.position.z = z;
+    if(approachZ(cam.position)>=sill-.0001)returnToArcade();
   }
   const marker = new T.Mesh(
     new T.RingGeometry(0.12, 0.17, 40),
@@ -1145,8 +1182,16 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     else eye.z=front<back ? -.49 : -1.91;
   }
   function walkingDetour(start,end) {
-    const path=walking.route(start,end);
+    // A visible point in the next space still requires both jambs to be
+    // cleared. Hand over to the ordinary fixture graph just inside the room.
+    const from=inPassage(start),to=inPassage(end);
+    if(from && to)return null;
+    if((from || to) && inOpening(start.x) && inOpening(end.x) && walking.clear(start,end))return null;
+    const threshold=from||to ? {x:passage.x,z:passage.side*(halfDepth-.48)} : null;
+    const path=walking.route(from?threshold:start,to?threshold:end);
     if(!path)return false;
+    if(from)path.unshift(threshold);
+    if(to)path.push(end);
     if(path.length===1)return null;
     // Use one path for built-in seating and curator-added fixtures, and
     // interpolate eye level over the actual length rather than at each bend.
@@ -1168,6 +1213,14 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     stopInspection();
     host.dispatchEvent(new Event("routeblocked"));
   }
+  function walkOut(){
+    const end=new T.Vector3(passage.x,1.60,passage.side*(halfDepth+sill));
+    navigate(end,new T.Vector3(end.x,1.60,end.z+passage.side));
+    if(travel){
+      travel.returning=true;
+      travel.duration=reducedMotion.matches?1:T.MathUtils.clamp(230+travel.curve.getLength()*160,350,1750);
+    }
+  }
   function navigate(point, look = null, savedRotation = null) {
     // A bookmark is an already visited pose. Zoom can reach 25 cm from a wall.
     const end = savedRotation ? point.clone() : new T.Vector3(
@@ -1175,6 +1228,10 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       look ? point.y : cam.position.y,
       T.MathUtils.clamp(point.z, -halfDepth + .4, halfDepth - .4),
     );
+    if(passage && approachZ(point)>-.4 && Math.abs(point.x-passage.x)<=passageWidth/2){
+      end.x=T.MathUtils.clamp(point.x,passage.x-jamb,passage.x+jamb);
+      end.z=passage.side*(halfDepth+Math.min(sill,approachZ(point)));
+    }
     // A visible patch of floor may be too close to a bench or partition
     // for the visitor's clearance. Choose the nearest safe spot on that side.
     if(blocked(end.x,end.z) && !walking.free(end))return routeBlocked();
@@ -1190,6 +1247,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       curve,
       end,
       look,
+      returning:!savedRotation && approachZ(end)>=sill-.0001,
       started: performance.now(),
       duration: look
         ? Math.min(2800, Math.max(750, distance*250))
@@ -1432,6 +1490,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       if (reading && travel.readStart !== undefined)
         cam.position.addScaledVector(reading.axis,(reading.x-travel.readStart)*ease);
       if (t === 1) {
+        if(travel.returning)returnToArcade();
         const manualArrival=travel.look && guide>=0 && !tour && !onMove;
         travel = null;
         if (reading) placeOnTrack();
@@ -1449,6 +1508,10 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     }
     building.animateClimate(now,reducedMotion.matches);
     if(wheelZoom)advanceWheel(now);
+    if(gate){
+      cam.position.y=Math.min(cam.position.y,clearance(cam.position));
+      gate.update(T.MathUtils.smoothstep(approachZ(cam.position),-.15,1.1));
+    }
     if (!travel) marker.visible = false;
     const cameraChanged=!cam.position.equals(reflectedPosition)||!cam.quaternion.equals(reflectedRotation);
     if(deferredWorks && !onMove && now>=nextDetailCheck && (walked || details.active)){
@@ -1494,6 +1557,10 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
       markDrawn=null;
     }
     rulers?.draw();
+  }
+  if(passage && connection.walking && !reducedMotion.matches){
+    navigate(new T.Vector3(passage.x,1.6,passage.side*(halfDepth-.68)));
+    if(travel)travel.duration=950;
   }
   renderer.setAnimationLoop(renderFrame);
   // Measure the projected mounted envelope, including a rotated frame or an
@@ -1723,7 +1790,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
   }
   function restore(p){
     if(!p||![p.x,p.y,p.z,p.fov,...(p.rotation||[])].every(Number.isFinite) || p.rotation?.length!==4 ||
-        Math.abs(p.x)>halfWidth-.10||Math.abs(p.z)>halfDepth-.10||blocked(p.x,p.z))return false;
+        Math.abs(p.x)>halfWidth-.10 || (Math.abs(p.z)>halfDepth-.10 &&
+          (!inPassage(p) || approachZ(p)>sill)) || blocked(p.x,p.z))return false;
     endTour();blur();wheelZoom=travel=null;zoomed=false;stopInspection();details.clear();
     cam.position.set(p.x,T.MathUtils.clamp(p.y,.18,roomHeight-.18),p.z);
     cam.quaternion.fromArray(p.rotation).normalize();cam.fov=T.MathUtils.clamp(p.fov,15,100);
@@ -1890,12 +1958,13 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,rendere
     back(){return restore(history.pop());},
     resume(p){remember();return restore(p);},
     walkTo(p){
-      if(!walking.inside(p.x,p.z) || blocked(p.x,p.z) || !walking.route(cam.position,p))return false;
+      if(!(walking.inside(p.x,p.z) || (inPassage(p)&&approachZ(p)<=passageLength)) ||
+        blocked(p.x,p.z) || !walking.route(cam.position,p))return false;
       endTour();remember();stopInspection();navigate(new T.Vector3(p.x,cam.position.y,p.z));return true;
     },
     freeWalk(){endTour();stopInspection();wheelZoom=travel=null;details.clear();canvas.focus({preventScroll:true});},
     setQuality(mode){quality=mode;lastAdjust=-Infinity;},
-    get eyeLevel(){return {value:cam.position.y,min:.18,max:building.height-.18,pitch:T.MathUtils.radToDeg(cam.rotation.x),pitchLimit:69};},
+    get eyeLevel(){return {value:cam.position.y,min:.18,max:clearance(cam.position),pitch:T.MathUtils.radToDeg(cam.rotation.x),pitchLimit:69};},
     setEyeLevel,setViewAngles,startTour,pauseTour,endTour,showWaypoints,hideWaypoints,
     nextTourStop(){if(tour)visitTourStop(tour.stop+1);},
     seek(fraction) { endTour();wheelZoom=null; if (reading) panTo((fraction*2-1)*reading.limit); },

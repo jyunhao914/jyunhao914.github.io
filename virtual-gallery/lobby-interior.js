@@ -1,4 +1,5 @@
-import {indoorPlan,planter} from "./interior-planting.js?v=estate119";
+import {lowerStairs,buildLowerStairs} from "./lower-stairs.js?v=walk120";
+import {indoorPlan,planter} from "./interior-planting.js?v=walk120";
 import {upperDisplays,installDisplays} from "./upper-displays.js?v=estate119";
 import {atriumLight,cutTravertine} from "./atrium-finish.js?v=estate119";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
@@ -8,7 +9,7 @@ import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=relief118"
 import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=estate119";
 import {stairs,buildStairGallery} from "./lobby-stairs.js?v=estate119";
 import {floorContacts} from "./lobby-contact.js?v=estate119";
-import {westWindow} from "./pavilion-envelope.js?v=estate119";
+import {westWindow} from "./pavilion-envelope.js?v=walk120";
 
 // One sampled centreline is shared by the masonry, the contact shadow, and walking.
 function partitionPlan(w,d,obstacles){
@@ -835,13 +836,18 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     (secondTurn.z+vestibuleBack)/2,floorName);
 
   function wallRun(left,right,front,back,height,mat){
-    const length=front-back,mid=(front+back)/2;
     for(const side of [-1,1]){
       const x=side<0?left:right;
-      box(world,mat,.17,height,length,x+side*.085,height/2,mid,"lobby-glass-vestibule-side");
-      box(world,jambFinish,.022,.065,length,x-side*.005,.032,mid);
+      const runs=side<0 && left===doorLeft ? [[front,lowerStairs.front],[lowerStairs.back,back]] : [[front,back]];
+      for(const [a,b] of runs){
+        const length=a-b,mid=(a+b)/2;
+        box(world,mat,.17,height,length,x+side*.085,height/2,mid,"lobby-glass-vestibule-side");
+        box(world,jambFinish,.022,.065,length,x-side*.005,.032,mid);
+      }
     }
   }
+  buildLowerStairs(T,root,{box:box.bind(null,world),standard,material,textures,vein,surface,stoneMap,stoneNormal,
+    walnut,walnutNormal,jambFinish,lightLens});
   wallRun(doorLeft,doorRight,doorZ,secondTurn.z-.10,nearHead,vestibuleWalls);
   // The foyer reveal already closes the last 16 cm of both walls.
   wallRun(farLeft,farRight,secondTurn.z-.10,vestibuleBack+.16,farHead,passageStone);

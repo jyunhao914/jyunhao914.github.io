@@ -89,11 +89,11 @@ export function visitorGuide(getView,startTour) {
   seconds.onblur=displayDelay;
   const steps={
     grounds:["從戶外入館","點入口前的「進入大廳」，鏡頭會帶你沿步道走進室內。"],
-    lobby:["在大廳選一個展廳","點導覽牌上的廳名入場，也可以從「選單」選擇。"],
+    lobby:["在大廳選一個展廳","穿過玻璃門後左轉，下樓走進各展廳。也可以直接點廳名。"],
     room:["走到作品面前","點作品靠近，點地板移動。"],
     catalogue:["從作品清單出發","選擇展覽，點「進入 3D 展廳」開始參觀。"]
   };
-  const hints={grounds:"拖曳環顧",lobby:"點廳名入場",room:"點作品靠近",catalogue:"點選展覽"};
+  const hints={grounds:"拖曳環顧",lobby:"玻璃門後左轉下樓",room:"點作品靠近",catalogue:"點選展覽"};
   let opener=null, refreshTimer, lastZone;
   function sync() {
     const {zone,controller,tourAvailable}=getView();

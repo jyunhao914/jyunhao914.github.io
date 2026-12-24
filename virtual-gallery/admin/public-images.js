@@ -1,4 +1,4 @@
-import {inlinePhoto,wallImage,readingImage,isPublishedPreview,wallThumbnail,rememberWallThumbnail} from "../visitor-catalogue.js?v=speed105";
+import {inlinePhoto,wallImage,readingImage,isPublishedPreview,wallThumbnail,rememberWallThumbnail} from "../visitor-catalogue.js?v=walk120";
 
 // A reference is the digest of the full original, including its MIME header.
 // Never expose a private repository path, revision, or media reference.

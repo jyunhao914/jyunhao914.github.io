@@ -1,0 +1,384 @@
+// The B1 spine grows with the public catalogue. Door centres, aisle and
+// stair opening are the very same plan the visitor walks on.
+export function buildArcade(T,root,plan,invalidate,omitDoor=null){
+  const {left,right,front,back,y,doors}=plan;
+  const w=right-left,len=front-back,cx=(left+right)/2,cz=(front+back)/2,head=3.48;
+  const group=new T.Group(),hits=[],resources=new Set();
+  group.name="exhibition-arcade";
+  group.position.y=y;
+  root.add(group);
+  let disposed=false;
+  function own(item){resources.add(item);return item;}
+  function mesh(shape,mat,name,x=0,h=0,z=0){
+    const m=new T.Mesh(own(shape),own(mat));
+    m.name=name;m.position.set(x,h,z);group.add(m);return m;
+  }
+  const loader=new T.TextureLoader();
+  function map(file,colour=true){
+    const texture=own(loader.load(new URL("./materials/"+file+".webp",import.meta.url).href,()=>{
+      if(!disposed)invalidate?.();
+    }));
+    if(colour)texture.colorSpace=T.SRGBColorSpace;
+    texture.wrapS=texture.wrapT=T.RepeatWrapping;
+    texture.anisotropy=4;
+    return texture;
+  }
+  // The same slab can be used by the lobby's planar reflection pass.
+  const slab=new T.MeshStandardMaterial({map:map("reception-granite-color"),
+    normalMap:map("reception-granite-normal",false),normalScale:new T.Vector2(.16,.16),roughness:.34});
+  const bounds={value:new T.Vector4(cx,w/2,front,back)};
+  slab.customProgramCacheKey=()=>"arcade-stone";
+  slab.onBeforeCompile=shader=>{
+    shader.uniforms.hall=bounds;
+    shader.fragmentShader="uniform vec4 hall;\n"+shader.fragmentShader
+      .replace("#include <map_fragment>",`
+        vec2 p=vec2(vMapUv.x-0.5,vMapUv.y)*vec2(2.*hall.y,hall.z-hall.w);
+        vec2 grid=p/vec2(.9,1.35);
+        vec2 edge=(.5-abs(fract(grid)-.5))*vec2(.9,1.35);
+        float seam=min(edge.x,edge.y),aa=max(.0004,.55*fwidth(seam));
+        float saw=(1.-smoothstep(.0005-aa,.0017+aa,seam))*min(1.,.002/aa);
+        float polish=fract(dot(floor(grid),vec2(.413,.717)));
+        float room=hall.y-abs(p.x);
+        if(p.x>0. && abs(hall.z-p.y+13.50)<1.4)room+=1.4-abs(hall.z-p.y+13.50);
+        float side=min(room,min(p.y,hall.z-hall.w-p.y));
+        float occlusion=(.36+.64*smoothstep(.0,.14,side))*(.63+.37*smoothstep(.0,.94,side));
+        vec3 granite=texture2D(map,p/1.2).rgb;
+        float beam=length(vec2(room-.85,mod(p.y+.675,1.35)-.675));
+        diffuseColor.rgb=(granite+.003)*(.88+.21*polish)*(1.-.45*saw);
+        diffuseColor.rgb*=vec3(.88,.83,.77)+vec3(.63,.47,.31)/(1.+1.9*beam*beam);
+      `)
+      .replace("#include <normal_fragment_maps>",`
+        vec2 slope=texture2D(normalMap,p/1.2).rg*2.-1.;
+        normal=normalize(tbn*vec3(slope*normalScale,1.));
+        roughnessFactor+=saw*.17+.08*polish;
+      `)
+      .replace("#include <opaque_fragment>","outgoingLight=diffuseColor.rgb;\n#include <opaque_fragment>")
+      .replace("#include <tonemapping_fragment>","gl_FragColor.rgb*=occlusion;\n#include <tonemapping_fragment>");
+  };
+  const floor=mesh(new T.PlaneGeometry(w,len),slab,"arcade-floor",cx,0,cz);
+  floor.rotation.x=-Math.PI/2;
+
+  // Furniture-free passage. The lighting model is in plan metres, with
+  // recessed lamps at the same pitch as the geometry. No lights or shadow
+  // maps are allocated for individual halls.
+  const finish=new T.ShaderMaterial({
+    uniforms:{hall:bounds,stone:{value:map("vein-cut-color")},relief:{value:map("vein-cut-surface",false)},
+      wood:{value:map("mount/walnut-color")}},
+    vertexShader:`
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      attribute vec2 surface,trim;
+      varying vec3 point,face; varying vec2 layer,panel;
+      void main(){
+        point=position;face=normal;layer=surface;panel=trim;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        #include <logdepthbuf_vertex>
+      }`,
+    fragmentShader:`
+      varying vec3 point,face; varying vec2 layer,panel;
+      #include <common>
+      #include <logdepthbuf_pars_fragment>
+      uniform mat4 modelMatrix;
+      uniform vec4 hall;
+      uniform sampler2D stone,relief,wood;
+      void main(){
+        #include <logdepthbuf_fragment>
+        vec3 p=point;
+        vec3 n=normalize(face);
+        vec3 eye=normalize((cameraPosition-(modelMatrix*vec4(point,1.)).xyz)*mat3(modelMatrix));
+        float x=p.x-hall.x, a=hall.y-abs(x);
+        float t=hall.z-p.z, b=min(t,p.z-hall.w);
+        float wall=abs(n.x)>.5?p.z:p.x;
+        float skin=layer.x;
+        float edge=max(a,b);
+        float foot=smoothstep(.01,.48,p.y);
+        float drop=3.44-p.y;
+        float ao=(.32+.68*foot)*(.48+.52*smoothstep(.03,.43,edge));
+        float lamp=abs(mod(t+.675,1.35)-.675);
+        float u=abs(n.z)>.5?abs(mod(x+.675,1.35)-.675):lamp;
+        // Soft overlapping pools and the upper cove's grazing wash.
+        float s=.16+drop*.40;
+        float d=u/max(.14,s),v=(drop-1.12)*.88;
+        float beam=smoothstep(.14,.92,drop)*exp(-d*d-v*v);
+        float light=.14+.09*foot+1.12*beam+.09*exp(-8.*abs(a-1.68));
+        vec3 energy=vec3(.21,.212,.226)+vec3(.82,.673,.542)*light;
+        vec3 base;
+        if(skin<.5){
+          vec2 uv=vec2(wall,p.y);
+          vec2 grid=uv/vec2(1.35,1.12);grid.y-=.09;
+          vec2 key=fract(mat2(.53,.735,.391,.436)*floor(grid)+.38);
+          vec2 cut=uv*vec2(.48,.85),dx=dFdx(cut),dy=dFdy(cut);
+          vec3 pigment=textureGrad(stone,cut+key,dx,dy).rgb;
+          vec2 veins=textureGrad(relief,cut+key,dx,dy).rg;
+          vec2 line=(.5-abs(fract(grid)-.5))*vec2(1.35,1.12);
+          float join=min(line.x,line.y),aa=max(.00052,.6*fwidth(join));
+          float shadow=(1.-smoothstep(.0008-aa,.002+aa,join))*min(1.,.002/aa);
+          base=(vec3(.157,.161,.165)+.49*pigment)*(.91+.14*key.x)*(1.-.47*shadow);
+          if(veins.y>.02)base*=.84+.32*veins.y;
+          ao*=.65+.35*smoothstep(.0,.54,drop);
+          // The edges of the stone abut a 12 cm casing. The projecting
+          // blade also cuts a soft shadow below its mounting bracket.
+          if(abs(n.x)>.5){
+            float jamb=max(0.,min(panel.x,panel.y)-.12);
+            ao*=.56+.44*smoothstep(.0,.19,jamb);
+            vec2 bladeShade=vec2(max(.0,abs(panel.y-.19)-.056),max(.0,abs(p.y-2.36)-.18));
+            ao*=1.-.56*exp(-6.*length(bladeShade));
+          }
+          if(b<.01||abs(n.x)>.5){
+            vec2 q=b<.01?vec2(abs(x)-.818,abs(p.y-1.672)-.192):
+              vec2(abs(t-4.604)-.58,abs(p.y-1.58)-.138);
+            float plaque=length(max(q,vec2(.0)));
+            if((b<.01&&t<1.)||(${doors.length>1?"true":"false"}&&x<0.&&b>.01))
+              ao*=1.-.52*exp(-21.*plaque);
+          }
+          energy+=vec3(.99,.75,.47)*exp(-7.2*abs(drop));
+          energy+=vec3(.28,.171,.083)*exp(-10.*abs(p.y-.122));
+        }else if(skin<1.5){
+          vec2 uv=abs(n.y)>.5?p.xz:vec2(wall,p.y);
+          vec3 grain=texture2D(wood,uv*vec2(.91,.32)).rgb;
+          base=vec3(.094,.044,.022)*(.22+1.26*grain.r);
+          float groove=abs(fract(wall/.225)-.5);
+          base*=1.-.31*(1.-smoothstep(.0,.008+fwidth(groove),groove))*min(1.,.023/max(.002,fwidth(groove)));
+          energy+=vec3(.46,.328,.176)*exp(-6.*abs(p.y-2.49));
+          if(a<0.&&abs(n.x)>.5){
+            float frame=min(min(panel.x,panel.y),2.504-p.y);
+            ao*=.49+.51*smoothstep(.0,.078,frame);
+            energy+=vec3(.15,.08,.035)*exp(-7.*abs(2.4-p.y));
+          }
+          if(p.y>3.28)ao*=abs(n.y)>.5?.68:.31;
+          if(abs(n.z)>.5&&a>.08)ao*=.69;
+        }else if(skin<2.5){
+          vec3 ray=reflect(-eye,n);
+          float sheen=.14+.7*smoothstep(-.18,.92,ray.y)+.42*pow(1.-abs(dot(n,eye)),3.);
+          sheen+=1.2*exp(-15.*abs(ray.y-.43))+.57*exp(-43.*abs(ray.z+.12));
+          base=vec3(.46,.297,.168)*sheen;
+        }else if(skin<3.5){
+          base=vec3(.024,.021,.017);
+        }else if(skin<4.5){
+          base=vec3(1.52,1.051,.645);energy=vec3(1.);ao=1.;
+        }else{
+          base=vec3(.49,.48,.425);
+          float rim=min(a,1.67-a);
+          ao=.5+.5*smoothstep(.0,.56,b);
+          energy=vec3(.47,.435,.391)+vec3(.77,.553,.38)*exp(-5.7*abs(rim));
+        }
+        if(n.y<-.5&&skin<3.5)ao*=.68;
+        gl_FragColor=vec4(base*energy*ao*layer.y,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  });
+
+  // Consolidate the stone, surrounds, acoustic baffles and fittings into
+  // opaque batches. Keep text and hit volumes separate for picking.
+  const positions=[],normal=[],surface=[],trim=[],indices=[];
+  const unit=new T.BoxGeometry(1,1,1),v=unit.attributes.position;
+  const stone=0,walnut=1,bronze=2,black=3,lamp=4,plaster=5;
+  function flush(name){
+    const geo=new T.BufferGeometry();
+    geo.setAttribute("position",new T.Float32BufferAttribute(positions,3));
+    geo.setAttribute("normal",new T.Float32BufferAttribute(normal,3));
+    geo.setAttribute("surface",new T.Float32BufferAttribute(surface,2));
+    geo.setAttribute("trim",new T.Float32BufferAttribute(trim,2));
+    geo.setIndex(indices.slice());
+    positions.length=normal.length=surface.length=trim.length=indices.length=0;
+    return mesh(geo,finish,name);
+  }
+  function box(mat,x,h,z,sx,sy,sz,gain=1){
+    const offset=positions.length/3;
+    for(let i=0;i<v.count;i++){
+      positions.push(x+sx*v.getX(i),h+sy*v.getY(i),z+sz*v.getZ(i));
+      surface.push(mat,gain);
+      trim.push(sz*(.5+v.getZ(i)),sz*(.5-v.getZ(i)));
+    }
+    normal.push(...unit.attributes.normal.array);
+    for(const k of unit.index.array)indices.push(offset+k);
+  }
+  box(black,cx,head+.1,cz,w,.2,len);
+  for(const side of [-1,1]){
+    const edge=cx+side*w/2;
+    const lengthwise=(mat,offset,h,width,height,gain)=>box(mat,edge-side*offset,h,cz,width,height,len,gain);
+    lengthwise(plaster,.82,head-.04,1.53,.10);
+    lengthwise(black,.85,head-.097,.094,.018);
+    for(let z=front-1.35;z>back+.1;z-=1.35){
+      box(bronze,edge-.85*side,head-.108,z,.069,.012,.175,.62);
+      box(lamp,edge-.85*side,head-.116,z,.032,.006,.142,2.1);
+    }
+    lengthwise(bronze,1.584,head-.069,.026,.09,.72);
+    lengthwise(lamp,1.623,head-.038,.044,.017);
+    lengthwise(lamp,.031,head-.014,.015,.022,1.35);
+  }
+  for(let i=-10;i<=10;i++)
+    box(walnut,cx+i*.098,head-.059,cz,.065,.116,len,1.32+.19*Math.cos(i*4.59));
+  for(const z of [front,back]){
+    const side=z===front?1:-1;
+    box(stone,cx,head/2,z+side*.11,w,head,.22);
+    box(black,cx,.047,z-side*.006,w,.094,.012);
+    // Travertine surrounded by fluted walnut at the ends of the gallery.
+    for(const hand of [-1,1])for(let i=0;i<8;i++){
+      const x=cx+hand*(w/2-.05-.093*i);
+      box(walnut,x,1.728,z-side*.039,.069,3.24,.078,1.34+.17*Math.sin(i*5.52));
+    }
+  }
+  const sensor=own(new T.MeshBasicMaterial({visible:false}));
+  function hit(index,x,h,z,sx,sy,sz){
+    const part=mesh(new T.BoxGeometry(sx,sy,sz),sensor,"arcade-threshold",x,h,z);
+    part.userData.signAction=typeof index==="number"?"arcade:"+index:index||"lower-up";
+    hits.push(part);
+  }
+  const family=getComputedStyle(document.documentElement).getPropertyValue("--gallery-font-family").trim()||"sans-serif";
+  const signs=new Map();
+  function plaque(title,secondary){
+    const key=JSON.stringify([title,secondary]);
+    if(signs.has(key))return signs.get(key);
+    // Side views of distant doors do not need the cost of full-size type.
+    const scale=omitDoor || doors.length>20 ? .5 : 1;
+    const canvas=document.createElement("canvas");canvas.width=1024*scale;canvas.height=224*scale;
+    const g=canvas.getContext("2d");g.scale(scale,scale);
+    const patina=g.createLinearGradient(0,0,926,224);
+    patina.addColorStop(0,"#28251f");patina.addColorStop(.4,"#34312a");patina.addColorStop(1,"#191714");
+    g.fillStyle=patina;g.fillRect(0,0,1024,224);
+    g.textAlign="center";g.textBaseline="middle";
+    function line(text,height,center,colour){
+      const chars=Array.from(text);
+      g.font="600 "+height+"px "+family;
+      if("letterSpacing" in g)g.letterSpacing=(chars.length>9?0:height*.075)+"px";
+      const label=chars.length<=18?text:chars.slice(0,17).join("")+"…";
+      g.fillStyle="#080706";g.fillText(label,514,center+4,942);
+      g.fillStyle=colour;g.fillText(label,512,center,942);
+    }
+    line(title,secondary?97:125,secondary?72:116,"#fff2d7");
+    if(secondary)line(secondary,66,164,"#e5c996");
+    const map=own(new T.CanvasTexture(canvas));
+    map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
+    const ink=own(new T.MeshBasicMaterial({map,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
+    signs.set(key,ink);return ink;
+  }
+  function letters(mat,x,h,z,yaw,width){
+    const m=mesh(new T.PlaneGeometry(width,width*224/1024),mat,"arcade-lettering",x,h,z);
+    m.rotation.y=yaw;
+    return m;
+  }
+  const movingLeaves=new Map(),roomCount=new Map();
+  for(const {showId} of doors)roomCount.set(showId,(roomCount.get(showId)||0)+1);
+  function openDoor(index,fraction){
+    const slide=1.11*Math.min(1,Math.max(0,fraction));
+    for(const {leaf,hand} of movingLeaves.get(index)||[])leaf.position.z=hand*slide;
+  }
+  const cinema=doors.findIndex(d=>d.cinema);
+  function openCinema(fraction){
+    openDoor(cinema,fraction);
+  }
+  function entrance(x,z,side,width,height,index){
+    const stair=index===null,margin=width/2,door=doors[index];
+    const fitting=(material,out,h,offset,depth,high,wide,gain)=>
+      box(material,x-side*out,h,z+offset,depth,high,wide,gain);
+    for(const hand of [-1,1]){
+      fitting(black,.012,height/2,hand*(margin+.06),.062,height,.12);
+      fitting(bronze,.046,height/2,hand*(margin+.057),.011,height,.066,.82);
+      fitting(lamp,.042,height/2,hand*(margin+.007),.013,height-.06,.009,.86);
+    }
+    if(!stair && door!==omitDoor){
+      if(!door.cinema || omitDoor)fitting(black,-.19,height/2,0,.08,height,width,.44);
+      if(!omitDoor){
+        flush("arcade-masonry");
+        movingLeaves.set(index,[]);
+      }
+      for(const hand of [-1,1]){
+        const offset=hand*margin*.5;
+        fitting(bronze,-.077,height/2,offset,.031,height-.012,margin-.008,.65);
+        fitting(black,-.078,height/2,hand*.003,.021,height-.006,.006);
+        fitting(walnut,-.054,height/2,offset,.018,height-.089,margin-.085,1.42);
+        fitting(lamp,-.04,height/2,hand*.059,.013,height-.11,.014,.9);
+        if(door.cinema && !omitDoor){
+          fitting(walnut,-.098,height/2,offset,.018,height-.089,margin-.085,1.42);
+          fitting(lamp,-.108,height/2,hand*.059,.004,height-.11,.014,.9);
+        }
+        if(!omitDoor){
+          const leaf=flush(door.cinema?"auditorium-door":"exhibition-door");
+          movingLeaves.get(index).push({leaf,hand});
+        }
+      }
+      for(const hand of [-1,1])fitting(bronze,-.018,height/2,hand*(margin-.012),.11,height,.024,.49);
+      fitting(black,-.022,height-.016,0,.094,.032,width);
+      fitting(black,.024,height-.019,0,.045,.044,.193);
+      fitting(lamp,.049,height-.019,0,.007,.006,.011,.36);
+      // Recessed threshold in the same plane as the arcade.
+      fitting(black,-.05,-.034,0,.1,.068,width);
+      hit(index,x-side*.056,1.299,z,.018,2.598,width+.20);
+    }
+
+    const title=stair?"大廳":door.title||door.room;
+    const detail=stair?"":door.room&&door.room!==title?door.room:"";
+    const sign=plaque(title,detail);
+    const size=stair?1.53:2.28,mid=height+(head-.09-height)/2;
+    fitting(black,.025,mid,0,.063,head-.09-height,width+.24);
+    fitting(bronze,.058,mid,0,.009,size*224/1024+.027,size+.025,.82);
+    letters(sign,x-side*.064,mid,z,-side*Math.PI/2,size);
+    const bladeH=stair?2.66:2.47,bladeZ=z-(margin+.19),bladeW=1.14;
+    // When a show has several rooms, the flag facing down the aisle
+    // identifies the individual room. Its header still bears the full title.
+    const blade=detail&&roomCount.get(door.showId)>1?plaque(detail,""):sign;
+    const bladeX=x-side*(bladeW/2+.039);
+    box(bronze,bladeX,bladeH,bladeZ,bladeW+.078,.286,.059,.88);
+    for(const hand of [-1,1]){
+      letters(blade,bladeX,bladeH,bladeZ+hand*.031,hand<0?Math.PI:0,bladeW);
+    }
+    hit(index,x-side*.068,mid,z,.018,head-.09-height,width+.25);
+    hit(index,bladeX,bladeH,bladeZ,bladeW+.091,.31,.076);
+  }
+  for(const side of [-1,1]){
+    const x=side<0?left:right;
+    const slots=[];
+    doors.forEach((door,index)=>{
+      if(door.side===side)slots.push({index,z:door.z,width:2.2,height:2.55});
+    });
+    if(side===1)slots.push({index:null,z:-13.5,width:2.8,height:2.98});
+    slots.sort((a,b)=>b.z-a.z);
+    let end=front;
+    for(const slot of [...slots,{z:back,width:0}]){
+      const start=slot.z+slot.width/2;
+      const length=end-start,z=(end+start)/2;
+      if(length>0){
+        box(stone,x+side*.1025,head/2,z,.205,head,length);
+        box(black,x-side*.007,.048,z,.014,.096,length);
+        box(bronze,x-side*.009,.104,z,.017,.016,length,.74);
+        // Thin flush banks of fluted timber divide long blank runs of
+        // masonry, never across a jamb or within the pedestrian clearance.
+        const count=Math.floor(length/5.6);
+        for(let i=1;i<=count;i++){
+          const axis=end-length*i/(count+1);
+          box(black,x-side*.016,1.74,axis,.032,3.25,.51,.73);
+          for(let k=-3;k<=3;k++)
+            box(walnut,x-side*.047,1.74,axis+k*.07,.064,3.242,.048,1.05+.17*Math.cos(k*3.14));
+          box(bronze,x-side*.032,1.74,axis-.252,.054,3.24,.014,.87);
+          box(lamp,x-side*.024,1.74,axis+.243,.027,3.15,.01,.92);
+        }
+      }
+      if(!slot.width)break;
+      box(stone,x+side*.1025,(head+slot.height)/2,slot.z,.205,head-slot.height,slot.width);
+      entrance(x,slot.z,side,slot.width,slot.height,slot.index);
+      end=slot.z-slot.width/2;
+    }
+  }
+  // Arriving at B1 one faces the first exhibition. The end wall turns
+  // returning visitors back towards the open stair rather than a dead end.
+  box(bronze,cx,1.72,front-.017,1.635,.38,.034,.82);
+  letters(plaque("←  大廳",""),cx,1.72,front-.036,Math.PI,1.61);
+  hit(null,cx,1.72,front-.043,1.65,.39,.012);
+  if(doors.length>1){
+    // From the stairs, visitors face west. North is to their right.
+    const z=doors[0].z-1.904;
+    box(bronze,left+.017,1.63,z,.034,.273,1.16,.82);
+    letters(plaque("其他展廳  →",""),left+.036,1.63,z,Math.PI/2,1.135);
+    hit("arcade-next",left+.045,1.63,z,.014,.30,1.17);
+  }
+  flush("arcade-masonry");
+  unit.dispose();
+  return {group,floors:[floor],hits,openDoor,openCinema,dispose(){
+    disposed=true;
+    group.removeFromParent();
+    resources.forEach(item=>item.dispose());
+    resources.clear();
+  }};
+}

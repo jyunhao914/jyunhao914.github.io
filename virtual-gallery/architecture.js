@@ -1,5 +1,7 @@
+import {endWallRuns,passageHeight} from "./gallery-passage.js?v=walk120";
+import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=walk120";
 import {roomClimate} from "./room-climate.js?v=estate119";
-import {architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=estate119";
+import {architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=walk120";
 import {roomBounce} from "./gallery-bounce.js?v=estate119";
 import * as T from "./vendor/three.module.js";
 
@@ -23,7 +25,7 @@ function loadScanPreview(){
 
 // The atlas contains diffuse interreflection from the garden window and roof apertures.
 // UV sets are independent: scanned textures tile in metres, irradiance spans the whole room.
-export function architecture(scene, box, renderer, theme = "", halfWidth = 6, halfDepth = 7, roomHeight, invalidate, design) {
+export function architecture(scene, box, renderer, theme = "", halfWidth = 6, halfDepth = 7, roomHeight, invalidate, design, passage) {
   // Front, rear, window and opposite wall share a plaster finish.
   const palettes = {
     calligraphy: [0x686962, 0x626860, 0x696e69, 0x616d68],
@@ -132,6 +134,15 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       normalScale:new T.Vector2(.29,.29),
     };
   }
+  const vestibule=passage ? buildVestibule(scene,passage,texture,textures) : null;
+  function endWalls(w,l,height,build){
+    for(const side of [-1,1]){
+      const head=passage?.side===side?passageHeight:0;
+      if(head)endWallRuns(passage,side,w,(x,width)=>build(side,x,head/2,l*side,width,head));
+      build(side,0,(height+head)/2,l*side,w*2,height-head);
+    }
+  }
+  if(passage?.court)lightCourt(scene,passage,texture,daylight);
   if (["calligraphy", "projection", "main","panorama"].includes(theme)) {
     const study = theme === "calligraphy";
     const theater = theme === "projection";
@@ -142,7 +153,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     const w = halfWidth, l = halfDepth;
     const tones = design ? Array(4).fill(design.tint) : colors || (theater ? [0x3d414b, 0x3c343f, 0x34413e, 0x3d414a] :
       main?[0x7b7a73,0x76736e,0x72736e,0x787872]:[0x4b5458, 0x524e4a, 0x49554e, 0x555354]);
-    const gardenDetail=study ? texture("study-garden-detail.webp",true,1,1,"study-garden-preview.webp") : null;
+    const gardenDetail=study && !passage ? texture("study-garden-detail.webp",true,1,1,"study-garden-preview.webp") : null;
     const finish=({"木飾面":"wood","石材":"stone"})[design?.wall] || "plaster";
     const plaster = {...surface(finish, 1, 1), roughness: design ? design.rough/100 : .79, normalScale: new T.Vector2(.13,.13)};
     const wood = study?oiledAsh():{};
@@ -166,11 +177,12 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     const bayPitch=l*2/lightBays;
     const openingWidth=Math.min(2.30,bayPitch-.32);
     const walls = [
-      box(scene, w*2, height, .12, tones[0], 0, height/2, -l, plaster),
-      box(scene, w*2, height, .12, tones[1], 0, height/2, l, plaster),
       ...(study ? [] : [box(scene, .12, height, l*2, tones[2], -w, height/2, 0, plaster)]),
       box(scene, .12, height, l*2, tones[3], w, height/2, 0, plaster),
     ];
+    endWalls(w,l,height,(side,x,y,z,width,h)=>{
+      walls.push(box(scene,width,h,.12,tones[side>0?1:0],x,y,z,plaster));
+    });
     walls.forEach(wall => facing(wall,design?.period||1.08));
     if (study) {
       walls.push(studyWindows(scene, texture, gardenDetail, plaster, wood, tones[2], w, l, height, lightBays, bayPitch, openingWidth,daylight,uniformHeader,outside,climate));
@@ -197,7 +209,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
         {emissive:0xdeebf0,roughness:.36,metalness:.08});
       pane.name=theater ? "booth-diffusing-transom" : "gallery-rooflight";
       glazing.push(pane.material);
-      climate.glass(pane.material,true,theater,x1-x0,z1-z0);
+      climate.glass(pane.material,true,theater || !!passage,x1-x0,z1-z0);
       const panes=Math.ceil((z1-z0)/1.6);
       for(let i=1;i<panes;i++)
         box(scene,x1-x0,.043,.031,0x646460,apertureX,height+.068,z0+i*(z1-z0)/panes,{roughness:.52});
@@ -208,12 +220,14 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     const skirting={roughness:.68,metalness:.18};
     for(const side of [-1,1]){
       box(scene,.022,.074,l*2-.16,trimTone,side*(w-.071),.039,0,skirting);
-      box(scene,w*2-.16,.074,.022,trimTone,0,.039,side*(l-.071),skirting);
       box(scene,.018,.020,l*2-.16,0x1d1c1a,side*(w-.069),.086,0);
-      box(scene,w*2-.16,.020,.018,0x1d1c1a,0,.086,side*(l-.069));
+      endWallRuns(passage,side,w-.08,(x,width)=>{
+        box(scene,width,.074,.022,trimTone,x,.039,side*(l-.071),skirting);
+        box(scene,width,.020,.018,0x1d1c1a,x,.086,side*(l-.069));
+      });
     }
     const lampPitch=l*2/Math.max(1,Math.ceil(l*2/4.1));
-    if(fitted)architecturalTrim(T,scene,w,l,height,study,{x:apertureX,z:apertureZ,a:halfPaneX,b:halfPaneZ});
+    if(fitted)architecturalTrim(T,scene,w,l,height,study,{x:apertureX,z:apertureZ,a:halfPaneX,b:halfPaneZ},passage);
     const layout={study,w,l,height,apertureX,halfPaneX,halfPaneZ,bayPitch,openingWidth};
     const diffuseField=fitted?roomBounce(T,layout):null;
     if(diffuseField)textures.push(diffuseField.map);
@@ -398,7 +412,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       plane:-w-.206,halfLength:l,pitch:bayPitch,openingWidth,
       tint:daylight.windowRGB,level:daylight.skyLevel
     } : null;
-    return {floor, height, wood, textures, westWindow, updateTracks, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(arrivals), ready: Promise.all(loads)};
+    return {vestibule,floor, height, wood, textures, westWindow, updateTracks, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(arrivals), ready: Promise.all(loads)};
   }
   const illumination = texture("daylight.webp");
   illumination.channel = 1;
@@ -519,8 +533,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
   function wall(x, y, z, w, h, d, face) {
     return bake(box(scene, w, h, d, colors?.[face - 1] ?? 0xfffcf0, x, y, z, cream), face);
   }
-  wall(0, 2.63, -7, 12, 5.26, 0.12, 1);
-  wall(0, 2.63, 7, 12, 5.26, 0.12, 2);
+  endWalls(6,7,5.26,(side,x,y,z,width,h)=>wall(x,y,z,width,h,.12,side>0?2:1));
   wall(6, 2.63, 0, 0.12, 5.26, 14, 4);
   // A real wall opening with a deep reveal and exterior parapet.
   const start = -6.55,
@@ -538,24 +551,26 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
   for (const y of [0.42, 3.54])
     box(scene, 0.23, 0.045, 4.13, 0x514c42, -6.09, y, mid);
   box(scene, 0.62, 0.065, 4.24, 0xad9e89, -6.02, 0.41, mid);
-  const garden = texture("woodland.webp", true);
-  const exterior = new T.Mesh(
-    new T.SphereGeometry(58, 64, 32),
-    new T.MeshBasicMaterial({
-      map: garden,
-      side: T.BackSide,
-      color: 0xfff9e8,
-      toneMapped: false,
-    }),
-  );
-  exterior.geometry.scale(-1, 1, 1);
-  exterior.material.side = T.FrontSide;
-  exterior.rotation.y = -.24;
-  exterior.position.y=1.65;
-  woodlandDetail(exterior.material,texture("study-garden-detail.webp",true,1,1,"study-garden-preview.webp"));
-  scene.add(exterior);
-  outside.push(exterior.material);
-  climate.landscape(exterior.material);
+  if(!passage){
+    const garden = texture("woodland.webp", true);
+    const exterior = new T.Mesh(
+      new T.SphereGeometry(58, 64, 32),
+      new T.MeshBasicMaterial({
+        map: garden,
+        side: T.BackSide,
+        color: 0xfff9e8,
+        toneMapped: false,
+      }),
+    );
+    exterior.geometry.scale(-1, 1, 1);
+    exterior.material.side = T.FrontSide;
+    exterior.rotation.y = -.24;
+    exterior.position.y=1.65;
+    woodlandDetail(exterior.material,texture("study-garden-detail.webp",true,1,1,"study-garden-preview.webp"));
+    scene.add(exterior);
+    outside.push(exterior.material);
+    climate.landscape(exterior.material);
+  }
   const windowPane=new T.Mesh(new T.PlaneGeometry(end-start-.05,3.06),new T.MeshStandardMaterial({
     color:0xe0eae5,metalness:.60,roughness:.12,transparent:true,opacity:.057,depthWrite:false,
   }));
@@ -564,15 +579,17 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
   windowPane.name="ink-garden-glazing";
   climate.glass(windowPane.material,false,false,end-start-.05,3.06);
   scene.add(windowPane);
-  box(scene, 5, 0.16, 9, 0xafa38b, -8.6, -0.11, mid);
-  box(scene, 0.4, 0.62, 9, 0x827c69, -10.4, 0.21, mid);
-  box(scene, 0.52, 0.08, 9.08, 0xb3aa96, -10.4, 0.56, mid);
-  // Offset stone fins beyond the reveal give the garden opening parallax when walking past.
-  for (const z of [-6.48, -2.53]) {
-    const pier = box(scene, 0.45, 3.18, 0.18, 0xb1a490, -7.35, 1.59, z, {
-      roughness: 0.92,
-    });
-    pier.receiveShadow = true;
+  if(!passage){
+    box(scene, 5, 0.16, 9, 0xafa38b, -8.6, -0.11, mid);
+    box(scene, 0.4, 0.62, 9, 0x827c69, -10.4, 0.21, mid);
+    box(scene, 0.52, 0.08, 9.08, 0xb3aa96, -10.4, 0.56, mid);
+    // Offset stone fins beyond the reveal give the garden opening parallax when walking past.
+    for (const z of [-6.48, -2.53]) {
+      const pier = box(scene, 0.45, 3.18, 0.18, 0xb1a490, -7.35, 1.59, z, {
+        roughness: 0.92,
+      });
+      pier.receiveShadow = true;
+    }
   }
   // Two continuously curved, limewashed vaults are separated from the walls by a shadow reveal.
   const vaultFinish = {
@@ -607,7 +624,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       emissiveIntensity: 1.1,
     });
     glazing.push(pane.material);
-    climate.glass(pane.material,true,false,.65,14);
+    climate.glass(pane.material,true,!!passage,.65,14);
     for (const delta of [-0.29, 0.29])
       box(scene, 0.045, 0.16, 14, 0x897f70, center + delta, 5.22, 0);
     for (const z of [-5, -1.5, 2, 5.5])
@@ -615,9 +632,11 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
   }
   const skirting={roughness:.75,metalness:.18};
   for (const side of [-1, 1]) {
-    box(scene, 11.84, .074, .024, 0x393934, 0, .038, side * 6.930,skirting);
+    endWallRuns(passage,side,5.92,(x,width)=>{
+      box(scene,width,.074,.024,0x393934,x,.038,side*6.930,skirting);
+      box(scene,width,.013,.018,0x242421,x,.082,side*6.928);
+    });
     box(scene, .024, .074, 13.84, 0x393934, side * 5.930, .038, 0,skirting);
-    box(scene,11.84,.013,.018,0x242421,0,.082,side*6.928);
     box(scene,.018,.013,13.84,0x242421,side*5.928,.082,0);
   }
   const seat = new T.Shape();
@@ -711,7 +730,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     key.color.setHex(light.sun);
     key.intensity=.035+.44*light.sunPower*(1-light.night);
   }
-  return { floor, bench, height:5.26, textures, wood, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(arrivals), ready: Promise.all(loads) };
+  return { vestibule, floor, bench, height:5.26, textures, wood, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(arrivals), ready: Promise.all(loads) };
 }
 
 // The west wall of the calligraphy study overlooks one continuous planted court.
@@ -829,26 +848,28 @@ function studyWindows(scene, texture, detail, plaster, wood, wallTone, halfWidth
   mesh(seals,"glazing-beads",{color:0x302d29,roughness:.78});
   mesh(paleStone,"stone-sills",{...plaster,color:0xbcad94,roughness:.61},.65);
 
-  const outerLength=halfDepth+11, gardenEdge=wallX-4.3;
-  block(paving,gardenEdge,outer,-.22,-.06,-outerLength,outerLength);
-  block(courtStone,gardenEdge-.23,gardenEdge,-.16,.39,-outerLength,outerLength);
-  block(courtStone,gardenEdge-.27,gardenEdge+.035,.39,.441,-outerLength,outerLength);
-  mesh(courtStone,"garden-coping",{...plaster,color:0xb9ad94,roughness:.84},1.18);
-  mesh(paving,"terrace",{...plaster,color:0x968f7e,roughness:.92},1.1);
-  unit.dispose();
+  if(detail){
+    const outerLength=halfDepth+11, gardenEdge=wallX-4.3;
+    block(paving,gardenEdge,outer,-.22,-.06,-outerLength,outerLength);
+    block(courtStone,gardenEdge-.23,gardenEdge,-.16,.39,-outerLength,outerLength);
+    block(courtStone,gardenEdge-.27,gardenEdge+.035,.39,.441,-outerLength,outerLength);
+    mesh(courtStone,"garden-coping",{...plaster,color:0xb9ad94,roughness:.84},1.18);
+    mesh(paving,"terrace",{...plaster,color:0x968f7e,roughness:.92},1.1);
 
-  // The photographed trees are beyond the real sill and terraced garden wall.
-  // A finite panorama shares the same horizon across bays and allows parallax.
-  const garden=new T.Mesh(new T.SphereGeometry(1,64,32),new T.MeshBasicMaterial({
-    map:texture("woodland.webp",true),color:0xf8f7eb,side:T.BackSide,toneMapped:false,
-  }));
-  woodlandDetail(garden.material,detail);
-  const radius=Math.max(16,halfDepth+8);
-  garden.scale.setScalar(radius);garden.rotation.y=2.38;
-  garden.position.set(wallX-1.5,1.65,0);
-  outside.push(garden.material);
-  climate.landscape(garden.material);
-  garden.name="calligraphy-window-garden";scene.add(garden);
+    // The photographed trees are beyond the real sill and terraced garden wall.
+    // A finite panorama shares the same horizon across bays and allows parallax.
+    const garden=new T.Mesh(new T.SphereGeometry(1,64,32),new T.MeshBasicMaterial({
+      map:texture("woodland.webp",true),color:0xf8f7eb,side:T.BackSide,toneMapped:false,
+    }));
+    woodlandDetail(garden.material,detail);
+    const radius=Math.max(16,halfDepth+8);
+    garden.scale.setScalar(radius);garden.rotation.y=2.38;
+    garden.position.set(wallX-1.5,1.65,0);
+    outside.push(garden.material);
+    climate.landscape(garden.material);
+    garden.name="calligraphy-window-garden";scene.add(garden);
+  }
+  unit.dispose();
 
   const glass=new T.MeshStandardMaterial({metalness:1,roughness:.095,color:0xffffff,transparent:true,depthWrite:false});
   // Box-project the room's captured environment onto the actual glass position.

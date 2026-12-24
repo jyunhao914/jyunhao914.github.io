@@ -1,10 +1,11 @@
+import {arcadePlan} from "./arcade-plan.js?v=walk120";
 import {experience} from "./experience.js?v=estate119";
-import {lobbyId} from "./lobby-walls.js?v=estate119";
+import {lobbyId} from "./lobby-walls.js?v=walk120";
 import {relatedSections,wing} from "./sections.js?v=studio85";
 import {lobbyMusic} from "./lobby-music.js?v=audio113";
-import {lobbyPage} from "./lobby-page.js?v=estate119";
-import {visitorGuide} from "./visitor-controls.js?v=studio112";
-import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=speed105";
+import {lobbyPage} from "./lobby-page.js?v=walk120";
+import {visitorGuide} from "./visitor-controls.js?v=walk120";
+import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=walk120";
 
 const $ = (id) => document.getElementById(id),
   node = (tag, txt) => {
@@ -194,7 +195,7 @@ function offerCatalogue(message) {
   browse.focus({preventScroll:true});
   return notice;
 }
-async function enter(workId,throughDoor=false) {
+async function enter(workId,throughDoor=false,walking=false) {
   const target=current.works.find(work=>work.id===workId);
   if(target)$("room").value=target.room;
   let n = ++seq;
@@ -207,6 +208,13 @@ async function enter(workId,throughDoor=false) {
   showFocus(null);
   syncExpand();
   const roomName = $("room").value;
+  const plan=privatePreview?null:arcadePlan(doors);
+  const door=plan?.doors.find(d=>d.showId===current.id && d.room===roomName);
+  const connection=door?{plan,door,title:current.title,walking,exit:()=>{
+    if(n===seq)go(arcadeUrl(door));
+  }}:null;
+  $("backToArcade").hidden=!door;
+  $("backToArcade").onclick=connection?.exit ?? null;
   const roomWorks = current.works.filter((a) => a.room === roomName);
   if(current.spaces?.[roomName])for(const work of roomWorks)work.space=current.spaces[roomName];
   $("visitTitle").textContent = roomName || current.title;
@@ -272,7 +280,7 @@ async function enter(workId,throughDoor=false) {
           $("scrollPosition").value = Math.round(fraction*1000);
           $("scrollPosition").setAttribute("aria-valuetext", "自卷首向左 " + Math.round((1-fraction)*100) + "%");
           $("readPosition").textContent = Math.round((1-fraction)*100) + "%";
-        }, undefined, throughDoor, !privatePreview,
+        }, undefined, throughDoor, !privatePreview, connection,
       );
     if (n === seq && viewer) {
       if(!throughDoor)viewer.ready.then(()=>{if(n===seq)$("roomWait").hidden=true;});
@@ -567,7 +575,7 @@ async function loadExhibitions() {
 // Keep existing exhibition bookmarks and express an individual room independently of its title.
 function visitUrl(show, room, view, work) {
   const url=new URL(location.href);
-  for (const key of ["room","view","work","tour"]) url.searchParams.delete(key);
+  for (const key of ["room","view","work","tour","fromShow","fromRoom"]) url.searchParams.delete(key);
   if(room && show && roomsOf(show).some(([other])=>other!==room))url.searchParams.set("room",room);
   if(view)url.searchParams.set("view",view);
   if(work)url.searchParams.set("work",work);
@@ -626,7 +634,7 @@ let collectionReady=false;
 const doors=[];
 let incomingDoor;
 function loadRoomRenderer(show) {
-  return show?.id==="cinema"?import("./cinema.js?v=flora117"):import("./gallery.js?v=estate119");
+  return show?.id==="cinema"?import("./cinema.js?v=flora117"):import("./gallery.js?v=walk120");
 }
 // Reuse a small public wall response only for its own directory revision.
 // A directory refresh creates new row objects, so stale arrivals cannot replace new shows.
@@ -646,6 +654,11 @@ function prepareRooms(){
   }
 }
 const lobby=lobbyPage(door=>{
+  if(door.walking){
+    // The browser's Back command uses the same door as the walk out.
+    history.replaceState(null,"",arcadeUrl({showId:door.show.id,room:door.room}));
+    lastRoute=location.href;
+  }
   incomingDoor=door;
   openRoom(door.show,door.room);
 },prepareRooms,zone=>{
@@ -682,6 +695,7 @@ function displayShow(show,room,work,catalogue) {
   if(museumTrip && (catalogue || work || !isTourRoom(show.id,room || roomsOf(show)[0]?.[0])))finishTourPresentation();
   const throughDoor=Boolean(incomingDoor && incomingDoor.show.id===show.id &&
     (!room || incomingDoor.room===room) && !work && !catalogue);
+  const walking=throughDoor && incomingDoor.walking;
   incomingDoor=null;
   if(throughDoor)$("portalWait").querySelector("[role=status]").textContent=(room || show.title)+"載入中…";
   const expanded=throughDoor ? lobby.hold() : lobby.close();
@@ -710,7 +724,7 @@ function displayShow(show,room,work,catalogue) {
       link.href=new URL("./materials/study-garden-preview.webp",import.meta.url).href;
       link.dataset.studyGarden="";document.head.append(link);
     }
-    enter(work,throughDoor);
+    enter(work,throughDoor,walking);
   }
 }
 async function applyRoute() {
@@ -798,7 +812,7 @@ function drawEntrance() {
       const room=sections[0][0],name=show.title;
       const count=sections.reduce((total,entry)=>total+entry[1],0);
       const subtitle=show.id==="cinema"?count+" 部影片":count+" 件作品"+(sections.length>1?" · "+sections.length+" 個分區":"");
-      doors.push({show,room,title:name,subtitle});
+      doors.push({show,room,title:name,subtitle,sections});
       const card=node("a"), caption=node("div");
       card.className="hall-door";card.dataset.show=show.id;card.dataset.room=room || "";
       card.href=visitUrl(show,room);
@@ -820,6 +834,13 @@ function drawEntrance() {
     if($("hallEntrance").dataset.zone==="lobby" && !navigator.connection?.saveData)prepareRooms();
     offerTourLaunch($("hallEntrance"),doors.length);
   }
+}
+function arcadeUrl(door){
+  const url=entranceUrl(true);
+  url.searchParams.set("view","arcade");
+  url.searchParams.set("fromShow",door.showId);
+  url.searchParams.set("fromRoom",door.room);
+  return url;
 }
 function entranceUrl(inside){
   const url=visitUrl();

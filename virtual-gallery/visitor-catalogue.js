@@ -1,6 +1,7 @@
 // Keep the foyer directory and the exhibition bytes in the same public Git blob.
 // The complete document is still the original JSON array; old readers ignore
 // the extra metadata on its first show. Byte offsets use UTF-8, including CJK.
+import {roomSpans} from "./arcade-plan.js?v=walk120";
 const marker='[{"_galleryDirectory":';
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -140,7 +141,7 @@ export function packCatalogue(shows,includeWall=true,includeReading=true) {
   const records = shows.map(show=>packShow(show,includeWall,includeReading));
   const summary = shows.map((show,i)=>({
     id:show.id, title:show.title, start:show.start || "", end:show.end || "",
-    ...(show.unlisted?{unlisted:true}:{}), rooms:roomsOf(show), bytes:records[i].bytes,...(records[i].wall?{wall:records[i].wall}:{}),
+    ...(show.unlisted?{unlisted:true}:{}), rooms:roomsOf(show), bays:roomSpans(show,roomsOf(show)), bytes:records[i].bytes,...(records[i].wall?{wall:records[i].wall}:{}),
   }));
   return marker + JSON.stringify(summary) + "\n," + records[0].text.slice(1) +
     records.slice(1).map(record=>",\n"+record.text).join("") + "]";

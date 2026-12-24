@@ -5,7 +5,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1,viewport-fit=cover"
   /><title>美術館園區｜虛擬策展工作室</title
-  ><link rel="stylesheet" href="style.css?v=estate119" />
+  ><link rel="stylesheet" href="style.css?v=walk120" />
   <link rel="stylesheet" href="museum.css?v=dial101">
   <link rel="stylesheet" href="typography.css?v=hall34">
   <link rel="stylesheet" href="lobby-music.css?v=stereo114">
@@ -88,6 +88,7 @@
           <button type="button" data-view-settings aria-controls="quickPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6m5 0h7M3 17h9m5 0h4"/><circle cx="11.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>視角與速度</button>
         </div>
         <button type="button" data-music-open aria-controls="lobbyMusicPanel" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V5l12-2v12M9 9l12-2M9 17.5a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0Zm12-2.5a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0Z"/></svg>背景音樂<span data-now-playing></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        <button type="button" id="lowerGallery" hidden>地下展廊 B1<span aria-hidden="true">↘</span></button>
         <button type="button" id="upperGallery" hidden>二樓展區<span aria-hidden="true">↗</span></button>
         <button type="button" id="lobbyHome">回到大廳起點</button>
         <button type="button" id="lobbyRetry" hidden>重新開啟 3D 大廳</button>
@@ -159,6 +160,7 @@
           <button type="button" data-view-settings aria-controls="quickPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6m5 0h7M3 17h9m5 0h4"/><circle cx="11.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>視角與速度</button><button id="resetView" aria-keyshortcuts="R"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></svg>重設視角</button>
         </div>
         <button type="button" data-music-open aria-controls="lobbyMusicPanel" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V5l12-2v12M9 9l12-2M9 17.5a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0Zm12-2.5a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0Z"/></svg>背景音樂<span data-now-playing></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        <button type="button" id="backToArcade" hidden>走回展廊 B1</button>
         <details id="visitMore"><summary>更多操作</summary>
         <nav class="museum-route" aria-label="返回參觀路線">
           <button type="button" id="backToEntrance">回到大廳</button><a id="backToGrounds" href="./?entry=grounds">戶外園區</a>
@@ -318,7 +320,7 @@
         // Start the two shared WebGL dependencies in parallel with the first route.
         const modules=["./vendor/three.core.js","./vendor/three.module.js"];
         if(direct || (entrance.dataset.zone==="lobby" && !navigator.connection?.saveData)){
-          modules.push("./architecture.js?v=estate119","./room-climate.js?v=estate119");
+          modules.push("./architecture.js?v=walk120","./room-climate.js?v=estate119");
         }
         for(const href of modules){
           const link=document.createElement("link");
@@ -330,13 +332,13 @@
         visit.hidden=false;
         document.getElementById("roomWait").hidden=false;
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href=cinema?"./cinema.js?v=flora117":"./gallery.js?v=estate119";
+        preload.rel="modulepreload";preload.href=cinema?"./cinema.js?v=flora117":"./gallery.js?v=walk120";
         document.head.append(preload);
         stage.focus({preventScroll:true});
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=estate119";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=walk120";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -380,5 +382,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=garden84"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=estate119"></script>
+  <script type="module" src="app.js?v=walk120"></script>
 </html>

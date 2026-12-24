@@ -1,4 +1,4 @@
-import {buildEnvelope} from "./pavilion-envelope.js?v=estate119";
+import {buildEnvelope} from "./pavilion-envelope.js?v=walk120";
 import {gardenCourts} from "./garden-courts.js?v=estate119";
 import {runningWater} from "./water-features.js?v=estate119";
 import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=estate119";
@@ -359,7 +359,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
   const birds=parkBirds(T,root,materials,daylight);
   const trees=[{x:11.05,z:8.85,height:8,radius:4},{x:-11.42,z:9.36,height:8,radius:4},{x:-10.15,z:15.64,height:5.8,radius:2.6}];
   const lamps=[];
-  buildEnvelope(T,root,{w,d,block,barrier,materials,daylight,surroundings,ashlar,concrete,exposed,pale,timber,bronze,dark,fascia,lampLens,rand});
+  buildEnvelope(T,root,{w,d,block,turf,barrier,materials,daylight,surroundings,ashlar,concrete,exposed,pale,timber,bronze,dark,fascia,lampLens,rand});
   gardenWalk(T,root,{block,barrier,materials,daylight,textures,surroundings,rand,
     timber,pale,bronze,ashlar,dark,lampLens,d,batch,lamps});
   const courts=gardenCourts(T,root,{materials,daylight,limestone,limeNormal,parkShadows,

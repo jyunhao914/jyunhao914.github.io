@@ -1,18 +1,23 @@
+import {arcadePlan} from "./arcade-plan.js?v=walk120";
+import {buildArcade} from "./exhibition-arcade.js?v=walk120";
+import {buildAuditorium} from "./auditorium.js?v=walk120";
+import {connectWalk,below,lowerLevel} from "./lower-walk.js?v=walk120";
+import {lowerStairs as descent} from "./lower-stairs.js?v=walk120";
 import {drawingRatio,atriumDust} from "./rendering.js?v=estate119";
-import {hangLobby} from "./lobby-art.js?v=estate119";
-import {wallPoint} from "./lobby-walls.js?v=estate119";
+import {hangLobby} from "./lobby-art.js?v=walk120";
+import {wallPoint} from "./lobby-walls.js?v=walk120";
 import {corridor} from "./lobby-corridor.js?v=estate119";
 import {stairs,floorAt} from "./lobby-stairs.js?v=estate119";
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=move109";
-import {elevationKeys,keyboardPace,preferences} from "./visitor-controls.js?v=studio112";
+import {elevationKeys,keyboardPace,preferences} from "./visitor-controls.js?v=walk120";
 import {footsteps} from "./soundscape.js?v=estate119";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=estate119";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=walk120";
 import {gardenTour} from "./garden-tour.js?v=estate119";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=stairs115";
-import { buildLobby } from "./lobby-interior.js?v=estate119";
-import {westWindow} from "./pavilion-envelope.js?v=estate119";
+import { buildLobby } from "./lobby-interior.js?v=walk120";
+import {westWindow} from "./pavilion-envelope.js?v=walk120";
 
 import {gardenLighting} from "./garden-lighting.js?v=garden84";
 import {museumPassage,passageGaze,receptionView,outsidePath} from "./entrance-walk.js?v=orbit116";
@@ -62,6 +67,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   const clerestory=new T.Box3(new T.Vector3(-4.9,3.19,corridor.exterior),new T.Vector3(4.9,6,corridor.wallNorth));
   const passage=new T.Box3(new T.Vector3(corridor.doorLeft,0,corridor.doorZ-.18),
     new T.Vector3(corridor.doorRight,corridor.doorHead,corridor.doorZ+.18));
+  let lower,arcade,arcadeMirror,filmHall,arcadeKey,walkPlan,doorBlend;
   let floorReflection, unsubscribeLight, weatherTimer, floorTargets, stairSigns, destinationRing;
   const compact=matchMedia("(any-pointer:coarse), (max-width:700px)").matches;
   const quality=document.getElementById("quality");
@@ -128,11 +134,13 @@ export function createLobby(host, doors, onEnter, options = {}) {
   // A point behind the entrance can be outdoors, beside or behind either
   // storey. Only the solid museum footprint contains the stair elevation.
   function outsideAt({x,z}) {
+    if(zone==="lobby" && below({x,z}))return false;
     if(z<=stairs.top && z>=stairs.upperBack && x>=stairs.upperLeft && x<=stairs.upperRight)return false;
     return z>mainDoor.z || Math.abs(x)>plan.halfWidth || z<stairs.upperBack-.16 ||
       (z< -plan.halfDepth && grounds.canWalk(x,z,clearRadius));
   }
-  const elevation=p=>outsideAt(p)?grounds.heightAt(p.x,p.z):floorAt(p.z);
+  const indoorFloor=p=>below(p)?lowerLevel(p):floorAt(p.z);
+  const elevation=p=>outsideAt(p)?grounds.heightAt(p.x,p.z):indoorFloor(p);
   function syncZone() {
     const next = tour?.active || outsideAt(camera.position) ? "grounds" : "lobby";
     if(next!==zone) {
@@ -148,7 +156,9 @@ export function createLobby(host, doors, onEnter, options = {}) {
     const fromEntry=zone==="grounds"?Math.hypot(camera.position.z-plan.halfDepth,Math.max(0,Math.abs(camera.position.x)-3)):camera.position.z-plan.halfDepth;
     const blend=T.MathUtils.smoothstep(fromEntry,1.2,8);
     // Keep the nearby directory legible on a tall screen as the forecourt opens into the foyer.
-    const interiorWidth=clamp(T.MathUtils.radToDeg(2*Math.atan(.79/camera.aspect)),62,65);
+    const portrait=zone==="lobby" && below(camera.position) ?
+      T.MathUtils.smoothstep(-camera.position.x,0,4) : 0;
+    const interiorWidth=clamp(T.MathUtils.radToDeg(2*Math.atan(.79/camera.aspect)),62,65+13*portrait);
     const inside=1-T.MathUtils.smoothstep(fromEntry,-1.4,3.4);
     const normal=T.MathUtils.lerp(T.MathUtils.lerp(61,wide,blend),interiorWidth,inside);
     const fov=stereoBlend ? T.MathUtils.lerp(normal,interior.stereo.view.fov,stereoBlend) : normal;
@@ -239,6 +249,33 @@ export function createLobby(host, doors, onEnter, options = {}) {
     fitView();
     invalidate();
   }
+  let pendingReturn;
+  function landInArcade(from){
+    if(disposed || options.editor || !lower)return;
+    pendingReturn=null;
+    const door=from && lower.doors.find(d=>d.showId===from.id && d.room===from.room);
+    tour?.stop(false);clearInput();cancelApproach();artwork?.clearFocus();
+    stereoBlend=0;
+    const x=(lower.right+lower.left)/2, y=lower.y+eyeHeight;
+    // At the rear of the auditorium face the open aisle back to the foyer.
+    if(door?.cinema){
+      camera.position.set(door.x-4.24,y,door.z);
+      camera.rotation.set(-.035,-Math.PI/2,0,"YXZ");
+    }else if(door){
+      camera.position.set(door.x-door.side*.94,y,door.z);
+      const towardEnd=door.z>lower.back+5;
+      camera.lookAt(x,y-.09,door.z+(towardEnd?-3.45:3.45));
+    }else if(camera.aspect<.85){
+      camera.position.set(lower.right-.75,y,descent.z);
+      camera.rotation.set(-.035,Math.PI/2-.153,0,"YXZ");
+    }else{
+      camera.position.set(x+1.08,y,descent.z+1.82);
+      camera.lookAt(lower.left+.18,y+.22,descent.z-2.3);
+    }
+    if(zone!=="lobby"){zone="lobby";options.onZone?.(zone);}
+    camera.updateMatrixWorld();fitView();invalidate();
+    canvas.focus({preventScroll:true});
+  }
   function upperGallery(){
     if(disposed || options.editor)return;
     tour?.stop(false);clearInput();cancelApproach();artwork?.clearFocus();
@@ -266,6 +303,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   const localEye=()=>camera.position.y-elevation(camera.position);
   function eyeLimit({x,z}){
     if(zone==="grounds")return 2.90;
+    if(below({x,z}) || (z< -11.28 && z> -14.97))return 2.21;
     if(x<=.42 || z<=stairs.start-1)return 2.90;
     if(z<corridor.vestibuleBack)return T.MathUtils.lerp(corridor.firstTurn.head-.18,2.90,T.MathUtils.smoothstep(
       Math.min(corridor.vestibuleBack-z,Math.abs(z-stairs.lowerWall)-.24),0,.85));
@@ -303,11 +341,16 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if(z>entranceZ-.33 && Math.abs(x)<=opening) {
       pos.x=x;pos.z=z;syncZone();invalidate();return;
     }
-    const nextX=interiorX(x,z);
-    const nextZ=clamp(z,stairs.upperBack+.28,plan.halfDepth-.33);
+    const low=below(pos);
+    const nextX=low?x:interiorX(x,z);
+    const nextZ=low?z:clamp(z,stairs.upperBack+.28,plan.halfDepth-.33);
     const next=interior.constrainLobbyStep?.(pos.x,pos.z,nextX,nextZ) || {x:nextX,z:nextZ};
-    pos.y+=floorAt(next.z)-floorAt(pos.z);
+    pos.y+=indoorFloor(next)-indoorFloor(pos);
     pos.x=next.x;pos.z=next.z;
+    if(low && !paused){
+      const door=walkPlan.crossing(pos,dx);
+      if(door)crossGallery(door);
+    }
     invalidate();
   }
   function direction(code) {
@@ -319,7 +362,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if (rotate) turn(-side * amount, forward * amount);
     else {
       const steps=Math.max(1,Math.ceil(Math.hypot(side,forward)*amount/.12));
-      for(let i=0;i<steps;i++)walk(side*amount/steps,forward*amount/steps);
+      for(let i=0;i<steps && !paused;i++)walk(side*amount/steps,forward*amount/steps);
     }
   }
   function setWorks(works){
@@ -365,10 +408,10 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if(paused || disposed || entering || looking?.crossing)return false;
     cancelApproach();clearInput();artwork?.clearFocus();
     const ahead=camera.position.z>=corridor.doorZ;
-    const destination=new T.Vector3(corridor.doorX,eyeHeight,corridor.doorZ+(ahead?-2.57:2.28));
+    const destination=new T.Vector3(corridor.doorX,eyeHeight,ahead?descent.z:corridor.doorZ+2.28);
     const route=viewRoute(destination);
     if(!route)return false;
-    const target=new T.Quaternion().setFromEuler(new T.Euler(0,ahead?0:Math.PI,0,"YXZ"));
+    const target=new T.Quaternion().setFromEuler(new T.Euler(ahead?-.235:0,ahead?Math.PI/2:Math.PI,0,"YXZ"));
     looking={crossing:true,route,start:camera.quaternion.clone(),target,time:0,
       instant:reducedMotion.matches,seconds:clamp(.48+.05*route.getLength(),.64,1.2)};
     invalidate();
@@ -385,6 +428,46 @@ export function createLobby(host, doors, onEnter, options = {}) {
     invalidate();
     return true;
   }
+  function crossGallery(door){
+    if(!door || paused || entering || disposed || options.editor)return false;
+    cancelApproach();clearInput();
+    entering=true;
+    try{
+      doorBlend=lower.doors.indexOf(door);
+      options.enterArcade?.(door);
+    }finally{entering=false;}
+    return true;
+  }
+  // A tap on a sign over a real opening walks along the same connected
+  // floor as the stick. Manual input cancels the route before crossing.
+  function lowerTrip(action,door){
+    if(paused || disposed || options.editor)return false;
+    const down=action==="lower-down",up=action==="lower-up";
+    const along=action==="arcade-next",exitFilm=action==="film-exit";
+    if(!down && !up && !along && !exitFilm && !door)return false;
+    const end=new T.Vector3();
+    let yaw;
+    if(along || exitFilm){
+      const z=along?Math.max(lower.back+1,descent.z-4.2):filmHall.door.z;
+      end.set((lower.left+lower.right)/2,eyeHeight+lower.y,z);
+      yaw=along?0:Math.PI;
+    }else if(down || up){
+      end.set(down?lower.right-.75:2.82,eyeHeight+(down?lower.y:0),descent.z);
+      yaw=down?Math.PI/2-(camera.aspect<.85?.153:.038):-Math.PI/2;
+    }else{
+      end.set(door.x+door.side*(door.cinema?4.45:-.41),eyeHeight+lower.y,door.z);
+      yaw=-door.side*Math.PI/2;
+    }
+    const route=viewRoute(end);
+    if(!route)return false;
+    cancelApproach();clearInput();artwork?.clearFocus();
+    const target=new T.Quaternion().setFromEuler(new T.Euler(down || up?-.035:.005,yaw,0,"YXZ"));
+    looking={route,target,time:0,start:camera.quaternion.clone(),crossing:true,
+      incline:down?-.37:up?.34:0,instant:reducedMotion.matches,
+      seconds:clamp(.26+.115*route.getLength(),.38,3.15),door:door && !door.cinema?door:null};
+    invalidate();
+    return true;
+  }
   function interiorX(x,z){
     return z<stairs.top?clamp(x,stairs.upperLeft+.27,stairs.upperRight-.27):clamp(x,-plan.halfWidth+.33,plan.halfWidth-.33);
   }
@@ -397,6 +480,8 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if(outdoor){
       if(Math.abs(x)<=opening && z>door-.38)z=Math.max(z,door+.46);
       if(!outside(x,z))return false;
+    }else if(below({x,z}) && zone==="lobby"){
+      ({x,z}=walkPlan.project({x,z}));
     }else{
       x=interiorX(x,z);
       z=clamp(z,stairs.upperBack+.28,plan.halfDepth-.33);
@@ -431,7 +516,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     const route=viewRoute(end,via);
     if(route.getLength()<.025)return false;
     cancelApproach();clearInput();artwork?.clearFocus();
-    destinationRing.position.set(x,(outdoor?hit.point.y:Math.max(hit.point.y,floorAt(z)))+.012,z);
+    destinationRing.position.set(x,(outdoor?hit.point.y:Math.max(hit.point.y,indoorFloor({x,z})))+.012,z);
     destinationRing.visible=!reducedMotion.matches;
     const target=camera.quaternion.clone();
     if(!outdoor && z<stairs.start && z>stairs.top && z>start.z && Math.cos(camera.rotation.y)<-.6)
@@ -500,7 +585,11 @@ export function createLobby(host, doors, onEnter, options = {}) {
         if(t===1 && move.to===0)cancelApproach();
       }
       dirty=true;
-      if(t===1){looking=null;destinationRing.visible=false;}
+      if(t===1){
+        looking=null;destinationRing.visible=false;
+        if(move.door && lower.doors.includes(move.door))crossGallery(move.door);
+        if(paused || disposed){frame=0;return;}
+      }
     }
     // Walking or dragging releases the close-up lens without a sudden jump.
     if(!stereoOrigin && stereoBlend){
@@ -584,6 +673,14 @@ export function createLobby(host, doors, onEnter, options = {}) {
         (eye.x<.42 && eye.z>=corridor.wallNorth && eye.z< -4.53 && visibleSpace.intersectsBox(clerestory)) ||
         (belowLintel && (eye.z>corridor.doorZ || visibleSpace.intersectsBox(passage)) &&
           (visibleSpace.intersectsBox(southGlazing) || visibleSpace.intersectsBox(westGlazing)));
+      const basement=zone==="lobby" && below(eye);
+      if(basement)grounds.root.visible=false;
+      arcade.group.visible=basement || (zone==="lobby" && eye.z< -10 && eye.z> -17.2);
+      if(filmHall){
+        const cinema=filmHall.door;
+        const distance=Math.hypot(eye.x-cinema.x,eye.z-cinema.z);
+        arcade.openCinema(1-T.MathUtils.smoothstep(distance,.91,2.48));
+      }
       artwork?.frame(camera);
       editView?.draw();
       const level=camera.position.z<stairs.start-(stairs.start-stairs.top)/2 && camera.position.y>stairs.rise ? stairs.rise : 0;
@@ -595,7 +692,11 @@ export function createLobby(host, doors, onEnter, options = {}) {
         interior.garden.visible=false;
         scene.background=reflectionBacking;
       }
-      try{floorReflection?.render(camera,seeLobby && visibleSpace.intersectsObject(interior.reflectionFloor),now,level);}
+      try{
+        const inArcade=basement && eye.x<descent.end+2;
+        floorReflection?.render(camera,!inArcade && seeLobby && visibleSpace.intersectsObject(interior.reflectionFloor),now,level);
+        arcadeMirror?.render(camera,inArcade && visibleSpace.intersectsObject(arcade.floors[0]),now,lower.y);
+      }
       finally{interior.garden.visible=hasDome;scene.background=sky;}
       if(!editView)footsteps(camera.position,tour?.air?"air":zone,mainDoor.z,camera.rotation.y);
       renderer.render(scene,camera);
@@ -657,7 +758,8 @@ export function createLobby(host, doors, onEnter, options = {}) {
     raycaster.far=Math.max(0,distance-.008);
     const ray=raycaster.ray,limitSquared=raycaster.far*raycaster.far;
     let blocked=false;
-    for(const {mesh,bounds} of opaqueMeshes) {
+    for(const {mesh,bounds,garden,underground} of opaqueMeshes) {
+      if((garden && !grounds.root.visible) || (underground && !arcade.group.visible) || !mesh.visible)continue;
       if(!bounds.containsPoint(ray.origin) && (!ray.intersectBox(bounds,intersectionPoint) ||
         intersectionPoint.distanceToSquared(ray.origin)>limitSquared))continue;
       obstructions.length=0;
@@ -672,14 +774,29 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if (!bounds.width || !bounds.height) return null;
     return pickAt(point.set(2 * (e.clientX - bounds.left) / bounds.width - 1, 1 - 2 * (e.clientY - bounds.top) / bounds.height));
   }
+  function pickFloor(){
+    return raycaster.intersectObjects(floorTargets,false).find(({object})=>
+      (!grounds.floors.includes(object) || grounds.root.visible) &&
+      (!arcade.floors.includes(object) || arcade.group.visible));
+  }
   function pickAt(screenPoint) {
     if(stereoOrigin && looking)return null;
     camera.updateMatrixWorld();
     raycaster.setFromCamera(screenPoint, camera);
-    const targets=zone==="grounds" ? grounds.hits : interior.signHits.concat(artwork?.targets || [],interior.stereo.hits,interior.corridorDoor.hit,stairSigns);
-    const hit=raycaster.intersectObjects(targets,false)[0];
+    const targets=zone==="grounds" ? grounds.hits : interior.signHits.concat(artwork?.targets || [],interior.stereo.hits,interior.corridorDoor.hit,stairSigns,
+      arcade.group.visible ? arcade.hits : []);
+    const hits=raycaster.intersectObjects(targets,false);
+    // Follow the direction actually indicated when it can be seen through the glass.
+    if(hits[0]?.object===interior.corridorDoor.hit && stairSigns.includes(hits[1]?.object) &&
+      !blockedAt(hits[1].distance))return hits[1].object.userData.signAction;
+    const hit=hits.find(({object})=>{
+      // An open cinema doorway must not swallow taps on the screen, carpet or exit.
+      return !(object.name==="arcade-threshold" && filmHall &&
+        object.userData.signAction==="arcade:"+lower.doors.indexOf(filmHall.door) &&
+        camera.position.x<lower.left+1.26);
+    });
     if(!hit || blockedAt(hit.distance)){
-      const surface=raycaster.intersectObjects(floorTargets,false)[0];
+      const surface=pickFloor();
       if(!surface || blockedAt(surface.distance))return null;
       const {x,z}=surface.point;
       if(grounds.floors.includes(surface.object) && !grounds.canWalk(x,z,clearRadius))return null;
@@ -693,8 +810,11 @@ export function createLobby(host, doors, onEnter, options = {}) {
     return zone==="grounds" ? "entrance" : hit.object.userData.signAction;
   }
   function activate(action) {
+    if(["lower-down","lower-up","arcade-next","film-exit"].includes(action))return lowerTrip(action);
+    if(action==="film")return crossGallery(filmHall?.door);
+    if(action?.startsWith("arcade:"))return lowerTrip(action,lower.doors[Number(action.slice(7))]);
     if(action==="stairs-up" || action==="stairs-down")return takeStairs(action==="stairs-up");
-    if(action==="floor")return walkToSurface(raycaster.intersectObjects(floorTargets,false)[0]);
+    if(action==="floor")return walkToSurface(pickFloor());
     if(action?.startsWith("stereo:") && zone==="lobby" && !options.editor){
       if(action==="stereo:focus")return approachStereo();
       host.dispatchEvent(new CustomEvent("lobbystereo",{detail:{action:action.slice(7)}}));
@@ -794,6 +914,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       artwork?.dispose();
       grounds?.dispose();
       floorReflection?.dispose();
+      arcadeMirror?.dispose();filmHall?.dispose();arcade?.dispose();
       destinationRing?.geometry.dispose();
       destinationRing?.material.dispose();
       interior?.dispose();
@@ -806,7 +927,8 @@ export function createLobby(host, doors, onEnter, options = {}) {
   }
   function updateOcclusion(){
     opaqueMeshes.length=0;
-    grounds.root.visible=true;
+    const gardenVisible=grounds.root.visible,arcadeVisible=arcade.group.visible;
+    grounds.root.visible=arcade.group.visible=true;
     scene.updateMatrixWorld(true);
     scene.traverseVisible(mesh=>{
       for(let parent=mesh;parent;parent=parent.parent)
@@ -817,8 +939,39 @@ export function createLobby(host, doors, onEnter, options = {}) {
       if(mesh.geometry.type==="SphereGeometry" && materials.every(m=>m.side===T.BackSide))return;
       if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
       const bounds=mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld);
-      opaqueMeshes.push({mesh,bounds});
+      let garden=false,underground=false;
+      for(let p=mesh;p;p=p.parent){
+        garden ||= p===grounds.root;
+        underground ||= p===arcade.group;
+      }
+      opaqueMeshes.push({mesh,bounds,garden,underground});
     });
+    grounds.root.visible=gardenVisible;arcade.group.visible=arcadeVisible;
+  }
+  function makeArcade(next){
+    const layout=arcadePlan(next),key=JSON.stringify(layout);
+    if(key===arcadeKey)return false;
+    if(arcade){
+      if(looking?.door || (zone==="lobby" && below(camera.position)))cancelApproach();
+      floorTargets=floorTargets.filter(m=>!arcade.floors.includes(m));
+      arcadeMirror?.dispose();filmHall?.dispose();arcade.dispose();
+      if(zone==="lobby" && camera.position.x<=lower.right){
+        camera.position.x=clamp(camera.position.x,layout.left+.45,layout.right-.45);
+        camera.position.z=clamp(camera.position.z,layout.back+.72,layout.front-.72);
+      }
+    }
+    lower=layout;arcadeKey=key;
+    arcade=buildArcade(T,scene,layout,invalidate);
+    const film=layout.doors.find(d=>d.cinema);
+    filmHall=film?buildAuditorium(T,arcade.group,film,layout.y):null;
+    if(filmHall){
+      arcade.floors.push(filmHall.floor);
+      arcade.hits.push(...filmHall.hits);
+    }
+    floorTargets.push(...arcade.floors);
+    arcadeMirror=createFloorReflection(T,renderer,scene,arcade.floors[0],invalidate,
+      {strength:1.12,name:"arcade-floor",maxSize:480,edgeFade:.34});
+    return true;
   }
   function setDoors(next,state="ready"){
     if(drag?.action?.startsWith("sign:")){
@@ -827,7 +980,14 @@ export function createLobby(host, doors, onEnter, options = {}) {
       if(!from || !to || from.showId!==to.showId || from.room!==to.room)drag.action=null;
     }
     doors=next;
-    if(!interior.mountDirectory(doors,state))return;
+    const rebuilt=makeArcade(next);
+    if(rebuilt && drag?.action?.startsWith("arcade:"))drag.action=null;
+    if(pendingReturn && state==="ready"){
+      if(zone==="lobby" && camera.position.distanceToSquared(pendingReturn.place)<.01)
+        landInArcade(pendingReturn.from);
+      pendingReturn=null;
+    }
+    if(!interior.mountDirectory(doors,state) && !rebuilt)return;
     setPointerHighlight(null);
     updateOcclusion();
     invalidate();
@@ -842,9 +1002,12 @@ export function createLobby(host, doors, onEnter, options = {}) {
     floorReflection=createFloorReflection(T,renderer,scene,interior.reflectionFloor,invalidate);
     grounds = buildMuseumGrounds(T,scene,{halfWidth:plan.halfWidth,halfDepth:plan.halfDepth,panorama:interior.panorama,invalidate,daylight});
     floorTargets=[interior.reflectionFloor,...grounds.floors];
-    stairSigns=["stairs-up","stairs-down"].map(name=>scene.getObjectByName(name));
-    for(const name of ["stair-tread","stair-riser","stair-edge","stair-inlay"])
-      floorTargets.push(scene.getObjectByName(name));
+    stairSigns=["stairs-up","stairs-down","lower-down","lower-up","lower-upper","lower-return","lower-foyer"]
+      .map(name=>scene.getObjectByName(name)).filter(Boolean);
+    for(const name of ["stair-tread","stair-riser","stair-edge","stair-inlay","lower-tread","lower-riser","lower-edge"])
+      floorTargets.push(...scene.getObjectsByProperty("name",name));
+    makeArcade(doors);
+    walkPlan=connectWalk(interior,()=>lower);
     destinationRing=new T.Mesh(new T.RingGeometry(.112,.133,48),
       new T.MeshBasicMaterial({color:0xffedc9,transparent:true,opacity:.86,depthWrite:false}));
     destinationRing.rotation.x=-Math.PI/2;
@@ -926,6 +1089,11 @@ export function createLobby(host, doors, onEnter, options = {}) {
       resetView(options.startZone!=="lobby");
       if(zone==="grounds" && ["air","ring"].includes(options.gardenView))tour.start(options.gardenView);
       if(options.startZone==="lobby" && options.gardenView==="upper")upperGallery();
+      if(options.startZone==="lobby" && options.gardenView==="arcade"){
+        landInArcade(options.fromRoom);
+        if(options.fromRoom?.id && options.directoryState==="loading")
+          pendingReturn={from:options.fromRoom,place:camera.position.clone()};
+      }
       if(options.previewWork)approachArt(artwork?.entries.findIndex(e=>e.a.id===options.previewWork),true);
       host.dispatchEvent(new CustomEvent("viewerready", {detail:earlyInput}));
     }
@@ -933,7 +1101,12 @@ export function createLobby(host, doors, onEnter, options = {}) {
     dispose(true);
     throw error;
   }
-  return { dispose,setWorks,editView,setDoors,setPaused,upperGallery,enterDoor:enter,enterMuseum,exitMuseum,home,setEyeLevel,setViewAngles,
+  return { dispose,setWorks,editView,setDoors,setPaused,upperGallery,landInArcade,
+    openLeaf(t){
+      if(doorBlend==null || !arcade?.openDoor || lower.doors[doorBlend]?.cinema || disposed)return;
+      arcade.openDoor(doorBlend,t);
+      renderer.render(scene,camera);
+    },enterDoor:enter,enterMuseum,exitMuseum,home,setEyeLevel,setViewAngles,
     leaveStereo(){return approachStereo(true);},
     stepView(distance){if(!paused && !disposed && Number.isFinite(distance)){cancelApproach();moveOrTurn(0,distance,1,false);}},
     get eyeLevel(){return {value:localEye(),min:.18,max:eyeLimit(camera.position),pitch:T.MathUtils.radToDeg(camera.rotation.x),pitchLimit:65};} };

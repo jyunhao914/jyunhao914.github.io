@@ -121,7 +121,7 @@ export const indoorPlan=[
 
 // Reserve real corner space. Leave narrow walls, panoramic rolls and rooms
 // with custom partitions entirely under the curator's control.
-export function roomPlanting(T,scene,works,size,design,obstacles){
+export function roomPlanting(T,scene,works,size,design,obstacles,passage){
   if(design || size.theme==="panorama")return [];
   const fixtures=[];
   for(const side of [-1,1]){
@@ -129,6 +129,7 @@ export function roomPlanting(T,scene,works,size,design,obstacles){
     if(works.some(a=>corner.includes(a.wall) &&
       Math.abs(a.x)+a.width/2+Math.max(.23,a.mat||0)>(a.wall%2?size.depth:size.width)-1.28))continue;
     const x=side*(size.width-.7),z=side*(size.depth-.7);
+    if(passage?.side===side && Math.abs(x-passage.x)<1.73)continue;
     const pot=planter(T,scene,x,0,z,side+18,side<0?.91:.78,side<0);
     obstacles.push(pot.mesh);
     fixtures.push({kind:"植栽",x,z,w:.43,d:.43,angle:0});

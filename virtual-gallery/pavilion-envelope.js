@@ -1,3 +1,4 @@
+import {lowerStairs} from "./lower-stairs.js?v=walk120";
 import {gardenShader} from "./garden-lighting.js?v=garden84";
 import {stairs} from "./lobby-stairs.js?v=estate119";
 
@@ -8,7 +9,7 @@ export const westWindow={start:-5.10+4.72/3,end:-.38,sill:2.68,head:3.47};
 // All dimensions are metres relative to the glazed portico (+Z faces the garden).
 // Wrap the foyer, passage and upper gallery separately to retain the two light courts.
 // Reuse the garden batches, textures, solar position and the actual pedestrian barriers.
-export function buildEnvelope(T,root,{w,d,block,barrier,materials,daylight,surroundings,
+export function buildEnvelope(T,root,{w,d,block,turf,barrier,materials,daylight,surroundings,
   ashlar,concrete,exposed,timber,bronze,dark,fascia,lampLens,rand}) {
   function footprint(left,right,back,front,h) {
     barrier((left+right)/2,(back+front)/2,right-left,front-back,h);
@@ -18,6 +19,23 @@ export function buildEnvelope(T,root,{w,d,block,barrier,materials,daylight,surro
   footprint(-13.16,-6,-21.7,-5.71,4.3);
   footprint(5.89,10.91,-16.66,-4.41,4);
   footprint(-2.68,6.90,-32,-16.35,3.68);
+  // The first landing sits above the soil line inside this return.
+  // Exterior coordinates are relative to the glazed entrance, not the atrium.
+  const stairBack=lowerStairs.back-d-.24,stairFront=-16.27;
+  footprint(-6.12,-2.30,stairBack,stairFront,3.49);
+  // Cut only the turf under the two roofs, including the full width of
+  // the underground wall. Keep grid vertices for the grass placement pass.
+  if(turf){
+    const points=turf.attributes.position,indices=turf.index.array,keep=[];
+    for(let i=0;i<indices.length;i+=3){
+      const a=indices[i],b=indices[i+1],c=indices[i+2];
+      const x=(points.getX(a)+points.getX(b)+points.getX(c))/3;
+      const z=(points.getZ(a)+points.getZ(b)+points.getZ(c))/3;
+      if(x<0 && x> -9 && z>stairBack && z<stairFront)continue;
+      keep.push(a,b,c);
+    }
+    turf.setIndex(keep);
+  }
   footprint(-1.25,6.96,-40.65,-31.20,7.85);
   footprint(-11.60,9.83,-49.89,-37.44,7.90);
 
@@ -305,13 +323,22 @@ export function buildEnvelope(T,root,{w,d,block,barrier,materials,daylight,surro
       }
     }
   }
-  function wing(l,r,b,f,h,stairOpening=false){
+  function wing(l,r,b,f,h,stairOpening=false,westLink=false){
     // Thin opaque backing shells only. Keep the actual visitor rooms hollow.
-    for(const x of [l,r])slab(dark,x-.035,x+.035,b,f,h-.19,h+.03,.43);
+    for(const x of [l,r]){
+      if(westLink && x===r){
+        slab(dark,x-.035,x+.035,b,stairBack,h-.19,h+.03,.43);
+        slab(dark,x-.035,x+.035,stairFront,f,h-.19,h+.03,.43);
+      }else slab(dark,x-.035,x+.035,b,f,h-.19,h+.03,.43);
+    }
     slab(dark,l+.02,r-.02,b-.035,b+.035,h-.19,h+.03,.43);
     for(const [a,c] of (stairOpening?[[l+.02,1.43],[4.25,r-.02]]:[[l+.02,r-.02]]))
       slab(dark,a,c,f-.035,f+.035,h-.19,h+.03,.43);
-    slab(bronze,l-.065,r+.065,b-.065,f+.065,.14,.31,.56);
+    if(westLink){
+      slab(bronze,l-.065,r+.065,b-.065,stairBack,.14,.31,.56);
+      slab(bronze,l-.065,r+.065,stairFront,f+.065,.14,.31,.56);
+      slab(bronze,l-.065,-9,stairBack,stairFront,.14,.31,.56);
+    }else slab(bronze,l-.065,r+.065,b-.065,f+.065,.14,.31,.56);
   }
 
   // The foyer behind the south canopy rises into the original inclined clerestory.
@@ -386,7 +413,7 @@ export function buildEnvelope(T,root,{w,d,block,barrier,materials,daylight,surro
   westFoyer.bay(bronze,westWindow.start,westWindow.end,westWindow.head-.03,westWindow.head+.045,.057,.189);
   elevation("W",-12.665).stonework(-6.71,-4.88,.12,3.59);
   footprint(-12.79,-6.04,-5.80,-4.78,3.61);
-  wing(-12.82,-6.09,-21.34,-6.72,4.21);
+  wing(-12.82,-6.09,-21.34,-6.72,4.21,false,true);
   roof(-13.27,-5.99,-21.83,-6.46,4.21,"green");
   const west=elevation("W",-12.82);
   west.stonework(-21.38,-17.45);
@@ -396,7 +423,16 @@ export function buildEnvelope(T,root,{w,d,block,barrier,materials,daylight,surro
   const gardenWest=elevation("N",-21.34);
   gardenWest.curtain(-12.86,-9.70,.23,3.7,2);
   gardenWest.stonework(-9.70,-6.05);
-  elevation("E",-6.09).curtain(-21.32,-16.20,.21,3.78,3,true);
+  elevation("E",-6.09).stonework(-21.32,stairBack,.16,3.78);
+  elevation("E",-6.09).reveal(stairBack,stairFront,3.49,4.01);
+  // Lower, planted link caps the descending passage from the first floor.
+  roof(-6.015,-2.74,stairBack-.25,stairFront+.035,3.49,"green");
+  for(const [direction,v] of [["N",stairBack],["S",stairFront]]){
+    const panel=elevation(direction,v);
+    panel.stonework(-6.095,-2.30,.13,3.29);
+    panel.bay(dark,-6.095,-2.30,-.17,.14,-.028,.133);
+    panel.soffit(-6.095,-2.30,3.42);
+  }
   elevation("S",-6.72).reveal(-12.76,-6.15,3.28,3.88);
   wing(6.01,10.56,-16.28,-4.54,4.03);
   roof(5.99,10.96,-16.73,-4.34,4.03,"green");
@@ -411,8 +447,8 @@ export function buildEnvelope(T,root,{w,d,block,barrier,materials,daylight,surro
   // is more closely spaced along the west-facing side.
   for(const x of [-2.32,6.52]){
     const dir=x<0?"W":"E",v=elevation(dir,x);
-    v.bay(fascia,-31.70,-16.27,-.18,.15,-.025,.17);
-    v.curtain(-31.61,-16.31,.24,3.26,10,i=>x<0?(i<3||i>6):i<2);
+    v.bay(fascia,-31.70,x<0?stairBack:-16.27,-.18,.15,-.025,.17);
+    v.curtain(-31.61,x<0?stairBack:-16.31,.24,3.26,x<0?7:10,i=>x<0?(i<3||i>5):i<2);
     v.soffit(-31.62,-16.32,3.48);
     for(const z of [-31.60,-25.49,-16.38])v.bay(exposed,z-.098,z+.098,-.13,3.45,.168,.38);
   }

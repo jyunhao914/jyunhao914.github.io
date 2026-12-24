@@ -1,5 +1,5 @@
-import {lobbyId} from "../lobby-walls.js?v=estate119";
-import {withoutDirectory} from "../visitor-catalogue.js?v=speed105";
+import {lobbyId} from "../lobby-walls.js?v=walk120";
+import {withoutDirectory} from "../visitor-catalogue.js?v=walk120";
 
 // The foyer has its own music player even when it has no exhibition walls in use.
 // The built-in YouTube choices are visitor defaults, never draft content.

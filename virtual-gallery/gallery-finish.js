@@ -1,6 +1,8 @@
+import {endWallRuns} from "./gallery-passage.js?v=walk120";
+
 // The perimeter light hides behind a thin return. All runs sit clear of the
 // picture rail, suspended track and works, even on a very long exhibition wall.
-export function architecturalTrim(T,scene,w,l,h,study,aperture){
+export function architecturalTrim(T,scene,w,l,h,study,aperture,passage){
   const batches=new Map(),matrix=new T.Matrix4();
   const bronze={color:0xab9272,roughness:.33,metalness:.60};
   const slot={color:0x302d2b,roughness:.7,metalness:.22};
@@ -14,7 +16,8 @@ export function architecturalTrim(T,scene,w,l,h,study,aperture){
     const span=ends?w:l,across=ends?l:w;
     function run(m,reach,y,width,height,halfLength,offset=0){
       const d=side*(across-reach);
-      if(ends)block(m,offset,y,d,halfLength*2,height,width);
+      if(ends && y<.1)endWallRuns(passage,side,halfLength,(x,length)=>block(m,x,y,d,length,height,width));
+      else if(ends)block(m,offset,y,d,halfLength*2,height,width);
       else block(m,d,y,offset,width,height,halfLength*2);
     }
     // A proud cap over the dark plinth and a fine brass fillet below.
