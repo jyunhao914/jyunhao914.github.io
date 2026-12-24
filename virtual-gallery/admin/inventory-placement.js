@@ -1,7 +1,7 @@
-import {arrangeWall} from "./arrange-wall.js?v=walk120";
-import {wallByName} from "../lobby-walls.js?v=walk120";
-import {lobbyId,lobbyWalls} from "../lobby-walls.js?v=walk120";
-import {lobbyPosition} from "./lobby-placement.js?v=walk120";
+import {arrangeWall} from "./arrange-wall.js?v=lighting121";
+import {wallByName} from "../lobby-walls.js?v=lighting121";
+import {lobbyId,lobbyWalls} from "../lobby-walls.js?v=lighting121";
+import {lobbyPosition} from "./lobby-placement.js?v=lighting121";
 import {roomSize} from "../room-size.js?v=touch100";
 import {bounds,members as panels,envelope} from "./wall-tools.js?v=stairs115";
 import {wing,sectionName,relatedSections} from "../sections.js?v=studio85";

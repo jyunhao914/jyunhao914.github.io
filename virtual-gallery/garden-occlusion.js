@@ -1,0 +1,198 @@
+// Reuse the same bending functions in the visible and depth passes. Both
+// atlases are cut out with the plant's own opacity threshold.
+export const treeSway=`
+  float t=parkWind.w,u=dot(position.xz,parkWind.xy);
+  float gust=sin(1.97*t-.74*u)+.43*sin(2.8*t+.56*u+position.y*.9);
+  transformed.xz+=parkWind.xy*parkWind.z*bend*(.074*gust+.015*sin(5.1*t+position.z));
+  transformed.y+=parkWind.z*bend*.026*gust;`;
+export const shrubSway=`
+  float t=parkWind.w,u=dot(position.xz,parkWind.xy);
+  float gust=.46+.61*sin(1.23*u-2.08*t)+.24*cos(4.12*t-1.88*u);
+  transformed.xz+=parkWind.xy*(bend*gust*parkWind.z);`;
+
+// Height above the garden increases towards the overhead camera. Bake
+// hemispherical sky loss at grade by integrating the horizons of the
+// actual roofs, tree crowns, planted beds and sculptures in eight sectors.
+// The intermediate depth map can be discarded immediately after baking.
+function bakeSky(T,renderer,casters,centre,target){
+  const side=target.width;
+  const top=new T.WebGLRenderTarget(side,side,{format:T.RedFormat,depthTexture:new T.DepthTexture(side,side,T.UnsignedIntType)});
+  const view=new T.OrthographicCamera(-52,52,52,-52,1,41);
+  view.name="garden-sky-occlusion";
+  view.position.copy(centre);view.position.y=21;view.up.set(0,0,-1);view.lookAt(centre);
+  const quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+    uniforms:{overhead:{value:top.depthTexture}},depthTest:false,depthWrite:false,
+    vertexShader:`varying vec2 coord; void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+    fragmentShader:`
+      uniform sampler2D overhead;
+      varying vec2 coord;
+      float horizon(vec2 axis,float radius){
+        float h=20.-40.*texture2D(overhead,coord+axis*(radius/104.)).r;
+        return max(0.,h-.14)/radius;
+      }
+      void main(){
+        float loss=0.;
+        vec2 axis=vec2(1.,0.);
+        for(int i=0;i<8;i++){
+          float rise=max(max(horizon(axis,.32),horizon(axis,.73)),
+                         max(horizon(axis,1.67),max(horizon(axis,3.5),horizon(axis,7.))));
+          loss+=rise*rise/(1.+rise*rise);
+          axis=mat2(.707107,.707107,-.707107,.707107)*axis;
+        }
+        gl_FragColor=vec4(loss*.125,0.,0.,1.);
+      }`
+  }));
+  quad.frustumCulled=false;
+  try{
+    renderer.setRenderTarget(top);renderer.clear();renderer.render(casters,view);
+    renderer.setRenderTarget(target);renderer.render(quad,view);
+  }finally{quad.geometry.dispose();quad.material.dispose();top.dispose();}
+}
+
+// The outdoor pass has its own depth budget. It never renders the lobby,
+// reflection probes, sky, transparent glass, precipitation or picking planes.
+export function gardenOcclusion(T,renderer,root,daylight,grass){
+  if(!renderer?.isWebGLRenderer)return null;
+  const mobile=matchMedia("(pointer:coarse)").matches;
+  const size=mobile?1024:1792,aoSize=mobile?384:640;
+  const casters=new T.Scene(),centre=new T.Vector3(0,0,root.position.z-18);
+  const atlas=new T.WebGLRenderTarget(aoSize,aoSize,{format:T.RedFormat,depthBuffer:false});
+  const depth=new T.DepthTexture(size,size,T.UnsignedIntType);
+  depth.compareFunction=T.LessEqualCompare;
+  depth.minFilter=depth.magFilter=T.LinearFilter;
+  const sunMap=new T.WebGLRenderTarget(size,size,{format:T.RedFormat,depthTexture:depth});
+  const sunView=new T.OrthographicCamera(-52,52,52,-52,1,161);
+  sunView.name="garden-sun";
+  const matrix=new T.Matrix4(),lastDirection=new T.Vector3();
+  const {parkWind,gardenRay,gardenSunPower}=daylight.uniforms;
+  const cells={estateSun:{value:matrix},estateDepth:{value:depth},estateAO:{value:atlas.texture},
+    estateStrength:{value:0},estateCentre:{value:centre}};
+  const surfaces=new Set(),depths=new Map(),beds=[];
+  const sharedDepth=new T.MeshDepthMaterial({side:T.DoubleSide,colorWrite:false});
+  function casterMaterial(object){
+    if(!object.geometry.attributes.bend)return sharedDepth;
+    const m=object.material;
+    if(depths.has(m))return depths.get(m);
+    const sway=object.name==="garden-understory"?shrubSway:treeSway;
+    const material=new T.MeshDepthMaterial({side:T.DoubleSide,colorWrite:false,map:m.map,alphaTest:m.alphaTest});
+    material.onBeforeCompile=s=>{
+      s.uniforms.parkWind=parkWind;
+      s.vertexShader="attribute float bend; uniform vec4 parkWind;\n"+s.vertexShader.replace(
+        "#include <begin_vertex>","#include <begin_vertex>\n"+sway);
+    };
+    material.customProgramCacheKey=()=>"garden-depth-"+m.uuid;
+    depths.set(m,material);return material;
+  }
+  const uniforms=`
+    uniform mat4 estateSun;
+    uniform highp sampler2DShadow estateDepth;
+    uniform sampler2D estateAO;
+    uniform vec3 estateCentre;
+    uniform float estateStrength;
+    float estateSky(vec3 p){
+      vec2 uv=.5+(p.xz-estateCentre.xz)*vec2(1.,-1.)/104.;
+      float edge=1.-smoothstep(.465,.50,max(abs(uv.x-.5),abs(uv.y-.5)));
+      return texture2D(estateAO,uv).r*edge*(1.-smoothstep(.25,3.,p.y));
+    }
+    float estateShade(vec3 p,vec3 n){
+      if(estateStrength<=0.)return 0.;
+      vec3 q=.5+.5*(estateSun*vec4(p+n*${(104/size*1.25).toFixed(5)},1.)).xyz;
+      float edge=1.-smoothstep(.466,.5,max(abs(q.x-.5),abs(q.y-.5)));
+      q.z-=.00022;
+      vec2 o=vec2(.61,.27)/${size}.;
+      float sun=${mobile?"texture(estateDepth,q)":
+        `.25*(texture(estateDepth,q+vec3(o,0.))+texture(estateDepth,q-vec3(o,0.))
+              +texture(estateDepth,q+vec3(o.y,-o.x,0.))+texture(estateDepth,q-vec3(o.y,-o.x,0.)))`};
+      return (1.-sun)*estateStrength*edge;
+    }`;
+  function receive(material,leaves){
+    if(surfaces.has(material))return;
+    surfaces.add(material);
+    const compile=material.onBeforeCompile;
+    const key=material.customProgramCacheKey();
+    material.customProgramCacheKey=()=>key+"-estate-"+(leaves?"leaf":"solid");
+    material.onBeforeCompile=function(s,r){
+      compile.call(this,s,r);Object.assign(s.uniforms,cells);
+      // Assess light on each spray before rasterisation to avoid sampling
+      // through every layer of the cutout foliage.
+      if(leaves){
+        s.vertexShader=uniforms+s.vertexShader.replace("#include <project_vertex>",`
+          vec3 tipWorld=(modelMatrix*vec4(transformed,1.)).xyz;
+          vColor.rgb*=1.-.48*estateShade(tipWorld,vec3(0.,1.,0.))-.18*estateSky(tipWorld);
+          #include <project_vertex>`);
+        return;
+      }
+      s.vertexShader="varying vec3 estatePoint;\n"+s.vertexShader.replace("#include <project_vertex>",`
+        vec4 castPoint=vec4(transformed,1.);
+        #ifdef USE_INSTANCING
+          castPoint=instanceMatrix*castPoint;
+        #endif
+        estatePoint=(modelMatrix*castPoint).xyz;
+        #include <project_vertex>`);
+      s.fragmentShader=uniforms+"varying vec3 estatePoint;\n"+s.fragmentShader.replace("#include <lights_fragment_end>",`
+        #include <lights_fragment_end>
+        float directLoss=estateShade(estatePoint,inverseTransformDirection(normal,viewMatrix));
+        float skyLoss=estateSky(estatePoint);
+        reflectedLight.directDiffuse*=1.-.91*directLoss;
+        reflectedLight.directSpecular*=1.-.96*directLoss;
+        reflectedLight.indirectDiffuse*=1.-.42*skyLoss-.10*directLoss;
+        reflectedLight.indirectSpecular*=1.-.30*skyLoss;`);
+    };
+  }
+  root.traverse(o=>{
+    if(!o.isMesh||o.material.transparent||!o.material.visible)return;
+    const leaf=o.name==="woodland-canopy"||o.name==="garden-understory";
+    if(!leaf&&!o.material.isMeshStandardMaterial&&o.name!=="woodland-branches")return;
+    receive(o.material,leaf);
+    if(o===grass||o.geometry.isInstancedBufferGeometry||o.name==="brook-koi")return;
+    const proxy=o.isInstancedMesh?o.clone(false):new T.Mesh(o.geometry,casterMaterial(o));
+    if(o.isInstancedMesh)proxy.material=casterMaterial(o);
+    proxy.matrixAutoUpdate=false;proxy.matrix.copy(o.matrixWorld);
+    if(o.name==="garden-understory")beds.push(proxy);
+    casters.add(proxy);
+  });
+  let baked=false,last=-Infinity;
+  function reset(){baked=false;last=-Infinity;}
+  renderer.domElement.addEventListener("webglcontextrestored",reset);
+  return {
+    receive,
+    frame(position,now,still){
+      if(!root.visible||position.y<-.2)return false;
+      const ray=gardenRay.value;
+      const sun=gardenSunPower.value>.07&&ray.y>.02;
+      cells.estateStrength.value=sun?T.MathUtils.smoothstep(gardenSunPower.value,.07,.67):0;
+      // Behind the entrance glass and on high aerial passes, the eye resolves
+      // considerably less foliage motion. Never throttle a new sun angle.
+      const throughGlass=Math.abs(position.x)<5.5&&Math.abs(position.z)<root.position.z;
+      const interval=(mobile?260:115)*(throughGlass||position.y>8?3:1);
+      const moving=!still&&parkWind.value.z>.01&&now-last>=interval;
+      const refresh=sun&&(last===-Infinity||lastDirection.distanceToSquared(ray)>.000001||moving);
+      if(baked&&!refresh)return false;
+      const previous=renderer.getRenderTarget();
+      try{
+        if(!baked){
+          for(const b of beds)b.visible=true;
+          bakeSky(T,renderer,casters,centre,atlas);
+          if(mobile)for(const b of beds)b.visible=false;
+          if(!sun){renderer.setRenderTarget(sunMap);renderer.clear();}
+          baked=true;
+        }
+        if(refresh){
+          sunView.position.copy(centre).addScaledVector(ray,81);sunView.lookAt(centre);
+          sunView.updateMatrixWorld();
+          matrix.multiplyMatrices(sunView.projectionMatrix,sunView.matrixWorldInverse);
+          renderer.setRenderTarget(sunMap);renderer.clear();renderer.render(casters,sunView);
+          last=now;lastDirection.copy(ray);
+        }
+      }finally{renderer.setRenderTarget(previous);}
+      return true;
+    },
+    dispose(){
+      renderer.domElement.removeEventListener("webglcontextrestored",reset);
+      atlas.dispose();sunMap.dispose();sharedDepth.dispose();
+      for(const m of depths.values())m.dispose();
+      for(const mesh of casters.children)if(mesh.isInstancedMesh)mesh.dispose();
+      casters.clear();
+    }
+  };
+}

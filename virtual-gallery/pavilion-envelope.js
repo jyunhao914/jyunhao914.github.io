@@ -1,6 +1,6 @@
 import {lowerStairs} from "./lower-stairs.js?v=walk120";
 import {gardenShader} from "./garden-lighting.js?v=garden84";
-import {stairs} from "./lobby-stairs.js?v=estate119";
+import {stairs} from "./lobby-stairs.js?v=lighting121";
 
 // Clear opening above the two southern bays of the timber screen. Distances
 // along the wall are measured from the main threshold, as on the exterior.

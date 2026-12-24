@@ -160,11 +160,13 @@ function lawnSurface(turf){
 
 // A fixed pool of small plots follows a visitor. Each plot is seeded by
 // its garden coordinates, so looking away or revisiting never resows it.
-export function meadow(T,root,{materials,textures,daylight,parkShadows,canopy,pathCenter,pathWidth,barriers,turf}){
+export function meadow(T,root,{materials,textures,daylight,parkShadows,canopy,pathCenter,pathWidth,barriers,turf,lightField}){
   const phone=matchMedia("(pointer:coarse)").matches;
   const size=phone?5:6,reach=size*2,density=phone?7:9,rows=size*density;
   const atlas=bladeMap(T),m=grassMaterial(T,atlas,daylight,parkShadows,canopy,reach);
   materials.push(m);textures.push(atlas);
+  // Grass plots are instantiated lazily when the eye is near the lawn.
+  lightField?.receive(m);
   const sample=lawnSurface(turf),plots=[],group=new T.Group();
   group.name="nearby-grasses";root.add(group);
   function plot(){

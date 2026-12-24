@@ -22,7 +22,7 @@ try{
     const {mountEditor,mountShortcut}=await import("./mount-editor.js?v=stairs115");
     const {mountTemplates}=await import("./mount-templates.js?v=stairs115");
     const {mountChoices,validateMount,mountFields}=await import("../mount-fields.js?v=touch100");
-    const {gallery}=await import("../gallery.js?v=walk120");
+    const {gallery}=await import("../gallery.js?v=lighting121");
     const wall=await import("./wall-tools.js?v=stairs115");
     document.addEventListener("keydown",mountShortcut);
     const original={...(await (await fetch("../exhibitions.json")).json())[0].works[0],

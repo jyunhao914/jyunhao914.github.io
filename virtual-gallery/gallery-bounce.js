@@ -1,7 +1,7 @@
 // Diffuse transfer in the unobstructed rectangular galleries. Solve only when
 // the room is built. The two light bases (lamps, daylight) vary independently
 // in the shader as the sky changes. Direct sun and track heads are separate.
-export function roomBounce(T,{w,l,height:h,study,apertureX,halfPaneX,halfPaneZ,bayPitch,openingWidth}){
+export function roomBounce(T,{w,l,height:h,study,apertureX,apertureZ=0,skyOpening=true,gain=1,halfPaneX,halfPaneZ,bayPitch,openingWidth}){
   const nx=Math.min(14,Math.ceil(2*w/1.24)),nz=Math.min(18,Math.ceil(2*l/1.24)),ny=Math.min(7,Math.ceil(h/.85));
   const width=Math.max(nx,nz),height=2*nz+4*ny;
   const bytes=new Uint8Array(width*height*4);
@@ -38,8 +38,8 @@ export function roomBounce(T,{w,l,height:h,study,apertureX,halfPaneX,halfPaneZ,b
       emitter(side*(w-.21),h-.12,row(j,nz,2*l),1,.049*2*l/nz,false);
   } else {
     const cuts=Math.ceil(2*halfPaneZ/.92);
-    for(let j=0;j<cuts;j++)
-      emitter(apertureX,h,row(j,cuts,2*halfPaneZ),1,4*halfPaneZ*halfPaneX/cuts,true);
+    if(skyOpening)for(let j=0;j<cuts;j++)
+      emitter(apertureX,h,apertureZ+row(j,cuts,2*halfPaneZ),1,4*halfPaneZ*halfPaneX/cuts,true);
     for(const x of [-.55*w,0,.55*w])for(let j=0;j<nz;j++)
       emitter(x,h-.12,row(j,nz,2*l),1,.13*2*l/nz,false);
   }
@@ -107,6 +107,6 @@ export function roomBounce(T,{w,l,height:h,study,apertureX,halfPaneX,halfPaneZ,b
         : cellCoord.zy+vec2(0.,2.*atlasSpan.z+(worldNormal.x<0.?3.:2.)*atlasSpan.y));
     vec2 roomIrradiance=texture2D(diffuseTransfer,lookup/vec2(${f(width)},${f(height)})).rg;
     vec3 returnLight=roomIrradiance.x*vec3(.97,.88,.77)+roomIrradiance.y*skyLevel*mix(windowRGB,vec3(.82,.91,1.),.34);
-    reflectedLight.indirectDiffuse+=diffuseColor.rgb*returnLight;
+    reflectedLight.indirectDiffuse+=diffuseColor.rgb*returnLight*${f(gain)};
   `};
 }

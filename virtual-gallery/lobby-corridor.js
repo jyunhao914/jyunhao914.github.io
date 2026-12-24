@@ -1,4 +1,4 @@
-import {stairs,mineralFinish,washGLSL} from "./lobby-stairs.js?v=estate119";
+import {stairs,mineralFinish,washGLSL} from "./lobby-stairs.js?v=lighting121";
 // Finished wall faces, door track and stone reveals in lobby coordinates.
 // Shared by the architecture, visitor routes and curatorial wall layout.
 const wallNorth=-9.90, exterior=wallNorth-.39;
@@ -176,7 +176,7 @@ export function buildCorridorDoor(T,root,options){
       part(leaf,new T.BoxGeometry(.022,.021,.156),pull,side*.115,y);
   }
   let openness=0;
-  return {hit,update(position,instant,dt){
+  return {hit,get slide(){return leaves[1].position.x;},update(position,instant,dt){
     // Proximity works in both directions. At high walking speeds the leaves
     // must be clear before the camera reaches the threshold.
     const distance=Math.abs(position.z-doorZ);

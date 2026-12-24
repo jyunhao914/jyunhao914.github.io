@@ -320,7 +320,7 @@
         // Start the two shared WebGL dependencies in parallel with the first route.
         const modules=["./vendor/three.core.js","./vendor/three.module.js"];
         if(direct || (entrance.dataset.zone==="lobby" && !navigator.connection?.saveData)){
-          modules.push("./architecture.js?v=walk120","./room-climate.js?v=estate119");
+          modules.push("./architecture.js?v=lighting121","./room-climate.js?v=estate119");
         }
         for(const href of modules){
           const link=document.createElement("link");
@@ -332,13 +332,13 @@
         visit.hidden=false;
         document.getElementById("roomWait").hidden=false;
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href=cinema?"./cinema.js?v=flora117":"./gallery.js?v=walk120";
+        preload.rel="modulepreload";preload.href=cinema?"./cinema.js?v=flora117":"./gallery.js?v=lighting121";
         document.head.append(preload);
         stage.focus({preventScroll:true});
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=walk120";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=lighting121";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -382,5 +382,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=garden84"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=walk120"></script>
+  <script type="module" src="app.js?v=lighting121"></script>
 </html>

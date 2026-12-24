@@ -28,6 +28,11 @@ await page.addInitScript(async base=>{
       const a=new Vector3(x,y,z).project(camera);
       return [r.left+(a.x+1)*r.width/2,r.top+(1-a.y)*r.height/2];
     };
+    if(host==="lobbyStage" && z< -7 && z> -11){
+      const mat=scene.getObjectByName("lobby-reflective-black-stone").material;
+      const leaf=renderer.properties.get(mat).uniforms?.leafOffset;
+      window.maxSlide=Math.max(window.maxSlide||0,leaf?.value||0);
+    }
     if(host==="lobbyStage" && window.measureArcade){
       const floor=scene.getObjectByName("arcade-floor");
       const ids=new Set(scene.getObjectsByProperty("name","arcade-threshold")
@@ -65,7 +70,7 @@ async function tap(x,y,z){
   if(mobile)await page.touchscreen.tap(...pt);else await page.mouse.click(...pt);
 }
 async function start(query=""){
-  await page.goto(base+"?entry=lobby&v=walk120"+query,{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=lobby&v=lighting121"+query,{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.pose?.host==="lobbyStage" && document.querySelector("#hallList a"));
   await page.waitForTimeout(620);
 }
@@ -135,6 +140,7 @@ try{
     await walk("w",()=>pose.z< -7);
     await shot("glass");
     await walk("w",()=>pose.z< -13.31);
+    assert(await page.evaluate(()=>window.maxSlide>.80),"glass door shadow did not follow the opening");
     await turn(Math.PI/2);
     await shot("descent");console.log("down",await pose());
     await walk("w",()=>pose.x< -17.7);

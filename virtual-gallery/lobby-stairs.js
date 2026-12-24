@@ -400,4 +400,5 @@ export function buildStairGallery(T,root,corridor,{
   plate(centre,2.91,lowerWall,0,"↑ 上樓","stairs-up");
   box(darkVeneer,width,.44,.16,centre,farHead-.22,lowerWall-.08);
   plate((upperRight+right)/2,rise+1.60,top,Math.PI,"↓ 下樓","stairs-down");
+  return plaster;
 }

@@ -1,3 +1,4 @@
+import {galleryLighting} from "./gallery-lighting.js?v=lighting121";
 import {galleryPassage,passageLength,passageWidth,passageHeight} from "./gallery-passage.js?v=walk120";
 import {drawingRatio} from "./rendering.js?v=estate119";
 import {roomPlanting} from "./interior-planting.js?v=walk120";
@@ -17,7 +18,7 @@ import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
 import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=estate119";
-import { architecture } from "./architecture.js?v=walk120";
+import { architecture } from "./architecture.js?v=lighting121";
 import { createFloorReflection } from "./lobby-floor-reflection.js?v=stairs115";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
@@ -136,6 +137,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   }
   signal.addEventListener("abort",()=>building.dispose?.(),{once:true});
   const mounts=mountRenderer(renderer,invalidateReflection,building.westWindow), mounted=new Map();
+  for(const plant of foliage)plant.castShadow=plant.receiveShadow=true;
+  const lighting=galleryLighting(T,scene,renderer,building,size,walkFixtures,compact,signal,invalidateReflection);
   const stopDaylight = subscribeDaylight(light => {
     host.dataset.daylightPhase=light.phase;
     if(light.season)host.dataset.season=light.season;
@@ -144,6 +147,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     ambientFill.color.setHex(light.ambient).lerp(new T.Color(0xfffaf3), .69);
     ambientFill.intensity=(.34 + .31*light.ambientPower)*(design?design.ambient/100:1);
     building.updateDaylight(light);
+    lighting.daylight(light);
     const atmosphere=[light.phase,light.season,light.weather].join("/");
     if(lastAtmosphere && atmosphere!==lastAtmosphere)queueProbe?.();
     lastAtmosphere=atmosphere;
@@ -440,6 +444,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     });
     rigging.update();
     building.updateTracks?.(entries);
+    lighting.layout(entries);
   }
   syncHanging();
   function setLight(light,art) {
@@ -1507,10 +1512,14 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       }
     }
     building.animateClimate(now,reducedMotion.matches);
+    lighting.update();
     if(wheelZoom)advanceWheel(now);
     if(gate){
       cam.position.y=Math.min(cam.position.y,clearance(cam.position));
-      gate.update(T.MathUtils.smoothstep(approachZ(cam.position),-.15,1.1));
+      if(gate.update(T.MathUtils.smoothstep(approachZ(cam.position),-.15,1.1))){
+        renderer.shadowMap.needsUpdate=true;
+        invalidateReflection();
+      }
     }
     if (!travel) marker.visible = false;
     const cameraChanged=!cam.position.equals(reflectedPosition)||!cam.quaternion.equals(reflectedRotation);

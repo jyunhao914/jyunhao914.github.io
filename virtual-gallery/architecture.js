@@ -1,8 +1,8 @@
 import {endWallRuns,passageHeight} from "./gallery-passage.js?v=walk120";
-import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=walk120";
+import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=lighting121";
 import {roomClimate} from "./room-climate.js?v=estate119";
 import {architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=walk120";
-import {roomBounce} from "./gallery-bounce.js?v=estate119";
+import {roomBounce} from "./gallery-bounce.js?v=lighting121";
 import * as T from "./vendor/three.module.js";
 
 // Small versions of the actual registered scans arrive together on a cold visit.
@@ -229,7 +229,8 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     const lampPitch=l*2/Math.max(1,Math.ceil(l*2/4.1));
     if(fitted)architecturalTrim(T,scene,w,l,height,study,{x:apertureX,z:apertureZ,a:halfPaneX,b:halfPaneZ},passage);
     const layout={study,w,l,height,apertureX,halfPaneX,halfPaneZ,bayPitch,openingWidth};
-    const diffuseField=fitted?roomBounce(T,layout):null;
+    const diffuseField=roomBounce(T,{...layout,apertureZ,
+      skyOpening:!design||design.ceiling==="天窗",gain:fitted ? 1 : theater ? .29 : .53});
     if(diffuseField)textures.push(diffuseField.map);
     // A track only exists if something is hung on that wall. Keep its
     // projected shade in sync with moves and removals in the studio.
@@ -412,13 +413,15 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       plane:-w-.206,halfLength:l,pitch:bayPitch,openingWidth,
       tint:daylight.windowRGB,level:daylight.skyLevel
     } : null;
-    return {vestibule,floor, height, wood, textures, westWindow, updateTracks, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(arrivals), ready: Promise.all(loads)};
+    return {receivers:[floor,...walls].map(m=>m.material),vestibule,floor, height, wood, textures, westWindow, updateTracks, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(arrivals), ready: Promise.all(loads)};
   }
   const illumination = texture("daylight.webp");
   illumination.channel = 1;
   illumination.flipY = false;
   illumination.wrapS = illumination.wrapT = T.ClampToEdgeWrapping;
+  const receivers=[];
   function bake(mesh, face) {
+    if(mesh===floor || face>0 && face<5)receivers.push(mesh.material);
     mesh.material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms,daylight);
       shader.vertexShader="varying vec3 galleryPoint;\n"+shader.vertexShader.replace(
@@ -713,24 +716,12 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
   key.position.set(-7, 5, -5);
   key.target.position.set(1, 0, -1);
   scene.add(key, key.target);
-  key.castShadow = true;
-  Object.assign(key.shadow.camera, {
-    left: -10,
-    right: 10,
-    top: 10,
-    bottom: -10,
-    near: 0.1,
-    far: 32,
-  });
-  key.shadow.mapSize.set(1024, 1024);
-  key.shadow.normalBias = 0.012;
   function updateDaylight(light) {
     updateEnvironment(light);
-    key.position.fromArray(light.direction).multiplyScalar(12).add(key.target.position);
     key.color.setHex(light.sun);
     key.intensity=.035+.44*light.sunPower*(1-light.night);
   }
-  return { vestibule, floor, bench, height:5.26, textures, wood, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(arrivals), ready: Promise.all(loads) };
+  return { shadowKey:key, receivers, vestibule, floor, bench, height:5.26, textures, wood, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(arrivals), ready: Promise.all(loads) };
 }
 
 // The west wall of the calligraphy study overlooks one continuous planted court.

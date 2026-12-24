@@ -1,27 +1,27 @@
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
-import {buildArcade} from "./exhibition-arcade.js?v=walk120";
+import {buildArcade} from "./exhibition-arcade.js?v=lighting121";
 import {buildAuditorium} from "./auditorium.js?v=walk120";
 import {connectWalk,below,lowerLevel} from "./lower-walk.js?v=walk120";
 import {lowerStairs as descent} from "./lower-stairs.js?v=walk120";
 import {drawingRatio,atriumDust} from "./rendering.js?v=estate119";
-import {hangLobby} from "./lobby-art.js?v=walk120";
-import {wallPoint} from "./lobby-walls.js?v=walk120";
-import {corridor} from "./lobby-corridor.js?v=estate119";
-import {stairs,floorAt} from "./lobby-stairs.js?v=estate119";
+import {hangLobby} from "./lobby-art.js?v=lighting121";
+import {wallPoint} from "./lobby-walls.js?v=lighting121";
+import {corridor} from "./lobby-corridor.js?v=lighting121";
+import {stairs,floorAt} from "./lobby-stairs.js?v=lighting121";
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=move109";
 import {elevationKeys,keyboardPace,preferences} from "./visitor-controls.js?v=walk120";
 import {footsteps} from "./soundscape.js?v=estate119";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=walk120";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=lighting121";
 import {gardenTour} from "./garden-tour.js?v=estate119";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=stairs115";
-import { buildLobby } from "./lobby-interior.js?v=walk120";
-import {westWindow} from "./pavilion-envelope.js?v=walk120";
+import { buildLobby } from "./lobby-interior.js?v=lighting121";
+import {westWindow} from "./pavilion-envelope.js?v=lighting121";
 
 import {gardenLighting} from "./garden-lighting.js?v=garden84";
 import {museumPassage,passageGaze,receptionView,outsidePath} from "./entrance-walk.js?v=orbit116";
-import {subscribeDaylight} from "./museum-daylight.js?v=daylight71";
+import {subscribeDaylight,localDaylight} from "./museum-daylight.js?v=daylight71";
 
 const eyeHeight = 1.60;
 const movementKeys = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyW", "KeyA", "KeyS", "KeyD",...Object.keys(elevationKeys)]);
@@ -97,7 +97,8 @@ export function createLobby(host, doors, onEnter, options = {}) {
     adaptedAt=now;
     dust?.frame(now,renderer.getPixelRatio(),!reducedMotion.matches && zone==="lobby" && position.z> -6.8);
   }
-  let daylight,tour;
+  let daylight,tour,solarTick=-1;
+  const sunFrom=new T.Vector3(),sunTo=new T.Vector3();
   let interior, grounds, stick, observer, zone, artwork, editView, looking;
   let disposed = false, paused = false, entering = false, space = false;
   let drag = null, dirty = true, frame = 0, last = 0;
@@ -370,6 +371,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if(!stereoOrigin && !looking?.crossing && !looking?.floor)looking=null;
     if(drag?.action?.startsWith("work:"))drag.action=null;
     artwork?.dispose();
+    interior.field.refresh();
     artwork=works.length ? hangLobby(scene,renderer,works,invalidate,options.resolveSource) : null;
     invalidate();
   }
@@ -637,6 +639,14 @@ export function createLobby(host, doors, onEnter, options = {}) {
     const sliding=interior.corridorDoor.update(camera.position,still || Boolean(editView),elapsed);
     if(sliding)dirty=true;
     daylight.frame(now,still);
+    // The sky sample changes every minute. Interpolate the actual light
+    // direction between samples without rebuilding the depth pass every frame.
+    const ms=Date.now(),sunStep=Math.floor(ms/(compact?10000:5000));
+    if(sunStep!==solarTick){
+      solarTick=sunStep;
+      daylight.uniforms.gardenRay.value.copy(sunFrom).lerp(sunTo,(ms%60000)/60000).normalize();
+      dirty=true;
+    }
     if(grounds.frame(camera.position,now,still))dirty=true;
     const flying=grounds.birds.frame(still);
     const raining=grounds.precipitation.frame(daylight.uniforms.parkWind.value.w*1000);
@@ -675,6 +685,8 @@ export function createLobby(host, doors, onEnter, options = {}) {
           (visibleSpace.intersectsBox(southGlazing) || visibleSpace.intersectsBox(westGlazing)));
       const basement=zone==="lobby" && below(eye);
       if(basement)grounds.root.visible=false;
+      interior.field.render(renderer,scene,interior.corridorDoor,
+        !basement && eye.z> -13.1 && (zone==="lobby" || Math.abs(eye.x)<9 && eye.z<13));
       arcade.group.visible=basement || (zone==="lobby" && eye.z< -10 && eye.z> -17.2);
       if(filmHall){
         const cinema=filmHall.door;
@@ -1000,7 +1012,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     renderer.toneMappingExposure = 1.04;
     interior = buildLobby(T, scene, doors, {...plan, invalidate, daylight,directoryState:options.directoryState});
     floorReflection=createFloorReflection(T,renderer,scene,interior.reflectionFloor,invalidate);
-    grounds = buildMuseumGrounds(T,scene,{halfWidth:plan.halfWidth,halfDepth:plan.halfDepth,panorama:interior.panorama,invalidate,daylight});
+    grounds = buildMuseumGrounds(T,scene,{renderer,halfWidth:plan.halfWidth,halfDepth:plan.halfDepth,panorama:interior.panorama,invalidate,daylight});
     floorTargets=[interior.reflectionFloor,...grounds.floors];
     stairSigns=["stairs-up","stairs-down","lower-down","lower-up","lower-upper","lower-return","lower-foyer"]
       .map(name=>scene.getObjectByName(name)).filter(Boolean);
@@ -1021,6 +1033,9 @@ export function createLobby(host, doors, onEnter, options = {}) {
       dayStrength=(1-sample.night)*Math.min(sample.sunPower,1);
       dust?.light(sample);
       daylight.update(sample);
+      sunFrom.fromArray(sample.direction);
+      sunTo.fromArray(localDaylight(new Date(Date.now()+60000),sample).direction);
+      solarTick=-1;
       interior.setDaylight(sample);
       grounds.setDaylight(sample);
       outdoorFog=.0015+.032*(sample.mist||0)+.0035*(sample.cloud||0);
@@ -1081,7 +1096,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       else invalidate();
     });
     listen(reducedMotion,"change",invalidate);
-    listen(canvas, "webglcontextrestored", invalidate);
+    listen(canvas, "webglcontextrestored", ()=>{interior.field.refresh();invalidate();});
     observer = new ResizeObserver(resize);
     observer.observe(host);
     resize();

@@ -1,3 +1,4 @@
+import {lobbyLightField} from "./lobby-light-field.js?v=lighting121";
 import {lowerStairs,buildLowerStairs} from "./lower-stairs.js?v=walk120";
 import {indoorPlan,planter} from "./interior-planting.js?v=walk120";
 import {upperDisplays,installDisplays} from "./upper-displays.js?v=estate119";
@@ -6,10 +7,10 @@ import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
 import {buildSkylight} from "./lobby-skylight.js?v=museum98";
 import {mountPierLetters} from "./pier-lettering.js?v=stairs115";
 import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=relief118";
-import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=estate119";
-import {stairs,buildStairGallery} from "./lobby-stairs.js?v=estate119";
+import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=lighting121";
+import {stairs,buildStairGallery} from "./lobby-stairs.js?v=lighting121";
 import {floorContacts} from "./lobby-contact.js?v=estate119";
-import {westWindow} from "./pavilion-envelope.js?v=walk120";
+import {westWindow} from "./pavilion-envelope.js?v=lighting121";
 
 // One sampled centreline is shared by the masonry, the contact shadow, and walking.
 function partitionPlan(w,d,obstacles){
@@ -160,6 +161,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   const oakMap=texture("boards-color.webp"),oakNormal=texture("boards-normal.webp",false);
   const oak=standard({color:0xe3caab,map:oakMap,normalMap:oakNormal,normalScale:new T.Vector2(.16,.16),roughness:.65});
   const shell=atriumLight(T,texture);
+  const field=lobbyLightField(T,texture,period);
   const vein=texture("vein-cut-color.webp"),surface=texture("vein-cut-surface.webp",false);
   vein.anisotropy=surface.anisotropy=4;
   const cutStone=(color,roughness)=>standard({color,map:vein,normalMap:surface,normalScale:new T.Vector2(.77,.77),
@@ -225,7 +227,13 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   });
   walls.push(...pots,...upperDisplays);
   const partition=partitionPlan(w,d,[...walls,directorySlab,...furnitureObstacles]),gardenBays=[];
-  const clearanceMap=floorContacts(T,w,d,wallNorth,stairs,walls.filter(o=>!pots.includes(o)),partition);
+  // Cut the stair opening out of the west wall's ground contact, too.
+  const contacts=walls.filter(o=>!pots.includes(o)).flatMap(o=>{
+    if(o.depth<=10 || Math.abs(o.x+o.width*.5-doorLeft)>.001)return o;
+    return [[o.z+o.depth*.5,lowerStairs.front],[lowerStairs.back,o.z-o.depth*.5]]
+      .map(([front,back])=>({...o,z:(front+back)/2,depth:front-back}));
+  });
+  const clearanceMap=floorContacts(T,w,d,wallNorth,stairs,contacts,partition);
   textures.push(clearanceMap.texture);
   const openingLeft=-w+.81,openingRight=w-.82,northSill=3.19,northHead=5.97;
   const slotDepth=wallNorth-corridor.exterior,outerSill=3.30,outerHead=5.90;
@@ -294,6 +302,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
       shader.vertexShader="varying vec3 lobbyPoint;\n"+shader.vertexShader.replace("#include <worldpos_vertex>",
         "#include <worldpos_vertex>\nlobbyPoint=(modelMatrix*vec4(transformed,1.)).xyz;");
       shader.fragmentShader=gardenUniformGLSL+"varying vec3 lobbyPoint;uniform sampler2D treeShadow;\n"+partitionOcclusion+"\n"+skylightSun+"\n"+shader.fragmentShader;
+      field.solar(shader);
       if(patch)shell.install(shader,patch);
       if(mat.map===vein){
         cutTravertine(shader,stoneNormal,stoneMap);
@@ -393,6 +402,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         }
         if(windowLight+beam>.001){
           float passing=partitionVisibility(p,vec3(sunTilt.x,1.,sunTilt.y),max(.1,6.5-p.y));
+          passing*=sunVisibility(p,nWorld,sunFacing);
           windowLight*=passing;beam*=passing*skylightTransmission(p,sunTilt);
         }
         if(p.z<${(-d+1.6).toFixed(3)}){
@@ -413,7 +423,10 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         sky=mix(sky,1.86*exposureMap.g,exposureMap.a);
         float reflectedSky=(1.48*westSky+gardenFactor*1.57);
         reflectedSky=mix(reflectedSky,exposureMap.b*2.54,exposureMap.a);
+        float throughRoof=clamp(windowLight+beam*dapple,0.,1.);
         reflectedLight.directDiffuse*=.27+.19*windowLight+.41*beam*dapple;
+        if(p.z> -9.9 && p.y<4.16)
+          reflectedLight.directDiffuse*=mix(1.,.54+.46*throughRoof,solarWeight);
         // The outdoor sun is also a light in this scene. Its specular lobe
         // must not shine through the ceiling of either enclosed gallery.
         reflectedLight.directSpecular*=p.z<${doorZ.toFixed(3)} ? .0 :
@@ -861,7 +874,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   }
   reveal(firstTurn,doorLeft,doorRight,nearHead,"lobby-vestibule-first-reveal");
   reveal(secondTurn,doorLeft,farRight,farHead,"lobby-vestibule-second-reveal");
-  buildStairGallery(T,root,corridor,{box:box.bind(null,world),standard,stone,floorName,plasterMap,plasterNormal,
+  const upperWall=buildStairGallery(T,root,corridor,{box:box.bind(null,world),standard,stone,floorName,plasterMap,plasterNormal,
     stoneMap,stoneNormal,jambFinish,lightLens,darkVeneer,bronze,material,textures});
 
   installDisplays(T,root,{box:box.bind(null,world),standard,stoneMap,stoneNormal,walnut,bronze,metal,warmCut,
@@ -939,6 +952,10 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     frit:material(T.MeshBasicMaterial,{color:0xe5e0d6,transparent:true,opacity:.55,side:T.DoubleSide,depthWrite:false}),
     sensor:material(T.MeshBasicMaterial,{visible:false})
   });
+
+  field.receive(stone,"lobbyPoint",true);
+  field.receive(upperWall,"bayPos");
+  field.receive(vestibuleWalls,"passagePoint");
 
   // The open bay carries the timber rhythm of the entrance above the seat.
   const warmPiers=(length,place)=>{
@@ -1197,8 +1214,8 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     bounce.intensity=.46*sample.ambientPower;
   }
   root.updateMatrixWorld(true);
-  return {stereo,corridorDoor,signHits,mountDirectory,highlightSign,setDaylight,reflectionFloor,floorMaterial:stone,panorama,garden,constrainLobbyStep:partition.constrainLobbyStep,lobbyRoute:partition.lobbyRoute,dispose(){
-    disposed=true;clearDirectory();root.removeFromParent();
+  return {field,stereo,corridorDoor,signHits,mountDirectory,highlightSign,setDaylight,reflectionFloor,floorMaterial:stone,panorama,garden,constrainLobbyStep:partition.constrainLobbyStep,lobbyRoute:partition.lobbyRoute,dispose(){
+    disposed=true;field.dispose();clearDirectory();root.removeFromParent();
     root.traverse(node=>node.geometry?.dispose());
     materials.forEach(mat=>mat.dispose());textures.forEach(tex=>tex.dispose());
   }};

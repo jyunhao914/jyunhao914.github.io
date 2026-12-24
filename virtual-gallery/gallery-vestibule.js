@@ -1,5 +1,5 @@
 import {lowerStairs} from "./lower-stairs.js?v=walk120";
-import {buildArcade} from "./exhibition-arcade.js?v=walk120";
+import {buildArcade} from "./exhibition-arcade.js?v=lighting121";
 import * as T from "./vendor/three.module.js";
 import {passageWidth,passageHeight,passageLength} from "./gallery-passage.js?v=walk120";
 import {planter} from "./interior-planting.js?v=walk120";
@@ -20,7 +20,7 @@ export function buildVestibule(scene,passage,texture,textures){
     map:texture("mount/walnut-color.webp",true),normalMap:texture("mount/walnut-normal.webp"),normalScale:new T.Vector2(.17,.17)});
   const limestone=new T.MeshStandardMaterial({color:0x9e998e,roughness:.71,map:texture("stone-color.webp",true)});
   const paving=new T.MeshStandardMaterial({color:0x7d766f,roughness:.49,map:limestone.map});
-  const barriers=[],screens=[];
+  const barriers=[],screens=[],opening={value:0};
   function block(material,w,height,length,x,y,z,parent=root){
     const geom=new T.BoxGeometry(w,height,length);
     const {position:p,normal:n,uv}=geom.attributes;
@@ -36,9 +36,10 @@ export function buildVestibule(scene,passage,texture,textures){
   }
   for(const mat of [limestone,walnut,bronze,paving]){
     mat.onBeforeCompile=shader=>{
+      shader.uniforms.opening=opening;
       shader.vertexShader="varying vec3 vHall;\n"+shader.vertexShader.replace("#include <begin_vertex>",
         "#include <begin_vertex>\nvHall=(modelMatrix*vec4(position,1.)).xyz;");
-      shader.fragmentShader="varying vec3 vHall;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",`
+      shader.fragmentShader="varying vec3 vHall; uniform float opening;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",`
         #include <lights_fragment_end>
         vec3 hall=vHall-vec3(${passage.x.toFixed(4)},0.,${root.position.z.toFixed(4)});
         float edge=abs(1.10-abs(hall.x)),head=abs(2.55-hall.y);
@@ -47,6 +48,12 @@ export function buildVestibule(scene,passage,texture,textures){
         float cove=exp(-1.46*head-4.6*edge)+.47*exp(-4.*hall.y-8.*edge);
         float pool=exp(-.76*abs(hall.x)-.54*head);
         vec3 warmth=vec3(1.,.89,.77)*(.16+1.06*cove+.71*pool+.29*exp(-2.*roomEnd));
+        // The opening admits light from the arcade. Widen the penumbra
+        // with distance from the moving bronze edges on the threshold.
+        float throwDistance=abs(1.60-roomEnd);
+        float radius=.018+throwDistance*.27;
+        float slit=opening*(1.-smoothstep(-radius,radius,abs(hall.x)-opening*1.02));
+        warmth+=vec3(.79,.68,.53)*slit*exp(-.92*throwDistance);
         reflectedLight.indirectDiffuse+=warmth*diffuseColor.rgb;
         reflectedLight.indirectDiffuse*=baseAO;
         reflectedLight.indirectSpecular+=warmth*(.006+.063*metalnessFactor);
@@ -55,7 +62,7 @@ export function buildVestibule(scene,passage,texture,textures){
   }
   // Continuous threshold, slip-resistant stone and brass guide tracks.
   const floor=block(paving,2*half,.08,d,0,-.04,-d/2);
-  floor.name="gallery-passage-floor";
+  floor.name="gallery-passage-floor";floor.receiveShadow=true;
   for(const z of [.008,-d+.06,-d+.085])block(bronze,2*half,.004,.011,0,.002,z);
   const leaves=[];
   for(const k of [-1,1]){
@@ -67,7 +74,7 @@ export function buildVestibule(scene,passage,texture,textures){
     block(lamp,.024,.012,d-.17,k*(half-.093),h-.009,-d/2);
     block(dark,.082,h,.085,k*(half-.04),h/2,-d+.075);
     const leaf=new T.Group();leaf.name="gallery-return-leaf";root.add(leaf);leaves.push(leaf);
-    block(bronze,half-.004,h-.02,.062,k*half/2,h/2,-d,leaf);
+    block(bronze,half-.004,h-.02,.062,k*half/2,h/2,-d,leaf).castShadow=true;
     block(walnut,half-.08,h-.1,.013,k*half/2,h/2,-d+.037,leaf);
     block(lamp,.015,h-.102,.005,k*.048,h/2,-d+.047,leaf);
   }
@@ -122,8 +129,9 @@ export function buildVestibule(scene,passage,texture,textures){
   let value=0;
   return {screens,barriers,floor,dispose(){arcade?.dispose();},update(t){
     if(t===value)return;
-    value=t;opposite.visible=t>0;
+    value=opening.value=t;opposite.visible=t>0;
     for(const [j,leaf] of leaves.entries())leaf.position.x=(j?1:-1)*(half-.07)*t;
+    return true;
   }};
 }
 

@@ -1,13 +1,14 @@
-import {buildEnvelope} from "./pavilion-envelope.js?v=walk120";
+import {gardenOcclusion} from "./garden-occlusion.js?v=lighting121";
+import {buildEnvelope} from "./pavilion-envelope.js?v=lighting121";
 import {gardenCourts} from "./garden-courts.js?v=estate119";
 import {runningWater} from "./water-features.js?v=estate119";
 import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=estate119";
-import {buildGrove} from "./grove.js?v=estate119";
-import {meadow,groundCover} from "./living-lawn.js?v=estate119";
+import {buildGrove} from "./grove.js?v=lighting121";
+import {meadow,groundCover} from "./living-lawn.js?v=lighting121";
 import {buildSculptures} from "./sculpture-garden.js?v=estate119";
 import {gardenDoors} from "./entrance-doors.js?v=museum98";
-import {parkTrees,parkBirds} from "./park-life.js?v=estate119";
-import {plantBanks} from "./forecourt.js?v=estate119";
+import {parkTrees,parkBirds} from "./park-life.js?v=lighting121";
+import {plantBanks} from "./forecourt.js?v=lighting121";
 import {gardenWeather} from "./garden-weather.js?v=museum98";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
 import {waterMaterial} from "./museum-water.js?v=estate119";
@@ -15,7 +16,7 @@ import {buildFacade,pavilionProfile} from "./museum-glazing.js?v=orbit116";
 
 // Exterior and foyer share metres, the same sun and the same eye height.
 // +z runs from the open south door out to the garden walk.
-export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,panorama,daylight}) {
+export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,invalidate,panorama,daylight}) {
   const root=new T.Group(), textures=[], materials=[], batches=new Map();
   root.name="museum-grounds";
   root.position.z=d;
@@ -71,8 +72,8 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
     for(const i of g.index.array)b.idx.push(base+i);
     g.dispose();
   }
-  // Fixed sunlight through the real tree crown and a much cooler pool of light under
-  // the portico. World-space sampling keeps shadows anchored while walking.
+  // Keep the coarse canopy masks as a fallback for views without a renderer.
+  // When the sun map is present they provide only a little diffuse modulation.
   // Surface retention lags the weather sample, including after the last shower.
   const moisture={value:0},parkShadows={value:null};
   let targetMoisture=0,wetTime;
@@ -132,11 +133,11 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
             float fade=1.-smoothstep(55.,64.,max(abs(shadePos.x),abs(shadePos.y)));
             vec3 mask=texture2D(parkShadows,.5+shadePos/128.).rgb*fade;
             float shade=mask.g*(1.-.21*crown)*gardenSunPower;
-            float penumbra=mask.g*(.96-.27*crown);
+            float penumbra=mask.g*(.96-.27*crown)*${renderer?.isWebGLRenderer?".16":"1."};
             reflectedLight.indirectDiffuse*=1.-.14*penumbra;
             reflectedLight.directDiffuse*=1.-.65*mask.r;
             leafShade=mix(leafShade,1.,.51*smoothstep(0.,5.,max(-p.z,abs(p.x)-14.)))*(1.-shade);
-            reflectedLight.indirectDiffuse*=max(.18,(1.-.84*mask.r)*(1.-.25*mask.g));
+            reflectedLight.indirectDiffuse*=max(.18,(1.-.84*mask.r)*(1.-.25*penumbra));
             reflectedLight.indirectDiffuse+=diffuseColor.rgb*gardenNight*
               (vec3(.073,.115,.17)+vec3(1.,.61,.31)*mask.b*1.31)*(1.-.34*mask.r);
           }
@@ -153,7 +154,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
         vec2 rightFoot=max(abs(p.xz-vec2(${w.toFixed(3)}+.97,(${w.toFixed(3)}+.97)*.34-1.76))-vec2(.87,1.91),vec2(0.));
         float contact=mix(.56,1.,smoothstep(0.,.57,min(length(leftFoot),length(rightFoot))));
         float soffitShadow=smoothstep(-.21,.01,p.z)*(1.-smoothstep(5.38,5.87,abs(p.x)))*(1.-smoothstep(2.68,3.94,p.z))*step(p.y,3.7);
-        reflectedLight.directDiffuse*=leafShade*(1.-roof*.81*floorMask)*(1.-.59*soffitShadow);
+        reflectedLight.directDiffuse*=${renderer?.isWebGLRenderer?"mix(1.,leafShade,.12)":"leafShade*(1.-roof*.81*floorMask)*(1.-.59*soffitShadow)"};
         reflectedLight.indirectDiffuse*=1.-.30*soffitShadow;
         ${m===timber ? `
           vec3 grainNormal=inverseTransformDirection(normal,viewMatrix);
@@ -169,7 +170,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
           float spill=exp(-2.4*abs(p.y-3.56));
           reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.72,.43)*spill*(.14+gardenNight);
         `:""}
-        reflectedLight.indirectDiffuse*=mix(.78,1.0,leafShade)*mix(1.,contact*(1.-.26*roof*gardenSunPower),floorMask);
+        reflectedLight.indirectDiffuse*=mix(.93,1.0,leafShade)*mix(1.,contact*(1.-.08*roof*gardenSunPower),floorMask);
         // Light from the occupied lobby spills through the south opening at night.
         float lampZ=1.8+4.8*clamp(floor((p.z-1.8)/4.8+.5),0.,4.);
         float lampX=.28-2.65*smoothstep(1.,14.,lampZ)-.5*(4.86-2.23*smoothstep(1.,8.,lampZ))-.12;
@@ -371,8 +372,6 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
   const beds=plantBanks(T,root,materials,daylight,ground,trees,parkShadows,textures,barriers);
   const shadows=gardenShade(T,barriers,trees,lamps,beds);
   parkShadows.value=shadows.tex;textures.push(shadows.tex);
-  const moveMeadow=meadow(T,root,{materials,textures,daylight,parkShadows,canopy,
-    pathCenter,pathWidth,barriers,turf});
   // Use a single unobstructed plane for timber deck picking. Otherwise the
   // rest of the timber batch would make wooden walls floor destinations.
   const deck=new T.Mesh(new T.PlaneGeometry(2.4,7.22),new T.MeshBasicMaterial({visible:false}));
@@ -390,6 +389,9 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
   const hit=new T.Mesh(new T.PlaneGeometry(4.80,3.64),hitMaterial);
   hit.name="museum-entry-hit";hit.position.set(0,1.82,.24);root.add(hit);
   root.updateMatrixWorld(true);
+  const lightField=gardenOcclusion(T,renderer,root,daylight,grass);
+  const moveMeadow=meadow(T,root,{materials,textures,daylight,parkShadows,canopy,
+    pathCenter,pathWidth,barriers,turf,lightField});
   function canWalk(x,worldZ,radius=.16) {
     const z=worldZ-d;
     if(Math.abs(x)>26 || z< -63 || z>27 || inStream(x,z,radius))return false;
@@ -412,7 +414,8 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
     moisture.value+=(targetMoisture-moisture.value)*(1-Math.exp(-delta/(dry?52:3.2)));
     const moving=gardenLife?.(position,now,reduced);
     moveMeadow(position);
-    return entrance.frame(position,d,now,reduced) || moving;
+    const relit=lightField?.frame(position,now,reduced);
+    return entrance.frame(position,d,now,reduced) || moving || relit;
   },setDaylight(sample){
     shadows.update(sample.direction);
     targetMoisture=Math.min(1,(sample.rain||0)*1.23);
@@ -421,7 +424,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,invalidate,p
     lampLens.emissiveIntensity=.48+2.46*sample.night;
     precipitation.update(sample);
   },dispose(){
-    entrance.dispose();precipitation.dispose();
+    lightField?.dispose();entrance.dispose();precipitation.dispose();
     disposed=true;root.removeFromParent();root.traverse(object=>object.geometry?.dispose());
     for(const m of materials)m.dispose();for(const t of textures)t.dispose();
   }};

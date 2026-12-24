@@ -1,3 +1,4 @@
+import {shrubSway} from "./garden-occlusion.js?v=lighting121";
 import {stream} from "./perimeter-garden.js?v=estate119";
 
 // Nine linear-intensity masks for the finest details on the stems. Each is
@@ -107,9 +108,7 @@ function understory(T,atlas,daylight,parkShadows){
       uniform float gardenSunPower,gardenAmbient,gardenNight;
       attribute float bend;
     `+s.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
-      float t=parkWind.w,u=dot(position.xz,parkWind.xy);
-      float gust=.46+.61*sin(1.23*u-2.08*t)+.24*cos(4.12*t-1.88*u);
-      transformed.xz+=parkWind.xy*(bend*gust*parkWind.z);
+      ${shrubSway}
     `).replace("#include <color_vertex>",`#include <color_vertex>
       vec3 field=texture2D(bedShade,(position.xz+vec2(64.,83.))/128.).rgb;
       vec3 hue=gardenLeaf/max(.06,dot(gardenLeaf,vec3(.21,.72,.07)));

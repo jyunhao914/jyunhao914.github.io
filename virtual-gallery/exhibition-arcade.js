@@ -1,3 +1,4 @@
+import {arcadeIrradiance,arcadeLightingGLSL} from "./arcade-light.js?v=lighting121";
 // The B1 spine grows with the public catalogue. Door centres, aisle and
 // stair opening are the very same plan the visitor walks on.
 export function buildArcade(T,root,plan,invalidate,omitDoor=null){
@@ -27,10 +28,13 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null){
   const slab=new T.MeshStandardMaterial({map:map("reception-granite-color"),
     normalMap:map("reception-granite-normal",false),normalScale:new T.Vector2(.16,.16),roughness:.34});
   const bounds={value:new T.Vector4(cx,w/2,front,back)};
+  const fixtures=[];
+  const light={arcadeBounces:{value:null},arcadeSlide:{value:new T.Vector4()}};
   slab.customProgramCacheKey=()=>"arcade-stone";
   slab.onBeforeCompile=shader=>{
     shader.uniforms.hall=bounds;
-    shader.fragmentShader="uniform vec4 hall;\n"+shader.fragmentShader
+    Object.assign(shader.uniforms,light);
+    shader.fragmentShader="uniform vec4 hall;\n"+arcadeLightingGLSL+shader.fragmentShader
       .replace("#include <map_fragment>",`
         vec2 p=vec2(vMapUv.x-0.5,vMapUv.y)*vec2(2.*hall.y,hall.z-hall.w);
         vec2 grid=p/vec2(.9,1.35);
@@ -45,7 +49,25 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null){
         vec3 granite=texture2D(map,p/1.2).rgb;
         float beam=length(vec2(room-.85,mod(p.y+.675,1.35)-.675));
         diffuseColor.rgb=(granite+.003)*(.88+.21*polish)*(1.-.45*saw);
-        diffuseColor.rgb*=vec3(.88,.83,.77)+vec3(.63,.47,.31)/(1.+1.9*beam*beam);
+        vec3 receiver=vec3(hall.x+p.x,.0,hall.z-p.y);
+        vec4 indirect=indirectAt(2.,.5+p.x/(2.*hall.y),receiver.z);
+        float spill=apertureLight(receiver);
+        float distanceToDoor=abs(receiver.x-arcadeSlide.x);
+        if(arcadeSlide.z>.0&&distanceToDoor<1.){
+          float q=abs(receiver.z-arcadeSlide.y);
+          float leaf=max(.0,abs(q-arcadeSlide.z-.55)-.55);
+          float contact=length(vec2(distanceToDoor,leaf));
+          // The toe shadow and the narrow streak cast by the safety strip
+          // track the same centre offset as the sliding leaf.
+          float fade=smoothstep(0.,.079,arcadeSlide.z);
+          occlusion*=1.-.59*fade*exp(-contact*11.);
+          float glint=abs(q-arcadeSlide.z-.059);
+          diffuseColor.rgb+=vec3(.100,.067,.025)*fade*exp(-glint*19.-distanceToDoor*5.);
+        }
+        occlusion*=indirect.a;
+        diffuseColor.rgb*=vec3(.42,.44,.47)+indirect.rgb*1.36+vec3(.74,.58,.42)/(1.+1.9*beam*beam);
+        diffuseColor.rgb+=vec3(.218,.144,.076)*spill;
+
       `)
       .replace("#include <normal_fragment_maps>",`
         vec2 slope=texture2D(normalMap,p/1.2).rg*2.-1.;
@@ -62,7 +84,7 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null){
   // recessed lamps at the same pitch as the geometry. No lights or shadow
   // maps are allocated for individual halls.
   const finish=new T.ShaderMaterial({
-    uniforms:{hall:bounds,stone:{value:map("vein-cut-color")},relief:{value:map("vein-cut-surface",false)},
+    uniforms:{...light,hall:bounds,stone:{value:map("vein-cut-color")},relief:{value:map("vein-cut-surface",false)},
       wood:{value:map("mount/walnut-color")}},
     vertexShader:`
       #include <common>
@@ -81,27 +103,36 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null){
       uniform mat4 modelMatrix;
       uniform vec4 hall;
       uniform sampler2D stone,relief,wood;
+      ${arcadeLightingGLSL}
       void main(){
         #include <logdepthbuf_fragment>
         vec3 p=point;
         vec3 n=normalize(face);
         vec3 eye=normalize((cameraPosition-(modelMatrix*vec4(point,1.)).xyz)*mat3(modelMatrix));
+        // Keep UVs fixed to the veneer while a leaf moves through the
+        // pools of light. Only the irradiance lookup moves in plan space.
+        float z=p.z;
+        if(arcadeSlide.z>0.)z+=modelMatrix[3].z;
         float x=p.x-hall.x, a=hall.y-abs(x);
-        float t=hall.z-p.z, b=min(t,p.z-hall.w);
+        bool high=p.y>3.25&&abs(n.y)>.5;
+        vec4 indirect=high?indirectAt(3.,.5+x/(2.*hall.y),z)
+                          :indirectAt(x<.0?.0:1.,p.y/3.48,z);
+        if(a<.0&&p.y<2.55&&abs(n.x)>.5)indirect.a=1.;
+        float t=hall.z-z, b=min(t,z-hall.w);
         float wall=abs(n.x)>.5?p.z:p.x;
         float skin=layer.x;
         float edge=max(a,b);
         float foot=smoothstep(.01,.48,p.y);
         float drop=3.44-p.y;
-        float ao=(.32+.68*foot)*(.48+.52*smoothstep(.03,.43,edge));
+        float ao=indirect.a*(.32+.68*foot)*(.48+.52*smoothstep(.03,.43,edge));
         float lamp=abs(mod(t+.675,1.35)-.675);
         float u=abs(n.z)>.5?abs(mod(x+.675,1.35)-.675):lamp;
         // Soft overlapping pools and the upper cove's grazing wash.
         float s=.16+drop*.40;
         float d=u/max(.14,s),v=(drop-1.12)*.88;
         float beam=smoothstep(.14,.92,drop)*exp(-d*d-v*v);
-        float light=.14+.09*foot+1.12*beam+.09*exp(-8.*abs(a-1.68));
-        vec3 energy=vec3(.21,.212,.226)+vec3(.82,.673,.542)*light;
+        float light=.055+.055*foot+1.02*beam+.09*exp(-8.*abs(a-1.68));
+        vec3 energy=vec3(.068,.081,.094)+indirect.rgb*1.18+vec3(.82,.685,.59)*light;
         vec3 base;
         if(skin<.5){
           vec2 uv=vec2(wall,p.y);
@@ -120,9 +151,9 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null){
           // blade also cuts a soft shadow below its mounting bracket.
           if(abs(n.x)>.5){
             float jamb=max(0.,min(panel.x,panel.y)-.12);
-            ao*=.56+.44*smoothstep(.0,.19,jamb);
+            ao*=.85+.15*smoothstep(.0,.19,jamb);
             vec2 bladeShade=vec2(max(.0,abs(panel.y-.19)-.056),max(.0,abs(p.y-2.36)-.18));
-            ao*=1.-.56*exp(-6.*length(bladeShade));
+            ao*=1.-.27*exp(-8.*length(bladeShade));
           }
           if(b<.01||abs(n.x)>.5){
             vec2 q=b<.01?vec2(abs(x)-.818,abs(p.y-1.672)-.192):
@@ -133,6 +164,7 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null){
           }
           energy+=vec3(.99,.75,.47)*exp(-7.2*abs(drop));
           energy+=vec3(.28,.171,.083)*exp(-10.*abs(p.y-.122));
+          energy+=vec3(.22,.156,.096)*apertureLight(p);
         }else if(skin<1.5){
           vec2 uv=abs(n.y)>.5?p.xz:vec2(wall,p.y);
           vec3 grain=texture2D(wood,uv*vec2(.91,.32)).rgb;
@@ -141,6 +173,10 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null){
           base*=1.-.31*(1.-smoothstep(.0,.008+fwidth(groove),groove))*min(1.,.023/max(.002,fwidth(groove)));
           energy+=vec3(.46,.328,.176)*exp(-6.*abs(p.y-2.49));
           if(a<0.&&abs(n.x)>.5){
+            // Shadow of the stationary head and pocket at the moving door face.
+            float reveal=min(1.10-abs(z-arcadeSlide.y),2.52-p.y);
+            if(abs(p.x-arcadeSlide.x)<.12&&abs(z-arcadeSlide.y)<1.12&&arcadeSlide.z>.0)
+              ao*=1.-.68*smoothstep(.0,.077,arcadeSlide.z)*(1.-smoothstep(.0,.145,reveal));
             float frame=min(min(panel.x,panel.y),2.504-p.y);
             ao*=.49+.51*smoothstep(.0,.078,frame);
             energy+=vec3(.15,.08,.035)*exp(-7.*abs(2.4-p.y));
@@ -160,7 +196,7 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null){
           base=vec3(.49,.48,.425);
           float rim=min(a,1.67-a);
           ao=.5+.5*smoothstep(.0,.56,b);
-          energy=vec3(.47,.435,.391)+vec3(.77,.553,.38)*exp(-5.7*abs(rim));
+          energy=vec3(.112,.124,.136)+indirect.rgb*1.32+vec3(.91,.697,.47)*exp(-5.7*abs(rim));
         }
         if(n.y<-.5&&skin<3.5)ao*=.68;
         gl_FragColor=vec4(base*energy*ao*layer.y,1.);
@@ -263,7 +299,13 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null){
   for(const {showId} of doors)roomCount.set(showId,(roomCount.get(showId)||0)+1);
   function openDoor(index,fraction){
     const slide=1.11*Math.min(1,Math.max(0,fraction));
-    for(const {leaf,hand} of movingLeaves.get(index)||[])leaf.position.z=hand*slide;
+    const door=doors[index];
+    if(!door||!movingLeaves.has(index))return;
+    // A closed cinema update during a different transition cannot extinguish
+    // the light of the active gallery. Only one aperture can be occupied.
+    const state=light.arcadeSlide.value;
+    if(slide>0||state.y===door.z&&state.x===door.x)state.set(door.x,door.z,slide,door.side);
+    for(const {leaf,hand} of movingLeaves.get(index))leaf.position.z=hand*slide;
   }
   const cinema=doors.findIndex(d=>d.cinema);
   function openCinema(fraction){
@@ -271,6 +313,7 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null){
   }
   function entrance(x,z,side,width,height,index){
     const stair=index===null,margin=width/2,door=doors[index];
+    fixtures.push({side,z,radius:margin,door:true,stair});
     const fitting=(material,out,h,offset,depth,high,wide,gain)=>
       box(material,x-side*out,h,z+offset,depth,high,wide,gain);
     for(const hand of [-1,1]){
@@ -348,6 +391,7 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null){
         const count=Math.floor(length/5.6);
         for(let i=1;i<=count;i++){
           const axis=end-length*i/(count+1);
+          fixtures.push({side,z:axis,radius:.255});
           box(black,x-side*.016,1.74,axis,.032,3.25,.51,.73);
           for(let k=-3;k<=3;k++)
             box(walnut,x-side*.047,1.74,axis+k*.07,.064,3.242,.048,1.05+.17*Math.cos(k*3.14));
@@ -374,6 +418,7 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null){
     hit("arcade-next",left+.045,1.63,z,.014,.30,1.17);
   }
   flush("arcade-masonry");
+  light.arcadeBounces.value=own(arcadeIrradiance(T,plan,head,fixtures));
   unit.dispose();
   return {group,floors:[floor],hits,openDoor,openCinema,dispose(){
     disposed=true;

@@ -1,9 +1,9 @@
 import * as T from "../vendor/three.module.js";
 import {mountCorner} from "../mount-render.js?v=estate119";
-import {createLobby} from "../lobby.js?v=walk120";
-import {wallPoint,wallByName} from "../lobby-walls.js?v=walk120";
-import {corridor} from "../lobby-corridor.js?v=estate119";
-import {stairs} from "../lobby-stairs.js?v=estate119";
+import {createLobby} from "../lobby.js?v=lighting121";
+import {wallPoint,wallByName} from "../lobby-walls.js?v=lighting121";
+import {corridor} from "../lobby-corridor.js?v=lighting121";
+import {stairs} from "../lobby-stairs.js?v=lighting121";
 
 // Use the actual lobby, including its furniture. All editing takes place in
 // wall coordinates, so the same gesture also works on the curved returns.

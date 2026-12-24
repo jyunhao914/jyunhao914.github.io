@@ -1,0 +1,87 @@
+// Run with the public base URL and chromium or webkit. SHOTS is an optional file prefix.
+import {chromium,devices,webkit} from "playwright";
+import assert from "node:assert/strict";
+const [base,engine="chromium"]=process.argv.slice(2),mobile=engine==="webkit";
+const browser=mobile?await webkit.launch():await chromium.launch({channel:"chrome"});
+try{
+  const page=await browser.newPage({...mobile?devices["iPhone 13"]:{viewport:{width:1300,height:800}},timezoneId:"Asia/Taipei"});
+  const errors=[];
+  page.setDefaultTimeout(30000);
+  page.on("pageerror",e=>{errors.push(e.message);console.error(e.stack);});
+  page.on("console",m=>{
+    if(/shader error|webgl: invalid|GL_INVALID|framebuffer incomplete|uniforms do not match/i.test(m.text())){
+      errors.push(m.text().slice(0,400));console.error(errors.at(-1));
+    }
+  });
+  await page.addInitScript(async base=>{
+    sessionStorage.setItem("museum.environment.v1",JSON.stringify({weather:"晴朗",season:"夏季"}));
+    localStorage.setItem("virtual-gallery.visitor-controls",JSON.stringify({welcomed:true,controlsDelay:0,landmarks:false}));
+    const {Scene}=await import(new URL("vendor/three.module.js",base));
+    const after=Scene.prototype.onAfterRender;
+    Scene.prototype.onAfterRender=function(r,s,c){
+      after.apply(this,arguments);
+      if(c.name==="garden-sky-occlusion")window.bakes=(window.bakes||0)+1;
+      if(c.name==="garden-sun"){
+        window.windPasses=(window.windPasses||0)+1;
+        window.gardenSize=r.getRenderTarget().width;
+      }
+      if(c.name==="atrium-sun"){
+        window.sunMatrix=c.matrixWorld.elements.slice();
+        window.casters=s.children.length;
+        window.passes=(window.passes||0)+1;
+      }
+      if(r.getRenderTarget()||r.domElement.parentElement?.id!=="lobbyStage")return;
+      const mat=s.getObjectByName("lobby-reflective-black-stone")?.material;
+      if(!mat)return;
+      const u=r.properties.get(mat).uniforms;
+      if(u?.fieldActive)window.light={
+        enabled:u.fieldActive.value,sun:u.solarWeight.value,depth:u.solarMap.value?.image?.width,
+        casters:window.casters,passes:window.passes,matrix:window.sunMatrix,
+        gl:r.getContext().getError()
+      };
+    };
+  },base);
+  async function at(hour,second=0){
+    await page.clock.setFixedTime(new Date(Date.UTC(2026,5,6,hour-8,20,second)));
+    await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+  }
+  const capture=async tag=>{
+    await page.waitForTimeout(690);
+    if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+engine+"-"+tag+".jpg",scale:"css",quality:94});
+    const light=await page.evaluate(()=>window.light);
+    const {matrix,...result}=light;
+    console.log(tag,result);
+    assert.equal(result.gl,0);assert.equal(result.enabled,1);
+    return light;
+  };
+  await at(12);
+  await page.goto(base+"?entry=lobby&v=lighting121",{waitUntil:"domcontentloaded"});
+  await page.waitForFunction(()=>window.light?.enabled && window.sunMatrix && !document.querySelector(".garden-opening"));
+  const noon=await capture("noon");
+  assert(noon.sun>.5 && noon.casters>5 && noon.depth===(mobile?768:1536));
+  await at(12,15);
+  await page.waitForFunction(p=>window.passes>p,noon.passes);
+  assert.notDeepEqual(noon.matrix,await page.evaluate(()=>window.sunMatrix));
+  await at(16);
+  await page.waitForFunction(p=>window.passes>p+1,noon.passes);
+  const late=await capture("late");
+  assert(Math.abs(late.matrix[12]-noon.matrix[12])>4);
+  await at(21);
+  await page.waitForFunction(()=>window.light.sun===0);
+  await capture("night");
+  // Start after dusk without a previously allocated solar depth map.
+  await page.reload({waitUntil:"domcontentloaded"});
+  await page.waitForFunction(()=>window.light?.enabled && window.light.sun===0);
+  assert.equal(await page.evaluate(()=>window.light.gl),0);
+  assert.equal(await page.evaluate(()=>window.passes||0),0);
+  await at(10);
+  await page.goto(base+"?entry=grounds&v=lighting121",{waitUntil:"domcontentloaded"});
+  await page.waitForFunction(()=>window.windPasses>3 && !document.querySelector(".garden-opening"));
+  if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+engine+"-park.jpg",quality:94,scale:"css"});
+  const garden=await page.evaluate(()=>[window.bakes,window.gardenSize,
+    document.querySelector("#lobbyStage canvas").getContext("webgl2").getError()]);
+  assert.deepEqual(garden,[1,mobile?1024:1792,0]);
+  console.log(engine,"garden",garden);
+  assert.deepEqual(errors,[]);
+  console.log(engine,"PASS");
+}finally{await browser.close();}

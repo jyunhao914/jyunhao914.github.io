@@ -1,3 +1,4 @@
+import {treeSway} from "./garden-occlusion.js?v=lighting121";
 // Build a small linear-colour atlas from individual twigs, leaf pairs and their
 // midribs. Each spray has open forks and a broken outline, even in its mipmaps.
 function generator(seed){
@@ -115,10 +116,7 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
         vec2 q=position.xz+vec2(0.,19.);
         float edge=1.-smoothstep(55.,64.,max(abs(q.x),abs(q.y)));
         lamp=texture2D(pathLight,.5+q/128.).b*edge*gardenNight*exp(-.29*max(0.,position.y-.5));
-        float t=parkWind.w,u=dot(position.xz,parkWind.xy);
-        float gust=sin(1.97*t-.74*u)+.43*sin(2.8*t+.56*u+position.y*.9);
-        transformed.xz+=parkWind.xy*parkWind.z*bend*(.074*gust+.015*sin(5.1*t+position.z));
-        transformed.y+=parkWind.z*bend*.026*gust;
+        ${treeSway}
       `);
       if(mat===bark){
         s.vertexShader="varying vec3 grainPoint;\n"+s.vertexShader.replace("#include <begin_vertex>",
