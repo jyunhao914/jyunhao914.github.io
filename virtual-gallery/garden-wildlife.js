@@ -1,12 +1,5 @@
 import {makeCat} from "./garden-cat.js?v=wildlife125";
-import {makeMacaque} from "./garden-macaque.js?v=wildlife125";
-
-// Forest side of the ring path, just inside the oak canopy. Reserve the
-// animals' footprint before planting to keep tufts out of their hands.
-const clearing={x:9.63,z:20.11};
-export function reserveClearing(barrier){
-  barrier(clearing.x,clearing.z,.92,.62);
-}
+import {makeOwl} from "./garden-owl.js?v=owl127";
 
 // Walk each side of a path and round the ends, using the distance along
 // the curve (not a clock) to keep footfalls in step even as the cat slows.
@@ -31,7 +24,7 @@ function patrol(T,centre,near,far){
 // Keep short-range contact even under the bridge rails or a cloudy sky.
 // The directional silhouette is drawn separately in the garden sun pass.
 function addContact(T,{root,paws},materials){
-  const feet=paws || [-1,1].map(side=>new T.Vector3(side*.11,0,.146));
+  const feet=paws;
   // Paw vectors are live references into the gait. A raised paw loses
   // contact gradually, while the belly casts a wider, softer patch.
   const material=new T.ShaderMaterial({
@@ -52,13 +45,8 @@ function addContact(T,{root,paws},materials){
         return v*v*v;
       }
       void main(){
-        #if FEET == 4
-          float shade=.32*falloff(contactXZ/vec2(.27,.47));
-          vec2 size=vec2(.052,.083);
-        #else
-          float shade=.64*falloff((contactXZ-vec2(0.,.025))/vec2(.285,.27));
-          vec2 size=vec2(.082,.127);
-        #endif
+        float shade=.32*falloff(contactXZ/vec2(.27,.47));
+        vec2 size=vec2(.052,.083);
         for(int i=0;i<FEET;i++){
           vec3 foot=feet[i];
           float contact=.69*(1.-smoothstep(.0,.037,foot.y));
@@ -68,19 +56,18 @@ function addContact(T,{root,paws},materials){
       }`
   });
   materials.push(material);
-  const patch=new T.Mesh(new T.PlaneGeometry(.58,paws ? .96 : .60),material);
+  const patch=new T.Mesh(new T.PlaneGeometry(.58,.96),material);
   patch.rotation.x=-Math.PI/2;
   patch.position.y=.001;
   root.add(patch);
 }
 
-export function gardenWildlife(T,garden,{materials,textures,pathCenter,lightField,night,ambient,ground}){
+export function gardenWildlife(T,garden,{materials,textures,pathCenter,lightField,night,ambient,perch}){
   const colony=new T.Group();
   colony.name="garden-wildlife";
   garden.add(colony);
   const animals=[],hits=[];
-  const troop=new T.Vector3(clearing.x,ground(clearing.x,clearing.z)+.27,
-    garden.position.z+clearing.z);
+  const focus=perch.clone().add(new T.Vector3(0,.186,garden.position.z));
   const hitMaterial=new T.MeshBasicMaterial({visible:false});
   materials.push(hitMaterial);
   // Ground lamps spill warm light onto fur, fading toward the cool sky
@@ -99,13 +86,13 @@ export function gardenWildlife(T,garden,{materials,textures,pathCenter,lightFiel
       const power=.32/(1+.57*d2);
       lamp.value.setRGB(.064+power,.091+.61*power,.138+.32*power).multiplyScalar(night.value);
       // Reflected skylight from the clearing between the tree and the path.
-      if(inGrove)lamp.value.addScalar(.17*ambient.value);
+      if(inGrove)lamp.value.addScalar(.23*ambient.value+.065*night.value);
     };
   }
   function add(model,route,offset=0){
     const {root,pose}=model;
     colony.add(root);
-    addContact(T,model,materials);
+    if(route)addContact(T,model,materials);
     const finishes=new Set();
     root.traverse(o=>{
       // The lobby's stationary obstruction cache cannot follow joint motion.
@@ -117,8 +104,8 @@ export function gardenWildlife(T,garden,{materials,textures,pathCenter,lightFiel
       if(m.map)lighting.push(lightCoat(m,root,!route));
       lightField?.receive(m,false);
     }
-    const hit=new T.Mesh(route?new T.BoxGeometry(.23,.39,.54):new T.BoxGeometry(.34,.57,.34),hitMaterial);
-    hit.position.set(0,route ? .22 : .283,.035);
+    const hit=new T.Mesh(route?new T.BoxGeometry(.23,.39,.54):new T.BoxGeometry(.29,.39,.27),hitMaterial);
+    hit.position.set(0,route ? .22 : .18,route ? .035 : 0);
     hit.userData.animal=hits.length;
     root.add(hit);hits.push(hit);
     lightField?.castMoving(root);
@@ -150,7 +137,7 @@ export function gardenWildlife(T,garden,{materials,textures,pathCenter,lightFiel
       const bearing=Math.atan2(dx*Math.cos(yaw)-dz*Math.sin(yaw),dz*Math.cos(yaw)+dx*Math.sin(yaw));
       const watch=(1-T.MathUtils.smoothstep(range,1.5,5))*(1-T.MathUtils.smoothstep(Math.abs(bearing),1.47,2.3));
       const follow=1-Math.exp(-4*dt);
-      const height=root.position.y+(route ? .30 : .45*root.scale.y);
+      const height=root.position.y+(route ? .30 : .262);
       const elevation=T.MathUtils.clamp(Math.atan2(eye.y-height,range),-.25,.42);
       interest+=(T.MathUtils.clamp(bearing,-1,1)*watch-interest)*follow;
       lookUp+=(elevation*watch-lookUp)*follow;
@@ -162,22 +149,15 @@ export function gardenWildlife(T,garden,{materials,textures,pathCenter,lightFiel
     }
     animals.push({frame,observe(){
       pause=8;
-      const target=hit.getWorldPosition(new T.Vector3());
-      if(!route)target.copy(troop);
-      return target;
+      return route ? hit.getWorldPosition(new T.Vector3()) : focus.clone();
     }});
   }
   add(makeCat(T,{materials,textures,coat:"ginger"}),patrol(T,pathCenter,10.52,12.38),1.7);
   add(makeCat(T,{materials,textures,coat:"silver"}),patrol(T,()=>18,-29.46,-24.54),7.8);
-  for(const juvenile of [false,true]){
-    const model=makeMacaque(T,{materials,textures,juvenile});
-    const {root}=model;
-    const x=clearing.x+(juvenile ? -.22 : .22),z=clearing.z+(juvenile ? -.072 : .072);
-    root.position.set(x,ground(x,z),z);
-    root.rotation.y=Math.PI+(juvenile ? -.22 : .61);
-    if(juvenile)root.scale.setScalar(.73);
-    add(model);
-  }
+  const owl=makeOwl(T,{materials,textures});
+  owl.root.position.copy(perch);
+  owl.root.rotation.y=Math.PI+.12;
+  add(owl);
   let previous;
   function frame(eye,now,still){
     const dt=T.MathUtils.clamp((now-(previous??now))*.001,0,.12);
@@ -186,8 +166,8 @@ export function gardenWildlife(T,garden,{materials,textures,pathCenter,lightFiel
     for(const animal of animals)animal.frame(eye,dt,still);
   }
   function groveView(camera){
-    camera.position.set(troop.x-.94,.96,troop.z-2.36);
-    camera.lookAt(troop);
+    camera.position.set(focus.x-.39,1.53,focus.z-2.03);
+    camera.lookAt(focus.x,focus.y-.19,focus.z);
   }
-  return {frame,hits,groveView,nearGrove:eye=>eye.distanceToSquared(troop)<16,observe:i=>animals[i].observe()};
+  return {frame,hits,groveView,nearGrove:eye=>eye.distanceToSquared(focus)<16,observe:i=>animals[i].observe()};
 }

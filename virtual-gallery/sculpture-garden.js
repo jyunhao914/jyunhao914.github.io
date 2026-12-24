@@ -1,7 +1,8 @@
 import {stream} from "./perimeter-garden.js?v=pace122";
+import {makeFireflies} from "./garden-fireflies.js?v=owl127";
 
 // Local coordinates share the same beds and waterline as the perimeter walk.
-export function buildSculptures(T,root,{materials,daylight,barrier}){
+export function buildSculptures(T,root,{materials,daylight,barrier,ground,trees}){
   const {sin,cos,PI}=Math,tau=2*PI;
   const {gardenNight:night,gardenWeather:weather}=daylight.uniforms;
   function finish(options){
@@ -102,13 +103,7 @@ export function buildSculptures(T,root,{materials,daylight,barrier}){
   const flies=batch("dragonflies",new T.SphereGeometry(1,7,5),body,7,()=>{});
   const wings=batch("iridescent-wings",new T.CircleGeometry(1,9),wing,28,()=>{});
   flies.frustumCulled=wings.frustumCulled=false;
-  // Firefly flight envelopes over the planted borders.
-  const beds=[[-13,-34,3.2,1.08],[-6.7,-24,2.55,1.21],[-7,-32,1.58,.96],[-13.8,-24,1.92,.8],
-    [-6.9,-51,2.85,.83],[6.4,-51,2.74,.87],[11.5,-18.8,2.54,1.16],[11.4,-35,2.31,.84],
-    [13,3,1.48,1.23],[-11.9,6.58,1.74,1.17],[-10.85,11.67,.72,1.84]];
-  const light=new T.MeshBasicMaterial({color:0xffea88});materials.push(light);
-  const sparks=batch("fireflies",new T.IcosahedronGeometry(.01,0),light,80,()=>{});
-  sparks.frustumCulled=false;
+  const fireflies=makeFireflies(T,root,{materials,ground,trees,night,weather});
   const obj=new T.Object3D();
   const place=(mesh,i)=>{obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);};
   function swim(i,t){
@@ -123,7 +118,7 @@ export function buildSculptures(T,root,{materials,daylight,barrier}){
     const near=Math.hypot(camera.x-18,camera.z-(root.position.z-27),camera.y)<26;
     koi.visible=near;
     flies.visible=wings.visible=near && twilight<.42 && calm;
-    sparks.visible=twilight>.25 && calm && camera.y<12;
+    fireflies.frame(camera,now,still);
     if(koi.visible){
       for(let i=0;i<koi.count;i++){
         const [x,z]=swim(i,t),[u,v]=swim(i,t+.12);
@@ -148,17 +143,8 @@ export function buildSculptures(T,root,{materials,daylight,barrier}){
       }
       flies.instanceMatrix.needsUpdate=wings.instanceMatrix.needsUpdate=true;
     }
-    if(sparks.visible){
-      for(let i=0;i<sparks.count;i++){
-        const [x,z,w,d]=beds[i%beds.length],a=1.44*i+.39*t;
-        obj.position.set(x+w*cos(a),.25+.41*(1+sin(1.68*a)),z+d*sin(a*1.2));
-        obj.scale.setScalar(.08+Math.max(0,cos(1.86*t+i*5.28))**3);
-        place(sparks,i);
-      }
-      sparks.instanceMatrix.needsUpdate=true;
-    }
   }
   // Moving wildlife never obstructs a click on the walk or glass doors.
-  for(const mesh of [koi,flies,wings,sparks])mesh.userData.decorative=true;
+  for(const mesh of [koi,flies,wings])mesh.userData.decorative=true;
   return update;
 }

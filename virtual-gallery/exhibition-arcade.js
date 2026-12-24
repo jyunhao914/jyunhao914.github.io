@@ -1,4 +1,6 @@
-import {arcadeIrradiance,arcadeLightingGLSL} from "./arcade-light.js?v=lighting121";
+import {arcadeArt} from "./arcade-art.js?v=owl127";
+import {passageHeight,passageWidth,passageLength} from "./gallery-passage.js?v=walk120";
+import {arcadeIrradiance,arcadeLightingGLSL} from "./arcade-light.js?v=owl127";
 // The B1 spine grows with the public catalogue. Door centres, aisle and
 // stair opening are the very same plan the visitor walks on.
 export function buildArcade(T,root,plan,invalidate,omitDoor=null){
@@ -29,7 +31,7 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null){
     normalMap:map("reception-granite-normal",false),normalScale:new T.Vector2(.16,.16),roughness:.34});
   const bounds={value:new T.Vector4(cx,w/2,front,back)};
   const fixtures=[];
-  const light={arcadeBounces:{value:null},arcadeSlide:{value:new T.Vector4()}};
+  const light={arcadeBounces:{value:null}};
   slab.customProgramCacheKey=()=>"arcade-stone";
   slab.onBeforeCompile=shader=>{
     shader.uniforms.hall=bounds;
@@ -51,22 +53,11 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null){
         diffuseColor.rgb=(granite+.003)*(.88+.21*polish)*(1.-.45*saw);
         vec3 receiver=vec3(hall.x+p.x,.0,hall.z-p.y);
         vec4 indirect=indirectAt(2.,.5+p.x/(2.*hall.y),receiver.z);
-        float spill=apertureLight(receiver);
-        float distanceToDoor=abs(receiver.x-arcadeSlide.x);
-        if(arcadeSlide.z>.0&&distanceToDoor<1.){
-          float q=abs(receiver.z-arcadeSlide.y);
-          float leaf=max(.0,abs(q-arcadeSlide.z-.55)-.55);
-          float contact=length(vec2(distanceToDoor,leaf));
-          // The toe shadow and the narrow streak cast by the safety strip
-          // track the same centre offset as the sliding leaf.
-          float fade=smoothstep(0.,.079,arcadeSlide.z);
-          occlusion*=1.-.59*fade*exp(-contact*11.);
-          float glint=abs(q-arcadeSlide.z-.059);
-          diffuseColor.rgb+=vec3(.100,.067,.025)*fade*exp(-glint*19.-distanceToDoor*5.);
-        }
+        // Recessed bases stop at the jamb. The baked approach light also
+        // lifts the false skirting shadow across the open floor.
+        occlusion=mix(occlusion,1.,smoothstep(.12,.24,indirect.r)*(1.-smoothstep(.0,.5,room)));
         occlusion*=indirect.a;
         diffuseColor.rgb*=vec3(.42,.44,.47)+indirect.rgb*1.36+vec3(.74,.58,.42)/(1.+1.9*beam*beam);
-        diffuseColor.rgb+=vec3(.218,.144,.076)*spill;
 
       `)
       .replace("#include <normal_fragment_maps>",`
@@ -109,10 +100,7 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null){
         vec3 p=point;
         vec3 n=normalize(face);
         vec3 eye=normalize((cameraPosition-(modelMatrix*vec4(point,1.)).xyz)*mat3(modelMatrix));
-        // Keep UVs fixed to the veneer while a leaf moves through the
-        // pools of light. Only the irradiance lookup moves in plan space.
         float z=p.z;
-        if(arcadeSlide.z>0.)z+=modelMatrix[3].z;
         float x=p.x-hall.x, a=hall.y-abs(x);
         bool high=p.y>3.25&&abs(n.y)>.5;
         vec4 indirect=high?indirectAt(3.,.5+x/(2.*hall.y),z)
@@ -164,7 +152,6 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null){
           }
           energy+=vec3(.99,.75,.47)*exp(-7.2*abs(drop));
           energy+=vec3(.28,.171,.083)*exp(-10.*abs(p.y-.122));
-          energy+=vec3(.22,.156,.096)*apertureLight(p);
         }else if(skin<1.5){
           vec2 uv=abs(n.y)>.5?p.xz:vec2(wall,p.y);
           vec3 grain=texture2D(wood,uv*vec2(.91,.32)).rgb;
@@ -173,10 +160,6 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null){
           base*=1.-.31*(1.-smoothstep(.0,.008+fwidth(groove),groove))*min(1.,.023/max(.002,fwidth(groove)));
           energy+=vec3(.46,.328,.176)*exp(-6.*abs(p.y-2.49));
           if(a<0.&&abs(n.x)>.5){
-            // Shadow of the stationary head and pocket at the moving door face.
-            float reveal=min(1.10-abs(z-arcadeSlide.y),2.52-p.y);
-            if(abs(p.x-arcadeSlide.x)<.12&&abs(z-arcadeSlide.y)<1.12&&arcadeSlide.z>.0)
-              ao*=1.-.68*smoothstep(.0,.077,arcadeSlide.z)*(1.-smoothstep(.0,.145,reveal));
             float frame=min(min(panel.x,panel.y),2.504-p.y);
             ao*=.49+.51*smoothstep(.0,.078,frame);
             energy+=vec3(.15,.08,.035)*exp(-7.*abs(2.4-p.y));
@@ -192,6 +175,33 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null){
           base=vec3(.024,.021,.017);
         }else if(skin<4.5){
           base=vec3(1.52,1.051,.645);energy=vec3(1.);ao=1.;
+        }else if(skin>5.5){
+          // Inside the opening, flanking linear lights wash the stone
+          // returns. Local coordinates remain valid in the reverse view.
+          float run=max(0.,-a);
+          if(skin>7.5){
+            vec2 grain=vec2(run*.38,p.z*1.8);
+            float oak=texture2D(wood,grain).r;
+            base=vec3(.168,.116,.076)*(.82+oak);
+            float joint=abs(fract(p.z*3.8)-.5);
+            base*=1.-.27*(1.-smoothstep(.001,.015+fwidth(joint),joint));
+            energy=vec3(.72,.69,.65)+vec3(.44,.39,.30)*smoothstep(2.,10.,run);
+            ao=1.;
+          }else if(skin<6.5){
+            vec2 uv=vec2(run,p.z)/1.2;
+            vec2 joint=.5-abs(fract(uv)-.5);
+            base=texture2D(stone,uv).rgb*.41+vec3(.051,.045,.042);
+            base*=.79+.21*smoothstep(.0,.003,min(joint.x,joint.y));
+            ao=1.;
+            energy=vec3(.64,.56,.48)+vec3(.79,.66,.54)*exp(-.67*run);
+          }else{
+            vec2 uv=vec2(wall,p.y)*vec2(.53,.81);
+            base=.81*vec3(.54,.49,.415)+.19*texture2D(stone,uv).rgb;
+            float pool=abs(mod(wall+1.3,2.6)-1.3);
+            float poolLight=exp(-pow(pool/(.27+.31*drop),2.)-1.05*(p.y-1.84)*(p.y-1.84));
+            energy=vec3(.47,.46,.43)+vec3(1.,.86,.71)*(.83*poolLight+.71*exp(-5.*abs(p.y-2.45)));
+            ao=.58+.42*foot;
+          }
         }else{
           base=vec3(.49,.48,.425);
           float rim=min(a,1.67-a);
@@ -295,21 +305,46 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null){
     m.rotation.y=yaw;
     return m;
   }
-  const movingLeaves=new Map(),roomCount=new Map();
+  const roomCount=new Map();
   for(const {showId} of doors)roomCount.set(showId,(roomCount.get(showId)||0)+1);
-  function openDoor(index,fraction){
-    const slide=1.11*Math.min(1,Math.max(0,fraction));
-    const door=doors[index];
-    if(!door||!movingLeaves.has(index))return;
-    // A closed cinema update during a different transition cannot extinguish
-    // the light of the active gallery. Only one aperture can be occupied.
-    const state=light.arcadeSlide.value;
-    if(slide>0||state.y===door.z&&state.x===door.x)state.set(door.x,door.z,slide,door.side);
-    for(const {leaf,hand} of movingLeaves.get(index))leaf.position.z=hand*slide;
-  }
-  const cinema=doors.findIndex(d=>d.cinema);
-  function openCinema(fraction){
-    openDoor(cinema,fraction);
+  function revealBay(fit,door,width,h){
+    // Same length, clear width and floor level as the real gallery passage.
+    // Join its far end to a wider room within the assigned, off-centre bay.
+    const half=width/2,d=passageLength,paving=6,plasterWall=7,boards=8;
+    const {north,south,left,right}=door.bounds;
+    const a=Math.max(half+.12,door.z-north),b=Math.max(half+.12,south-door.z);
+    const span=a+b,mid=(b-a)/2,end=Math.max(d+1,right-left),depth=end-d;
+    const centre=-(d+depth/2);
+    const tone=door.room==="書法展廳"?.54:door.room==="映像廳"?.71:1;
+    fit(paving,-d/2,-.042,0,d,.084,width);
+    fit(black,-d/2,h+.045,0,d,.09,width);
+    for(const sign of [-1,1]){
+      fit(plasterWall,-d/2,h/2,sign*(half+.05),d,h,.10,.84);
+      fit(bronze,-d/2,.044,sign*(half-.009),d,.088,.018,.74);
+      fit(lamp,-d/2,h-.012,sign*(half-.093),d-.17,.016,.028,1.44);
+    }
+    fit(boards,centre,-.05,mid,depth,.10,span,door.room==="主展廳"?.45:.72);
+    fit(plaster,centre,head+.06,mid,depth,.12,span);
+    fit(plasterWall,-end-.055,head/2,mid,.11,head,span,tone);
+    fit(black,-end+.01,.053,mid,.022,.106,span);
+    fit(plasterWall,-d+.055,h+(head-h)/2,0,.11,head-h,width,tone);
+    for(const sign of [-1,1]){
+      const edge=sign<0?a:b;
+      fit(plasterWall,-d+.055,head/2,sign*(edge+half)/2,.11,head,edge-half,tone);
+      fit(plasterWall,centre,head/2,sign*(edge+.055),depth,head,.11,tone);
+      fit(black,centre,.05,sign*(edge-.01),depth,.10,.02);
+      fit(black,centre,head-.036,sign*(edge-.92),depth,.072,.069);
+      fit(lamp,centre,head-.077,sign*(edge-.92),depth-.23,.012,.021);
+    }
+    fit(black,-end+.95,head-.041,mid,.086,.082,span-.1);
+    for(let z0=-a+.7;z0<b-.35;z0+=2.6)
+      fit(lamp,-end+.95,head-.104,z0,.105,.058,.144,1.49);
+    // Low timber seating provides a depth cue well beyond the threshold.
+    if(door.room==="主展廳" && depth>5 && span>4.4){
+      const x=-d-.61*depth;
+      fit(walnut,x,.40,mid,.56,.092,2.56,3.5);
+      for(const s of [-1,1])fit(black,x,.18,mid+s*.94,.46,.36,.075);
+    }
   }
   function entrance(x,z,side,width,height,index){
     const stair=index===null,margin=width/2,door=doors[index];
@@ -322,26 +357,9 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null){
       fitting(lamp,.042,height/2,hand*(margin+.007),.013,height-.06,.009,.86);
     }
     if(!stair && door!==omitDoor){
-      if(!door.cinema || omitDoor)fitting(black,-.19,height/2,0,.08,height,width,.44);
-      if(!omitDoor){
-        flush("arcade-masonry");
-        movingLeaves.set(index,[]);
-      }
-      for(const hand of [-1,1]){
-        const offset=hand*margin*.5;
-        fitting(bronze,-.077,height/2,offset,.031,height-.012,margin-.008,.65);
-        fitting(black,-.078,height/2,hand*.003,.021,height-.006,.006);
-        fitting(walnut,-.054,height/2,offset,.018,height-.089,margin-.085,1.42);
-        fitting(lamp,-.04,height/2,hand*.059,.013,height-.11,.014,.9);
-        if(door.cinema && !omitDoor){
-          fitting(walnut,-.098,height/2,offset,.018,height-.089,margin-.085,1.42);
-          fitting(lamp,-.108,height/2,hand*.059,.004,height-.11,.014,.9);
-        }
-        if(!omitDoor){
-          const leaf=flush(door.cinema?"auditorium-door":"exhibition-door");
-          movingLeaves.get(index).push({leaf,hand});
-        }
-      }
+      // The cinema has a live interior. For a deferred exhibition show
+      // its architectural shell without requesting any artwork from the hall.
+      if(!door.cinema)revealBay(fitting,door,width,height);
       for(const hand of [-1,1])fitting(bronze,-.018,height/2,hand*(margin-.012),.11,height,.024,.49);
       fitting(black,-.022,height-.016,0,.094,.032,width);
       fitting(black,.024,height-.019,0,.045,.044,.193);
@@ -374,7 +392,7 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null){
     const x=side<0?left:right;
     const slots=[];
     doors.forEach((door,index)=>{
-      if(door.side===side)slots.push({index,z:door.z,width:2.2,height:2.55});
+      if(door.side===side)slots.push({index,z:door.z,width:passageWidth,height:passageHeight});
     });
     if(side===1)slots.push({index:null,z:-13.5,width:2.8,height:2.98});
     slots.sort((a,b)=>b.z-a.z);
@@ -420,7 +438,9 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null){
   flush("arcade-masonry");
   light.arcadeBounces.value=own(arcadeIrradiance(T,plan,head,fixtures));
   unit.dispose();
-  return {group,floors:[floor],hits,openDoor,openCinema,dispose(){
+  const art=arcadeArt(T,group,doors,invalidate,omitDoor);
+  return {group,floors:[floor],hits,art,dispose(){
+    art.dispose();
     disposed=true;
     group.removeFromParent();
     resources.forEach(item=>item.dispose());

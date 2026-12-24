@@ -118,7 +118,7 @@ try {
     assert(flatRun(5.20)>1,"keep walking on level ground upstairs");
     await inLobby();
   }
-  await page.goto(base+"?entry=lobby&v=glide123",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=lobby&v=owl127",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.corridorPose);
   await inLobby();
   // Step out from behind the wayfinding pier before aiming at the glass.
@@ -126,7 +126,7 @@ try {
   await walk("d",()=>window.corridorPose.x>2.8);
   await walk("w",()=>window.corridorPose.z< -6);
   const before=await pose();
-  assert(before.z> -7 && before.gap===0,"the distant glass door starts closed");
+  assert(before.z> -7 && before.gap>1.85,"park glass panels before the visitor approaches");
   await hit(before.door);
   await page.waitForFunction(()=>window.corridorPose.z< -9.9 && performance.now()-window.corridorPose.moved>150);
   await inLobby();
@@ -159,9 +159,9 @@ try {
   await traverseStairs(true);
   await turnTo(Math.PI);
   await traverseStairs(false);
-  await page.waitForFunction(()=>window.corridorPose.gap===0);
+  assert((await pose()).gap>1.85,"keep the corridor open after returning");
   const openings=await page.evaluate(()=>window.apertures);
-  assert(openings.length && openings.every(gap=>gap>1.5),"both glass leaves must slide clear at the threshold");
+  assert(openings.length && openings.every(gap=>gap>1.85),"keep the glass clear of the threshold");
   // Aim past the inner pier and through the new cross-passage. The route
   // must reach the work across the open west bay, then allow walking back.
   await turnTo(0);

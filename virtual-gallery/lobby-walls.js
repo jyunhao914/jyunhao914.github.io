@@ -1,5 +1,5 @@
 import {lowerStairs} from "./lower-stairs.js?v=walk120";
-import {corridor} from "./lobby-corridor.js?v=pace122";
+import {corridor} from "./lobby-corridor.js?v=owl127";
 import {screens,upperDisplays} from "./upper-displays.js?v=estate119";
 import {stairs} from "./lobby-stairs.js?v=lighting121";
 

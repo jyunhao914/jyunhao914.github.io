@@ -14,12 +14,12 @@ import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
 import {artworkDetails} from "./art-detail.js?v=estate119";
 import {mountFields} from "./mount-fields.js?v=touch100";
 import {mobileControls} from "./mobile-controls.js?v=move109";
-import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=pace122";
+import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=owl127";
 import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
 import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=estate119";
-import { architecture } from "./architecture.js?v=pace122";
+import { architecture } from "./architecture.js?v=owl127";
 import { createFloorReflection } from "./lobby-floor-reflection.js?v=stairs115";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
@@ -552,7 +552,6 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   if(passage && connection.walking){
     cam.position.set(passage.x,1.6,passage.side*(halfDepth+passageLength-.39));
     cam.lookAt(passage.x,1.55,0);
-    gate.update(1);
   }
   cam.aspect=Math.max(.22,host.clientWidth/Math.max(1,host.clientHeight));
   cam.updateProjectionMatrix();
@@ -1565,10 +1564,6 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     if(wheelZoom)advanceWheel(now);
     if(gate){
       cam.position.y=Math.min(cam.position.y,clearance(cam.position));
-      if(gate.update(T.MathUtils.smoothstep(approachZ(cam.position),-.15,1.1))){
-        renderer.shadowMap.needsUpdate=true;
-        invalidateReflection();
-      }
     }
     if (!travel) marker.visible = false;
     const cameraChanged=!cam.position.equals(reflectedPosition)||!cam.quaternion.equals(reflectedRotation);

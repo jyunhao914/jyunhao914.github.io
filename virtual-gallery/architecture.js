@@ -1,5 +1,5 @@
 import {endWallRuns,passageHeight} from "./gallery-passage.js?v=walk120";
-import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=pace122";
+import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=owl127";
 import {roomClimate} from "./room-climate.js?v=estate119";
 import {aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=pace122";
 import {roomBounce} from "./gallery-bounce.js?v=lighting121";

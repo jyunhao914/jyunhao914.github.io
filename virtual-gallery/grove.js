@@ -386,6 +386,35 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
   }
   const palette=[0x748b43,0x587547,0x83944e,0x54704a,0x708548,0x847e45,0x647b48,0x5d734c];
   const horizontal=a=>new V(Math.cos(a),0,Math.sin(a));
+  // Capture the actual trunk centreline. The low lateral is added after
+  // the seeded forest, so the existing trees and their wind phases stay put.
+  let host;
+  function lowBranch(){
+    const {frame,crown,stem,wood,coat,base}=host;
+    const at=base.y+1.31;
+    const i=stem.findIndex(j=>j[0].y>=at);
+    const from=stem[i-1][0],to=stem[i][0];
+    const start=from.clone().lerp(to,(at-from.y)/(to.y-from.y));
+    const rest=base.clone().add(new V(.66,1.63,-.86));
+    const p=(x,y,z)=>rest.clone().add(new V(x,y,z));
+    const shoulder=start.clone().lerp(rest,.53).add(new V(-.085,.06,-.055));
+    const fork=p(.40,.04,-.07),end=p(.96,.28,-.16);
+    limb(frame,[[start,.112,0],[shoulder,.079,0],[p(-.22,0,.026),.051,0],
+      [rest,.042,0],[p(.18,0,-.022),.037,0],[fork,.031,0],
+      [p(.65,.163,-.058),.022,.05],[end,.004,.15]],13,wood);
+    // Keep a firm span between the two forks, with sprays at the tips.
+    for(const [origin,mid,tip] of [[fork,p(.54,.17,.13),p(.68,.42,.35)],
+      [shoulder,p(-.46,.22,.09),p(-.58,.41,.06)],[fork,p(.58,-.06,-.2),p(.82,-.07,-.31)]]){
+      limb(frame,[[origin,.024,0],[mid,.012,.04],[tip,.003,.18]],8,wood);
+      for(let j=0;j<4;j++){
+        const dir=j%2?-1:1;
+        const bud=mid.clone().lerp(tip,j/4);
+        const leaf=bud.clone().add(new V(dir*(.15+.034*j),.11-.05*j,.12*dir));
+        spray(crown,bud,leaf,.21,.37*dir,j%3,coat,.69,origin,.15,true);
+      }
+    }
+    return rest.addScaledVector(up,.042);
+  }
   function plant(x,y,z,h,r,kind,depth){
     const specimen=forecourt,near=depth<8,far=depth>21,cedar=kind==="cedar",willow=kind==="willow";
     const {frame,crown}=section(x,z);
@@ -441,6 +470,10 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       }
       if(near)trunk.push([shoulder,waist*.71,.08]);
       trunk.push([leader,waist*.09,.32]);
+      if(!forecourt && !k && kind==="oak"){
+        const dist=(x-9.15)**2+(z-21.06)**2;
+        if(!host || dist<host.dist)host={base,stem:trunk,wood,coat,frame,crown,dist};
+      }
       limb(frame,trunk,specimen?(k===0?19:11):near?7:4,wood);
       const branches=specimen?7:far?6:Math.ceil((near?14:9)/leaders);
       for(let i=0;i<branches;i++){
@@ -517,12 +550,12 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       root.add(mesh);
     }
   }
-  return {plant,finish,spray,section,palette};
+  return {plant,finish,spray,section,palette,lowBranch};
 }
 
 export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barrier,ground,trees}){
   const V=T.Vector3,up=new V(0,1,0),tau=Math.PI*2,rand=generator(730741);
-  const {plant,finish,spray,section,palette}=treeBuilder(T,root,materials,daylight,parkShadows);
+  const {plant,finish,spray,section,palette,lowBranch}=treeBuilder(T,root,materials,daylight,parkShadows);
   const occupied=[];
   // Keep the Japanese maples separate from the outer tree belt so that
   // the existing woodland's seeded planting scheme stays intact.
@@ -577,7 +610,9 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
       spray(crown,base,tip,h*1.49,Math.sin(a),i%3,coat,.76+rnd()*.42,center,.02);
     }
   });
+  const perch=lowBranch();
   finish();
+  return perch;
 }
 // The outer foothills are a single continuous surface. A periodic field of
 // overlapping crowns stores local slope, openness and pigments in one texture.

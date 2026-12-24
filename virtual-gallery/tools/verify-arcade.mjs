@@ -15,7 +15,7 @@ page.setDefaultTimeout(25000);
 const shot=async tag=>{if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+engine+"-"+tag+".png",scale:"css"});};
 await page.addInitScript(async base=>{
   localStorage.setItem("virtual-gallery.visitor-controls",JSON.stringify({welcomed:true,keyboard:3,controlsDelay:0,landmarks:false}));
-  const {Scene,Vector3}=await import(new URL("vendor/three.module.js",base));
+  const {Scene,Vector3,Raycaster}=await import(new URL("vendor/three.module.js",base));
   const original=Scene.prototype.onAfterRender;
   window.trace=[];
   window.inDoor=[];
@@ -41,6 +41,39 @@ await page.addInitScript(async base=>{
         .map(m=>m.userData.signAction).filter(id=>id.startsWith("arcade:")));
       if(floor)window.arcade={length:floor.geometry.parameters.height,count:ids.size};
     }
+    // Check the rendered meshes from both sides of the passage, including
+    // while the camera is too far away to trigger a proximity sensor.
+    window.apertures=()=>{
+      const arcade=scene.getObjectByName("exhibition-arcade");
+      const passage=scene.getObjectByName("gallery-passage");
+      const entry=scene.getObjectByName("gallery-return-door");
+      const floor=arcade.getObjectByName("arcade-floor");
+      const openings=arcade.getObjectsByProperty("name","arcade-threshold")
+        .filter(m=>m.geometry.parameters.height>2 && m.userData.signAction.startsWith("arcade:"));
+      const blocked=[];
+      const test=(parent,x,y,z,side)=>{
+        for(const dy of [.41,1.41,2.16])for(const dz of [-.74,0,.74]){
+          const origin=parent.localToWorld(new Vector3(x-.58*side,y+dy,z+dz));
+          const dir=new Vector3(side,0,0).transformDirection(parent.matrixWorld);
+          const ray=new Raycaster(origin,dir,0,1.89);
+          const hit=ray.intersectObject(parent,true).find(({object:m})=>m.visible && m.material.visible);
+          if(hit)blocked.push(hit.object.name||hit.object.type);
+        }
+      };
+      for(const {position:p} of openings)test(arcade,p.x,0,p.z,Math.sign(p.x-floor.position.x));
+      if(entry){
+        if(!arcade.parent.visible)blocked.push("hidden reverse view");
+        // Look out through the sound lock in passage-local coordinates.
+        for(const x of [-.74,0,.74]){
+          const start=passage.localToWorld(new Vector3(x,1.56,0));
+          const dir=new Vector3(0,0,-1).transformDirection(passage.matrixWorld);
+          const hit=new Raycaster(start,dir,0,2.1).intersectObject(passage,true)
+            .find(({object:m})=>m.visible && m.material.visible);
+          if(hit)blocked.push(hit.object.name||hit.object.type);
+        }
+      }
+      return {count:openings.length,blocked,exit:!!entry};
+    };
     const last=window.pose,t=performance.now();
     window.pose={host,x,y,z,yaw,moved:last && last.yaw===yaw && last.x===x && last.z===z?last.moved:t};
     if(host==="lobbyStage" && x<0 && z< -11)window.trace.push({x,y,z});
@@ -72,7 +105,7 @@ async function tap(x,y,z){
   if(mobile)await page.touchscreen.tap(...pt);else await page.mouse.click(...pt);
 }
 async function start(query=""){
-  await page.goto(base+"?entry=lobby&v=glide123"+query,{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=lobby&v=owl127"+query,{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.pose?.host==="lobbyStage" && document.querySelector("#hallList a"));
   await page.waitForTimeout(620);
 }
@@ -82,6 +115,7 @@ async function enter(name){
   await page.waitForFunction(()=>pose.host==="stage");
   await page.waitForTimeout(550);
   const p=await pose();
+  assert.deepEqual(await page.evaluate(()=>window.apertures()),{count:3,blocked:[],exit:true});
   console.log(engine,"entered",name,locationInfo(p));
   await shot(name);
   assert(Math.abs(p.x)<.14 && Math.abs(p.z)>3.55,"arrive on the threshold");
@@ -129,6 +163,7 @@ try{
     const read=()=>page.evaluate(()=>window.arcade);
     const initial=await read();
     assert.equal(initial.count,4);
+    assert.deepEqual(await page.evaluate(()=>window.apertures()),{count:4,blocked:[],exit:false});
     async function refresh(data,count){
       catalogue=data;
       await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
@@ -138,6 +173,7 @@ try{
     await refresh([...original,...extra],28);
     const grown=await read();
     assert(grown.length>initial.length);
+    assert.deepEqual(await page.evaluate(()=>window.apertures()),{count:28,blocked:[],exit:false});
     await refresh([...original,...extra.map((s,i)=>i<1?s:{...s,unlisted:true})],6);
     assert(await page.locator("#hallList a[data-show^='new-']").count()===1);
     await refresh(original,4);
@@ -159,6 +195,7 @@ try{
     const trace=await page.evaluate(()=>window.trace);
     assert(trace.length>10 && trace.every((p,i)=>!i || (p.y<=trace[i-1].y+.01 && p.y>trace[i-1].y-.21)));
     console.log("landing",await pose());
+    assert.deepEqual(await page.evaluate(()=>window.apertures()),{count:4,blocked:[],exit:false});
     await shot("landing");
     await walk("w",()=>location.hash==="#permanent");
     await enter("main");

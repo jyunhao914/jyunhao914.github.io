@@ -15,7 +15,7 @@ export const corridor=Object.freeze({
 });
 
 // Continue the existing solid wall plan past the fixed sidelights. Leave only
-// the clear opening of the moving leaves passable, also for automatic routes.
+// the clear opening between the parked leaves passable, also for automatic routes.
 export function corridorObstacles(halfWidth){
   const {wallNorth,doorZ,doorX,travel,doorLeft,doorRight,firstTurn,secondTurn,
     farLeft,farRight,vestibuleBack}=corridor;
@@ -115,7 +115,7 @@ function passageLighting({vestibuleWalls,passageStone,ceilingFinish,pull}){
   };
 }
 
-// A pair of motorised leaves on a separate track from the fixed sidelights.
+// The glass remains parked alongside the fixed sidelights, including in reflections.
 // Keep the frame, safety bands and pulls attached to their respective panes.
 export function buildCorridorDoor(T,root,options){
   const {glass,metal,pull,frit,sensor,box,lightLens}=options;
@@ -175,18 +175,7 @@ export function buildCorridorDoor(T,root,options){
     for(const y of [.935,1.245])
       part(leaf,new T.BoxGeometry(.022,.021,.156),pull,side*.115,y);
   }
-  let openness=0;
-  return {hit,glass,assembly,get slide(){return leaves[1].position.x;},update(position,instant,dt){
-    // Proximity works in both directions. At high walking speeds the leaves
-    // must be clear before the camera reaches the threshold.
-    const distance=Math.abs(position.z-doorZ);
-    const near=Math.abs(position.x-doorX)<1.80;
-    const target=near && distance<2.15 ? 1 : 0;
-    const previous=openness,step=instant?1:dt/.45;
-    openness+=T.MathUtils.clamp(target-openness,-step,step);
-    if(near)openness=Math.max(openness,1-T.MathUtils.smoothstep(distance,.58,2.15));
-    const offset=travel*T.MathUtils.smoothstep(openness,0,1);
-    leaves[0].position.x=-offset;leaves[1].position.x=offset;
-    return previous!==openness || openness!==target;
-  }};
+  leaves[0].position.x=-travel;
+  leaves[1].position.x=travel;
+  return {hit,glass,assembly,slide:travel};
 }

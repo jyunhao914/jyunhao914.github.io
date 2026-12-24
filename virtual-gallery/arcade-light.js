@@ -59,7 +59,7 @@ function irradiance(width,head,len,fixtures){
           if(f.side!==side)continue;
           const delta=Math.abs(z-f.z)-f.radius;
           if(delta<0){
-            rho=f.stair?stone:h>2.55?metal:wood;
+            rho=f.door ? (h>2.55?metal:plaster) : wood;
             if(f.stair)direct=.36;
           }else if(!f.door&&delta<.45)direct+=.32*(1-delta/.45);
         }
@@ -105,7 +105,7 @@ function bake(plan,head,features){
   for(let k=0;k<lines;k++){
     const t=(k+.5)/lines,z=t*len,p=clamp(t*n-.5,0,n-1);
     const i=Math.floor(p),f=p-i;
-    const contact=[1,1],blade=[1,1],foot=[1,1];
+    const contact=[1,1],blade=[1,1],foot=[1,1],open=[0,0];
     for(const e of fixtures){
       const side=e.side>0?1:0;
       const u=z-e.z,edge=Math.abs(u)-e.radius;
@@ -115,7 +115,10 @@ function bake(plan,head,features){
         const depth=e.door ? .084 : .093;
         contact[side]*=.5+.5*d/Math.hypot(d,depth);
         foot[side]*=1-.31*Math.exp(-d*4);
-      }else if(e.door)foot[side]*=e.stair?1.12:.79;
+      }else if(e.door){
+        // Every bay transmits light, even when no one is walking through it.
+        open[side]=Math.min(1,-edge*4);
+      }
       if(!e.door)continue;
       const dz=Math.abs(u-e.radius-.19);
       if(dz<1)blade[side]*=1-.68*Math.exp(-Math.max(0,dz-.04)*4.6);
@@ -127,7 +130,8 @@ function bake(plan,head,features){
       const h=head*at,dist=w*Math.min(at,1-at);
       const ao=wall?contact[side]*(1-(1-blade[side])*Math.exp(-((h-2.28)**2)*2.7))
         :1-(1-foot[side])*Math.exp(-dist*1.95);
-      for(let c=0;c<3;c++)data[id+c]=Math.round(255*clamp(indirect[lo+c]*(1-f)+indirect[hi+c]*f));
+      const spill=!wall && j<rows*3 ? open[side]*Math.exp(-1.2*dist) : 0;
+      for(let c=0;c<3;c++)data[id+c]=Math.round(255*clamp(indirect[lo+c]*(1-f)+indirect[hi+c]*f+spill*(.32-.06*c)));
       data[id+3]=Math.round(255*clamp(ao));
     }
   }
@@ -145,33 +149,10 @@ export function arcadeIrradiance(T,plan,head,fixtures){
   return light;
 }
 
-// Project each moving leaf onto the receiving surface from the finite
-// light in the acoustic reveal. Coordinates are local to the arcade.
 export const arcadeLightingGLSL=`
   uniform sampler2D arcadeBounces;
-  uniform vec4 arcadeSlide;
   vec4 indirectAt(float faceIndex,float u,float z){
     float s=(faceIndex*8.+clamp(u*8.,.5,7.5))/32.;
     return texture2D(arcadeBounces,vec2(s,(hall.z-z)/(hall.z-hall.w)));
-  }
-  float apertureLight(vec3 pos){
-    if(arcadeSlide.z<=0.)return 0.;
-    float distanceIn=(arcadeSlide.x-pos.x)*arcadeSlide.w+.067;
-    float u=pos.z-arcadeSlide.y;
-    if(distanceIn<.0||distanceIn>2.4||abs(u)>2.3)return 0.;
-    vec2 delta=vec2(distanceIn+.36,2.43-pos.y);
-    float at=.36/delta.x;
-    float softness=.007+.25*(1.-at);
-    float halfOpening=min(1.073,arcadeSlide.z);
-    float slit=0.;
-    for(int j=-1;j<=1;j++){
-      float off=float(j)*.49;
-      float q=abs(mix(off,u,at));
-      float openArea=1.-smoothstep(max(.0,halfOpening-softness),halfOpening+softness,q);
-      float r=length(vec3(delta,u-off));
-      slit+=openArea*max(.0,delta.y)/(r*r*r+.0001);
-    }
-    return slit*smoothstep(.0,.15,halfOpening)*(1.-smoothstep(.48,2.3,distanceIn))
-      *(1.-smoothstep(1.40,2.3,abs(u)));
   }
 `;

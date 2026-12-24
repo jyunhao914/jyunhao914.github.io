@@ -1,10 +1,10 @@
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
 import {experience} from "./experience.js?v=estate119";
-import {lobbyId} from "./lobby-walls.js?v=glide123";
+import {lobbyId} from "./lobby-walls.js?v=owl127";
 import {relatedSections,wing} from "./sections.js?v=studio85";
 import {lobbyMusic} from "./lobby-music.js?v=audio113";
-import {lobbyPage} from "./lobby-page.js?v=grove126";
-import {visitorGuide} from "./visitor-controls.js?v=pace122";
+import {lobbyPage} from "./lobby-page.js?v=owl127";
+import {visitorGuide} from "./visitor-controls.js?v=owl127";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=walk120";
 
 const $ = (id) => document.getElementById(id),
@@ -210,7 +210,7 @@ async function enter(workId,throughDoor=false,walking=false) {
   const roomName = $("room").value;
   const plan=privatePreview?null:arcadePlan(doors);
   const door=plan?.doors.find(d=>d.showId===current.id && d.room===roomName);
-  const connection=door?{plan,door,title:current.title,walking,exit:()=>{
+  const connection=door?{plan,door,preparedRoom,title:current.title,walking,exit:()=>{
     if(n===seq)go(arcadeUrl(door));
   }}:null;
   $("backToArcade").hidden=!door;
@@ -575,7 +575,7 @@ async function loadExhibitions() {
 // Keep existing exhibition bookmarks and express an individual room independently of its title.
 function visitUrl(show, room, view, work) {
   const url=new URL(location.href);
-  for (const key of ["room","view","work","tour","fromShow","fromRoom"]) url.searchParams.delete(key);
+  for (const key of ["room","view","work","tour","fromShow","fromRoom","light"]) url.searchParams.delete(key);
   if(room && show && roomsOf(show).some(([other])=>other!==room))url.searchParams.set("room",room);
   if(view)url.searchParams.set("view",view);
   if(work)url.searchParams.set("work",work);
@@ -634,11 +634,15 @@ let collectionReady=false;
 const doors=[];
 let incomingDoor;
 function loadRoomRenderer(show) {
-  return show?.id==="cinema"?import("./cinema.js?v=flora117"):import("./gallery.js?v=glide123");
+  return show?.id==="cinema"?import("./cinema.js?v=flora117"):import("./gallery.js?v=owl127");
 }
 // Reuse a small public wall response only for its own directory revision.
 // A directory refresh creates new row objects, so stale arrivals cannot replace new shows.
 const preparedWalls=new WeakMap();
+function preparedRoom(id){
+  const show=doors.find(d=>d.show.id===id)?.show;
+  return show?.works ? show : preparedWalls.get(show);
+}
 function prepareRooms(){
   loadRoomRenderer().catch(()=>{});
   if(!publicDirectory || privatePreview || navigator.connection?.saveData)return;
@@ -667,7 +671,7 @@ const lobby=lobbyPage(door=>{
   const url=entranceUrl(zone==="lobby");
   if(url.href!==location.href)history.pushState(null,"",url);
   lastRoute=location.href;
-},music);
+},music,preparedRoom);
 function showEntrance() {
   if(museumTrip || tourScreen)finishTourPresentation();
   $("collection-status")?.remove();

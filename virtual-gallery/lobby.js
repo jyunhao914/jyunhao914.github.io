@@ -1,24 +1,24 @@
 import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=glide123";
 import {vestibuleReflection} from "./vestibule-reflection.js?v=pace122";
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
-import {buildArcade} from "./exhibition-arcade.js?v=lighting121";
+import {buildArcade} from "./exhibition-arcade.js?v=owl127";
 import {buildAuditorium} from "./auditorium.js?v=walk120";
 import {connectWalk,below,lowerLevel} from "./lower-walk.js?v=walk120";
 import {lowerStairs as descent} from "./lower-stairs.js?v=walk120";
 import {drawingRatio,atriumDust} from "./rendering.js?v=estate119";
-import {hangLobby} from "./lobby-art.js?v=glide123";
-import {wallPoint} from "./lobby-walls.js?v=glide123";
-import {corridor} from "./lobby-corridor.js?v=pace122";
+import {hangLobby} from "./lobby-art.js?v=owl127";
+import {wallPoint} from "./lobby-walls.js?v=owl127";
+import {corridor} from "./lobby-corridor.js?v=owl127";
 import {stairs,floorAt} from "./lobby-stairs.js?v=lighting121";
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=move109";
-import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=pace122";
+import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=owl127";
 import {footsteps} from "./soundscape.js?v=estate119";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=grove126";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=owl127";
 import {gardenTour} from "./garden-tour.js?v=estate119";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=stairs115";
-import { buildLobby } from "./lobby-interior.js?v=glide123";
+import { buildLobby } from "./lobby-interior.js?v=owl127";
 import {westWindow} from "./pavilion-envelope.js?v=lighting121";
 
 import {gardenLighting} from "./garden-lighting.js?v=garden84";
@@ -69,7 +69,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   const clerestory=new T.Box3(new T.Vector3(-4.9,3.19,corridor.exterior),new T.Vector3(4.9,6,corridor.wallNorth));
   const passage=new T.Box3(new T.Vector3(corridor.doorLeft,0,corridor.doorZ-.18),
     new T.Vector3(corridor.doorRight,corridor.doorHead,corridor.doorZ+.18));
-  let lower,arcade,arcadeMirror,filmHall,arcadeKey,walkPlan,doorBlend;
+  let lower,arcade,arcadeMirror,filmHall,arcadeKey,walkPlan;
   let doorReflection, floorReflection, unsubscribeLight, weatherTimer, floorTargets, stairSigns, destinationRing;
   const compact=matchMedia("(any-pointer:coarse), (max-width:700px)").matches;
   const quality=document.getElementById("quality");
@@ -99,7 +99,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     adaptedAt=now;
     dust?.frame(now,renderer.getPixelRatio(),!reducedMotion.matches && zone==="lobby" && position.z> -6.8);
   }
-  let daylight,tour,solarTick=-1;
+  let daylight,tour,solarTick=-1,restoreDaylight;
   const sunFrom=new T.Vector3(),sunTo=new T.Vector3();
   let interior, grounds, stick, observer, zone, artwork, editView, looking;
   let disposed = false, paused = false, entering = false, space = false;
@@ -148,6 +148,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     const next = tour?.active || outsideAt(camera.position) ? "grounds" : "lobby";
     if(next!==zone) {
       zone=next;
+      if(zone==="lobby")restoreDaylight?.();
       options.onZone?.(zone);
     }
   }
@@ -443,7 +444,6 @@ export function createLobby(host, doors, onEnter, options = {}) {
     cancelApproach();clearInput();
     entering=true;
     try{
-      doorBlend=lower.doors.indexOf(door);
       options.enterArcade?.(door);
     }finally{entering=false;}
     return true;
@@ -492,7 +492,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       // Leave space for the whole animal. Try the visitor's side first,
       // then either side of a rail, light or pond. Use the normal paths.
       const bearing=Math.atan2(start.x-x,start.z-z);
-      const range=clamp(Math.hypot(start.x-x,start.z-z),1.25,1.72);
+      const range=clamp(Math.hypot(start.x-x,start.z-z),1.25,subject.y>1 ? 1.28 : 1.72);
       const side=[0,.45,-.45,.94,-.94,1.57,-1.57,2.4,-2.4,Math.PI]
         .map(a=>({x:x+range*Math.sin(bearing+a),z:z+range*Math.cos(bearing+a)}))
         .find(q=>outside(q.x,q.z));
@@ -657,8 +657,6 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if(tour?.active){
       tour.place(Math.min(elapsed,.12));dirty=true;
     }else if(!editView)camera.position.y=Math.min(camera.position.y,elevation(camera.position)+eyeLimit(camera.position));
-    const sliding=interior.corridorDoor.update(camera.position,still || Boolean(editView),elapsed);
-    if(sliding)dirty=true;
     daylight.frame(now,still);
     // The sky sample changes every minute. Interpolate the actual light
     // direction between samples without rebuilding the depth pass every frame.
@@ -668,14 +666,31 @@ export function createLobby(host, doors, onEnter, options = {}) {
       daylight.uniforms.gardenRay.value.copy(sunFrom).lerp(sunTo,(ms%60000)/60000).normalize();
       dirty=true;
     }
-    if(grounds.frame(camera.position,now,still))dirty=true;
+    // Resolve visibility before the garden updates its shadow textures.
+    // On the first frame back from B1 the glass and floor mirrors can
+    // sample them even before the garden enters the main view.
+    camera.updateMatrixWorld();
+    syncZone();fitView();
+    visibleSpace.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    // The south entrance is visible through both doors, even from the
+    // foot of the stairs. Above it, cull when even the ray to the sill
+    // passes over the lintel. Keep the garden in the floor reflection too.
+    const eye=camera.position;
+    const belowLintel=eye.z>=stairs.lowerWall ||
+      eye.y*(mainDoor.z-stairs.lowerWall)<corridor.farHead*(mainDoor.z-eye.z);
+    grounds.root.visible=zone==="grounds" ||
+      (eye.x<.42 && eye.z>=corridor.wallNorth && eye.z< -4.53 && visibleSpace.intersectsBox(clerestory)) ||
+      (belowLintel && (eye.z>corridor.doorZ || visibleSpace.intersectsBox(passage)) &&
+        (visibleSpace.intersectsBox(southGlazing) || visibleSpace.intersectsBox(westGlazing)));
+    const basement=zone==="lobby" && below(eye);
+    if(basement)grounds.root.visible=false;
+    if(grounds.frame(eye,now,still))dirty=true;
     const flying=grounds.birds.frame(still);
     const raining=grounds.precipitation.frame(daylight.uniforms.parkWind.value.w*1000);
     const animated=!still && host.clientWidth>0;
     if (dirty) {
       dirty=false;
-      camera.updateMatrixWorld();
-      syncZone();fitView();adapt(now);
+      adapt(now);
       if(zone==="grounds" && !tour?.active && grounds.hits.length && options.onEntranceBearing) {
         grounds.hits[0].getWorldPosition(entrancePoint);
         camera.worldToLocal(entrancePoint);
@@ -694,27 +709,10 @@ export function createLobby(host, doors, onEnter, options = {}) {
       // across the sill, and the garden haze dissipates beneath the portico.
       scene.fog.density=tour?.air?clamp(outdoorFog*.5,.0028,.006):
         outdoorFog*(zone==="grounds"?T.MathUtils.smoothstep(Math.hypot(camera.position.z-mainDoor.z,camera.position.x),.15,5.2):0);
-      visibleSpace.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-      // The south entrance is visible through both doors, even from the
-      // foot of the stairs. Above it, cull when even the ray to the sill
-      // passes over the lintel. Keep the garden in the floor reflection too.
-      const eye=camera.position;
-      const belowLintel=eye.z>=stairs.lowerWall ||
-        eye.y*(mainDoor.z-stairs.lowerWall)<corridor.farHead*(mainDoor.z-eye.z);
-      grounds.root.visible=zone==="grounds" ||
-        (eye.x<.42 && eye.z>=corridor.wallNorth && eye.z< -4.53 && visibleSpace.intersectsBox(clerestory)) ||
-        (belowLintel && (eye.z>corridor.doorZ || visibleSpace.intersectsBox(passage)) &&
-          (visibleSpace.intersectsBox(southGlazing) || visibleSpace.intersectsBox(westGlazing)));
-      const basement=zone==="lobby" && below(eye);
-      if(basement)grounds.root.visible=false;
       interior.field.render(renderer,scene,interior.corridorDoor,
         !basement && eye.z> -13.1 && (zone==="lobby" || Math.abs(eye.x)<9 && eye.z<13));
       arcade.group.visible=basement || (zone==="lobby" && eye.z< -10 && eye.z> -17.2);
-      if(filmHall){
-        const cinema=filmHall.door;
-        const distance=Math.hypot(eye.x-cinema.x,eye.z-cinema.z);
-        arcade.openCinema(1-T.MathUtils.smoothstep(distance,.91,2.48));
-      }
+      if(arcade.group.visible)arcade.art.update(eye.z,options.preparedRoom);
       artwork?.frame(camera);
       editView?.draw();
       const level=camera.position.z<stairs.start-(stairs.start-stairs.top)/2 && camera.position.y>stairs.rise ? stairs.rise : 0;
@@ -741,7 +739,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
         host.classList.remove("garden-opening");
       }
     }
-    const needsFrame=dirty || tour?.running || sliding || looking || (!stereoOrigin && stereoBlend) || approach || keys.size || joy?.lengthSq();
+    const needsFrame=dirty || tour?.running || looking || (!stereoOrigin && stereoBlend) || approach || keys.size || joy?.lengthSq();
     frame = !disposed && !paused && !document.hidden && needsFrame ? requestAnimationFrame(tick) : 0;
     clearTimeout(weatherTimer);
     if(!frame && animated && !disposed && !paused && !document.hidden)
@@ -995,7 +993,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   }
   function makeArcade(next){
     const layout=arcadePlan(next),key=JSON.stringify(layout);
-    if(key===arcadeKey)return false;
+    if(key===arcadeKey){arcade.art.refresh();return false;}
     if(arcade){
       if(looking?.door || (zone==="lobby" && below(camera.position)))cancelApproach();
       floorTargets=floorTargets.filter(m=>!arcade.floors.includes(m));
@@ -1063,12 +1061,19 @@ export function createLobby(host, doors, onEnter, options = {}) {
       dust=atriumDust(T,scene);
       if(quality)listen(quality,"change",()=>{adjustedAt=-Infinity;invalidate();});
     }
-    unsubscribeLight=subscribeDaylight(sample=>{
+    let dusk=options.forestDusk;
+    const applyDaylight=sample=>{
+      const time=new Date();
+      if(dusk){
+        time.setHours(18,55,0,0);
+        restoreDaylight=()=>{dusk=false;restoreDaylight=null;applyDaylight(localDaylight());};
+        sample=localDaylight(time,{...sample,rain:0,snow:0,mist:0,cloud:.14,weather:"晴朗"});
+      }
       dayStrength=(1-sample.night)*Math.min(sample.sunPower,1);
       dust?.light(sample);
       daylight.update(sample);
       sunFrom.fromArray(sample.direction);
-      sunTo.fromArray(localDaylight(new Date(Date.now()+60000),sample).direction);
+      sunTo.fromArray(localDaylight(new Date(+time+60000),sample).direction);
       solarTick=-1;
       interior.setDaylight(sample);
       grounds.setDaylight(sample);
@@ -1079,7 +1084,8 @@ export function createLobby(host, doors, onEnter, options = {}) {
       scene.background.setHex(sample.sky);
       host.dataset.daylightPhase=sample.phase;
       invalidate();
-    });
+    };
+    unsubscribeLight=subscribeDaylight(applyDaylight);
     updateOcclusion();
     host.append(canvas);
     let earlyInput;
@@ -1151,11 +1157,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     throw error;
   }
   return { dispose,setWorks,editView,setDoors,setPaused,upperGallery,landInArcade,
-    openLeaf(t){
-      if(doorBlend==null || !arcade?.openDoor || lower.doors[doorBlend]?.cinema || disposed)return;
-      arcade.openDoor(doorBlend,t);
-      renderer.render(scene,camera);
-    },enterDoor:enter,enterMuseum,exitMuseum,home,setEyeLevel,setViewAngles,
+    enterDoor:enter,enterMuseum,exitMuseum,home,setEyeLevel,setViewAngles,
     leaveStereo(){return approachStereo(true);},
     stepView(distance){if(!paused && !disposed && Number.isFinite(distance)){cancelApproach();moveOrTurn(0,distance,1,false);}},
     get eyeLevel(){return {value:localEye(),min:.18,max:eyeLimit(camera.position),pitch:T.MathUtils.radToDeg(camera.rotation.x),pitchLimit:65};} };

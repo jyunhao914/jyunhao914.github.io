@@ -1,11 +1,12 @@
 import {lowerStairs} from "./lower-stairs.js?v=walk120";
-import {buildArcade} from "./exhibition-arcade.js?v=lighting121";
+import {buildAuditorium} from "./auditorium.js?v=walk120";
+import {buildArcade} from "./exhibition-arcade.js?v=owl127";
 import * as T from "./vendor/three.module.js";
 import {passageWidth,passageHeight,passageLength} from "./gallery-passage.js?v=walk120";
 import {planter} from "./interior-planting.js?v=walk120";
 
 // A shallow sound lock between the gallery and the shared underground arcade.
-// Use room-local coordinates throughout. The doors retract behind the lining.
+// The view back into the arcade stays open at every distance.
 export function buildVestibule(scene,passage,texture,textures){
   const half=passageWidth/2,h=passageHeight,d=passageLength;
   const root=new T.Group();
@@ -20,7 +21,7 @@ export function buildVestibule(scene,passage,texture,textures){
     map:texture("mount/walnut-color.webp",true),normalMap:texture("mount/walnut-normal.webp"),normalScale:new T.Vector2(.17,.17)});
   const limestone=new T.MeshStandardMaterial({color:0x9e998e,roughness:.71,map:texture("stone-color.webp",true)});
   const paving=new T.MeshStandardMaterial({color:0x7d766f,roughness:.49,map:limestone.map});
-  const barriers=[],screens=[],opening={value:0};
+  const barriers=[],screens=[];
   function block(material,w,height,length,x,y,z,parent=root){
     const geom=new T.BoxGeometry(w,height,length);
     const {position:p,normal:n,uv}=geom.attributes;
@@ -36,10 +37,9 @@ export function buildVestibule(scene,passage,texture,textures){
   }
   for(const mat of [limestone,walnut,bronze,paving]){
     mat.onBeforeCompile=shader=>{
-      shader.uniforms.opening=opening;
       shader.vertexShader="varying vec3 vHall;\n"+shader.vertexShader.replace("#include <begin_vertex>",
         "#include <begin_vertex>\nvHall=(modelMatrix*vec4(position,1.)).xyz;");
-      shader.fragmentShader="varying vec3 vHall; uniform float opening;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",`
+      shader.fragmentShader="varying vec3 vHall;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",`
         #include <lights_fragment_end>
         vec3 hall=vHall-vec3(${passage.x.toFixed(4)},0.,${root.position.z.toFixed(4)});
         float edge=abs(1.10-abs(hall.x)),head=abs(2.55-hall.y);
@@ -49,10 +49,10 @@ export function buildVestibule(scene,passage,texture,textures){
         float pool=exp(-.76*abs(hall.x)-.54*head);
         vec3 warmth=vec3(1.,.89,.77)*(.16+1.06*cove+.71*pool+.29*exp(-2.*roomEnd));
         // The opening admits light from the arcade. Widen the penumbra
-        // with distance from the moving bronze edges on the threshold.
+        // with distance from the bronze reveals.
         float throwDistance=abs(1.60-roomEnd);
         float radius=.018+throwDistance*.27;
-        float slit=opening*(1.-smoothstep(-radius,radius,abs(hall.x)-opening*1.02));
+        float slit=1.-smoothstep(-radius,radius,abs(hall.x)-1.02);
         warmth+=vec3(.79,.68,.53)*slit*exp(-.92*throwDistance);
         reflectedLight.indirectDiffuse+=warmth*diffuseColor.rgb;
         reflectedLight.indirectDiffuse*=baseAO;
@@ -64,7 +64,6 @@ export function buildVestibule(scene,passage,texture,textures){
   const floor=block(paving,2*half,.08,d,0,-.04,-d/2);
   floor.name="gallery-passage-floor";floor.receiveShadow=true;
   for(const z of [.008,-d+.06,-d+.085])block(bronze,2*half,.004,.011,0,.002,z);
-  const leaves=[];
   for(const k of [-1,1]){
     barriers.push(block(limestone,.11,h,d-.04,k*(half+.055),h/2,-d/2-.01));
     barriers.push(block(dark,.15,h+.145,.051,k*(half+.065),(h+.145)/2,.082));
@@ -73,10 +72,6 @@ export function buildVestibule(scene,passage,texture,textures){
     block(bronze,.026,.087,d,k*(half-.012),.043,-d/2);
     block(lamp,.024,.012,d-.17,k*(half-.093),h-.009,-d/2);
     block(dark,.082,h,.085,k*(half-.04),h/2,-d+.075);
-    const leaf=new T.Group();leaf.name="gallery-return-leaf";root.add(leaf);leaves.push(leaf);
-    block(bronze,half-.004,h-.02,.062,k*half/2,h/2,-d,leaf).castShadow=true;
-    block(walnut,half-.08,h-.1,.013,k*half/2,h/2,-d+.037,leaf);
-    block(lamp,.015,h-.102,.005,k*.048,h/2,-d+.047,leaf);
   }
   barriers.push(block(dark,2*half+.28,.15,.14,0,h+.075,.038));
   block(bronze,2*half+.06,.028,.017,0,h+.014,.114);
@@ -99,20 +94,22 @@ export function buildVestibule(scene,passage,texture,textures){
   sign.position.set(0,h-.013,.145);sign.name="gallery-return-sign";root.add(sign);
   block(bronze,1.16,.318,.063,0,h-.013,.108);
   screens.push(sign);
-  // Even when open the whole threshold is a target. The real jambs and
+  // The full open threshold is a target. The real jambs and
   // room partitions occlude it so an oblique tap never crosses a solid wall.
   const gate=block(dark,half*2,h-.15,.009,0,(h-.15)/2,-d+.056);
   gate.visible=false;gate.name="gallery-return-door";screens.push(gate);
-  // Register the same arcade plan against this threshold. Look through
-  // the leaves and the facing hall, stair and terminating wall all align.
+  // Register the facing hall and stair against the same threshold as the lobby.
   const plan=passage.arcade.plan,requested=passage.arcade.door;
   const opposite=new T.Group();root.add(opposite);
   const door=plan?.doors.find(a=>a===requested || (a.showId===requested?.showId && a.room===requested?.room));
-  let arcade;
+  let arcade,cinema;
   if(door){
     opposite.rotation.y=-door.side*Math.PI/2;
     opposite.position.set(door.side*door.z,-plan.y,-d-door.side*door.x);
     arcade=buildArcade(T,opposite,plan,null,door);
+    arcade.art.update(door.z,passage.arcade.preparedRoom);
+    const film=plan.doors.find(d=>d.cinema);
+    if(film && film!==door)cinema=buildAuditorium(T,arcade.group,film);
     if(door.side<0)stairView(block,opposite,limestone,paving,bronze,walnut,lamp);
     else block(limestone,.16,3.17,3.01,plan.right+.13,plan.y+1.52,lowerStairs.z,opposite);
   }else{
@@ -125,14 +122,7 @@ export function buildVestibule(scene,passage,texture,textures){
       block(limestone,5,3.45,.12,k*(half+2.5),1.72,-d-.107,opposite);
     }
   }
-  opposite.visible=false;
-  let value=0;
-  return {screens,barriers,floor,dispose(){arcade?.dispose();},update(t){
-    if(t===value)return;
-    value=opening.value=t;opposite.visible=t>0;
-    for(const [j,leaf] of leaves.entries())leaf.position.x=(j?1:-1)*(half-.07)*t;
-    return true;
-  }};
+  return {screens,barriers,floor,dispose(){cinema?.dispose();arcade?.dispose();}};
 }
 
 // Two flights are visible from below. The second flight disappears behind

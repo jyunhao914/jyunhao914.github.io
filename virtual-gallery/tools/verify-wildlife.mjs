@@ -27,6 +27,9 @@ try{
       if(r.getRenderTarget()||r.domElement.parentElement?.id!=="lobbyStage")return;
       const group=s.getObjectByName("garden-wildlife");
       if(!group)return;
+      const lights=s.getObjectByName("fireflies");
+      const {clock,strength}=lights.material.uniforms;
+      window.flashes={visible:lights.visible,time:clock.value,strength:strength.value};
       window.gardenCamera=c;
       const rect=r.domElement.getBoundingClientRect();
       window.gardenActors=group.children.map(animal=>{
@@ -46,8 +49,8 @@ try{
     };
   },base);
   const visit=async(view="")=>{
-    await page.goto(base+"?entry=grounds&v=grove126"+view,{waitUntil:"domcontentloaded"});
-    await page.waitForFunction(()=>window.gardenActors?.length===4&&!document.querySelector(".garden-opening"));
+    await page.goto(base+"?entry=grounds&v=owl127"+view,{waitUntil:"domcontentloaded"});
+    await page.waitForFunction(()=>window.gardenActors?.length===3&&!document.querySelector(".garden-opening"));
   };
   const read=()=>page.evaluate(()=>window.gardenActors);
   const shot=async tag=>{
@@ -58,7 +61,8 @@ try{
     console.log(engine,"select",name,x,y);
     assert(await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.tagName==="CANVAS",{x,y}));
     if(mobile)await page.touchscreen.tap(x,y);else await page.mouse.click(x,y);
-    await page.waitForFunction(i=>window.gardenActors[i].dist<1.92&&window.gardenEye[3]<-.32,i);
+    await page.waitForFunction(i=>i===2 ? window.gardenActors[i].dist<1.32 && window.gardenEye[3]>0 :
+      window.gardenActors[i].dist<1.92 && window.gardenEye[3]<-.32,i);
     await page.waitForTimeout(350);
     const target=(await read())[i],{width,height}=page.viewportSize();
     assert(target.dist>1.18 && target.dist<1.95);
@@ -67,23 +71,26 @@ try{
   };
   await visit();
   const before=await read();
-  assert.deepEqual(before.map(a=>a.name),["garden-tabby-ginger","garden-tabby-silver","臺灣獼猴","臺灣獼猴幼猴"]);
+  assert.deepEqual(before.map(a=>a.name),["garden-tabby-ginger","garden-tabby-silver","領角鴞"]);
   await page.waitForFunction(old=>Math.abs(window.gardenActors[0].xyz[2]-old)>.08,before[0].xyz[2]);
   const moved=await read();
-  for(const i of [2,3])assert.notDeepEqual(moved[i].joints,before[i].joints);
+  assert.notDeepEqual(moved[2].joints,before[2].joints);
   await shot("entrance");
   await tap(0);
   await shot("ginger");
   await visit("&view=grove");
-  const family=(await read()).slice(2);
-  for(const {xyz:[x,y,z],dist} of family){
-    assert(x>9 && x<10 && z>25.7 && z<26.4 && y<.25 && dist<3 && dist>2);
-  }
+  const {xyz:[ox,oy,oz],dist}=(await read())[2];
+  assert(ox>9 && ox<10 && oz>25.7 && oz<26.4 && oy>1.6 && oy<2 && dist<3 && dist>2);
+  assert.equal(await page.evaluate(()=>window.flashes.visible),false,"no daytime glow");
   await page.waitForFunction(()=>getComputedStyle(document.querySelector("#lobbyStage canvas")).opacity==="1");
   assert.equal(await page.locator("#visitorGuide").isVisible(),false);
   await shot("grove");
   await tap(2);
-  await shot("macaques");
+  await shot("owl");
+  await visit("&view=grove&light=dusk");
+  await page.waitForFunction(()=>window.flashes.visible && window.flashes.strength>.8);
+  await page.waitForFunction(t=>window.flashes.time>t+.2,await page.evaluate(()=>window.flashes.time));
+  await shot("fireflies");
   if(!mobile){
     const yaw=await page.evaluate(()=>window.gardenEye[4]);
     await page.mouse.move(540,340);await page.mouse.down();await page.mouse.move(650,310,{steps:4});await page.mouse.up();
@@ -107,11 +114,12 @@ try{
   assert(Math.abs(x-18)<1.05 && Math.abs(z+21.1)<3.55);
   await shot("silver");
   await page.emulateMedia({reducedMotion:"reduce"});
-  await visit("&view=grove");
+  await visit("&view=grove&light=dusk");
   const still=await read();
   await page.waitForTimeout(440);
   assert.deepEqual((await read()).map(a=>a.joints),still.map(a=>a.joints));
-  await tap(3);
+  assert(await page.evaluate(()=>window.flashes.visible && window.flashes.time===0));
+  await tap(2);
   assert.deepEqual(errors,[]);
-  console.log("PASS",engine,"animal movement, tap to approach, lobby, reduced motion");
+  console.log("PASS",engine,"cats, perched owl, dusk fireflies, tap to approach, lobby, reduced motion");
 }finally{await browser.close();}
