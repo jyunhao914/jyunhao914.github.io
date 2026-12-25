@@ -1,17 +1,24 @@
-import {ridgeLife,ridgeShade} from "./ridge-life.js?v=ridge132";
-import {gardenWildlife} from "./garden-wildlife.js?v=ridge132";
+import {gardenOrchard} from "./garden-orchard.js?v=herds133";
+import {gardenFlock} from "./garden-flock.js?v=herds133";
+import {gardenDeer} from "./garden-deer.js?v=herds133";
+import {gardenInsects} from "./garden-insects.js?v=herds133";
+import {blossomTrees} from "./garden-blossom.js?v=herds133";
+import {openPark,lakeRadius} from "./garden-districts.js?v=herds133";
+import {buildWings} from "./garden-wings.js?v=herds133";
+import {ridgeLife,ridgeShade} from "./ridge-life.js?v=herds133";
+import {gardenWildlife} from "./garden-wildlife.js?v=herds133";
 import {waterResponse} from "./water-response.js?v=pace122";
 import {gardenOcclusion} from "./garden-occlusion.js?v=ridge132";
 import {buildEnvelope} from "./pavilion-envelope.js?v=lighting121";
 import {gardenCourts} from "./garden-courts.js?v=stone124";
 import {runningWater} from "./water-features.js?v=pace122";
-import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=ridge132";
-import {buildGrove} from "./grove.js?v=ridge132";
-import {meadow,groundCover} from "./living-lawn.js?v=habitat131";
-import {buildSculptures} from "./sculpture-garden.js?v=ridge132";
+import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=herds133";
+import {buildGrove} from "./grove.js?v=herds133";
+import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=herds133";
+import {buildSculptures} from "./sculpture-garden.js?v=herds133";
 import {gardenDoors} from "./entrance-doors.js?v=threshold130";
-import {parkTrees,parkBirds} from "./park-life.js?v=ridge132";
-import {plantBanks} from "./forecourt.js?v=ridge132";
+import {parkTrees,parkBirds} from "./park-life.js?v=herds133";
+import {plantBanks} from "./forecourt.js?v=herds133";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
 import {waterMaterial} from "./museum-water.js?v=pace122";
@@ -104,7 +111,12 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
           float pour=.013*sin(floor(grainUV.y/1.54)*15.8+2.);
           diffuseColor.rgb=vec3(.59,.57,.50)*(.69+.38*smoothstep(.10,.66,mineral)+pour-.34*hole-.13*(1.-smoothstep(.002,.010,castJoint)));`);
       }
-      if(m===lawn)groundCover(s,woodland,d,courts.footing);
+      if(m===lawn){
+        groundCover(s,woodland,d,courts.footing);
+        s.uniforms.ridgeBodies={value:prehistoric.contacts};
+        s.defines.RIDGE_COUNT=prehistoric.contacts.length;
+        s.fragmentShader="uniform vec4 ridgeBodies[RIDGE_COUNT];\n"+s.fragmentShader;
+      }
       const wetStone=m===pale || m===concrete || m===ashlar;
       s.fragmentShader=(wetStone?gardenShader+waterResponse:gardenUniformGLSL)+"varying vec3 groundPoint;uniform sampler2D leafLight,gardenSurroundings,parkShadows;\n"+s.fragmentShader.replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
         vec3 p=groundPoint-vec3(0.,0.,${d.toFixed(3)});
@@ -407,6 +419,10 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   const perch=buildGrove(T,root,{materials,textures,daylight,parkShadows,barrier,ground,trees});
   const gardenLife=buildSculptures(T,root,{materials,textures,daylight,barrier,ground,trees});
   barrier(perch.x,perch.z,.46,.38);
+  const kit={materials,textures,ground,barriers,barrier,daylight};
+  const sports=buildWings(T,root,{...kit,block,ashlar,pale,timber,dark,bronze,lampLens,material,lamps,surroundings});
+  const orchard=gardenOrchard(T,root,kit);
+  const blossoms=blossomTrees(T,root,kit);
   const beds=plantBanks(T,root,materials,daylight,ground,trees,parkShadows,textures,barriers);
   const shadows=gardenShade(T,barriers,trees,lamps,beds);
   parkShadows.value=shadows.tex;textures.push(shadows.tex);
@@ -434,12 +450,16 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   const lightField=gardenOcclusion(T,renderer,root,daylight,grass);
   const moveMeadow=meadow(T,root,{materials,textures,daylight,parkShadows,canopy,
     pathCenter,pathWidth,barriers,turf,lightField,slabs:floors.find(o=>o.material===courts.slabs)?.geometry});
-  const prehistoric=ridgeLife(T,root,materials,daylight,lightField);
-  const wildlife=gardenWildlife(T,root,{materials,textures,pathCenter,lightField,perch,
+  const prehistoric=ridgeLife(T,root,materials,daylight,lightField,lawnSurface(turf));
+  const insects=gardenInsects(T,root,kit);
+  const flock=gardenFlock(T,root,{...kit,lightField});
+  const deer=gardenDeer(T,root,{...kit,lightField});
+  const wildlife=gardenWildlife(T,root,{materials,textures,pathCenter,lightField,perch,canWalk,heightAt,
     night:daylight.uniforms.gardenNight,ambient:daylight.uniforms.gardenAmbient});
   function canWalk(x,worldZ,radius=.16) {
     const z=worldZ-d;
-    if(Math.abs(x)>26 || z< -63 || z>27 || inStream(x,z,radius))return false;
+    if(!openPark(x,z) || inStream(x,z,radius) ||
+      (x>28 && lakeRadius(x,z)<1.07+radius*.16 && !(x<33.88 && Math.abs(z+2)<1.5)))return false;
     return !barriers.some(box=>{
       const dx=Math.max(0,Math.abs(x-box.x)-box.width*.5);
       const dz=Math.max(0,Math.abs(z-box.z)-box.depth*.5);
@@ -453,13 +473,20 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
     if(z>0 && Math.abs(x-pathCenter(z))<pathWidth(z)*.5)return 0;
     return Math.max(0,ground(x,z));
   }
-  return {root,shell,prehistoric,get opening(){return entrance.opening;},hits:[hit,...wildlife.hits],wildlife,floors,canWalk,heightAt,precipitation,birds,reflection,frame(position,now,reduced,frustum,north){
+  return {root,shell,prehistoric,get opening(){return entrance.opening;},sports,hits:[hit,...wildlife.hits,...sports],wildlife,floors,canWalk,heightAt,precipitation,birds,reflection,frame(position,now,reduced,frustum,north,visitorYaw,onFoot,chosenAnimal){
     const delta=Math.min(120,Math.max(0,(now-(wetTime??now))/1000));wetTime=now;
     const dry=targetMoisture<moisture.value;
     moisture.value+=(targetMoisture-moisture.value)*(1-Math.exp(-delta/(dry?52:3.2)));
     const moving=gardenLife?.(position,now,reduced);
     moveMeadow(position);
-    wildlife.frame(position,now,reduced);
+    if(root.visible){
+      orchard(position,now,reduced);
+      blossoms(position,now,reduced,frustum);
+      insects(position,now,reduced,frustum);
+      flock(position,now,reduced,frustum);
+      deer(position,now,reduced,frustum);
+    }
+    wildlife.frame(position,now,reduced,visitorYaw,onFoot,chosenAnimal);
     const onRidge=prehistoric.frame(now,reduced,frustum);
     const relit=lightField?.frame(position,now,reduced,north);
     return entrance.frame(position,d,now,reduced) || moving || relit || onRidge;

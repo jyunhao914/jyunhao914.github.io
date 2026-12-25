@@ -1,3 +1,4 @@
+import {districtPath,lakeRadius} from "./garden-districts.js?v=herds133";
 // The cut lawn, wooded banks and stream bed share one surface. Vary the
 // undergrowth at plot, patch and blade scales to avoid repeating sod squares.
 export function groundCover(shader,woodland,depth,footing){
@@ -165,7 +166,7 @@ function grassMaterial(T,atlas,daylight,parkShadows,canopy,reach){
 
 // Interpolate the actual two triangles of each lawn cell. The procedural
 // soil height between vertices can differ by several centimetres on slopes.
-function lawnSurface(turf){
+export function lawnSurface(turf){
   const {widthSegments:n,heightSegments:m}=turf.parameters;
   const point=turf.attributes.position,stride=n+1;
   function interval(v,axis){
@@ -356,6 +357,7 @@ export function meadow(T,root,{materials,textures,daylight,parkShadows,canopy,pa
     const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
     for(let a=0;a<rows;a++)for(let b=0;b<rows;b++){
       const x=minX+(a+rand())/density,z=minZ+(b+rand())/density;
+      if(districtPath(x,z) || x>30 && lakeRadius(x,z)<1.06)continue;
       const curve=Math.hypot(Math.max(0,Math.abs(x)-15),Math.max(0,z-14.5,-52-z));
       const border=Math.min(Math.abs(curve-3)-1.29,z>0?Math.abs(x-pathCenter(z))-pathWidth(z)*.5:100);
       // Keep turf off the entrance apron, including its edge lights.

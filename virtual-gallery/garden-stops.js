@@ -1,0 +1,19 @@
+// Landing points on the paths. The smaller wildlife also has a close
+// camera position independent of the visitor's normal eye height.
+export const gardenStops=[
+  ["sports","運動中心",[-17.89,2.06,-4.4],[-27,2.7,-7]],
+  ["glasshouse","室內花園",[-26.64,1.57,-36],[-38,1.18,-36]],
+  ["flowers","戶外花園",[30,1.68,-24.47],[38,.8,-24.5]],
+  ["cherry","櫻花步道",[22,1.54,6.12],[36,2.21,6]],
+  ["cypress","落羽松水池",[36.5,1.6,3.24],[40,1.63,-4.2]],
+  ["plum","梅花園",[31,1.53,-33],[38,1.77,-33]],
+  ["gold","黃花風鈴木步道",[22,1.58,-46],[33,2.13,-46]],
+  ["orchard","果園",[69,1.57,3.28],[65.55,1.53,1]],
+  ["deer","梅花鹿",[36.25,1.4,-9.38],[38,.9,-14]],
+  ["doves","鴿舍與麻雀",[3.7,1.38,18.7],[1.6,1.23,15.15]],
+  ["eagle","鷹",[0,20,11],[0,18,7]],
+  ["butterfly","蝴蝶",[-.45,1.38,8.64],[1.04,.87,8.2]],
+  ["dragonfly","蜻蜓",[18.81,1.52,-26.4],[20.86,.87,-26.25]],
+  ["beetles","獨角仙與鍬形蟲",[17.10,1.36,-26.45],[16.79,1.09,-26.56]]
+];
+export const isGardenView=id=>["ridge","forecourt"].includes(id) || gardenStops.some(([key])=>key===id);

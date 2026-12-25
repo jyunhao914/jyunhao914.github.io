@@ -768,20 +768,22 @@ export function makeCat(T, { materials, textures, coat }) {
         weights[i] = ramp((225 - y) / 195);
         weights[i + 1] = ramp((y - 29) / 74) * ramp((249 - y) / 105);
       }
-      const offset = (side === 1 ? 0.5 : 0) + (fore ? 0.21 : 0);
       const paw = new T.Vector3();
       paws.push(paw);
-      legs.push((phase, walking, bob) => {
+      legs.push((phase, walking, bob, trot, stride, lean) => {
+        // Bring the diagonal pairs into sync as the walk becomes a trot.
+        const offset = (side === 1 ? 0.5 : 0) + (fore ? 0.21 + 0.29 * trot : 0);
         const q = (phase + offset) % 1,
-          swing = clamp((q - 0.56) / 0.44);
+          stance = 0.56 - 0.13 * trot,
+          swing = clamp((q - stance) / (1 - stance));
         const lift = sin(swing * PI) ** 2 * walking;
-        const reach = (q < 0.56 ? 0.28 - q : 0.56 * ramp(swing) - 0.28) * 402 * walking;
+        const reach = (q < stance ? 0.5 * stance - q : stance * (ramp(swing) - 0.5)) * stride * walking;
         const bend = lift * (fore ? -15 : 24);
-        const rise = lift * (fore ? 33 : 31);
+        const rise = lift * ((fore ? 33 : 31) + 17 * trot);
         const tilt = (fore ? 1 : 0.54) * lift * (0.23 + 0.46 * cos(swing * PI));
         const shift = -side * (fore ? 7 : 5) * walking;
         const idle = (1 - walking) * side * (fore ? 17 : -19);
-        const balance = fore ? spine[0] * 5 : spine[1] * 6;
+        const balance = (fore ? spine[0] * 5 : spine[1] * 6) + lean;
         paw.set(m.position.x + shift, rise, m.position.z + reach + 15 + idle).multiplyScalar(0.001);
         for (let i = 1; i < raw.length; i += 3) {
           const ankle = weights[i - 1],
@@ -826,7 +828,7 @@ export function makeCat(T, { materials, textures, coat }) {
     original = pos.array.slice();
   pos.setUsage(T.DynamicDrawUsage);
   geometry.boundingSphere = new T.Sphere(new T.Vector3(), 430);
-  function wag(time, walking, attention) {
+  function wag(time, walking, attention, greeting) {
     let x = 0,
       y = 0,
       z = 0;
@@ -834,16 +836,22 @@ export function makeCat(T, { materials, textures, coat }) {
     tail.position.x = spine[1] * 6;
     for (let i = 0; i <= segments; i++) {
       const t = i / segments;
-      const pitch =
+      let pitch =
         0.26 +
         curl * 0.63 +
         ramp(t * 3.7) * (0.88 * curl - 0.76) +
         0.17 * sin(time * 1.55 - t * 4.6) +
         ramp((t - 0.55) * 2.22) * (1.36 + 0.36 * sin(time * 1.1));
-      const yaw =
+      let yaw =
         t * (.52 * sin(time * 1.05 - t * 2.55) + 0.27 * sin(time * 2.52 - t * 5)) +
         0.09 * sin(time * 1.33 - t * 0.7)
         + .42 * ramp((t-.66)/.34) * ramp(1-abs(time%6.4-2.8)/.81) * sin(time*9.21 - 3*t);
+      // An upright greeting with a loose, slightly quivering hook at the tip.
+      const tip = ramp((t - .72) / .28);
+      pitch += greeting * (1.17 + .38 * ramp(t * 3.5) + .074 * sin(time * 2.1 - t * 4)
+        + tip * (1.21 + .16 * sin(time * 3.8)) - pitch);
+      yaw += greeting * (.17 * sin(time * 1.53 - t * 2.36)
+        + tip * (.39 * sin(time * 2.51) + .07 * sin(time * 12.6)) - yaw);
       const a = cos(pitch),
         b = sin(pitch),
         c = cos(yaw),
@@ -864,32 +872,45 @@ export function makeCat(T, { materials, textures, coat }) {
     geometry.computeVertexNormals();
   }
 
-  let resting = false;
-  function pose(time, distance, speed, interest, still, lookUp = 0, vocal = 0) {
-    const t = still ? 0 : time,
-      phase = distance / 0.402;
+  let resting = false, phase = 0, lastDistance = 0;
+  function pose(time, distance, speed, interest, still, lookUp = 0, vocal = 0, affection = 0) {
+    const t = still ? 0 : time;
     const walking = still ? 0 : ramp(speed / 0.28);
+    const trot = still ? 0 : ramp((speed - .68) / .94);
+    const stride = 402 + 213 * trot;
+    // Integrate travelled distance so a change of stride never resets the legs.
+    phase = (phase + 1000 * max(0, distance - lastDistance) / stride) % 1;
+    lastDistance = distance;
     const step = phase * tau;
-    const bob = walking * 3.2 * sin(2 * step) + 0.9 * sin(2.7 * t);
+    const bob = walking * (3.2 + 4.2 * trot) * sin(2 * step - trot * 1.35) + 0.9 * sin(2.7 * t);
     const attention = clamp(abs(interest) + abs(lookUp) * 2);
     const voice = still ? 0 : clamp(vocal);
+    const greeting = still ? 0 : clamp(affection);
+    const beat = (t + (ginger ? .46 : 2.8) + .23 * sin(t * .67)) % 5.8;
+    const settle = greeting * (1 - .70 * walking);
+    // Close the eyes as the cheek presses toward the visitor. Roll the
+    // shoulder after the head, then release and re-establish eye contact.
+    const rub = settle * ramp(1 - abs(beat - 2.26) / 1.24);
+    const shoulder = settle * ramp(1 - abs(beat - 2.61) / 1.32);
+    const side = Math.tanh(interest * 3.6 + .56 * sin(.74 * t));
+    const lean = side * shoulder * 21;
     spine[0] = walking * cos(step + 1.31);
     spine[1] = walking * cos(step);
     spine[2] = sin(t * 2.8);
     jaw[0] = voice;
     vocalMouth.visible = voice > 0.016;
     mouthPosition[0] = voice;
-    body.position.y = bob;
-    body.rotation.z = .016 * sin(t * 1.2) + .011 * spine[0];
+    body.position.set(lean * .55, bob, 0);
+    body.rotation.z = .016 * sin(t * 1.2) + .011 * spine[0] - lean * .002;
     face.position.set(
-      3 * walking * sin(step),
-      309 - 13 * walking - bob * 0.68 + 3.2 * sin(t * 1.83) + attention * 5,
-      214 + walking * 8,
+      3 * walking * sin(step) + side * (rub * 26 + 7 * settle),
+      309 - 13 * walking - bob * 0.68 + 3.2 * sin(t * 1.83) + attention * 5 + 7 * settle - 19 * shoulder,
+      214 + walking * 8 + rub * 16 - shoulder * 8,
     );
     face.rotation.set(
-      -0.014 + 0.051 * sin(t * 1.88) + 0.086 * walking - lookUp * 0.98 - voice * 0.068,
-      interest * 0.83 + .12 * sin(t * 1.03) * (1 - attention * 0.75),
-      0.029 * sin(t * 1.54) - .061 * interest + .064 * ramp(1-abs((t%11)-6.9)/.91),
+      -0.014 + 0.051 * sin(t * 1.88) + 0.086 * walking - lookUp * (.98 + .23 * settle) - voice * .068 + .29 * shoulder,
+      interest * (.83 + .16 * settle) + .12 * sin(t * 1.03) * (1 - attention * 0.75) - .42 * side * rub,
+      .029 * sin(t * 1.54) - .061 * interest + .064 * ramp(1-abs((t%11)-6.9)/.91) - side * (.39 * rub + .092 * settle),
       "YXZ",
     );
     for (const [i, ear] of ears.entries()) {
@@ -898,16 +919,17 @@ export function makeCat(T, { materials, textures, coat }) {
       const side = i * 2 - 1;
       ear.rotation.y = 0.088 * side + 0.06 * sin(t * 1.4 + i) - interest * 0.36 + 0.61 * side * twitch;
       ear.rotation.x = -0.055 + 0.064 * sin(t * 2.1 + i) + lookUp * 0.35 - 0.18 * twitch;
-      ear.rotation.z = -side * (0.097 + 0.048 * sin(t * 1.16 + i) + 0.23 * twitch);
+      ear.rotation.z = -side * (0.097 + 0.048 * sin(t * 1.16 + i) + 0.23 * twitch + .16 * rub);
     }
     const blink = (t + (ginger ? 1 : 2) + .31 * sin(.91 * t)) % 5.19;
     const squint = ramp(1 - abs(blink - 3.42) / .68);
     const lid = ramp(1 - abs(blink - .19) / (blink < .19 ? .12 : .21));
-    eyes.scale.y = (1 - .94 * lid) * (1 - .16 * squint - .076 * voice);
+    const slowBlink = settle * ramp(1 - abs(beat - 2.24) / (beat < 2.24 ? .81 : 1.13));
+    eyes.scale.y = (1 - .94 * max(lid, slowBlink)) * (1 - .16 * squint - .076 * voice - .10 * settle);
     if (still && resting) return;
     resting = still;
-    for (const animate of legs) animate(phase, walking, bob);
-    wag(t, walking, attention);
+    for (const animate of legs) animate(phase, walking, bob, trot, stride, lean);
+    wag(t, walking, attention, greeting);
   }
   pose(0, 0, 0, 0, true);
   return { root, pose, paws };

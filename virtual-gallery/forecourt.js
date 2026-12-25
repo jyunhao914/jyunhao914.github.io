@@ -1,6 +1,7 @@
-import {herd,ridge} from "./ridge-habitat.js?v=ridge132";
+import {districtPath,district} from "./garden-districts.js?v=herds133";
+import {herd,ridge} from "./ridge-habitat.js?v=herds133";
 import {shrubSway} from "./garden-occlusion.js?v=ridge132";
-import {stream} from "./perimeter-garden.js?v=ridge132";
+import {stream} from "./perimeter-garden.js?v=herds133";
 
 // Nine linear-intensity masks for the finest details on the stems. Each is
 // draped over a curved shoot, rooted in the garden, never facing the camera.
@@ -332,6 +333,7 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
       const t=2*(i+rand())/n-1,f=sqrt(1-t*t);
       const u=t*long,v=(.39*sin(t*4+angle)+(rand()-.5)*1.3*f)*short;
       const cx=x+(along?v:u),cz=z+(along?u:v);
+      if(districtPath(cx,cz)||district(cx,cz)>0 && (cx< -23||cx>28.5))continue;
       const height=h*(.5+.51*f)*(.75+.42*rand());
       shrub(cx,cz,height,rand()<.8?shade:(shade+1)%shrubs.length,far);
       if(far)continue;
@@ -526,20 +528,48 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
   }
   // On the far slope, deep banks of ferns break up the contours. Keep
   // low growth in the foreground so it never covers a face or tail.
-  const sites=[ridge,...herd];
+  const routes=[ridge,...herd].map(site=>{
+    const path=new T.CatmullRomCurve3(site.trail.map(([x,z])=>new T.Vector3(x,0,z)),true);
+    return {site,path,points:path.getSpacedPoints(Math.ceil(path.getLength()))};
+  });
+  function vergeHeight(x,z){
+    let nearest=16;
+    for(const {points} of routes)for(const p of points){
+      nearest=Math.min(nearest,(p.x-x)**2+(p.z-z)**2);
+    }
+    return .13+.87*T.MathUtils.smoothstep(sqrt(nearest),.75,3.1);
+  }
   seed=913225;
   for(let k=0;k<136;k++){
-    const cx=rand()*68-34,cz=-65-rand()*28;
+    const cx=rand()*72-36,cz=-65-rand()*39;
     const scale=.5+1.05*rand(),shade=Math.floor(rand()*shrubs.length);
     const tilt=turn*rand();
     for(let i=0;i<(mobile?7:11);i++){
       const a=rand()*turn,b=rand()*2.64,u=b*cos(a),v=b*sin(a)*.54;
       const x=cx+cos(tilt)*u-sin(tilt)*v,z=cz+sin(tilt)*u+cos(tilt)*v;
-      const edge=Math.min(...sites.map(s=>Math.hypot(Math.max(0,Math.abs(x-s.x)-s.length*.42),z-s.z)));
-      const height=scale*(1.18-.28*b)*T.MathUtils.smoothstep(edge,.74,3.38);
+      const height=scale*(1.18-.28*b)*vergeHeight(x,z);
       if(height<.16)continue;
       if(i<3)shrub(x,z,height,shade,true);
       else tuft(x,z,height*(.52+.49*rand()),rand()<.75?3:4);
+    }
+  }
+  // Feed at the outer edge of each drift. Both stops use the same
+  // arc-length parameter and muzzle reach as the moving grazers.
+  for(const {site,path} of routes){
+    if(!site.reach||site===ridge)continue;
+    for(const stop of [0,.5]){
+      const facing=path.getTangentAt(stop),base=path.getPointAt(stop);
+      const food=base.clone().addScaledVector(facing,site.reach);
+      const rise=ground(base.x,base.z)-ground(food.x,food.z);
+      const size=T.MathUtils.clamp(.64+rise+.12*(site.height-3),.43,1.15);
+      tuft(food.x,food.z,size,3);
+      const drift=rand()*turn;
+      for(let i=0;i<(mobile?11:17);i++){
+        const a=drift+2.4*i,r=rand()**.76;
+        const along=.33+cos(a)*r*.93,side=sin(a)*r*1.66;
+        const x=food.x+along*facing.x-side*facing.z,z=food.z+along*facing.z+side*facing.x;
+        tuft(x,z,size*(1-.56*r)*(.65+.56*rand()),i%4?3:4);
+      }
     }
   }
   for(const p of plots.values()){

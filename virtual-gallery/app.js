@@ -1,9 +1,10 @@
+import {isGardenView} from "./garden-stops.js?v=herds133";
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
 import {experience} from "./experience.js?v=ridge132";
 import {lobbyId} from "./lobby-walls.js?v=owl127";
 import {relatedSections,wing} from "./sections.js?v=studio85";
 import {lobbyMusic} from "./lobby-music.js?v=threshold130";
-import {lobbyPage} from "./lobby-page.js?v=ridge132";
+import {lobbyPage} from "./lobby-page.js?v=herds133";
 import {visitorGuide} from "./visitor-controls.js?v=owl127";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=walk120";
 
@@ -1096,6 +1097,6 @@ const guide=visitorGuide(()=>{
   return {zone:"catalogue"};
 },zone=>(zone==="room" ? $("startRoomTour") : $("museumTour")).click());
 applyRoute();
-const exteriorLink=!location.hash && ["air","ring","grove","fireflies","ridge","forecourt"].includes(launchQuery.get("view"));
+const exteriorLink=!location.hash && (["air","ring","grove","fireflies"].includes(launchQuery.get("view"))||isGardenView(launchQuery.get("view")));
 if(!invitedUrl && !privatePreview && !launchQuery.has("studio-preview") && location.hash!=="#cinema" && !exteriorLink)guide.welcome();
 openCollection();

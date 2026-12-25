@@ -43,13 +43,44 @@ export function ridgeBiped(T,materials,kind){
   const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.91,side:T.DoubleSide,map});
   mat.addEventListener("dispose",()=>map.dispose());materials.push(mat);
 
-  const vertices=[],tints=[],uv=[],idx=[];
-  const tail=[],raise=[],scan=[],gape=[],breath=[];
+  // Independent influence arrays survive Group.clone(true). Keep the skin
+  // and two hind legs in three meshes so the vertex shader only samples the
+  // relevant targets, including when drawing their animated shadows.
+  function surface(){
+    return {vertices:[],tints:[],uv:[],idx:[],targets:Array.from({length:8},()=>[])};
+  }
+  const body=surface(),legs=[];
+  let mesh=body;
+  const [tail,raise,scan,gape,breath,graze,turn,swing]=body.targets;
   const hx=rex?3.285:duck?3.68:feather?3.18:3.54;
   const hy=rex?3.82:duck?4.16:feather?3.97:3.77;
-  let region="body";
+  let region="body",toe=false;
   function vertex(x,y,z,tint,u,v){
+    const {vertices,tints,uv}=mesh;
     vertices.push(x*scale,y*scale,z*scale);tints.push(tint.r,tint.g,tint.b);uv.push(u,v);
+    if(mesh!==body){
+      // Three rigid links meet at the knee and hock. A narrow transition
+      // across each joint blends skin. All toes including the sickle claw
+      // use the same end-effector displacement.
+      const links=mesh.links;
+      let fraction=1;
+      for(let i=0;i<3;i++){
+        const {x:ax,y:ay,dx,dy}=links[i];
+        const nx=toe?1:1-ease(y,ay+.078,ay+.67);
+        const next=toe?1:1-ease(y,ay+dy-.34,ay+dy+.36);
+        const w=i===0?nx:fraction;
+        const a=((x-ax)*(1-next)+dx*next)*w*scale;
+        const b=((y-ay)*(1-next)+dy*next)*w*scale;
+        mesh.targets[2*i].push(a,b,0);
+        mesh.targets[2*i+1].push(-b,a,0);
+        fraction=next;
+      }
+      mesh.targets[6].push(0,0,scale*(toe?1:1-ease(y,.32,2.78)));
+      // Flex the working calf without moving the planted toes.
+      const calf=scale*.052*ease(y,.91,1.31)*(1-ease(y,1.37,1.91));
+      mesh.targets[7].push(-calf,0,calf*mesh.side*.25);
+      return vertices.length/3-1;
+    }
     // Blend the neck across the shoulder. Head and jaw share the same
     // pitch and yaw, with the lower mandible hinged behind the eye.
     const trunk=region==="body",chin=region==="chin";
@@ -57,7 +88,24 @@ export function ridgeBiped(T,materials,kind){
     const pull=scale*neck;
     const dx=x-1.72,dy=y-3.24;
     raise.push(-.20*dy*pull,.20*dx*pull,0);
-    scan.push(-.24*z*pull,0,.24*dx*pull);
+    scan.push(-z*pull,0,dx*pull);
+    turn.push(dx*pull,0,z*pull);
+    // The bill reaches vegetation by pitching at the shoulders and folding
+    // the neck, then counter-rotating the skull. This avoids an elongated
+    // neck or a crest that points down into the torso.
+    const head=region==="head"||chin;
+    const bend=(duck?1.018:rex?.812:.874)*(head?1:trunk?ease(x,1.116,2.615):0);
+    const incline=(duck?.122:.128)*(head?1:ease(x,-.27,1.32));
+    const chinLift=head?(duck?.478:.55):0;
+    const tx=hx+(x-hx)*cos(chinLift)-(y-hy)*sin(chinLift)-1.72;
+    const ty=hy+(y-hy)*cos(chinLift)+(x-hx)*sin(chinLift)-2.93;
+    const gx=1.72+tx*cos(bend)+ty*sin(bend);
+    const gy=-.07+ty*cos(bend)-tx*sin(bend);
+    graze.push(scale*(gx*cos(incline)+gy*sin(incline)-x),
+      scale*(3+gy*cos(incline)-gx*sin(incline)-y),0);
+    const arm=region==="limbs"?Math.sign(z)*scale*ease(-y,-2.87,-1.1):0;
+    swing.push(arm*.21,arm*.045,arm*.029);
+
     const angle=chin?(duck?.12:feather?.41:.49):0;
     const c=cos(angle),s=sin(angle),a=x-hx,b=y-(hy-.13);
     gape.push(((c-1)*a+s*b)*scale,((c-1)*b-s*a)*scale,0);
@@ -93,7 +141,7 @@ export function ridgeBiped(T,materials,kind){
         const x=cx+(vertical?up*h:0),y=cy+(vertical?0:up*h),z=cz+side*w;
         const rgb=typeof shade==="function"?shade(x,y,z,up,j/count):shade;
         const a=vertex(x,y,z,rgb,run*2.45,i/n*max(1,PI*(h+w)*2));
-        if(i&&j)idx.push(a-n-2,a-n-1,a-1,a-1,a-n-1,a);
+        if(i&&j)mesh.idx.push(a-n-2,a-n-1,a-1,a-1,a-n-1,a);
       }
     }
   }
@@ -112,7 +160,7 @@ export function ridgeBiped(T,materials,kind){
     const c=vertex(.48*x+.52*tx-width,.48*y+.52*ty,.48*z+.52*tz,shade,.5,1);
     const d=vertex(tx,ty,tz,shade.clone().multiplyScalar(.67),1,.5);
     const e=vertex(.48*x+.52*tx,.48*y+.52*ty,.48*z+.52*tz+.024*side,shade.clone().multiplyScalar(1.3),.5,.5);
-    idx.push(a,b,e,b,d,e,d,c,e,c,a,e);
+    mesh.idx.push(a,b,e,b,d,e,d,c,e,c,a,e);
   }
   // The four builds differ in tail stiffness, ribcage, pelvis, shoulder
   // height and neck carriage, in addition to the more conspicuous skulls.
@@ -160,9 +208,18 @@ export function ridgeBiped(T,materials,kind){
   region="limbs";
   for(const side of [-1,1]){
     const breadth=rex?1.11:duck?.94:feather?.69:.75;
-    const foot=side*.39-.069,ankle=foot-.35;
+    const foot=side*.105-.069,ankle=foot-.35;
     const hip=side*(rex||duck?.525:.389);
     const offset=hip*1.22;
+    mesh=surface();
+    mesh.side=side;mesh.foot=foot;mesh.offset=offset;
+    function link(x,y,ex,ey){
+      const dx=ex-x,dy=ey-y;
+      return {x,y,dx,dy,length2:dx*dx+dy*dy};
+    }
+    const knee=.582+foot*.4;
+    mesh.links=[link(.07,2.924,knee,2.03),link(knee,2.03,ankle,.878),link(ankle,.878,foot,.138)];
+    legs.push(mesh);
     const leg=(x,y,r,w,z=offset)=>[x,y,z,breadth*r,breadth*w];
     const tone=(x,y,z,up)=>flank.clone().lerp(back,.21+.2*sin(21*y+3*x)+.14*up)
       .lerp(horn,.62*ease(-y,-1.18,-.05)).multiplyScalar(.77+.17*rand());
@@ -175,6 +232,7 @@ export function ridgeBiped(T,materials,kind){
       leg(foot,.051,.007,.009)],tone,14,true);
     // The inner toe in Deinonychus is held off the ground and carries
     // a curved, retractile sickle claw, independent of its two load toes.
+    toe=true;
     for(let i=-1;i<=1;i++){
       const z=offset+i*side*.153*breadth;
       const splay=i*side*.111*breadth;
@@ -194,6 +252,7 @@ export function ridgeBiped(T,materials,kind){
       loft([[foot+length-.127,.072,z+splay,.024,.028],[foot+length-.04,.074,z+splay,.052,.048],
         [foot+length+(duck?.026:.137),.015,z+splay,.005,.004]],horn,7);
     }
+    toe=false;mesh=body;
     const ax=rex?1.916:duck?1.927:1.862;
     const az=side*(rex?.444:duck?.476:.382);
     const hand=rex?2.427:duck?1.82:feather?2.26:2.571;
@@ -294,7 +353,7 @@ export function ridgeBiped(T,materials,kind){
     region="chin";
     const v2=vertex(hx+.433,hy-.269,z,mouth,1,1);
     const v3=vertex(hx-.089,hy-.219,z,mouth,0,1);
-    idx.push(v0,v1,v2,v0,v2,v3);
+    mesh.idx.push(v0,v1,v2,v0,v2,v3);
     region="head";
   }
   function teeth(lower){
@@ -321,25 +380,98 @@ export function ridgeBiped(T,materials,kind){
     [length*.87,-.218,.054,a*.45],[length*.929,-.229,.009,.018]],mouth,10);
   if(duck)skull([[.974,-.307,.018,.09],[1.107,-.316,.052,.162],[1.227,-.31,.05,.181],[1.318,-.302,.009,.137]],horn,10);
   teeth(true);
-  const geometry=new T.BufferGeometry();
-  geometry.setAttribute("position",new T.Float32BufferAttribute(vertices,3));
-  geometry.setAttribute("color",new T.Float32BufferAttribute(tints,3));
-  geometry.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
-  geometry.setIndex(idx);geometry.computeVertexNormals();
-  geometry.morphTargetsRelative=true;
-  geometry.morphAttributes.position=[tail,raise,scan,gape,breath].map(a=>new T.Float32BufferAttribute(a,3));
-  geometry.boundingSphere=new T.Sphere(new T.Vector3(-scale,2.6*scale,0),7.58*scale);
-  const animal=new T.Mesh(geometry,mat);
-  animal.name=kind+"-hide";animal.userData.decorative=true;root.add(animal);
-  const weights=animal.morphTargetInfluences;
-  function pose(seconds,reaction=0){
+  function finish(surface,name){
+    const geometry=new T.BufferGeometry();
+    geometry.setAttribute("position",new T.Float32BufferAttribute(surface.vertices,3));
+    geometry.setAttribute("color",new T.Float32BufferAttribute(surface.tints,3));
+    geometry.setAttribute("uv",new T.Float32BufferAttribute(surface.uv,2));
+    geometry.setIndex(surface.idx);geometry.computeVertexNormals();
+    geometry.morphTargetsRelative=true;
+    geometry.morphAttributes.position=surface.targets.map(a=>new T.Float32BufferAttribute(a,3));
+    // Rotating limb normals need the same link weights as the skin. Cache
+    // the basis once so clones never need per-frame mesh uploads.
+    if(surface!==body){
+      const n=geometry.attributes.normal;
+      const attrs=surface.targets.map(()=>new T.BufferAttribute(new Float32Array(n.count*3),3));
+      for(let i=0;i<n.count;i++){
+        const y=geometry.attributes.position.getY(i)/scale;
+        let influence=1-ease(y,2.924+.078,2.924+.67);
+        for(let j=0;j<3;j++){
+          const link=surface.links[j],k=link.y+link.dy;
+          const next=1-ease(y,k-.34,k+.36);
+          const w=influence*(1-next),x=n.getX(i)*w,b=n.getY(i)*w;
+          attrs[j*2].setXYZ(i,x,b,0);
+          attrs[j*2+1].setXYZ(i,-b,x,0);
+          influence=next;
+        }
+      }
+      geometry.morphAttributes.normal=attrs;
+    }
+    geometry.boundingSphere=new T.Sphere(new T.Vector3(-scale,2.6*scale,0),7.58*scale);
+    const animal=new T.Mesh(geometry,mat);
+    animal.name=kind+"-"+name;animal.userData.decorative=true;root.add(animal);
+    surface.vertices.length=surface.uv.length=surface.idx.length=surface.tints.length=0;
+    for(const target of surface.targets)target.length=0;
+  }
+  finish(body,"hide");
+  finish(legs[0],"left-leg");finish(legs[1],"right-leg");
+
+  // Coefficients of a planar rotation minus identity. The two components
+  // transform both the link vector and the surrounding skin. At the toes
+  // the three offsets sum to the exact displacement requested by the path.
+  function orient(weights,i,link,x,y){
+    weights[i]=(link.dx*x+link.dy*y)/link.length2-1;
+    weights[i+1]=(link.dx*y-link.dy*x)/link.length2;
+  }
+  function plant(leg,part,motion,bob,sway){
+    const {foot,offset,side,links}=leg;
+    const target=motion.step?.((foot+.20)*scale,offset*scale,side<0?0:.5);
+    const x=(target?.dx??0)/scale,y=(target?.dy??0)/scale;
+    const [thigh,shin,heel]=links;
+    const weights=part.morphTargetInfluences;
+    const tilt=.166*x+.31*max(0,y);
+    const heelX=heel.dx*cos(tilt)-heel.dy*sin(tilt);
+    const heelY=heel.dy*cos(tilt)+heel.dx*sin(tilt);
+    const hx=foot+x-heelX-thigh.x,hy=.138+y-bob-heelY-thigh.y;
+    // Circle intersection for the forward-facing knee. Project a very
+    // long stride onto a straight leg without unlocking the planted toes.
+    const d2=max(.001,hx*hx+hy*hy);
+    const along=(d2+thigh.length2-shin.length2)/(2*d2);
+    const normal=Math.sqrt(max(0,thigh.length2/d2-along*along));
+    const kx=along*hx-normal*hy,ky=along*hy+normal*hx;
+    orient(weights,0,thigh,kx,ky);
+    orient(weights,2,shin,hx-kx,hy-ky);
+    orient(weights,4,heel,heelX,heelY);
+    weights[6]=(target?.dz??0)/scale-sway;
+    weights[7]=ease(y,0,.43);
+    part.position.set(0,bob*scale,sway*scale);
+  }
+  function pose(seconds,reaction=0,motion={},instance=root){
     const t=seconds*(feather?1.7:twin?1.24:duck?.83:1);
-    const r=min(1,max(0,reaction));
-    weights[0]=.56*sin(.594*t)+.34*sin(.83*t+.29)+.1*r;
-    weights[1]=.19*sin(.79*t+.42)+.068*cos(1.81*t)+.838*r;
-    weights[2]=.63*sin(.612*t-.17)+.25*sin(.948*t+.368);
-    weights[3]=.018+.04*max(0,sin(t*1.73))+.88*r;
+    const r=min(1,max(0,reaction)),walk=motion.walk??0;
+    const cycle=(motion.phase??0)*2*PI;
+    const feed=(motion.feed??0)*(1-r);
+    const curve=motion.curve??0;
+    const wave=sin(cycle-.29)*walk;
+    const sway=-.13*wave+.072*curve*walk;
+    const bob=walk*(-.048-.043*cos(2*cycle-.58))-.073*feed;
+    const animal=instance.children[0],weights=animal.morphTargetInfluences;
+    animal.position.set(0,bob*scale,sway*scale);
+    weights[0]=.44*sin(.594*t)+.23*sin(.83*t+.29)+.10*r
+      +.28*wave-.61*curve;
+    const sniff=.084*cos(3.95*t)+.05*sin(2.41*t);
+    weights[1]=(.19*sin(.79*t+.42)+.068*cos(1.81*t))*(1-feed)+.838*r
+      +feed*sniff-.071*walk*sin(2*cycle);
+    const yaw=(.132*sin(.612*t-.17)+.069*sin(.948*t+.368))*(1-.62*walk)
+      +(.54*(motion.look??0)+.20*curve)*(1-.59*feed)-.048*wave;
+    weights[2]=sin(yaw);weights[6]=cos(yaw)-1;
+    weights[3]=.018+.04*max(0,sin(t*1.73))+.88*r
+      +feed*(duck?.225:.086)*(.5+.5*cos(5.54*t));
     weights[4]=sin(t*1.83+.1)+.17*r;
+    weights[5]=feed;
+    weights[7]=wave;
+    plant(legs[0],instance.children[1],motion,bob,sway);
+    plant(legs[1],instance.children[2],motion,bob,sway);
   }
   pose(0);
   return {root,pose};

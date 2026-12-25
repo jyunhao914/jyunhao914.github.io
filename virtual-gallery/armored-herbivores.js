@@ -1,4 +1,4 @@
-// Three quadrupeds sharing a section loft and a resting gait.
+// Three quadrupeds sharing a section loft and an articulated stance.
 // Axes in metres: +X points towards the beak, +Y up, +Z animal's right.
 export function armoredHerbivore(T,materials,kind){
   const tri=kind==="triceratops",steg=kind==="stegosaurus",club=kind==="ankylosaurus";
@@ -105,7 +105,7 @@ export function armoredHerbivore(T,materials,kind){
       m.name=kind+"-"+label;m.userData.decorative=true;m.raycast=()=>{};
       parent.add(m);return m;
     }
-    return {loft,mesh,oval};
+    return {loft,mesh,oval,get count(){return positions.length/3;}};
   }
 
   const body=batch(),limbs=batch(),face=batch(),chin=batch();
@@ -134,7 +134,9 @@ export function armoredHerbivore(T,materials,kind){
     return a.map((v,j)=>v+(b[j]-v)*(x-a[0])/(b[0]-a[0]));
   }
 
+  const feet=[];
   for(const fore of [true,false])for(const side of [-1,1]){
+    const first=limbs.count;
     const x=fore?1.12:steg?-.97:-1.12;
     const scale=fore&&steg?.8:club?.97:1;
     const elevation=section(x)[1]*(fore?1.16:1.24),reach=(fore?-.12:.16)*side;
@@ -144,12 +146,23 @@ export function armoredHerbivore(T,materials,kind){
       [.026,.2,.538],[.058,.119,.61],[.101,.04,.74],[.13,-.01,.69],[.13,-.017,0]]:
       [[-.056,1,0],[-.048,.861,.91],[.034,.712,1.1],[.133,.52,.96],[-.012,.38,.74],
        [-.142,.243,.56],[-.113,.121,.538],[-.014,.054,.686],[.026,-.004,.69],[.026,-.013,0]];
-    limbs.loft(limb.map(([dx,h,w])=>[x+dx+reach*ease(1-h),h*elevation,z*(.95+.094*sin(h*PI)),w*scale*muscle,w*scale*.307]),
+    limbs.loft(limb.map(([dx,h,w])=>[x+dx+reach*ease(1-h),h*elevation,
+      z*(1+(.094*sin(h*PI)-.05)*ease((h-.117)*6)),w*scale*muscle,w*scale*.307]),
       (x,y,z,u,v,t)=>pigment(x,y,z,u*.28,v,t).multiplyScalar((1-.29*ease((.51-y)*1.61))*(.92+.071*cos(28*t+v))),
       24,16,3,"down");
     for(let k=-1;k<=1;k++){
       limbs.oval(x+reach+(fore?.1:0)+.584*scale*muscle-.029*abs(k),.056,z+k*.118,.091,.059,.064,0x4f4738,8);
     }
+
+    // Shoulder / elbow / wrist and hip / knee / ankle in bind pose.
+    // The two girdles articulate in opposite directions at the hinge.
+    const footX=x+reach+(fore?.12:.02);
+    const ax=x+(fore?.104:-.007),ay=elevation*.79;
+    const bx=x+(fore?-.058:.119)+reach*.5,by=elevation*.499;
+    const cx=footX-(fore?.076:.117),cy=.158;
+    const upper=(bx-ax)**2+(by-ay)**2,lower=(cx-bx)**2+(cy-by)**2;
+    feet.push({first,end:limbs.count,footX,z,ax,ay,bx,by,cx,cy,upper,lower,
+      sign:fore?-1:1,offset:fore?(side>0?.75:.25):(side>0?0:.5)});
   }
   const horn=(x,y,z,u,v,t)=>C(0x615340).lerp(C(0xe7cd98),ease(t*1.81))
     .lerp(C(0x755739),ease((t-.828)*5.5)).multiplyScalar(.876+.111*v+.058*cos(36*t));
@@ -294,39 +307,114 @@ export function armoredHerbivore(T,materials,kind){
       [.89,-.132,0,.07,.253],[.972,-.138,0,0,0]],0x937952,12,14,2,"x");
   }
 
-  limbs.mesh("legs",root);face.mesh("head",head);chin.mesh("jaw",jaw);
-  const trunkMesh=body.mesh("hide",root),g=trunkMesh.geometry;
-  const vertices=g.attributes.position;
-  const motion=Array.from({length:3},()=>new Float32Array(vertices.count*3));
-  // The armour rides on the same skin as the ribs and tail. The heavy
-  // club sweeps laterally with the distal vertebrae, with little recoil.
-  for(let i=0;i<vertices.count;i++){
-    const x=vertices.getX(i),y=vertices.getY(i),z=vertices.getZ(i);
-    const tail=ease((-x-1.73)/(club?2.39:steg?3.27:2.43));
-    const ribs=ease((1.59-abs(x))*.87);
-    motion[0][3*i]=.202*z*tail;
-    motion[0][3*i+2]=tail*(club?.807:steg?.525:.62);
-    motion[1][3*i+1]=tail*(club?.061:.156);
-    motion[2][3*i+1]=ribs*.017*(y-(club?1.22:1.652));
-    motion[2][3*i+2]=ribs*.024*z;
+  const legs=limbs.mesh("legs",root);
+  face.mesh("head",head);chin.mesh("jaw",jaw);
+  const trunkMesh=body.mesh("hide",root);
+  const pivot=head.position.clone();
+  // Bake local joint weights into morph targets once. Each clone has
+  // its own coefficients, including in the separate moving shadow pass.
+  function rig(mesh,count,fill){
+    const g=mesh.geometry,v=g.attributes.position;
+    const channels=Array.from({length:count},()=>new Float32Array(v.count*3));
+    fill(v,channels);
+    g.morphTargetsRelative=true;
+    g.morphAttributes.position=channels.map(a=>new T.BufferAttribute(a,3));
+    mesh.updateMorphTargets();
   }
-  g.morphTargetsRelative=true;
-  g.morphAttributes.position=motion.map(a=>new T.BufferAttribute(a,3));
-  trunkMesh.updateMorphTargets();
-  const weight=trunkMesh.morphTargetInfluences;
-  function pose(seconds,reaction=0){
+  // Each leg uses five channels: three for the foot and two for its
+  // intermediate hinge. Preserve the entire sole below the ankle and
+  // blend a small rotation into the skin either side of the joint.
+  rig(legs,feet.length*5,(points,channels)=>{
+    feet.forEach(({ax,ay,bx,by,cx,cy,first,end},index)=>{
+      const [dx,dy,dz,jx,jy]=channels.slice(index*5,index*5+5);
+      for(let i=first;i<end;i++){
+        const k=3*i,x=points.getX(i),y=points.getY(i);
+        // Keep the foot pads level on the floor, including the toes.
+        if(y<=cy){
+          dx[k]=dy[k+1]=dz[k+2]=1;
+          if(y<0)points.setY(i,0);
+          continue;
+        }
+        const forearm=clamp((by-y)/(by-cy)),arm=clamp((ay-y)/(ay-by));
+        const hinge=arm-forearm;
+        dx[k]=forearm;dy[k+1]=forearm;dz[k+2]=clamp((ay-y)/(ay-cy));
+        jx[k]=hinge;jy[k+1]=hinge;
+        const lever=x-((1-arm)*ax+hinge*bx+forearm*cx);
+        const bend=ease(.5+(by-y)*4);
+        const soft=ease((y-cy)*7)*ease((ay-y)*4.5);
+        dx[k+1]=soft*lever*bend/(by-cy);
+        jx[k+1]=soft*lever*(1-bend)/(ay-by)-dx[k+1];
+      }
+    });
+  });
+  const drop=tri?.081:steg?.254:.109;
+  const turn=tri?.121:steg?.296:.158;
+  rig(trunkMesh,5,(points,channels)=>{
+    const [swing,flick,breath,graze,gaze]=channels;
+    for(let i=0;i<points.count;i++){
+      const x=points.getX(i),y=points.getY(i),z=points.getZ(i),k=3*i;
+      const tail=ease((-x-1.73)/(club?2.39:steg?3.27:2.43));
+      const ribs=ease((1.59-abs(x))*.87);
+      const neck=ease((x-.93)/(pivot.x-.93));
+      swing[k]=.202*z*tail;swing[k+2]=tail*(club?.807:steg?.525:.62);
+      flick[k+1]=tail*(club?.061:.156);
+      breath[k+1]=ribs*.017*(y-(club?1.22:1.652));breath[k+2]=ribs*.024*z;
+      graze[k+1]=-neck*drop;
+      graze[k]=neck*((y-pivot.y)*.177-.037);
+      gaze[k+2]=neck*turn;
+      gaze[k]=-.219*z*neck;
+    }
+  });
+
+  // Solve a two-link chain in the local sagittal plane. Smooth the
+  // transition through full extension so knees don't snap at toe-off.
+  function plant(weights,motion,x,y,z){
+    let k=0;
+    for(const f of feet){
+      const step=motion.step?.(f.footX,f.z,f.offset);
+      const dx=(step?.dx??0)-x,dy=(step?.dy??0)-y,dz=(step?.dz??0)-z;
+      const vx=f.cx+dx-f.ax,vy=f.cy+dy-f.ay;
+      const span=max(.001,vx*vx+vy*vy+dz*dz);
+      const along=.5+.5*(f.upper-f.lower)/span;
+      const h=f.upper-span*along*along;
+      const cross=f.sign*Math.sqrt(.5*(h+Math.sqrt(h*h+.000081))/span);
+      weights[k++]=dx;weights[k++]=dy;weights[k++]=dz;
+      weights[k++]=f.ax+vx*along-vy*cross-f.bx;
+      weights[k++]=f.ay+vy*along+vx*cross-f.by;
+    }
+  }
+  function pose(seconds,reaction=0,motion={},instance=root){
+    const [neck,limbs,torso]=instance.children,lower=neck.children[0];
+    const weight=torso.morphTargetInfluences;
     const t=seconds+(tri?1.32:steg?6.83:3.61),attention=ease(reaction);
-    const feed=ease(.49+.57*sin(.467*t+sin(t*.18)));
+    const walk=clamp(motion.walk??0),stride=tau*(motion.phase??0);
+    const grass=clamp(motion.feed??0)*(1-attention);
+    const glance=max(-1,min(1,motion.look??0));
+    const curve=motion.curve??0;
+    const turnTo=max(-1,min(1,glance+.28*curve));
+    const gaze=turnTo*(1-attention)*(1-.67*grass)+attention;
+    const nibble=.5+.5*cos(4.43*t+.217*sin(1.46*t));
+    const forage=ease(.49+.57*sin(.467*t+sin(t*.18)));
+    // Two weight transfers per stride. Lean slightly into bends and
+    // shift forward as the neck lowers, without translating a planted foot.
+    const x=.036*grass+.022*walk*cos(2*stride+.52);
+    const y=-.046*grass+walk*(1-.87*grass)*(.027*sin(2*stride-.28)-.037);
+    const z=walk*(.062*sin(stride+.52)+.045*curve);
+    torso.position.set(x,y,z);limbs.position.set(x,y,z);
+    plant(limbs.morphTargetInfluences,motion,x,y,z);
     weight[0]=.54*sin(t*(club?.549:.795)+.31*sin(1.37*t))+.17*sin(1.71*t)
-      +attention*(club?.6:.26)*sin(2.48*t);
+      +attention*(club?.6:.26)*sin(2.48*t)+walk*(.133*cos(stride-.65)-.308*curve);
     weight[1]=.71*cos(.991*t)+.198*sin(t*1.376)+attention*.41;
     weight[2]=sin(t*(tri?1.39:steg?1.18:1.43));
+    weight[3]=grass;weight[4]=gaze;
+    neck.position.set(pivot.x+x-.037*grass,pivot.y+y-grass*drop,z+turn*gaze);
     const yaw=.13*sin(t*.609)+.081*cos(t*1.15);
-    const pitch=.017-.18*feed+.042*sin(t*.956);
-    head.rotation.set(.042*sin(t*1.27)+.067*attention,
-      yaw*(1-attention)-attention*(tri?.476:.639),
-      pitch*(1-attention)+attention*((tri?.061:.19)+.063*cos(t*4.18)),"YXZ");
-    jaw.rotation.z=-.003-(.013+.036*feed)*(.5+.5*cos(4.43*t+.217*sin(1.46*t)))
+    const pitch=.017-.18*forage+.042*sin(t*.956)+walk*.029*sin(stride*2+.94);
+    const bite=(tri?-.422:steg?-.512:-.482)+.029*nibble+.018*sin(.82*t);
+    neck.rotation.set((.042*sin(t*1.27)+.067*attention-.054*walk*sin(stride))*(1-.8*grass),
+      yaw*(1-attention)*(1-.8*abs(glance))*(1-.6*grass)-gaze*(tri?.461:.618),
+      pitch*(1-attention-grass)+grass*bite+attention*((tri?.061:.19)+.063*cos(t*4.18)),"YXZ");
+    lower.rotation.z=-.003-(.013+.036*forage+.057*grass)*nibble
       -attention*(.151+.041*sin(6.62*t));
   }
   pose(0);

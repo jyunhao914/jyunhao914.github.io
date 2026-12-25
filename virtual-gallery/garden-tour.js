@@ -1,6 +1,7 @@
+import {gardenStops} from "./garden-stops.js?v=herds133";
 // The ground camera follows the centreline of the perimeter promenade.
 // Air and ground tours are deliberately separate from the gallery's walking rig.
-export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate,reset,locked,reduced,call,blocked}){
+export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate,reset,locked,reduced,call,blocked,land,play}){
   const {clamp,lerp,degToRad}=T.MathUtils;
   const ui=document.createElement("div");
   ui.className="garden-navigation";
@@ -24,23 +25,57 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     {id:"forecourt",label:"前庭水景",x:-.5,y:1.28,z:6,angle:-.47,pitch:.68,radius:24},
     {label:"溪橋茶亭",x:17.7,y:.8,z:-25,angle:-.78,pitch:.94,radius:18},
     {label:"二樓天窗",x:-.74,y:5.1,z:-43.3,angle:2.58,pitch:.68,radius:23},
-    {id:"ridge",label:"史前山林",x:0,y:12,z:-81,angle:-.25,pitch:.34,radius:44}
+    {id:"ridge",label:"史前山林",x:0,y:10.6,z:-84,angle:-.16,pitch:.4,radius:51}
   ];
   const focus=document.createElement("select");
   focus.setAttribute("aria-label","鳥瞰位置");
   focus.className="garden-focus";focus.hidden=true;
   for(const view of views)focus.add(new Option(view.label));
+  for(const [id,label,eye,target] of gardenStops){
+    const [x,y,z]=target,v=new T.Vector3(...eye).sub(new T.Vector3(...target));
+    const range=v.length();
+    const name=({eagle:"garden-eagle",butterfly:"butterfly",dragonfly:"dragonfly"})[id];
+    const subject=name && grounds.root.getObjectByName(name);
+    views.push({id,label,eye,target,subject,x,y,z,radius:range,pitch:Math.asin(v.y/range),angle:Math.atan2(v.x,v.z)});
+    focus.add(new Option(label));
+  }
+  const crops=grounds.root.getObjectByName("garden-orchard").children;
+  let cropIndex=0;
+  function showCrop(view,delta){
+    cropIndex=delta?(cropIndex+delta+crops.length)%crops.length:0;
+    // Go down the west row and return along the east row.
+    const k=cropIndex<5?cropIndex:14-cropIndex;
+    const {position:{x,z},userData}=crops[k];
+    const y=[1.53,1.83,1.58,.46,2.68,.98,.42,1.62,1.54,.68][k];
+    view.eye=[69,1.57,z+2.28];view.target=[x,y,z];
+    const v=new T.Vector3(...view.eye).sub(new T.Vector3(...view.target));
+    Object.assign(view,{x,y,z,radius:v.length(),pitch:Math.asin(v.y/v.length()),angle:Math.atan2(v.x,v.z)});
+    angle=view.angle;pitch=view.pitch;zoom=1;
+    go.textContent=userData.label+"　·　從這裡散步";
+  }
   const reserve=grounds.prehistoric;
   const species=document.createElement("optgroup");
   species.label="觀察動物";
   focus.append(species);
-  // The two fliers share a menu entry. A direct tap follows the one hit.
+  // Members of a species share a menu entry. A direct tap follows the one hit.
   for(const animal of reserve.animals){
     if(views.some(view=>view.id===animal.id))continue;
     views.push({id:animal.id,animal,angle:animal.angle,pitch:animal.pitch});
     species.append(new Option(animal.label));
   }
   ui.querySelector(".garden-modes").append(focus);
+  const go=document.createElement("button");
+  go.type="button";go.className="garden-go";go.hidden=true;ui.append(go);
+  const sports=document.createElement("button");
+  sports.type="button";sports.className="garden-sports";sports.textContent="運動中心";
+  ui.querySelector(".garden-modes").append(sports);
+  listen(sports,"click",()=>start("air","sports"));
+  listen(go,"click",()=>{
+    const view=views[focus.selectedIndex];
+    if(!view.eye||locked())return;
+    if(view.id==="sports"){play();return;}
+    stop(false);land(view);dissolve();
+  });
   const hint=document.createElement("output");
   hint.className="ridge-hint";hint.hidden=true;ui.append(hint);
   let hintTimer;
@@ -80,6 +115,8 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     key("air").setAttribute("aria-pressed",String(air));
     key("ring").setAttribute("aria-pressed",String(mode==="ring"));
     key("near").hidden=key("far").hidden=!air;
+    sports.hidden=!!mode;
+    go.hidden=!air||!views[focus.selectedIndex].eye||views[focus.selectedIndex].id==="eagle";
     focus.hidden=!air;transport.hidden=!mode;
     key("exit").setAttribute("aria-label",air?"回到地面":"結束環館導覽");
     canvas.focus({preventScroll:true});invalidate();
@@ -92,16 +129,16 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
       // the near corners. A portrait screen needs a longer diagonal view.
       const aspect=camera.aspect;
       const animal=view.animal;
-      const lens=animal?clamp(54/aspect**.7,40,93):clamp(55/aspect**.44,43,67);
+      const lens=view.subject?clamp(39/aspect**.43,30,55):view.eye?clamp(58/aspect**.37,48,75):animal?clamp(54/aspect**.7,40,93):clamp(55/aspect**.44,43,67);
       if(camera.fov!==lens){camera.fov=lens;camera.updateProjectionMatrix();}
       const orbit=animal?.flying?angle+animal.root.rotation.y:angle;
       const sin=Math.sin(orbit),cos=Math.cos(orbit),tan=Math.tan(degToRad(lens/2));
       // A constant orbital radius prevents the building pulsing larger and
       // smaller as its diagonal changes. Keep above the tallest canopy.
-      const framing=animal ? Math.max(animal.length/(1.35*aspect), (animal.height||3)/1.06)/tan :
+      const framing=view.subject && view.id!=="eagle" ? view.radius*(view.id==="dragonfly"?.31:.46) : view.eye ? view.radius : animal ? Math.max(animal.length/(1.35*aspect), (animal.height||3)/1.06)/tan :
         view.radius ? view.radius*clamp(1/aspect,1,1.53) :
         Math.max(33/aspect,23+9*Math.sin(pitch))/tan+11;
-      const minDistance=animal?animal.length*.65:Math.max(view.radius?13:32,(13-view.y)/Math.sin(pitch));
+      const minDistance=view.subject?view.radius*.24:view.eye?view.radius*.52:animal?animal.length*.65:Math.max(view.radius?13:32,(13-view.y)/Math.sin(pitch));
       const radius=clamp(framing*zoom,minDistance,176);
       if(animal){
         animal.root.getWorldPosition(aim);
@@ -109,8 +146,12 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
           aim.y+=animal.height*.52;
           if(animal.id!=="brachiosaurus")aim.x-=Math.cos(animal.turn)*animal.length*.07;
         }
+      }else if(view.subject){
+        view.subject.getWorldPosition(aim);
+        if(view.id==="eagle" && aim.y<2)aim.set(15,18,front+17);
       }else aim.set(view.x,view.y,front+view.z);
       camera.position.set(sin*Math.cos(pitch),Math.sin(pitch),cos*Math.cos(pitch)).multiplyScalar(radius).add(aim);
+      if(view.eye)camera.position.y=Math.max(.26,camera.position.y);
       camera.lookAt(aim);
     }else if(mode==="ring"){
       if(auto)dist=mod(dist+dt*3.15/length);
@@ -181,7 +222,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   }
   function adjust(dx,dy){
     if(auto)setAuto(false);
-    angle-=dx;pitch=clamp(pitch+dy,views[focus.selectedIndex].animal ? .08 : overlook ? .25 : .29,1.54);
+    angle-=dx;pitch=clamp(pitch+dy,views[focus.selectedIndex].eye ? -.32 : views[focus.selectedIndex].animal ? .08 : overlook ? .25 : .29,1.54);
     invalidate();
   }
   function magnify(scale){
@@ -189,7 +230,9 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     invalidate();
   }
   function jump(delta){
-    if(mode==="air")adjust(-delta*Math.PI/4,0);
+    if(mode==="air" && views[focus.selectedIndex].id==="orchard"){
+      setAuto(false);showCrop(views[focus.selectedIndex],delta);place();dissolve();invalidate();
+    }else if(mode==="air")adjust(-delta*Math.PI/4,0);
     else {
       const t=path.getUtoTmapping(dist);
       const target=delta>0?stops.find(v=>v>t+.007)??stops[0]:stops.findLast(v=>v<t-.007)??stops.at(-1);
@@ -206,8 +249,12 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   function selectView(){
     overlook=null;
     const view=views[focus.selectedIndex],portrait=!view.radius && !view.animal && camera.aspect<.8;
-    if((view.id==="ridge"||view.animal) && auto)setAuto(false);
-    message(view.id==="ridge"?"輕點動物，近看牠的反應":"");
+    go.hidden=!view.eye||view.id==="eagle";
+    go.textContent=view.id==="sports"?"進入運動中心":"從這裡散步";
+    if(view.id==="orchard")showCrop(view,0);
+    if((view.id==="ridge"||view.animal||view.eye) && auto)setAuto(false);
+    message(view.id==="ridge"?"輕點動物，近看牠的反應":
+      view.id==="eagle"&&!view.subject.visible?"鷹在白天出沒":"");
     angle=portrait ? .42 : view.angle;pitch=portrait ? .87 : view.pitch;zoom=1;
   }
   function observe(animal,pan=0){
@@ -276,6 +323,10 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     if(e.code==="Escape"){stop();return true;}
     if(e.code==="Space"){if(!e.repeat)setAuto(!auto);return true;}
     if(mode!=="air")return false;
+    if(views[focus.selectedIndex].id==="orchard" && ["ArrowLeft","ArrowRight"].includes(e.code)){
+      if(!e.repeat)jump(e.code==="ArrowLeft"?-1:1);
+      return true;
+    }
     if(e.code==="Enter" && views[focus.selectedIndex].animal){
       if(!e.repeat)observe(views[focus.selectedIndex].animal);
       return true;

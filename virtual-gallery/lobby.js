@@ -1,3 +1,4 @@
+import {isGardenView} from "./garden-stops.js?v=herds133";
 import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=glide123";
 import {vestibuleReflection} from "./vestibule-reflection.js?v=pace122";
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
@@ -16,8 +17,8 @@ import { mobileControls } from "./mobile-controls.js?v=move109";
 import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=owl127";
 import {buildingAcoustics} from "./building-acoustics.js?v=threshold130";
 import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=ridge132";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=ridge132";
-import {gardenTour} from "./garden-tour.js?v=ridge132";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=herds133";
+import {gardenTour} from "./garden-tour.js?v=herds133";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=threshold130";
 import { buildLobby } from "./lobby-interior.js?v=threshold130";
 import {westWindow} from "./pavilion-envelope.js?v=lighting121";
@@ -131,6 +132,27 @@ export function createLobby(host, doors, onEnter, options = {}) {
     drag = null;
     setPointerHighlight(null);
     canvas.style.cursor = "grab";
+  }
+  let centre,loadingCentre=false;
+  async function playSports(){
+    if(loadingCentre||paused||options.editor||disposed)return;
+    loadingCentre=true;
+    try{
+      const {sportsCentre}=await import("./sports-centre.js?v=herds133");
+      if(disposed||paused)return;
+      setPaused(true);
+      centre=sportsCentre(T,host,()=>{centre=null;setPaused(false);canvas.focus({preventScroll:true});});
+    }catch(error){
+      console.error(error);
+      setPaused(false);
+    }finally{loadingCentre=false;}
+  }
+  function land({eye,target}){
+    clearInput();cancelApproach();petHeight=undefined;
+    const [x,,z]=eye,depth=grounds.root.position.z;
+    camera.position.set(x,eyeHeight+grounds.heightAt(x,z+depth),z+depth);
+    camera.lookAt(target[0],target[1],target[2]+depth);camera.updateMatrixWorld();
+    syncZone();fitView();invalidate();
   }
   function setPaused(value) {
     if (disposed) return;
@@ -703,6 +725,11 @@ export function createLobby(host, doors, onEnter, options = {}) {
     // foot of the stairs. Above it, cull when even the ray to the sill
     // passes over the lintel. Keep the garden in the floor reflection too.
     const eye=camera.position;
+    if(!tour?.active && zone==="grounds" && eye.x< -27 && eye.x> -28.1 && Math.abs(eye.z-mainDoor.z+7)<1.96){
+      eye.x=-26.84;clearInput();cancelApproach();playSports();
+    }
+    const distant=zone==="grounds" && (eye.x>24||eye.x< -20||eye.z<mainDoor.z-57);
+    if(host.hasAttribute("data-distant")!==distant)host.toggleAttribute("data-distant",distant);
     const belowLintel=eye.z>=stairs.lowerWall ||
       eye.y*(mainDoor.z-stairs.lowerWall)<corridor.farHead*(mainDoor.z-eye.z);
     grounds.root.visible=zone==="grounds" ||
@@ -711,7 +738,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
         (visibleSpace.intersectsBox(southGlazing) || visibleSpace.intersectsBox(westGlazing)));
     const basement=zone==="lobby" && below(eye);
     if(basement)grounds.root.visible=false;
-    if(grounds.frame(eye,now,still,visibleSpace,tour?.onRidge))dirty=true;
+    if(grounds.frame(eye,now,still,visibleSpace,tour?.onRidge,camera.rotation.y,zone==="grounds"&&!options.editor&&!tour?.active,chosenAnimal))dirty=true;
     interior.frontOpening.value=grounds.opening;
     const flying=grounds.birds.frame(still);
     const raining=grounds.precipitation.frame(daylight.uniforms.parkWind.value.w*1000);
@@ -890,6 +917,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       if(grounds.floors.includes(surface.object) && !grounds.canWalk(x,z,clearRadius))return null;
       return "floor";
     }
+    if(grounds.sports.includes(hit.object))return "sports";
     if(hit.object.userData.animal!==undefined)return "animal:"+hit.object.userData.animal;
     if(interior.stereo.hits.includes(hit.object)){
       const focalPixels=canvas.clientHeight*camera.projectionMatrix.elements[5]/2;
@@ -903,6 +931,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if(action==="film")return crossGallery(filmHall?.door);
     if(action?.startsWith("arcade:"))return lowerTrip(action,lower.doors[Number(action.slice(7))]);
     if(action==="stairs-up" || action==="stairs-down")return takeStairs(action==="stairs-up");
+    if(action==="sports")return playSports();
     if(action?.startsWith("ridge:"))return tour.observe(grounds.prehistoric.animals[Number(action.slice(6))]);
     if(action==="floor")return walkToSurface(pickFloor());
     if(action?.startsWith("animal:") && zone==="grounds"){
@@ -1005,6 +1034,8 @@ export function createLobby(host, doors, onEnter, options = {}) {
       cancelAnimationFrame(frame);
       stick?.dispose();
       clearTimeout(settleTimer);dust?.dispose();
+      delete host.dataset.distant;
+      centre?.dispose();
       tour?.dispose();
       artwork?.dispose();
       grounds?.dispose();
@@ -1157,7 +1188,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       interior.corridorDoor.hit.layers.disableAll();
       editView=options.editor({host,canvas,camera,artwork,listen,invalidate,interior,architecture:scene.getObjectByName('lobby-interior')});
     }else{
-      tour=gardenTour(T,{call:ridgeCall,host,canvas,camera,grounds,front:mainDoor.z,listen,invalidate,reduced:reducedMotion,
+      tour=gardenTour(T,{land,play:playSports,call:ridgeCall,host,canvas,camera,grounds,front:mainDoor.z,listen,invalidate,reduced:reducedMotion,
         blocked:(ndc,distance)=>{raycaster.setFromCamera(ndc,camera);return blockedAt(distance);},
         locked:()=>paused||disposed||zone!=="grounds"||Boolean(approach),
         reset:()=>{clearInput();cancelApproach();artwork?.clearFocus();}});
@@ -1205,7 +1236,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if(!options.editor){
       resetView(options.startZone!=="lobby",options.gardenView);
       if(zone==="grounds" && ["air","ring"].includes(options.gardenView))tour.start(options.gardenView);
-      if(zone==="grounds" && ["ridge","forecourt"].includes(options.gardenView))tour.start("air",options.gardenView);
+      if(zone==="grounds" && isGardenView(options.gardenView))tour.start("air",options.gardenView);
       if(options.startZone==="lobby" && options.gardenView==="upper")upperGallery();
       if(options.startZone==="lobby" && options.gardenView==="arcade"){
         landInArcade(options.fromRoom);

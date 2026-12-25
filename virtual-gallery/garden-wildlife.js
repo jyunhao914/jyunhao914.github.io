@@ -1,5 +1,5 @@
 import {wildlifeLevel} from "./soundscape.js?v=ridge132";
-import {makeCat} from "./garden-cat.js?v=habitat131";
+import {makeCat} from "./garden-cat.js?v=herds133";
 import {makeOwl} from "./garden-owl.js?v=habitat131";
 
 // Walk each side of a path and round the ends, using the distance along
@@ -18,8 +18,141 @@ function patrol(T,centre,near,far){
     const u=(distance%length)/length;
     curve.getPointAt(u,root.position);
     curve.getTangentAt(u,ahead);
-    root.rotation.y=Math.atan2(ahead.x,ahead.z);
+    return Math.atan2(ahead.x,ahead.z);
   };
+}
+
+// All route points use the garden's local coordinates. Only the public
+// walking and height queries take world Z, including the foyer offset.
+function companion(T,root,route,origin,canWalk,heightAt){
+  const {min,max,hypot,sin,cos,atan2}=Math,{clamp,smoothstep}=T.MathUtils;
+  const state=root.userData.companion={mode:"patrol",range:0,speed:0,affection:0};
+  const p=root.position,goal=new T.Vector3(),visitor=new T.Vector3(),last=new T.Vector3();
+  const stop=new T.Vector3(),home=new T.Vector3(),guide=[],trail=[];
+  const safe=(x,z)=>(z>.37 || Math.abs(x)>14) && canWalk(x,z+origin,.21);
+  const gap=(a,b)=>hypot(b.x-a.x,b.z-a.z);
+  function clear(a,b){
+    const n=Math.ceil(gap(a,b)/.115);
+    for(let i=1;i<=n;i++){
+      if(!safe(a.x+(b.x-a.x)*i/n,a.z+(b.z-a.z)*i/n))return false;
+    }
+    return true;
+  }
+  function steer(angle,dt){
+    const delta=angle-root.rotation.y;
+    root.rotation.y+=clamp(atan2(sin(delta),cos(delta)),-3.7*dt,3.7*dt);
+    return cos(angle-root.rotation.y);
+  }
+  let patrolAt=0,speed=0,hold=0,waiting=false,side=1,walking=0,blocked=0;
+  root.rotation.y=route(root,patrolAt);
+  function observe(){
+    // A click begins a camera move. Keep the target fixed until it arrives.
+    waiting=true;hold=8;speed=0;
+  }
+  function move(eye,yaw,onFoot,selected,dt,t){
+    visitor.set(eye.x,0,eye.z-origin);
+    const range=gap(visitor,p);
+    const facing=atan2(visitor.x-p.x,visitor.z-p.z);
+    const homeRange=gap(visitor,home);
+    walking+=(min(3,gap(last,visitor)/max(.001,dt))-walking)*(1-Math.exp(-7*dt));
+    last.copy(visitor);
+    if(selected){
+      stop.copy(visitor);waiting=false;hold=2.25;walking=0;
+    }
+    hold=max(0,hold-dt);
+    if(!waiting && (!onFoot || gap(visitor,stop)>.12))hold=0;
+    if(hold>0){state.mode="observe";return 0;}
+
+    // Freeze the patrol coordinate while away. Retain a sparse, reversible
+    // trail of safe segments so the bridge rails and ponds also apply on
+    // the way home, even when the visitor jumps to a distant camera.
+    const close=range<=3.08 && onFoot && eye.y<3.7 && (!trail.length || homeRange<88);
+    if(!trail.length && close && clear(p,visitor)){
+      home.copy(p);trail.push(home.clone());guide.length=0;blocked=0;
+      side=(p.x-visitor.x)*cos(yaw)-(p.z-visitor.z)*sin(yaw)<0?-1:1;
+      state.mode="follow";
+    }
+    if(!trail.length){
+      state.mode="patrol";
+      const pace=.48+.09*cos(.71*t);
+      const go=smoothstep(sin(.59*t)+.24*sin(.86*t),-.33,.19);
+      speed+=(pace*go-speed)*(1-Math.exp(-5*dt));
+      patrolAt+=speed*dt;
+      steer(route(root,patrolAt),dt);
+      return speed;
+    }
+    if(!onFoot || range>8.5 || gap(visitor,home)>92 || blocked>2 || trail.length>96){
+      state.mode="return";
+    }else if(state.mode==="observe" || state.mode==="return" && close && blocked<2){
+      state.mode="follow";
+    }
+
+    const returning=state.mode==="return";
+    if(returning){
+      goal.copy(trail.at(-1));
+      if(gap(p,goal)<1e-6){
+        trail.pop();
+        if(!trail.length){
+          state.mode="patrol";speed=0;return 0;
+        }
+        goal.copy(trail.at(-1));
+      }
+    }else{
+      // Walk at the visitor's flank. At rest approach the nearest shin
+      // instead of circling whenever the visitor rotates the camera.
+      const stride=smoothstep(walking,.06,.74);
+      const radius=.50+.23*stride;
+      const away=range>.12 ? facing+Math.PI : yaw+Math.PI;
+      const dx=radius*sin(away),dz=radius*cos(away);
+      goal.set(visitor.x+dx+stride*(side*.56*cos(yaw)+.36*sin(yaw)-dx),0,
+        visitor.z+dz+stride*(.36*cos(yaw)-side*.56*sin(yaw)-dz));
+      if(!safe(goal.x,goal.z))goal.set(visitor.x+dx,0,visitor.z+dz);
+      // Keep samples of the visitor's route around obstacles. Discard
+      // old corners as soon as a shortcut is completely walkable.
+      if(clear(p,goal)){
+        guide.length=1;
+        (guide[0]??=new T.Vector3()).copy(goal);
+      }else{
+        if((!guide.length || gap(guide.at(-1),visitor)>.23) && safe(visitor.x,visitor.z)){
+          guide.push(visitor.clone());
+          if(guide.length>42)guide.shift();
+        }
+        while(guide.length && gap(p,guide[0])<.08)guide.shift();
+        if(guide.length && clear(p,guide[0]))goal.copy(guide[0]);
+        else goal.copy(p);
+      }
+      const cuddle=walking<.25 && range<.77 && range>.31;
+      state.mode=cuddle?"cuddle":"follow";
+      if((cuddle && range<.56) || (gap(p,goal)<.05 && range<.85)){
+        speed=0;blocked=0;
+        steer(facing+side*(.51+.12*sin(2.1*t)),dt);
+        return 0;
+      }
+    }
+    const remaining=gap(p,goal);
+    if(remaining<1e-6){speed=0;blocked+=dt;return 0;}
+    const align=steer(atan2(goal.x-p.x,goal.z-p.z),dt);
+    const desired=(returning?min(1.19,.42+2*remaining):min(2.15,2.16*remaining+.65*walking))*smoothstep(align,.70,.98);
+    speed+=clamp(desired-speed,-5*dt,3.2*dt);
+    const length=min(remaining,speed*dt);
+    if(align<.70 || length===0)return 0;
+    const x=p.x+(goal.x-p.x)*length/remaining,z=p.z+(goal.z-p.z)*length/remaining;
+    if(!safe(x,z)){speed=0;blocked+=dt;return 0;}
+    if(!returning && (gap(trail.at(-1),p)>.42 || !clear(trail.at(-1),{x,z}))){
+      while(trail.length>1 && clear(trail.at(-2),p))trail.pop();
+      trail.push(p.clone());
+    }
+    blocked=0;
+    p.set(x,heightAt(x,z+origin)-.001,z);
+    return length/dt;
+  }
+  return {observe,state,step(eye,yaw,onFoot,selected,dt,t){
+    state.speed=move(eye,yaw,onFoot,selected,dt,t);
+    state.range=gap(visitor,p);
+    const rub=state.mode==="cuddle"?1-smoothstep(state.speed,.04,.42):0;
+    state.affection+=(rub-state.affection)*(1-Math.exp(-3.6*dt));
+    return state.speed;
+  }};
 }
 
 // Keep short-range contact even under the bridge rails or a cloudy sky.
@@ -65,7 +198,7 @@ function addContact(T,{root,paws},materials){
   root.add(patch);
 }
 
-export function gardenWildlife(T,garden,{materials,textures,pathCenter,lightField,night,ambient,perch}){
+export function gardenWildlife(T,garden,{materials,textures,pathCenter,lightField,night,ambient,perch,canWalk=()=>true,heightAt=()=>0}){
   const colony=new T.Group();
   colony.name="garden-wildlife";
   garden.add(colony);
@@ -115,12 +248,20 @@ export function gardenWildlife(T,garden,{materials,textures,pathCenter,lightFiel
     voices.push(voice);
     root.add(hit);hits.push(hit);
     lightField?.castMoving(root);
-    if(route)route(root,0);
+    const cat=route && companion(T,root,route,garden.position.z,canWalk,heightAt);
     pose(offset,0,0,0,true);
     let time=offset,distance=0,interest=0,speed=0,lastPose=-1;
-    let pause=0,lookUp=0;
-    function frame(eye,dt,still){
-      // Use the animal, not the path centre, as the moving sound source.
+    let lookUp=0;
+    function frame(eye,dt,still,visitorYaw,onFoot,chosen){
+      const active=root.visible || (cat && cat.state.mode!=="patrol");
+      if(!still && active){
+        time+=dt;
+        if(cat){
+          speed=cat.step(eye,visitorYaw,onFoot,chosen===id,dt,time);
+          distance+=speed*dt;
+        }
+      }
+      // Track the sound source after moving the animal.
       voice.copy(root.position).add(garden.position);
       voice.y+=route ? .31 : .235;
       const dx=eye.x-voice.x,dz=eye.z-voice.z;
@@ -129,35 +270,22 @@ export function gardenWildlife(T,garden,{materials,textures,pathCenter,lightFiel
       if(!root.visible)return;
       for(const light of lighting)light();
       if(still)return;
-      pause=Math.max(0,pause-dt);
-      time+=dt;
-      if(route){
-        // Alternate a stroll with short, irregular pauses. Yield to a
-        // visitor approaching the nose, but allow walking past either side.
-        const yaw=root.rotation.y,front=dx*Math.sin(yaw)+dz*Math.cos(yaw);
-        const clearance=front>0?T.MathUtils.smoothstep(range,.80,1.64):1;
-        const pace=.48+.09*Math.cos(.71*time);
-        const go=pause>0 ? 0 : T.MathUtils.smoothstep(Math.sin(.59*time)+.24*Math.sin(.86*time),-.33,.19);
-        speed+=(pace*go*clearance-speed)*(1-Math.exp(-5*dt));
-        distance+=speed*dt;
-        route(root,distance);
-      }
       const yaw=root.rotation.y;
       const bearing=Math.atan2(dx*Math.cos(yaw)-dz*Math.sin(yaw),dz*Math.cos(yaw)+dx*Math.sin(yaw));
       const watch=(1-T.MathUtils.smoothstep(range,1.5,5))*(1-T.MathUtils.smoothstep(Math.abs(bearing),1.47,2.3));
       const follow=1-Math.exp(-4*dt);
       const height=root.position.y+(route ? .30 : .262);
-      const elevation=T.MathUtils.clamp(Math.atan2(eye.y-height,range),-.25,.42);
+      const elevation=T.MathUtils.clamp(Math.atan2(eye.y-height,range),-.25,cat ? .60 : .42);
       interest+=(T.MathUtils.clamp(bearing,-1,1)*watch-interest)*follow;
       lookUp+=(elevation*watch-lookUp)*follow;
       // Pose distant animals less frequently, without slowing their paths.
       if(time-lastPose>=(view>19 ? .12 : view>9 ? .049 : 0)){
-        pose(time,distance,speed,interest,false,lookUp,wildlifeLevel(id));
+        pose(time,distance,speed,interest,false,lookUp,wildlifeLevel(id),cat?.state.affection);
         lastPose=time;
       }
     }
     animals.push({frame,observe(){
-      pause=8;
+      cat?.observe();
       return route ? hit.getWorldPosition(new T.Vector3()) : focus.clone();
     }});
   }
@@ -168,11 +296,11 @@ export function gardenWildlife(T,garden,{materials,textures,pathCenter,lightFiel
   owl.root.rotation.y=Math.PI+.12;
   add(owl);
   let previous;
-  function frame(eye,now,still){
+  function frame(eye,now,still,visitorYaw=0,onFoot=true,chosenAnimal=-1){
     const dt=T.MathUtils.clamp((now-(previous??now))*.001,0,.12);
     previous=now;
     if(!garden.visible || eye.y<0)return;
-    for(const animal of animals)animal.frame(eye,dt,still);
+    for(const animal of animals)animal.frame(eye,dt,still,visitorYaw,onFoot,chosenAnimal);
   }
   function groveView(camera){
     camera.position.set(focus.x-.39,1.53,focus.z-2.03);

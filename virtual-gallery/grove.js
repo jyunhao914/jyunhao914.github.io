@@ -1,4 +1,5 @@
-import {inClearing,verge} from "./ridge-habitat.js?v=ridge132";
+import {district} from "./garden-districts.js?v=herds133";
+import {inClearing,verge,ridge} from "./ridge-habitat.js?v=herds133";
 import {treeSway} from "./garden-occlusion.js?v=ridge132";
 // Build a small linear-colour atlas from individual twigs, leaf pairs and their
 // midribs. Each spray has open forks and a broken outline, even in its mipmaps.
@@ -461,7 +462,7 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
     }
     return rest.addScaledVector(up,.042);
   }
-  function plant(x,y,z,h,r,kind,depth){
+  function plant(x,y,z,h,r,kind,depth,food=null){
     const specimen=forecourt,near=depth<8,far=depth>21,cedar=kind==="cedar",willow=kind==="willow";
     const {frame,crown}=section(x,z);
     const phase=rand()*tau,thick=h*(specimen?.033:.015+rand()*.008);
@@ -521,6 +522,22 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
         if(!host || dist<host.dist)host={base,stem:trunk,wood,coat,frame,crown,dist};
       }
       limb(frame,trunk,specimen?(k===0?19:11):near?7:4,wood);
+      if(food && !k){
+        // Keep the limb behind the bite point. Only flexible leaf tips
+        // extend as far as the animal's mouth.
+        const node=shoulder.clone().lerp(leader,.65);
+        const elbow=node.clone().lerp(food,.47).addScaledVector(up,.28);
+        const tip=node.clone().lerp(food,.74).addScaledVector(up,.16);
+        limb(frame,[[node,.41*waist,.24],[elbow,.23*waist,.37],[tip,.012,.56]],5,wood);
+        const fresh=coat.clone().lerp(new T.Color(0xb3c559),.43);
+        for(let i=0;i<13;i++){
+          const a=i*2.4,t=i/13;
+          const bud=elbow.clone().lerp(tip,t);
+          const end=food.clone().addScaledVector(horizontal(a),r*(1-t)*.52);
+          end.y+=r*(1-t)*(.36*rand()-.11);
+          spray(crown,bud,end,.55*r,(rand()-.5)*2.6,i%3,fresh,.85+.37*rand(),center,.46,true);
+        }
+      }
       const branches=specimen?7:far?6:Math.ceil((near?14:9)/leaders);
       for(let i=0;i<branches;i++){
         const t=(i+rand()*.5)/branches;
@@ -596,13 +613,15 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       root.add(mesh);
     }
   }
-  return {plant,finish,spray,section,palette,lowBranch};
+  return {plant,finish,spray,section,palette,lowBranch,limb};
 }
 
 export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barrier,ground,trees}){
   const V=T.Vector3,up=new V(0,1,0),tau=Math.PI*2,rand=generator(730741);
-  const {plant,finish,spray,section,palette,lowBranch}=treeBuilder(T,root,materials,daylight,parkShadows);
+  const {plant,finish,spray,section,palette,lowBranch,limb}=treeBuilder(T,root,materials,daylight,parkShadows);
   const occupied=[];
+  // Reserve the gaps behind the adult for the wider track of its calf.
+  const reserved=(x,z)=>district(x,z)>0||inClearing(x,z)||(Math.abs(x)<17 && z< -81 && z> -100);
   // Keep the Japanese maples separate from the outer tree belt so that
   // the existing woodland's seeded planting scheme stays intact.
   const garden=treeBuilder(T,root,materials,daylight,parkShadows,true);
@@ -625,7 +644,7 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
       const cedar=rand()<(inner?.22:.09),slender=rand()<.14;
       const height=(5.7+rand()*6.2)*(inner?1.07:.9)*(cedar?1.24:1);
       const radius=height*(cedar?.2:slender?.27:.34+rand()*.123);
-      if(inClearing(x,z))continue;
+      if(reserved(x,z))continue;
       if(verge(x,z)){
         const h=1.32+.14*height;
         plant(x,ground(x,z),z,h,h*.56,"sapling",32);
@@ -646,7 +665,7 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
       const a=rand()*tau,b=1.6+rand()*2.4,X=x+b*Math.cos(a),Z=z+b*Math.sin(a);
       if(Math.abs(X)<27 && Z>=-64 && Z<28)continue;
       const h=1.8+rand()*2.6;
-      if(inClearing(X,Z))continue;
+      if(reserved(X,Z))continue;
       const young=verge(X,Z)?h*.48:h;
       plant(X,ground(X,Z),Z,young,young*.53,"sapling",32);
     }
@@ -654,6 +673,7 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
   // Scatter low growth along the first slopes so that a line of crowns,
   // not a hard change of material, meets the detailed stand of trees.
   foothills(T,root,materials,textures,daylight,ground,(base,rnd)=>{
+    if(inClearing(base.x,base.z)||district(base.x,base.z)>0)return;
     const {crown}=section(base.x,base.z);
     const coat=new T.Color(palette[Math.floor(rnd()*palette.length)]).lerp(new T.Color(0x74805c),.4);
     const h=3.4+rnd()*3.3,phase=tau*rnd();
@@ -666,6 +686,56 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
     }
   });
   const perch=lowBranch();
+  // The outer shoulder of the bend has room for a trunk. Extend one
+  // lateral towards each browsing stop, adjusting for the sloping ground.
+  const trail=new T.CatmullRomCurve3(ridge.trail.map(([x,z])=>new V(x,0,z)),true);
+  for(const stop of [0,.5])for(const young of [false,true]){
+    const scale=young?ridge.young[0]:1;
+    const at=young?(stop+1-10/trail.getLength())%1:stop;
+    const foot=trail.getPointAt(at),heading=trail.getTangentAt(at);
+    if(young)foot.addScaledVector(new V(-heading.z,0,heading.x),3);
+    foot.y=ground(foot.x,foot.z);
+    const slope=(dx,dz,r)=>Math.atan((ground(foot.x+dx*r,foot.z+dz*r)-ground(foot.x-dx*r,foot.z-dz*r))/(2*r));
+    const tilt=slope(heading.x,heading.z,ridge.length*scale*.14);
+    const bank=slope(-heading.z,heading.x,ridge.length*scale*.085);
+    const food=new V(15,6.1,0).multiplyScalar(scale)
+      .applyEuler(new T.Euler(-bank,-Math.atan2(heading.z,heading.x),tilt,"YZX")).add(foot);
+    const x=food.x+(young&&stop?.45:-1.55),z=food.z-(young&&stop?1.62:.65);
+    const base=ground(x,z),height=Math.max(2.24,food.y-base+(young?.49:.88));
+    const radius=young?1.03:1.85;
+    plant(x,base,z,height,radius,"sapling",4,food);
+    trees.push({x,z,radius,height});
+  }
+  // A tapered, buttressed trunk with whorls of fine, drooping fronds.
+  // Uneven spacing keeps the view from the south bank open.
+  for(let i=0;i<18;i++){
+    const a=.13+i*.161,dx=7.87+1.25*rand(),dz=4.65+rand();
+    const x=40+dx*Math.cos(a),z=-2-dz*Math.sin(a),h=6+5*rand();
+    const {frame,crown}=section(x,z),wood=new T.Color(0x825640);
+    const leaf=new T.Color([0xaf5726,0xc48030,0x9c4726,0xa48433,0xbb6e31][i%5]);
+    const center=new V(x,h*.6,z);
+    const axis=t=>new V(x+.23*t*Math.sin(i),h*t,z+.28*t*Math.cos(i));
+    limb(frame,[[-.045,.46],[.01,.24],[.09,.16],[.44,.098],[.77,.057],[1,.012]]
+      .map(([t,r])=>[axis(t),r,t*.04]),10,wood);
+    barrier(x,z,.46,.46);trees.push({x,z,height:h,radius:1.65});
+    for(let j=0;j<83;j++){
+      const f=.19+.79*(j+rand())/83,theta=j*2.4+rand()*.4;
+      const r=(1.08+.94*rand())*(1.1-f)*1.36;
+      const dir=new V(Math.cos(theta),0,Math.sin(theta)),side=new V(-dir.z,0,dir.x);
+      const b=axis(f),tip=b.clone().addScaledVector(dir,r);tip.y+=.48*f+.11*rand();
+      const mid=b.clone().lerp(tip,.55);mid.y-=.13;
+      limb(frame,[[b,.025,0],[mid,.014,.02],[tip,.004,.06]],4,wood);
+      for(let k=-2;k<=2;k++){
+        const base=b.clone().lerp(tip,.18+rand()*.34);
+        const end=tip.clone().addScaledVector(side,k*r*.23);end.y+=rand()*.61-.24;
+        spray(crown,base,end,.58+rand()*.37,k*.63,2,leaf,.78+rand()*.37,center,.05,true);
+      }
+    }
+  }
+  for(let i=0;i<40;i++){
+    const x=i<22?84+rand()*4:24+rand()*56,z=i<22?10-i*2.78:11.5+rand()*2.4;
+    plant(x,ground(x,z),z,5+rand()*5,2+rand()*2.2,"oak",30);
+  }
   finish();
   return perch;
 }
@@ -727,7 +797,9 @@ function foothills(T,root,materials,textures,daylight,ground,plant){
       const ridge=.47+.25*Math.sin(x*.041+z*.026)+.19*Math.cos(z*.053-x*.017)+.09*Math.sin(13*a);
       const shoulder=2*Math.sin(.16*x+.045*z)+1.4*Math.sin(.17*z-.084*x);
       const rise=smooth(d,74,233)*(13+22*ridge)+smooth(d,32,82)*5;
-      const height=ground(x,z)-4+edge*(8+shoulder+4*ridge+rand()*1.8+rise);
+      // Keep the distant forest floor beneath the open feeding terraces.
+      const clearing=smooth(-z,61,70)*(1-smooth(-z,105,120))*(1-smooth(Math.abs(x),39,51));
+      const height=ground(x,z)-4+(1-district(x,z))*(1-clearing)*edge*(8+shoulder+4*ridge+rand()*1.8+rise);
       positions.push(x,height,z);
       uv.push(x/48,z/48);
       if(j){
