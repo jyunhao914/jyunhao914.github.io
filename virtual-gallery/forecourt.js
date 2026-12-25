@@ -1,5 +1,6 @@
-import {shrubSway} from "./garden-occlusion.js?v=threshold130";
-import {stream} from "./perimeter-garden.js?v=glow129";
+import {herd,ridge} from "./ridge-habitat.js?v=ridge132";
+import {shrubSway} from "./garden-occlusion.js?v=ridge132";
+import {stream} from "./perimeter-garden.js?v=ridge132";
 
 // Nine linear-intensity masks for the finest details on the stems. Each is
 // draped over a curved shoot, rooted in the garden, never facing the camera.
@@ -521,6 +522,24 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
       const f=rand()-.5,span=f*1.46;
       const X=x+span*cos(angle)+.26*(rand()-.5),Z=z+span*sin(angle)+.36*(rand()-.5);
       tuft(X,Z,(.21+.27*rand())*(1.-.47*Math.abs(f)),rand()<.4?3:4,j%3?8:7);
+    }
+  }
+  // On the far slope, deep banks of ferns break up the contours. Keep
+  // low growth in the foreground so it never covers a face or tail.
+  const sites=[ridge,...herd];
+  seed=913225;
+  for(let k=0;k<136;k++){
+    const cx=rand()*68-34,cz=-65-rand()*28;
+    const scale=.5+1.05*rand(),shade=Math.floor(rand()*shrubs.length);
+    const tilt=turn*rand();
+    for(let i=0;i<(mobile?7:11);i++){
+      const a=rand()*turn,b=rand()*2.64,u=b*cos(a),v=b*sin(a)*.54;
+      const x=cx+cos(tilt)*u-sin(tilt)*v,z=cz+sin(tilt)*u+cos(tilt)*v;
+      const edge=Math.min(...sites.map(s=>Math.hypot(Math.max(0,Math.abs(x-s.x)-s.length*.42),z-s.z)));
+      const height=scale*(1.18-.28*b)*T.MathUtils.smoothstep(edge,.74,3.38);
+      if(height<.16)continue;
+      if(i<3)shrub(x,z,height,shade,true);
+      else tuft(x,z,height*(.52+.49*rand()),rand()<.75?3:4);
     }
   }
   for(const p of plots.values()){

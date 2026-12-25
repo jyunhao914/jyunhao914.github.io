@@ -1,0 +1,346 @@
+// Profiles use a common working length. Bake the scale into the vertices so
+// both the returned group and the picking coordinates are in garden metres.
+export function ridgeBiped(T,materials,kind){
+  const rex=kind==="tyrannosaurus",duck=kind==="parasaurolophus",
+    feather=kind==="deinonychus",twin=kind==="dilophosaurus";
+  if(!rex&&!duck&&!feather&&!twin)throw new RangeError("Unknown ridge species");
+  const scale=rex?1:duck?.82:feather?.276:.56;
+  const {sin,cos,abs,min,max,PI}=Math;
+  const ease=(x,lo,hi)=>T.MathUtils.smoothstep(x,lo,hi);
+  const color=hex=>new T.Color(hex);
+  const [flank,back,belly,accent]=(rex?[0x84654c,0x372e27,0xd2ac7c,0x884732]:
+    duck?[0x768564,0x343e38,0xd6bd85,0xcd7638]:
+    feather?[0x596364,0x192126,0xb5a98c,0x9e5034]:[0xa0774d,0x42362e,0xe1c394,0xb64d2c]).map(color);
+  const horn=color(0x3c352b),tip=color(0x231d18),mouth=color(0x50252a),ridge=color(0xe4ad56);
+  const root=new T.Group();
+  root.name=kind;
+  root.userData.decorative=true;
+
+  // A small repeating, seam-wrapped relief map. Feathered animals instead
+  // use fine strokes along the rachis. It is owned by the single material.
+  let seed=65291;
+  const rand=()=>{seed=Math.imul(seed,16807)>>>0;return seed/4294967296;};
+  const pixels=new Uint8Array(128*128*4),cells=[];
+  for(let i=0;i<256;i++)cells.push([rand()*.76+.12,rand()*.76+.12,rand()*.16+.84]);
+  for(let i=0;i<16384;i++){
+    const u=i%128,v=i>>7,x=u/8,y=v/8;
+    let val;
+    if(feather)val=.82+.1*cos(.24*x+4*v+.37*sin(.7*x))+.10*rand();
+    else{
+      let nearest=5,next=5,shade=1;
+      for(let a=(x|0)-1;a<=(x|0)+1;a++)for(let b=(y|0)-1;b<=(y|0)+1;b++){
+        const [dx,dy,g]=cells[(a&15)+16*(b&15)],d=(a+dx-x)**2+(b+dy-y)**2;
+        if(d<nearest){next=nearest;nearest=d;shade=g;}
+        else next=min(next,d);
+      }
+      val=shade*(.66+.34*ease(next-nearest,.01,.21))*(.955+.045*rand());
+    }
+    pixels.fill(Math.round(255*val),i*4,i*4+3);pixels[i*4+3]=255;
+  }
+  const map=new T.DataTexture(pixels,128,128);
+  map.generateMipmaps=true;map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;
+  map.wrapS=map.wrapT=T.RepeatWrapping;map.needsUpdate=true;
+  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.91,side:T.DoubleSide,map});
+  mat.addEventListener("dispose",()=>map.dispose());materials.push(mat);
+
+  const vertices=[],tints=[],uv=[],idx=[];
+  const tail=[],raise=[],scan=[],gape=[],breath=[];
+  const hx=rex?3.285:duck?3.68:feather?3.18:3.54;
+  const hy=rex?3.82:duck?4.16:feather?3.97:3.77;
+  let region="body";
+  function vertex(x,y,z,tint,u,v){
+    vertices.push(x*scale,y*scale,z*scale);tints.push(tint.r,tint.g,tint.b);uv.push(u,v);
+    // Blend the neck across the shoulder. Head and jaw share the same
+    // pitch and yaw, with the lower mandible hinged behind the eye.
+    const trunk=region==="body",chin=region==="chin";
+    const neck=trunk?ease(x,1.34,hx-.25):+(region==="head"||chin);
+    const pull=scale*neck;
+    const dx=x-1.72,dy=y-3.24;
+    raise.push(-.20*dy*pull,.20*dx*pull,0);
+    scan.push(-.24*z*pull,0,.24*dx*pull);
+    const angle=chin?(duck?.12:feather?.41:.49):0;
+    const c=cos(angle),s=sin(angle),a=x-hx,b=y-(hy-.13);
+    gape.push(((c-1)*a+s*b)*scale,((c-1)*b-s*a)*scale,0);
+    const f=trunk?ease(-x,.9,7.25):0;
+    tail.push(f*f*.15*scale,f*.23*scale,f*1.12*scale);
+    const rib=trunk?scale*ease(x,-1.4,.48)*(1-ease(x,1.1,2.6)):0;
+    breath.push(0,(y-3.0)*.032*rib,z*.047*rib);
+    return vertices.length/3-1;
+  }
+  function paint(x,y,z,up){
+    const wave=3.96*x+.95*sin(2.5*x+.9*y)+2.3*up+.44*sin(9*y+x);
+    const bars=ease(sin(wave)+.31*sin(8*x-3*y),.05,.96);
+    const mottle=.19*cos(x*13+z*3)*sin(11*y+z);
+    return flank.clone().lerp(back,ease(up+.72*bars+mottle,.21,1.48))
+      .lerp(belly,ease(-up+mottle*.4,.42,1.02)).multiplyScalar(.89+.17*rand());
+  }
+  // Rings progress along +X for the torso and down the leg for the limbs.
+  // A cubic profile gives the animal continuous contours between joints.
+  function loft(rows,shade=paint,n=14,vertical=false,steps=2){
+    const count=(rows.length-1)*steps;
+    let run=0,last;
+    for(let j=0;j<=count;j++){
+      const k=min(rows.length-2,Math.floor(j/steps)),t=j/steps-k;
+      const row=rows[k].map((b,i)=>{
+        const a=rows[max(k-1,0)][i],c=rows[k+1][i],d=rows[min(k+2,rows.length-1)][i];
+        return b+.5*t*(c-a+t*(2*a-5*b+4*c-d+t*(3*(b-c)+d-a)));
+      });
+      const [cx,cy,cz,h,w]=row;
+      if(last)run+=Math.hypot(cx-last[0],cy-last[1],cz-last[2]);
+      last=row;
+      for(let i=0;i<=n;i++){
+        const theta=(i/n-.5)*2*PI,up=cos(theta),side=sin(theta);
+        const x=cx+(vertical?up*h:0),y=cy+(vertical?0:up*h),z=cz+side*w;
+        const rgb=typeof shade==="function"?shade(x,y,z,up,j/count):shade;
+        const a=vertex(x,y,z,rgb,run*2.45,i/n*max(1,PI*(h+w)*2));
+        if(i&&j)idx.push(a-n-2,a-n-1,a-1,a-1,a-n-1,a);
+      }
+    }
+  }
+  function bead(x,y,z,a,b,c,tint,n=8){
+    loft([-.999,-.67,0,.67,.999].map(f=>{
+      const r=Math.sqrt(1-f*f);
+      return [x+a*f,y,z,r*b,r*c];
+    }),tint,n,false,1);
+  }
+  function profile(rows,shade,n=18,z=0){
+    loft(rows.map(([x,y,h,w])=>[x,y,z,h,w]),shade,n);
+  }
+  function plume(x,y,z,tx,ty,tz,width,shade,side){
+    const a=vertex(x,y,z,shade,0,0);
+    const b=vertex(.63*x+.37*tx+width,.63*y+.37*ty,.63*z+.37*tz,shade,.5,0);
+    const c=vertex(.48*x+.52*tx-width,.48*y+.52*ty,.48*z+.52*tz,shade,.5,1);
+    const d=vertex(tx,ty,tz,shade.clone().multiplyScalar(.67),1,.5);
+    const e=vertex(.48*x+.52*tx,.48*y+.52*ty,.48*z+.52*tz+.024*side,shade.clone().multiplyScalar(1.3),.5,.5);
+    idx.push(a,b,e,b,d,e,d,c,e,c,a,e);
+  }
+  // The four builds differ in tail stiffness, ribcage, pelvis, shoulder
+  // height and neck carriage, in addition to the more conspicuous skulls.
+  const torso=rex?[
+    [-7.33,2.14,.005,.006],[-6.77,2.16,.094,.08],[-5.25,2.36,.22,.156],
+    [-3.3,2.73,.40,.29],[-1.91,2.97,.624,.413],[-.86,3.06,.812,.573],
+    [.01,3.04,.927,.685],[.88,2.992,.998,.729],[1.63,3.03,.902,.612],
+    [2.21,3.164,.702,.48],[2.63,3.44,.635,.451],[3.16,3.727,.543,.407],
+    [3.57,3.78,.388,.335],[3.83,3.81,.01,.01]
+  ]:duck?[
+    [-7.24,2.37,.004,.004],[-6.21,2.55,.163,.085],[-4.89,2.78,.353,.178],
+    [-3.36,2.97,.562,.293],[-2.08,3.078,.762,.486],[-1.03,3.092,.922,.655],
+    [.08,2.99,1.104,.718],[1.08,2.82,1.143,.79],[1.92,2.89,.929,.673],
+    [2.43,3.13,.657,.45],[2.92,3.65,.508,.385],[3.47,4.06,.398,.312],
+    [3.89,4.169,.26,.226],[4.08,4.12,.01,.01]
+  ]:feather?[
+    [-7.56,3.064,.01,.01],[-6.69,3.047,.098,.065],[-4.83,3.151,.172,.1],
+    [-2.45,3.23,.341,.208],[-1.10,3.22,.56,.354],[0,3.12,.78,.535],
+    [1.1,3.02,.827,.574],[1.75,3.054,.663,.475],[2.19,3.24,.481,.371],
+    [2.58,3.66,.431,.332],[3.077,3.93,.398,.325],[3.52,3.99,.013,.01]
+  ]:[
+    [-7.36,2.03,.006,.006],[-6.59,2.11,.103,.082],[-5.039,2.41,.181,.123],
+    [-3.06,2.862,.352,.238],[-1.49,3.018,.593,.377],[-.12,3.01,.767,.533],
+    [1.10,2.869,.891,.608],[1.909,2.914,.715,.481],[2.43,3.056,.442,.312],
+    [2.78,3.372,.335,.263],[3.12,3.739,.351,.279],[3.619,3.812,.286,.207],
+    [3.79,3.8,.009,.01]
+  ];
+  profile(torso,paint,24);
+  if(feather){
+    for(const s of [-1,1])for(let i=0;i<38;i++){
+      const x=-6.73+i*.124;
+      const y=3.036+.046*(x+6.73);
+      plume(x,y,s*.071,x-.91,y-.073,s*(.20+.17*sin(i*.086)),.096,i%8<2?flank:back,s);
+    }
+  }else if(duck){
+    for(let j=2;j<10;j++){
+      const [x,y,h]=torso[j-1],[tx,ty,th]=torso[j];
+      const n=Math.ceil((tx-x)*7);
+      for(let i=0;i<n;i++){
+        const t=i/n;
+        bead(x+(tx-x)*t,y+h+t*(ty+th-y-h)-.035,0,.082,.083,.063,back,5);
+      }
+    }
+  }
+  region="limbs";
+  for(const side of [-1,1]){
+    const breadth=rex?1.11:duck?.94:feather?.69:.75;
+    const foot=side*.39-.069,ankle=foot-.35;
+    const hip=side*(rex||duck?.525:.389);
+    const offset=hip*1.22;
+    const leg=(x,y,r,w,z=offset)=>[x,y,z,breadth*r,breadth*w];
+    const tone=(x,y,z,up)=>flank.clone().lerp(back,.21+.2*sin(21*y+3*x)+.14*up)
+      .lerp(horn,.62*ease(-y,-1.18,-.05)).multiplyScalar(.77+.17*rand());
+    loft([leg(-.11,3.586,.014,.01,.72*hip),leg(-.083,3.36,.45,.303,.86*hip),
+      leg(.07,2.924,.673,.464,hip),leg(.448+foot*.23,2.37,.592,.413),
+      leg(.582+foot*.4,2.03,.432,.318),leg(.511+foot*.51,1.79,.38,.281),
+      leg(.121+.73*foot,1.464,.343,.266),leg(ankle+.055,1.046,.218,.194),
+      leg(ankle,.878,.176,.179),leg(ankle+.145,.521,.157,.144),
+      leg(foot-.016,.232,.149,.152),leg(foot,.103,.131,.167),
+      leg(foot,.051,.007,.009)],tone,14,true);
+    // The inner toe in Deinonychus is held off the ground and carries
+    // a curved, retractile sickle claw, independent of its two load toes.
+    for(let i=-1;i<=1;i++){
+      const z=offset+i*side*.153*breadth;
+      const splay=i*side*.111*breadth;
+      if(feather&&i===-1){
+        loft([[foot-.011,.165,z,.033,.04],[foot+.134,.267,z,.087,.065],
+          [foot+.228,.358,z,.076,.066],[foot+.3,.386,z,.021,.027]],horn,8);
+        loft([[foot+.181,.32,z,.02,.031],[foot+.281,.396,z,.062,.036],
+          [foot+.433,.416,z,.042,.022],[foot+.542,.342,z,.024,.013],
+          [foot+.58,.236,z,.001,.001]],tip,8);
+        continue;
+      }
+      const length=(duck?.415:.536)-abs(i)*.091;
+      const r=.107*breadth;
+      loft([[foot-.126,.14,offset,.015,.017],[foot,.132,z,.116,r],
+        [foot+.12,.108,z+splay*.3,.107,r],[foot+length*.62,.079,z+splay*.74,.076,r*.89],
+        [foot+length*.88,.068,z+splay,.065,r*.79],[foot+length,.044,z+splay,.018,.017]],tone,8);
+      loft([[foot+length-.127,.072,z+splay,.024,.028],[foot+length-.04,.074,z+splay,.052,.048],
+        [foot+length+(duck?.026:.137),.015,z+splay,.005,.004]],horn,7);
+    }
+    const ax=rex?1.916:duck?1.927:1.862;
+    const az=side*(rex?.444:duck?.476:.382);
+    const hand=rex?2.427:duck?1.82:feather?2.26:2.571;
+    const height=rex?2.037:duck?.749:feather?1.457:1.675;
+    const elbow=rex?1.819:duck?1.622:1.462;
+    const wrist=rex?2.222:duck?1.966:feather?2.391:2.51;
+    const wy=rex?2.271:duck?1.003:feather?1.973:2.101;
+    const palm=az*1.4;
+    const arm=(x,y,z,r)=>[x,y,z,r,r*.84];
+    loft([arm(ax-.1,3.199,az*.9,.03),arm(ax,2.94,az,.218),
+      arm(ax,2.6,az*1.19,.211),arm(elbow,2.29,az*1.36,.152),
+      arm(elbow+.014,2.209,az*1.37,.096),arm(elbow+.022,2.169,az*1.37,.007)],tone,10,true);
+    // Forearms lie nearly horizontal and need sections normal to +X.
+    if(duck)loft([arm(elbow,2.32,az*1.36,.087),arm(elbow,2.209,az*1.37,.138),
+      arm(elbow+.19,1.58,az*1.39,.133),arm(wrist,wy,palm,.097),arm(wrist,wy-.06,palm,.051)],tone,10,true);
+    else loft([[elbow-.06,2.29,az*1.36,.076,.071],[elbow,2.29,az*1.36,.135,.123],
+      [(elbow+wrist)/2,(2.29+wy)*.5,az*1.43,.139,.124],
+      [wrist,wy,palm,.115,.108],[wrist+.055,wy,palm,.054,.039]],tone,10);
+    loft([arm(wrist,wy+.083,palm,.03),arm(wrist,wy,palm,.106),arm(hand,height,palm,.109),
+      arm(hand,height-.121,palm,.035)],tone,10,true);
+    if(feather){
+      for(let i=0;i<20;i++){
+        const t=i/19,x=1.416+t*.917,y=2.271-.29*t;
+        const span=.43+.66*sin(t*2.39);
+        plume(x,y,palm,x-.78*span,y-.92*span,palm+side*.23,.102,i%5===1?flank:back,side);
+      }
+      for(let i=0;i<12;i++){
+        const t=i/11,x=1.516+.792*t,y=2.263-.268*t;
+        plume(x,y,palm+side*.084,x-.418,y-.501,palm+side*.19,.117,i%3===0?belly:flank,side);
+      }
+    }
+    for(let i=0;i<(rex?2:3);i++){
+      const x=hand+(i-1)*.069,y=height-.102+(i-1)*.047,z=palm+side*(i-1)*.052;
+      const reach=duck?.102:rex?.17:.249;
+      loft([arm(hand,height+.044,palm,.031),arm(x,y,z,.051),arm(x+.006,y-.083,z,.041),
+        arm(x+(duck?.009:.055),y-reach,z-side*.048,.025),arm(x+(duck?.017:.106),y-reach-.017,z-side*.067,.006)],horn,7,true);
+    }
+  }
+
+  region="head";
+  const skull=(rows,shade,n=14,z=0)=>profile(rows.map(([x,y,h,w])=>[x+hx,y+hy,h,w]),shade,n,z);
+  const crown=(x,y,z,u)=>flank.clone().lerp(back,.38+.24*sin(x*13+6*z)+.19*u)
+    .lerp(accent,ease(y-hy,.11,.43)).multiplyScalar(.86+rand()*.25);
+  const length=rex?1.692:duck?1.23:feather?1.506:1.364;
+  const jawWidth=rex?.434:duck?.246:feather?.214:.206;
+  const a=jawWidth;
+  if(rex)skull([[-.519,.018,.18,.192],[-.214,.014,.427,.362],
+    [.093,.113,.524,.453],[.381,.162,.442,.438],[.696,.167,.341,.361],
+    [1.039,.162,.338,.337],[1.423,.123,.298,.288],[1.594,.083,.241,.227],
+    [1.672,.033,.141,.127],[1.692,-.01,.018,.046]],crown,20);
+  else skull([[-.527,.01,.024,.027],[-.284,.095,.281,a*.799],[.014,.102,.381,a*1.067],
+    [.247,.118,.329,a*1.02],[.462,.078,.263,a*.844],[.676,.056,.211,a*.731],
+    [length*.708,duck?-.096:.025,duck?.151:.193,a*.667],
+    [length*.882,duck?-.175:twin?.049:.011,duck?.08:twin?.171:.176,a*.698],
+    [length*.965,duck?-.194:-.002,duck?.077:.17,a*.476],
+    [length,duck?-.224:-.087,.009,.012]],crown,18);
+  if(duck){
+    // Hollow-backed tubular crest and broad cropping bill.
+    skull([[-1.644,.928,.019,.011],[-1.56,.962,.102,.081],[-1.379,.969,.141,.086],
+      [-.91,.81,.137,.095],[-.412,.567,.148,.101],[.077,.322,.187,.131],
+      [.303,.171,.132,.113],[.49,.113,.034,.031]],
+      (x,y,z,u)=>accent.clone().lerp(back,.48*ease(hx-x,.1,1.61)).lerp(ridge,.59*ease(u,.15,1)),12);
+    skull([[.787,-.186,.064,.124],[1.051,-.173,.085,.189],[1.198,-.168,.079,.218],
+      [1.294,-.188,.054,.183],[1.337,-.19,.009,.131]],horn,12);
+  }
+  for(const side of [-1,1]){
+    const z=side*a;
+    if(twin){
+      skull([[-.25,.243,.016,.018],[-.08,.391,.199,.041],[.182,.457,.287,.061],
+        [.553,.448,.301,.064],[.814,.34,.229,.052],[1.033,.186,.123,.031],[1.107,.124,.016,.015]],
+        (x,y,z,u)=>accent.clone().lerp(ridge,ease(u,.44,.93)).lerp(back,ease(-u,.29,.91)),12,z*.68);
+    }
+    if(feather)for(let i=0;i<17;i++){
+      const t=i/16;
+      plume(hx-.174+.65*t,hy+.16+.101*sin(PI*t),z*.516,hx-.51+.768*t,
+        hy+.467+.105*sin(PI*t)+rand()*.065,z*.615,.077,i%3?back:accent,side);
+    }
+    const eyeX=hx+.182,eyeY=hy+(rex?.192:.123),eyeZ=z*1.024;
+    bead(eyeX-.021,eyeY+.009,z*.949,.161,.121,.064,back);
+    bead(eyeX,eyeY,eyeZ,.088,.077,.061,horn);
+    bead(eyeX+.006,eyeY,eyeZ+.048*side,.063,.054,.023,ridge);
+    bead(eyeX+.022,eyeY+.002,eyeZ+.064*side,.036,.041,.014,tip);
+    bead(eyeX+.041,eyeY+.016,eyeZ+.077*side,.009,.009,.006,belly,5);
+    bead(eyeX+.024,eyeY+.087,z*.953,.182,.067,.078,crown);
+    if(rex)bead(hx+.29,hy+.487,z*.513,.231,.127,.127,accent);
+    bead(hx+length*.848,hy+(duck?-.16:rex?.16:twin?.118:.04),z*(duck?.634:rex?.623:twin?.531:.68),.051,.029,.032,tip);
+  }
+
+  // A separate mouth cavity and mandible share the hinge and cheek line.
+  skull([[-.193,-.133,.026,.013],[.074,-.153,.099,a*.91],[.573,-.182,.049,a*.673],
+    [length*.73,duck?-.233:-.148,.052,a*.671],[length*.899,duck?-.264:-.143,.039,a*.576],
+    [length*.975,duck?-.247:-.128,.007,.017]],mouth,12);
+  // Short cheek flanges keep the jaw rooted through the opening cycle.
+  for(const sign of [-1,1]){
+    const z=a*.694*sign;
+    const v0=vertex(hx-.11,hy-.095,z,mouth,0,0);
+    const v1=vertex(hx+.49,hy-.113,z,mouth,1,0);
+    region="chin";
+    const v2=vertex(hx+.433,hy-.269,z,mouth,1,1);
+    const v3=vertex(hx-.089,hy-.219,z,mouth,0,1);
+    idx.push(v0,v1,v2,v0,v2,v3);
+    region="head";
+  }
+  function teeth(lower){
+    if(duck)return;
+    for(const side of [-1,1])for(let i=0;i<12;i++){
+      const f=i/11,x=hx+.442+f*(length*.905-.442);
+      const y=hy+(lower?(rex?-.288:-.263):-.065);
+      const z=side*a*(.701-.161*f)*(lower?.875:1);
+      const h=(rex?.174:.134)*(.75+.37*rand())*(lower?.922:1),d=lower?-1:1;
+      const section=[[x,y,z,.038,.024],[x-.002,y-d*h*.53,z,.024,.016],[x-.032,y-d*h,z,.001,.001]];
+      loft(lower?section.reverse():section,belly,5,true,1);
+    }
+  }
+  teeth(false);
+  region="chin";
+  const mandible=(x,y,z,u)=>flank.clone().lerp(belly,.41-.35*u);
+  if(rex)skull([[-.48,-.164,.125,.114],[-.091,-.21,.327,a*.91],[.343,-.278,.298,a*.883],
+    [.652,-.327,.194,a*.769],[.972,-.336,.151,a*.703],[1.419,-.317,.134,a*.633],
+    [1.598,-.282,.117,a*.503],[1.672,-.193,.019,.056]],mandible,16);
+  else skull([[-.267,-.167,.016,.02],[-.071,-.223,.173,a*.899],[.256,-.252,.159,a*.897],
+    [.604,-.266,.102,a*.749],[length*.803,duck?-.297:-.256,.087,a*.659],
+    [length*.946,duck?-.298:-.238,.078,a*.581],[length,duck?-.311:-.184,.004,.031]],mandible,14);
+  if(!duck)skull([[.05,-.183,.027,.081],[.436,-.151,.078,a*.602],[length*.49,-.184,.061,a*.57],
+    [length*.87,-.218,.054,a*.45],[length*.929,-.229,.009,.018]],mouth,10);
+  if(duck)skull([[.974,-.307,.018,.09],[1.107,-.316,.052,.162],[1.227,-.31,.05,.181],[1.318,-.302,.009,.137]],horn,10);
+  teeth(true);
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute("position",new T.Float32BufferAttribute(vertices,3));
+  geometry.setAttribute("color",new T.Float32BufferAttribute(tints,3));
+  geometry.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
+  geometry.setIndex(idx);geometry.computeVertexNormals();
+  geometry.morphTargetsRelative=true;
+  geometry.morphAttributes.position=[tail,raise,scan,gape,breath].map(a=>new T.Float32BufferAttribute(a,3));
+  geometry.boundingSphere=new T.Sphere(new T.Vector3(-scale,2.6*scale,0),7.58*scale);
+  const animal=new T.Mesh(geometry,mat);
+  animal.name=kind+"-hide";animal.userData.decorative=true;root.add(animal);
+  const weights=animal.morphTargetInfluences;
+  function pose(seconds,reaction=0){
+    const t=seconds*(feather?1.7:twin?1.24:duck?.83:1);
+    const r=min(1,max(0,reaction));
+    weights[0]=.56*sin(.594*t)+.34*sin(.83*t+.29)+.1*r;
+    weights[1]=.19*sin(.79*t+.42)+.068*cos(1.81*t)+.838*r;
+    weights[2]=.63*sin(.612*t-.17)+.25*sin(.948*t+.368);
+    weights[3]=.018+.04*max(0,sin(t*1.73))+.88*r;
+    weights[4]=sin(t*1.83+.1)+.17*r;
+  }
+  pose(0);
+  return {root,pose};
+}

@@ -499,7 +499,7 @@ function mountedPreview(host,a,allow3D=false){
       }
       toggle.disabled=true;
       try{
-        const {gallery}=await import("../gallery.js?v=threshold130");
+        const {gallery}=await import("../gallery.js?v=ridge132");
         if(!host.isConnected)return;
         const stage=document.createElement("div");
         stage.id="stage";host.prepend(stage);
@@ -1549,7 +1549,7 @@ function layout(keepScene=false) {
       if(mode==="3D"){
         surface.innerHTML='<div id="stage"><span class="stage-loading">正在開啟大廳…</span></div>';
         const t=token;
-        import("./lobby-editor.js?v=habitat131").then(({gallery})=>{
+        import("./lobby-editor.js?v=ridge132").then(({gallery})=>{
           if(t===token)viewer=gallery($("#stage"),[],null,null,null,{room:lobbyWall});
         }).catch(e=>{if(t===token){error(e);mode="2D";render();}});
       }else{
@@ -1622,7 +1622,7 @@ function layout(keepScene=false) {
         showDeskRulers();
       };
       let t = token;
-      import(isLobby?"./lobby-editor.js?v=habitat131":"../gallery.js?v=threshold130")
+      import(isLobby?"./lobby-editor.js?v=ridge132":"../gallery.js?v=ridge132")
         .then(({ gallery }) => {
           if (t !== token) return;
           viewer = gallery(

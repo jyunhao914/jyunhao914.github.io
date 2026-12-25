@@ -1146,6 +1146,8 @@ body[data-nav-idle=asleep] :is(#quickControls>#directNavigation .step-controls,#
 .garden-modes {top:max(16px,env(safe-area-inset-top));left:max(18px,env(safe-area-inset-left))}
 .garden-transport {bottom:max(18px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%)}
 .garden-focus {color:inherit;background:#ffffff12;cursor:pointer;border:0;border-radius:22px;padding:0 8px;min-height:44px;font-size:15px;color-scheme:dark}
+.ridge-hint {position:absolute;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 59px);left:50%;transform:translateX(-50%);background:#13271fde;color:#fff8e6;border-radius:22px;padding:7px 14px;white-space:nowrap;font-size:15px;letter-spacing:.04em}
+@media(min-width:700px){.ridge-hint {top:76px;bottom:auto;left:19px;transform:none}}
 .garden-focus option {color:#fff;background:#162722}
 .garden-focus:focus-visible {outline:2px solid #ffce80}
 @media(max-width:495px){
@@ -1161,7 +1163,7 @@ body[data-nav-idle=asleep] :is(#quickControls>#directNavigation .step-controls,#
 .garden-navigation button[aria-pressed="true"] {background:#f5e2bd;color:#142923}
 .garden-navigation button:focus-visible {outline:2px solid #ffce80}
 #hallEntrance:not([data-zone=grounds]) .garden-navigation, #hallEntrance:is(.portal-walking,.portal-outgoing,.portal-approach) .garden-navigation,
-#lobbyStage[data-tour] :is(.walk-pad,.walk-stick),#hallEntrance:has(#lobbyStage[data-tour]) :is(#quickControls,#lobbyEnterDoor) {display:none!important}
+#lobbyStage[data-tour] :is(.walk-pad,.walk-stick),#hallEntrance:has(#lobbyStage[data-tour]) :is(#directNavigation,#lobbyEnterDoor) {display:none!important}
 @media(max-width:460px){
   .garden-navigation .garden-modes {left:max(8px,env(safe-area-inset-left))}
   .garden-modes button {padding:0 8px;gap:4px}

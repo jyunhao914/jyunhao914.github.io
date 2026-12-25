@@ -1,0 +1,334 @@
+// Three quadrupeds sharing a section loft and a resting gait.
+// Axes in metres: +X points towards the beak, +Y up, +Z animal's right.
+export function armoredHerbivore(T,materials,kind){
+  const tri=kind==="triceratops",steg=kind==="stegosaurus",club=kind==="ankylosaurus";
+  if(!tri&&!steg&&!club)throw new Error("Unknown herbivore "+kind);
+  const {sin,cos,PI,min,max,abs,hypot}=Math,tau=PI*2;
+  const clamp=t=>max(0,min(1,t)),ease=t=>clamp(t)**2*(3-2*clamp(t));
+  const C=n=>new T.Color(n),V=(...v)=>new T.Vector3(...v);
+  const phone=globalThis.matchMedia?.("(pointer:coarse)").matches;
+  const root=new T.Group(),head=new T.Group(),jaw=new T.Group();
+  root.name=kind;root.userData.decorative=true;
+  root.add(head);head.add(jaw);
+  const skin=new T.MeshStandardMaterial({vertexColors:true,roughness:.89});
+  materials.push(skin);
+
+  // Subtle, irregular grains across the larger pigment fields. The map
+  // is built once during construction, then sampled by all four batches.
+  const N=128,pixels=new Uint8Array(N*N*4);
+  let seed=41017;
+  const rand=()=>(seed=seed*16807%2147483647)/2147483647;
+  const knots=Array.from({length:256},()=>[.16+.68*rand(),.14+.72*rand(),.83+rand()*.17]);
+  for(let i=0;i<N*N;i++){
+    const x=(i%N)/8,y=Math.floor(i/N)/8;
+    let a=6,b=6,t=1;
+    for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++){
+      const X=Math.floor(x)+u,Y=Math.floor(y)+v,k=knots[16*(Y&15)+(X&15)];
+      const d=(x-X-k[0])**2+(y-Y-k[1])**2;
+      if(d<a){b=a;a=d;t=k[2];}else b=min(b,d);
+    }
+    const l=255*t*(.7+.3*ease((b-a)*5));
+    pixels.set([l,l,l,255],4*i);
+  }
+  const tex=new T.DataTexture(pixels,N,N);
+  tex.wrapS=tex.wrapT=T.RepeatWrapping;
+  tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;
+  tex.generateMipmaps=true;tex.needsUpdate=true;skin.map=tex;
+  skin.addEventListener("dispose",()=>tex.dispose());
+  const hide=C(tri?0x66675c:steg?0x747846:0x75604b);
+  const shade=C(tri?0x3d4543:steg?0x373e32:0x493d36),sand=C(tri?0xc49d71:steg?0xd1b884:0xb09369);
+  function pigment(x,y,z,u,v,t){
+    const cloud=sin(4.1*x+3*y+sin(y*6))+cos(6*y+2.2*z+.6*sin(14*x))+sin(6*z-4*x);
+    const rib=cos(8*x-1.5*y+1.33*sin(3.6*y+2.3*z)+.38*cloud);
+    const freckle=cos(14*y+5*x)*sin(14*z-11*x);
+    const bars=ease((rib+.15*cloud)*1.5)*ease(.8+u);
+    return hide.clone().lerp(shade,clamp(.73*bars+.46*ease(.65+.32*cloud)+.32*ease(u*4-2.7)))
+      .lerp(sand,.64*ease(-u*1.5-.22)+.41*ease(1.8*(cloud-1.36)))
+      .multiplyScalar((.69+.36*ease(u+.95))*(1+.11*freckle+.05*cos(29*t+y*1.5)));
+  }
+
+  // The axis may point in any direction. Normals stay consistent with
+  // the chosen cross-section, even on recurved horns and swept plates.
+  function batch(){
+    const positions=[],colors=[],uv=[],index=[],seams=[];
+    function vertex(x,y,z,c,u,v){
+      const n=positions.length/3;
+      positions.push(x,y,z);colors.push(c.r,c.g,c.b);uv.push(u,v);
+      return n;
+    }
+    function loft(rows,paint,segments=20,sides=14,wrap=2,axis="free",texture=2.4){
+      const n=rows.length-1;
+      if(phone){segments=max(n,Math.round(segments*.75));sides=max(6,Math.round(sides*.75));}
+      function profile(t){
+        const i=min(n-1,Math.floor(t)),s=t-i;
+        return rows[i].map((b,k)=>{
+          const a=rows[max(0,i-1)][k],c=rows[i+1][k],d=rows[min(i+2,n)][k];
+          return b+s*.5*(c-a+s*(2*a-5*b+4*c-d+s*(3*(b-c)+d-a)));
+        });
+      }
+      let arc=0,prev;
+      const ref=axis==="lateral"?V(0,1,0):V(0,0,1);
+      for(let j=0;j<=segments;j++){
+        const t=j/segments,q=profile(t*n),o=V(...q);
+        if(prev)arc+=o.distanceTo(prev);
+        prev=o;
+        const dir=axis==="x"?V(1,0,0):axis==="down"?V(0,-1,0):
+          V(...profile(min(n,t*n+.01))).sub(V(...profile(max(0,t*n-.01)))).normalize();
+        const first=ref.clone().cross(dir).normalize(),second=dir.clone().cross(first);
+        for(let i=0;i<=sides;i++){
+          const a=i*tau/sides,u=cos(a),v=sin(a);
+          const p=o.clone().addScaledVector(first,u*q[3]).addScaledVector(second,v*q[4]);
+          const c=typeof paint==="function"?paint(p.x,p.y,p.z,u,v,t):C(paint);
+          const k=vertex(p.x,p.y,p.z,c,wrap*i/sides,arc*texture);
+          if(i===0)seams.push([k,k+sides]);
+          if(i>0&&j>0)index.push(k-sides-2,k-sides-1,k-1,k-sides-1,k,k-1);
+        }
+      }
+    }
+    function oval(x,y,z,w,h,d,c,sides=10){
+      const rows=[];
+      for(let k=0;k<=6;k++)rows.push([x-w*cos(k*PI/6),y,z,h*sin(k*PI/6),d*sin(k*PI/6)]);
+      loft(rows,c,7,sides,1,"x");
+    }
+    function mesh(label,parent){
+      const g=new T.BufferGeometry();
+      g.setAttribute("position",new T.Float32BufferAttribute(positions,3));
+      g.setAttribute("color",new T.Float32BufferAttribute(colors,3));
+      g.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
+      g.setIndex(index);g.computeVertexNormals();
+      const normal=g.attributes.normal,a=V(),b=V();
+      for(const [i,j] of seams){
+        a.fromBufferAttribute(normal,i).add(b.fromBufferAttribute(normal,j)).normalize();
+        normal.setXYZ(i,a.x,a.y,a.z);normal.setXYZ(j,a.x,a.y,a.z);
+      }
+      const m=new T.Mesh(g,skin);
+      m.name=kind+"-"+label;m.userData.decorative=true;m.raycast=()=>{};
+      parent.add(m);return m;
+    }
+    return {loft,mesh,oval};
+  }
+
+  const body=batch(),limbs=batch(),face=batch(),chin=batch();
+  // [station, elevation, half height, half breadth]. The spined back is
+  // highest over the pelvis, the plated ankylosaur broad and low.
+  const trunk=tri?[
+    [-4.2,1.49,0,0],[-3.76,1.47,.085,.066],[-3.13,1.47,.187,.18],
+    [-2.33,1.59,.34,.289],[-1.84,1.68,.547,.546],[-1.31,1.77,.843,.736],
+    [-.77,1.79,.963,.863],[.12,1.738,1.022,1.006],[.83,1.763,.941,.882],
+    [1.43,1.742,.8,.694],[1.93,1.731,.613,.551],[2.21,1.687,.421,.409],[2.52,1.661,0,0]
+  ]:steg?[
+    [-5,1.41,0,0],[-4.79,1.39,.093,.105],[-4.3,1.42,.153,.174],[-3.66,1.5,.209,.24],
+    [-2.88,1.73,.362,.348],[-2.15,1.934,.558,.521],[-1.43,2.021,.79,.689],
+    [-.84,1.974,.952,.83],[-.12,1.753,.973,.849],[.634,1.54,.889,.811],
+    [1.29,1.386,.707,.619],[1.73,1.313,.454,.428],[2.28,1.248,.302,.305],
+    [2.68,1.14,.267,.229],[2.953,1.10,0,0]
+  ]:[
+    [-4.38,1.02,.075,.07],[-3.71,1.01,.117,.139],[-2.86,1.004,.166,.167],
+    [-2.25,1.062,.252,.35],[-1.72,1.168,.43,.686],[-1.32,1.215,.614,.918],
+    [-.68,1.266,.747,1.114],[.027,1.21,.774,1.19],[.706,1.21,.707,1.093],
+    [1.32,1.216,.578,.817],[1.731,1.166,.443,.573],[2.121,1.114,.31,.438],[2.451,1.05,0,0]
+  ];
+  body.loft(trunk.map(([x,y,h,w])=>[x,y,0,h,w]),pigment,72,28,8,"x");
+  function section(x){
+    const i=trunk.findIndex(r=>r[0]>=x),a=trunk[i-1],b=trunk[i];
+    return a.map((v,j)=>v+(b[j]-v)*(x-a[0])/(b[0]-a[0]));
+  }
+
+  for(const fore of [true,false])for(const side of [-1,1]){
+    const x=fore?1.12:steg?-.97:-1.12;
+    const scale=fore&&steg?.8:club?.97:1;
+    const elevation=section(x)[1]*(fore?1.16:1.24),reach=(fore?-.12:.16)*side;
+    const z=side*(club?.674:steg?.51:.544);
+    const muscle=fore?.37:.478;
+    const limb=fore?[[0,1,0],[.06,.89,.82],[.117,.717,1],[-.047,.53,.77],[-.087,.39,.66],
+      [.026,.2,.538],[.058,.119,.61],[.101,.04,.74],[.13,-.01,.69],[.13,-.017,0]]:
+      [[-.056,1,0],[-.048,.861,.91],[.034,.712,1.1],[.133,.52,.96],[-.012,.38,.74],
+       [-.142,.243,.56],[-.113,.121,.538],[-.014,.054,.686],[.026,-.004,.69],[.026,-.013,0]];
+    limbs.loft(limb.map(([dx,h,w])=>[x+dx+reach*ease(1-h),h*elevation,z*(.95+.094*sin(h*PI)),w*scale*muscle,w*scale*.307]),
+      (x,y,z,u,v,t)=>pigment(x,y,z,u*.28,v,t).multiplyScalar((1-.29*ease((.51-y)*1.61))*(.92+.071*cos(28*t+v))),
+      24,16,3,"down");
+    for(let k=-1;k<=1;k++){
+      limbs.oval(x+reach+(fore?.1:0)+.584*scale*muscle-.029*abs(k),.056,z+k*.118,.091,.059,.064,0x4f4738,8);
+    }
+  }
+  const horn=(x,y,z,u,v,t)=>C(0x615340).lerp(C(0xe7cd98),ease(t*1.81))
+    .lerp(C(0x755739),ease((t-.828)*5.5)).multiplyScalar(.876+.111*v+.058*cos(36*t));
+  function spike(batch,x,y,z,dx,dy,dz,r,paint=horn){
+    batch.loft([[x-.26*dx,y-.26*dy,z-.26*dz,0,0],[x,y,z,r,r],[x+.37*dx,y+.342*dy,z+.36*dz,.747*r,.78*r],
+      [x+.8*dx,y+.71*dy,z+.81*dz,.285*r,.326*r],[x+dx,y+dy,z+dz,0,0] ],
+      paint,9,10,1,abs(dz)>abs(dy)?"lateral":"free");
+  }
+  function eyes(x,y,z,r){
+    for(const s of [-1,1]){
+      face.oval(x,y,z*s,r*1.57,r*1.31,r*.633,0x362925,12);
+      face.loft([[-2.06,.77,-.54,0,0],[-1,1,.25,.35,.47],[.13,1.08,.38,.383,.433],
+        [1.14,.736,.25,.28,.37],[1.77,.039,-.517,0,0]].map(([a,b,c,h,w])=>
+          [x+r*a,y+r*b,(z+r*c)*s,h*r,w*r]),(x,y,z,u)=>hide.clone().lerp(shade,.56-.37*u),10,8,1);
+      face.oval(x+.08*r,y,(z+.32*r)*s,r,r*.847,r*.53,0x855129,12);
+      face.oval(x+.162*r,y,(z+.603*r)*s,.69*r,.67*r,.413*r,0x130e0b,12);
+      face.oval(x+.34*r,y+.257*r,(z+.966*r)*s,.175*r,.145*r,.12*r,0xf2ddb3,8);
+    }
+  }
+  if(tri){
+    head.position.set(1.927,1.694,0);
+    // The shield is an inclined bony disc. A warm flushing area follows
+    // the radial grooves and a dark band runs inside the scalloped rim.
+    const frill=[
+      [.217,-.437,.139,.01],[.207,-.287,.162,.674],[.127,-.043,.187,.943],
+      [.015,.241,.179,1.026],[-.127,.556,.186,1.103],[-.31,.967,.164,1.021],
+      [-.464,1.225,.113,.851],[-.532,1.366,.088,.58],[-.579,1.447,.048,.24],
+      [-.612,1.47,0,0]
+    ];
+    face.loft(frill.map(([x,y,d,w])=>[x,y,0,d,w]),(x,y,z,u,v,t)=>{
+      const a=Math.atan2(z,y+.36),rib=cos(22*a+.43*sin(4*y));
+      const edge=max(abs(v),1.32*t-.21);
+      const ring=hypot((abs(z)-.51)*3.4,(y-.964)*3.13);
+      return C(0x504b38).lerp(C(0xac5b38),ease((y-.08)*1.31)*(.92+.08*rib))
+        .lerp(C(0xc69b58),.89*ease((1.08-ring)*4.24))
+        .lerp(C(0x5d382b),.74*ease((.71-ring)*5))
+        .lerp(shade,ease((edge-.71)*6.45)).lerp(sand,ease((edge-.952)*26))
+        .multiplyScalar(.9+.124*rib-.082*u+.052*sin(38*y+3*v));
+    },36,44,7);
+    for(const s of [-1,1]){
+      for(let j=2;j<=8;j++){
+        const [x,y,,w]=frill[j],a=(j-2)*.342-.44;
+        spike(face,x+.033,y-.057*sin(a),s*(w-.067*cos(a)),-.071,.197*sin(a),s*.182*cos(a),.102);
+      }
+      // One brow horn per orbit, with a swollen base and tapering tip.
+      face.loft([[.33,.122,.27*s,0,0],[.488,.26,s*.336,.211,.185],[.619,.484,s*.421,.187,.17],
+        [.963,.624,s*.509,.157,.146],[1.318,.724,s*.556,.117,.09],
+        [1.743,.873,s*.606,.067,.052],[2.098,1.099,s*.661,0,0]],horn,21,14);
+    }
+    face.loft([[.52,.013,0,.096,.38],[.527,.348,0,.19,.418],[.72,.389,0,.122,.246],
+      [.915,.216,0,.065,.14],[.989,.026,0,0,0]],pigment,16,18,3);
+    face.loft([[-.118,.145,0,0,0],[.189,.042,0,.521,.59],[.572,.031,0,.511,.61],
+      [.826,-.053,0,.424,.548],[1.094,-.135,0,.364,.395],[1.474,-.205,0,.269,.304],
+      [1.804,-.3,0,.219,.285],[1.952,-.367,0,.14,.225],[2.028,-.438,0,0,0]],pigment,35,24,5,"x");
+    spike(face,1.541,-.061,0,.22,.586,0,.174);
+    eyes(.781,.123,.517,.084);
+    for(const s of [-1,1]){
+      face.oval(1.574,-.235,.287*s,.112,.057,.046,0x302823);
+      spike(face,.494,-.247,s*.489,.239,-.173,s*.406,.133,(x,y,z,u,v,t)=>shade.clone().lerp(sand,t));
+    }
+    face.loft([[1.726,-.283,0,.084,.094],[1.887,-.311,0,.183,.261],
+      [2.046,-.427,0,.144,.229],[2.134,-.558,0,.07,.157],[2.129,-.69,0,0,0]],0x564536,16,16,2);
+    jaw.position.set(.453,-.289,0);
+    chin.oval(.72,-.134,0,.601,.066,.174,0x794337,12);
+    chin.loft([[-.233,-.09,0,0,0],[.034,-.136,0,.218,.501],[.276,-.225,0,.203,.491],
+      [.862,-.268,0,.131,.32],[1.238,-.274,0,.115,.278],[1.508,-.243,0,.076,.213],[1.632,-.206,0,0,0]],
+      (x,y,z,u)=>C(0x8b7957).lerp(C(0x4e2d27),ease((u-.23)*1.93)).multiplyScalar(.91+.07*sin(x*27)),20,16,3,"x");
+
+  }else if(steg){
+    // Paired rows alternate across the spine. As the animal's back falls
+    // towards its skull and tail the plates shrink and sweep outwards.
+    const stations=[-4.03,-3.74,-3.437,-3.115,-2.763,-2.374,-1.937,-1.454,-.943,-.413,
+      .109,.614,1.068,1.487,1.866,2.192,2.481];
+    const heights=[.16,.224,.308,.401,.572,.831,1.082,1.269,1.337,1.375,1.263,1.084,.807,.604,.442,.324,.236];
+    for(const [j,x] of stations.entries()){
+      const [,y,h,w]=section(x),s=j%2?1:-1,H=heights[j];
+      const lean=x*.23-.114+.086*sin(j*2.34);
+      const base=y+h-.126,z=s*min(w*.343,.164);
+      const plate=[[-.114,0],[0,.128], [.13,.205],[.376,.318],[.59,.355],[.764,.238],[.942,.068],[1,0]];
+      body.loft(plate.map(([t,width])=>[
+        x+H*(t*lean-.089*sin(PI*t)),base+H*t,z+s*H*t*.121,width*H,
+        H*(1-t)*(.079+.052*cos(t*PI))*ease((t+.114)*9)]),(X,Y,Z,u,v,t)=>{
+          const scar=cos(u*(10+3*t)+.38*sin(13*t));
+          return shade.clone().lerp(C(0xa24e34),ease(t*2.2))
+            .lerp(C(0xd09553),.73*ease((abs(u)-.764)*4+.21)+.19*ease((t-.507)*2))
+            .multiplyScalar(.88+.09*scar+.08*sin(u*25+1.2*t)+.09*cos(j*1.84));
+        },14,12,1);
+    }
+    for(const s of [-1,1]){
+      spike(body,-4.48,1.463,.053*s,-.431,.641,.842*s,.138);
+      spike(body,-3.965,1.538,.059*s,-.28,.721,.81*s,.157);
+    }
+    head.position.set(2.659,1.138,0);
+    face.loft([[-.196,.008,0,0,0],[.048,.017,0,.228,.243],[.3,.004,0,.247,.273],
+      [.548,-.056,0,.184,.209],[.853,-.112,0,.11,.165],[.963,-.154,0,.076,.142],[1.041,-.177,0,0,0]],
+      pigment,23,16,2,"x");
+    eyes(.353,.054,.234,.043);
+    for(const s of [-1,1])face.oval(.791,-.109,.165*s,.044,.026,.015,0x372a20,8);
+    face.oval(.946,-.158,0,.144,.094,.162,0x584327);
+    jaw.position.set(.234,-.139,0);
+    chin.oval(.415,-.062,0,.28,.038,.117,0x6c3e30,12);
+    chin.loft([[-.187,0,0,0,0],[.115,-.077,0,.115,.238],[.414,-.126,0,.074,.191],
+      [.695,-.122,0,.065,.154],[.785,-.121,0,0,0]],0x82714e,14,14,2,"x");
+
+  }else{
+    // Tile the curved back with staggered osteoderms. Each bony scute
+    // has a darker base and a raised longitudinal keel.
+    for(let j=0;j<12;j++){
+      const x=-1.99+j*.336;
+      for(let k=-4;k<=4;k++){
+        const X=x+(abs(k)%2)*.146,[,y,h,w]=section(X),a=k*.327;
+        const H=min(.246,h*.39)*(.8+rand()*.38);
+        const z=sin(a)*w*.974,Y=y+h*cos(a)*.925;
+        const profile=[[-.245,0],[-.095,.832],[.014,1],[.147,.71],[.218,0]];
+        body.loft(profile.map(([dx,amp])=>[X+dx,Y+.052*amp,z,.146*amp*(dx<0?1.27:.81),H*amp]),
+          (x,y,z,u,v,t)=>C(0x473c31).lerp(C(0xae905d),.44*ease((u+.12)*1.3)+.34*ease((u-.91)*12))
+            .multiplyScalar(.87+.15*sin(23*t+.18*k)+.12*cos(j*3+k)),5,8,1,"x");
+      }
+    }
+    for(const s of [-1,1]){
+      for(let j=0;j<9;j++){
+        const x=-2.12+.48*j,[,y,h,w]=section(x),length=.263+.174*ease((x-.52)*1.29);
+        spike(body,x,y+.069,s*w*.911,-.271,.116,s*length,.141);
+      }
+      body.oval(-4.214,1.025,s*.204,.505,.241,.278,
+        (x,y,z,u,v,t)=>C(0x6b5944).lerp(sand,.57*ease(u*.9)).multiplyScalar(.88+.08*sin(38*t+4*v)),14);
+    }
+    head.position.set(1.993,1.14,0);
+    face.loft([[-.28,0,0,0,0],[.027,.021,0,.345,.534],[.322,.037,0,.391,.544],
+      [.533,.009,0,.346,.437],[.836,-.07,0,.239,.314],[1.084,-.126,0,.168,.282],
+      [1.246,-.17,0,0,0]],pigment,24,18,4,"x");
+    for(const s of [-1,1]){
+      spike(face,.251,.12,.314*s,-.414,.258,.366*s,.154);
+      spike(face,.322,-.085,.431*s,-.129,-.177,.168*s,.116);
+      face.oval(.974,-.084,s*.29,.071,.052,.028,0x251f1a,8);
+    }
+    eyes(.562,.096,.393,.062);
+    face.oval(1.141,-.175,0,.147,.124,.287,0x40352b);
+    jaw.position.set(.261,-.198,0);
+    chin.oval(.529,-.035,0,.368,.052,.202,0x6c3e30,12);
+    chin.loft([[-.196,0,0,0,0],[.137,-.072,0,.151,.425],[.547,-.114,0,.094,.299],
+      [.89,-.132,0,.07,.253],[.972,-.138,0,0,0]],0x937952,12,14,2,"x");
+  }
+
+  limbs.mesh("legs",root);face.mesh("head",head);chin.mesh("jaw",jaw);
+  const trunkMesh=body.mesh("hide",root),g=trunkMesh.geometry;
+  const vertices=g.attributes.position;
+  const motion=Array.from({length:3},()=>new Float32Array(vertices.count*3));
+  // The armour rides on the same skin as the ribs and tail. The heavy
+  // club sweeps laterally with the distal vertebrae, with little recoil.
+  for(let i=0;i<vertices.count;i++){
+    const x=vertices.getX(i),y=vertices.getY(i),z=vertices.getZ(i);
+    const tail=ease((-x-1.73)/(club?2.39:steg?3.27:2.43));
+    const ribs=ease((1.59-abs(x))*.87);
+    motion[0][3*i]=.202*z*tail;
+    motion[0][3*i+2]=tail*(club?.807:steg?.525:.62);
+    motion[1][3*i+1]=tail*(club?.061:.156);
+    motion[2][3*i+1]=ribs*.017*(y-(club?1.22:1.652));
+    motion[2][3*i+2]=ribs*.024*z;
+  }
+  g.morphTargetsRelative=true;
+  g.morphAttributes.position=motion.map(a=>new T.BufferAttribute(a,3));
+  trunkMesh.updateMorphTargets();
+  const weight=trunkMesh.morphTargetInfluences;
+  function pose(seconds,reaction=0){
+    const t=seconds+(tri?1.32:steg?6.83:3.61),attention=ease(reaction);
+    const feed=ease(.49+.57*sin(.467*t+sin(t*.18)));
+    weight[0]=.54*sin(t*(club?.549:.795)+.31*sin(1.37*t))+.17*sin(1.71*t)
+      +attention*(club?.6:.26)*sin(2.48*t);
+    weight[1]=.71*cos(.991*t)+.198*sin(t*1.376)+attention*.41;
+    weight[2]=sin(t*(tri?1.39:steg?1.18:1.43));
+    const yaw=.13*sin(t*.609)+.081*cos(t*1.15);
+    const pitch=.017-.18*feed+.042*sin(t*.956);
+    head.rotation.set(.042*sin(t*1.27)+.067*attention,
+      yaw*(1-attention)-attention*(tri?.476:.639),
+      pitch*(1-attention)+attention*((tri?.061:.19)+.063*cos(t*4.18)),"YXZ");
+    jaw.rotation.z=-.003-(.013+.036*feed)*(.5+.5*cos(4.43*t+.217*sin(1.46*t)))
+      -attention*(.151+.041*sin(6.62*t));
+  }
+  pose(0);
+  return {root,pose};
+}

@@ -1,16 +1,17 @@
-import {gardenWildlife} from "./garden-wildlife.js?v=habitat131";
+import {ridgeLife,ridgeShade} from "./ridge-life.js?v=ridge132";
+import {gardenWildlife} from "./garden-wildlife.js?v=ridge132";
 import {waterResponse} from "./water-response.js?v=pace122";
-import {gardenOcclusion} from "./garden-occlusion.js?v=threshold130";
+import {gardenOcclusion} from "./garden-occlusion.js?v=ridge132";
 import {buildEnvelope} from "./pavilion-envelope.js?v=lighting121";
 import {gardenCourts} from "./garden-courts.js?v=stone124";
 import {runningWater} from "./water-features.js?v=pace122";
-import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=glow129";
-import {buildGrove} from "./grove.js?v=habitat131";
+import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=ridge132";
+import {buildGrove} from "./grove.js?v=ridge132";
 import {meadow,groundCover} from "./living-lawn.js?v=habitat131";
-import {buildSculptures} from "./sculpture-garden.js?v=habitat131";
+import {buildSculptures} from "./sculpture-garden.js?v=ridge132";
 import {gardenDoors} from "./entrance-doors.js?v=threshold130";
-import {parkTrees,parkBirds} from "./park-life.js?v=habitat131";
-import {plantBanks} from "./forecourt.js?v=habitat131";
+import {parkTrees,parkBirds} from "./park-life.js?v=ridge132";
+import {plantBanks} from "./forecourt.js?v=ridge132";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
 import {waterMaterial} from "./museum-water.js?v=pace122";
@@ -124,6 +125,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
           float trunk=min(distance(p.xz,eastTree),distance(p.xz,westTree));
           float canopyRadius=min(distance(atLeaves,eastTree),distance(atLeaves,westTree));
           groundAO*=.21+.79*smoothstep(.21,1.87,trunk);
+          ${ridgeShade}
           leafShade*=1.-(1.-smoothstep(2.57,4.54,canopyRadius))*(1.-crown*.56)*.62*gardenSunPower;
           // StandardMaterial has already integrated diffuse colour at this point.
           reflectedLight.indirectDiffuse*=mix(.54,1.,groundAO);
@@ -432,6 +434,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   const lightField=gardenOcclusion(T,renderer,root,daylight,grass);
   const moveMeadow=meadow(T,root,{materials,textures,daylight,parkShadows,canopy,
     pathCenter,pathWidth,barriers,turf,lightField,slabs:floors.find(o=>o.material===courts.slabs)?.geometry});
+  const prehistoric=ridgeLife(T,root,materials,daylight,lightField);
   const wildlife=gardenWildlife(T,root,{materials,textures,pathCenter,lightField,perch,
     night:daylight.uniforms.gardenNight,ambient:daylight.uniforms.gardenAmbient});
   function canWalk(x,worldZ,radius=.16) {
@@ -450,15 +453,16 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
     if(z>0 && Math.abs(x-pathCenter(z))<pathWidth(z)*.5)return 0;
     return Math.max(0,ground(x,z));
   }
-  return {root,shell,get opening(){return entrance.opening;},hits:[hit,...wildlife.hits],wildlife,floors,canWalk,heightAt,precipitation,birds,reflection,frame(position,now,reduced){
+  return {root,shell,prehistoric,get opening(){return entrance.opening;},hits:[hit,...wildlife.hits],wildlife,floors,canWalk,heightAt,precipitation,birds,reflection,frame(position,now,reduced,frustum,north){
     const delta=Math.min(120,Math.max(0,(now-(wetTime??now))/1000));wetTime=now;
     const dry=targetMoisture<moisture.value;
     moisture.value+=(targetMoisture-moisture.value)*(1-Math.exp(-delta/(dry?52:3.2)));
     const moving=gardenLife?.(position,now,reduced);
     moveMeadow(position);
     wildlife.frame(position,now,reduced);
-    const relit=lightField?.frame(position,now,reduced);
-    return entrance.frame(position,d,now,reduced) || moving || relit;
+    const onRidge=prehistoric.frame(now,reduced,frustum);
+    const relit=lightField?.frame(position,now,reduced,north);
+    return entrance.frame(position,d,now,reduced) || moving || relit || onRidge;
   },setDaylight(sample){
     shadows.update(sample.direction);
     targetMoisture=Math.min(1,(sample.rain||0)*1.23);

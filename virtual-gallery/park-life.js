@@ -1,5 +1,5 @@
-import {treeBuilder} from "./grove.js?v=habitat131";
-import {ground} from "./perimeter-garden.js?v=glow129";
+import {treeBuilder} from "./grove.js?v=ridge132";
+import {ground} from "./perimeter-garden.js?v=ridge132";
 
 // Three older trees overhang the forecourt. Their planting positions match
 // the ground shadow and the fixed collision footprint of the root collars.

@@ -1,6 +1,7 @@
 // Unlock on a visitor gesture. Admin previews never create an audio context.
 let volume=.5,entranceZ=0,view;
 const names=["ginger","silver","owl"];
+const ridgeVoices=["giant","hunter","grazer","crest","wing"];
 // Positions in metres from the main sill. The same bank and tree groups
 // carry birds during the day and the insect chorus after dark.
 const habitats=[
@@ -142,6 +143,23 @@ function buildAudio(){
     voice?.track?.stop(time);
     voice=null;
   }
+  // The high camera has no ground sound bed. Share the wildlife voice
+  // slot so a later tap wins even when the first file is still loading.
+  function ridge(id,pan){
+    if(voice?.id===id && ctx.currentTime-voice.at<.24)return;
+    cancel(.025);
+    const request=voice={id,at:ctx.currentTime};
+    recording("ridge-"+id).then(buffer=>{
+      if(voice!==request)return;
+      if(!buffer || !enabled || !volume || document.hidden || ctx.currentTime-request.at>5){
+        voice=null;return;
+      }
+      portal(view?.entry);
+      request.track=channel(buffer,false);
+      request.track.mix(.82,pan,.79);
+      request.track.src.addEventListener("ended",()=>{if(voice===request)voice=null;});
+    });
+  }
   function call(id,explicit,distance=0){
     if(voice?.id===id || !explicit && voice)return;
     cancel();
@@ -257,7 +275,7 @@ function buildAudio(){
   function fade(){
     master.gain.setTargetAtTime(enabled && !document.hidden ? .68*volume : 0,ctx.currentTime,.035);
   }
-  return {ctx,fade,listen,foot,quiet,level};
+  return {ctx,fade,listen,foot,quiet,level,ridge,get callingRidge(){return typeof voice?.id==="string";}};
 }
 
 export function ambientVolume(percent){
@@ -265,7 +283,7 @@ export function ambientVolume(percent){
   audio?.fade();
 }
 export function leaveGarden(){
-  if(!view)return;
+  if(!view && !audio?.callingRidge)return;
   view=null;
   audio?.quiet(.14);
 }
@@ -275,6 +293,11 @@ export function wildlifeSound(eye,yaw,night,actors,chosen=-1,building,entry){
 }
 export function wildlifeLevel(i){
   return enabled && !document.hidden && audio ? audio.level(i) : 0;
+}
+export function ridgeCall(voice,pan=0){
+  if(!enabled || !volume || !audio || document.hidden || !ridgeVoices.includes(voice))return;
+  if(view)leaveGarden();
+  audio.ridge(voice,Number.isFinite(pan)?Math.max(-1,Math.min(1,pan)):0);
 }
 
 export async function ambience(on){
@@ -309,7 +332,9 @@ function groundMaterial(x,z){
 }
 
 export function footsteps(pos,location,entrance=0,yaw=0,material="stone"){
-  if(location!=="grounds" && location!=="lobby")leaveGarden();
+  // On entering aerial mode fade ground sources once. Subsequent aerial
+  // frames must let a visitor's selected ridge call finish playing.
+  if(location==="air" ? view : location!=="grounds" && location!=="lobby")leaveGarden();
   entranceZ=entrance;
   if(!enabled || audio?.ctx.state!=="running" || document.hidden)return;
   const t=audio.ctx.currentTime,z=pos.z-entrance;

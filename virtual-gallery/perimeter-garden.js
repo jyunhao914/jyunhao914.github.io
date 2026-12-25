@@ -19,6 +19,7 @@ function bankDistance(x,z) {
 export function inStream(x,z,r) {
   return Math.abs(x-18)>1.21-r && bankDistance(x,z)<.27+r;
 }
+import {slope} from "./ridge-habitat.js?v=ridge132";
 export function ground(x,z){
   const edge=Math.max(x-3.86,-9.42-x);
   const rise=smooth(edge/4.2)*smooth((z-.8)/4)*smooth((16-z)/2)*smooth((16.4-Math.abs(x))/1.8);
@@ -29,7 +30,8 @@ export function ground(x,z){
   const channel=x>8 && x<28 && z> -34 && z< -20 ? .75*smooth((.62-bankDistance(x,z))/.89) : 0;
   // Level the gravel court. Blend its outer lip back into the east bank.
   const terrace=smooth((Math.hypot((x-5.32)/2.72,(z-9.54)/3.83)-1.12)*2.68);
-  return -.09+rise*swell*terrace+knoll+hills-channel;
+  const height=-.09+rise*swell*terrace+knoll+hills-channel;
+  return slope(x,z,height);
 }
 
 // The near lawn is regular enough for walking, with tighter spacing at
@@ -41,7 +43,7 @@ export function lawnGeometry(T) {
     result.push(hi+4,hi+8,hi+14,hi+24,hi+38,hi+68,hi+165,hi+550);
     return result;
   };
-  const xs=axis(-34,34,9,27),zs=axis(-72,40,-33,-21);
+  const xs=axis(-34,34,9,27),zs=axis(-96,40,-33,-21);
   const g=new T.PlaneGeometry(1,1,xs.length-1,zs.length-1);
   const p=g.attributes.position,uv=g.attributes.uv;
   for(let i=0;i<p.count;i++){

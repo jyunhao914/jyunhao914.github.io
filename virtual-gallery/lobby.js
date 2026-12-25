@@ -15,9 +15,9 @@ import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=move109";
 import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=owl127";
 import {buildingAcoustics} from "./building-acoustics.js?v=threshold130";
-import {footsteps,wildlifeSound,leaveGarden} from "./soundscape.js?v=threshold130";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=habitat131";
-import {gardenTour} from "./garden-tour.js?v=estate119";
+import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=ridge132";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=ridge132";
+import {gardenTour} from "./garden-tour.js?v=ridge132";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=threshold130";
 import { buildLobby } from "./lobby-interior.js?v=threshold130";
 import {westWindow} from "./pavilion-envelope.js?v=lighting121";
@@ -711,7 +711,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
         (visibleSpace.intersectsBox(southGlazing) || visibleSpace.intersectsBox(westGlazing)));
     const basement=zone==="lobby" && below(eye);
     if(basement)grounds.root.visible=false;
-    if(grounds.frame(eye,now,still))dirty=true;
+    if(grounds.frame(eye,now,still,visibleSpace,tour?.onRidge))dirty=true;
     interior.frontOpening.value=grounds.opening;
     const flying=grounds.birds.frame(still);
     const raining=grounds.precipitation.frame(daylight.uniforms.parkWind.value.w*1000);
@@ -876,6 +876,13 @@ export function createLobby(host, doors, onEnter, options = {}) {
         object.userData.signAction==="arcade:"+lower.doors.indexOf(filmHall.door) &&
         camera.position.x<lower.left+1.26);
     });
+    // Only the rear promenade looks directly into the forest. Preserve
+    // all closer entrance, wildlife and floor interactions.
+    if(!hit && tour && zone==="grounds" && camera.position.z<mainDoor.z-48){
+      const animal=grounds.prehistoric.pick(camera,screenPoint,canvas.clientHeight,(_,d)=>blockedAt(d));
+      if(animal)
+        return "ridge:"+grounds.prehistoric.animals.indexOf(animal);
+    }
     if(!hit || blockedAt(hit.distance)){
       const surface=pickFloor();
       if(!surface || blockedAt(surface.distance))return null;
@@ -896,6 +903,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if(action==="film")return crossGallery(filmHall?.door);
     if(action?.startsWith("arcade:"))return lowerTrip(action,lower.doors[Number(action.slice(7))]);
     if(action==="stairs-up" || action==="stairs-down")return takeStairs(action==="stairs-up");
+    if(action?.startsWith("ridge:"))return tour.observe(grounds.prehistoric.animals[Number(action.slice(6))]);
     if(action==="floor")return walkToSurface(pickFloor());
     if(action?.startsWith("animal:") && zone==="grounds"){
       const animalIndex=Number(action.slice(7));
@@ -968,7 +976,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       if(looking?.floor)cancelApproach();
       host.dispatchEvent(new Event("lobbyblanktap"));
     }
-    else if(action===pick(e))activate(action);
+    else if(action.startsWith("ridge:") || action===pick(e))activate(action);
   }
   function resize() {
     const width = host.clientWidth, height = host.clientHeight;
@@ -1149,7 +1157,8 @@ export function createLobby(host, doors, onEnter, options = {}) {
       interior.corridorDoor.hit.layers.disableAll();
       editView=options.editor({host,canvas,camera,artwork,listen,invalidate,interior,architecture:scene.getObjectByName('lobby-interior')});
     }else{
-      tour=gardenTour(T,{host,canvas,camera,grounds,front:mainDoor.z,listen,invalidate,reduced:reducedMotion,
+      tour=gardenTour(T,{call:ridgeCall,host,canvas,camera,grounds,front:mainDoor.z,listen,invalidate,reduced:reducedMotion,
+        blocked:(ndc,distance)=>{raycaster.setFromCamera(ndc,camera);return blockedAt(distance);},
         locked:()=>paused||disposed||zone!=="grounds"||Boolean(approach),
         reset:()=>{clearInput();cancelApproach();artwork?.clearFocus();}});
       stick = mobileControls(host, turn, () => paused || disposed || tour.active || Boolean(approach || stereoOrigin), {
@@ -1196,6 +1205,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if(!options.editor){
       resetView(options.startZone!=="lobby",options.gardenView);
       if(zone==="grounds" && ["air","ring"].includes(options.gardenView))tour.start(options.gardenView);
+      if(zone==="grounds" && ["ridge","forecourt"].includes(options.gardenView))tour.start("air",options.gardenView);
       if(options.startZone==="lobby" && options.gardenView==="upper")upperGallery();
       if(options.startZone==="lobby" && options.gardenView==="arcade"){
         landInArcade(options.fromRoom);

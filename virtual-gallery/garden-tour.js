@@ -1,6 +1,6 @@
 // The ground camera follows the centreline of the perimeter promenade.
 // Air and ground tours are deliberately separate from the gallery's walking rig.
-export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate,reset,locked,reduced}){
+export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate,reset,locked,reduced,call,blocked}){
   const {clamp,lerp,degToRad}=T.MathUtils;
   const ui=document.createElement("div");
   ui.className="garden-navigation";
@@ -21,15 +21,35 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   // Orbit the same landmarks used by the walking path, in garden coordinates.
   const views=[
     {label:"全園",x:-.7,y:1.95,z:-20.6,angle:.69,pitch:.72},
-    {label:"前庭水景",x:-.5,y:1.28,z:6,angle:-.47,pitch:.68,radius:24},
+    {id:"forecourt",label:"前庭水景",x:-.5,y:1.28,z:6,angle:-.47,pitch:.68,radius:24},
     {label:"溪橋茶亭",x:17.7,y:.8,z:-25,angle:-.78,pitch:.94,radius:18},
-    {label:"二樓天窗",x:-.74,y:5.1,z:-43.3,angle:2.58,pitch:.68,radius:23}
+    {label:"二樓天窗",x:-.74,y:5.1,z:-43.3,angle:2.58,pitch:.68,radius:23},
+    {id:"ridge",label:"史前山林",x:0,y:12,z:-81,angle:-.25,pitch:.34,radius:44}
   ];
   const focus=document.createElement("select");
   focus.setAttribute("aria-label","鳥瞰位置");
   focus.className="garden-focus";focus.hidden=true;
   for(const view of views)focus.add(new Option(view.label));
+  const reserve=grounds.prehistoric;
+  const species=document.createElement("optgroup");
+  species.label="觀察動物";
+  focus.append(species);
+  // The two fliers share a menu entry. A direct tap follows the one hit.
+  for(const animal of reserve.animals){
+    if(views.some(view=>view.id===animal.id))continue;
+    views.push({id:animal.id,animal,angle:animal.angle,pitch:animal.pitch});
+    species.append(new Option(animal.label));
+  }
   ui.querySelector(".garden-modes").append(focus);
+  const hint=document.createElement("output");
+  hint.className="ridge-hint";hint.hidden=true;ui.append(hint);
+  let hintTimer;
+  function message(text){
+    clearTimeout(hintTimer);
+    hint.textContent=text;
+    hint.hidden=!text;
+    if(text)hintTimer=setTimeout(()=>{hint.hidden=true;},3600);
+  }
   host.append(ui);
   const key=name=>ui.querySelector('[data-garden="'+name+'"]');
   const transport=ui.querySelector(".garden-transport");
@@ -43,7 +63,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   const aim=new T.Vector3(),pos=new T.Vector3(),look=new T.Vector3();
   const origin={pos:new T.Vector3(),rot:new T.Quaternion()};
   const touches=new Map();
-  let mode="",auto=false,angle=0,pitch=0,zoom=1,dist=0,pinch=0;
+  let mode="",auto=false,angle=0,pitch=0,zoom=1,dist=0,pinch=0,overlook=null;
   const mod=n=>(n%1+1)%1;
   function setAuto(value){
     auto=value;
@@ -66,20 +86,30 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   }
   function place(dt=0){
     if(mode==="air"){
-      const view=views[focus.selectedIndex];
+      const view=overlook??views[focus.selectedIndex];
       if(auto)angle+=dt*(view.radius ? .095 : .115);
       // Fit the oblique rectangular footprint inside both axes, including
       // the near corners. A portrait screen needs a longer diagonal view.
       const aspect=camera.aspect;
-      const lens=clamp(55/aspect**.44,43,67);
+      const animal=view.animal;
+      const lens=animal?clamp(54/aspect**.7,40,93):clamp(55/aspect**.44,43,67);
       if(camera.fov!==lens){camera.fov=lens;camera.updateProjectionMatrix();}
-      const sin=Math.sin(angle),cos=Math.cos(angle),tan=Math.tan(degToRad(lens/2));
+      const orbit=animal?.flying?angle+animal.root.rotation.y:angle;
+      const sin=Math.sin(orbit),cos=Math.cos(orbit),tan=Math.tan(degToRad(lens/2));
       // A constant orbital radius prevents the building pulsing larger and
       // smaller as its diagonal changes. Keep above the tallest canopy.
-      const framing=view.radius ? view.radius*clamp(1/aspect,1,1.53) :
+      const framing=animal ? Math.max(animal.length/(1.35*aspect), (animal.height||3)/1.06)/tan :
+        view.radius ? view.radius*clamp(1/aspect,1,1.53) :
         Math.max(33/aspect,23+9*Math.sin(pitch))/tan+11;
-      const radius=clamp(framing*zoom,Math.max(view.radius?13:32,(13-view.y)/Math.sin(pitch)),176);
-      aim.set(view.x,view.y,front+view.z);
+      const minDistance=animal?animal.length*.65:Math.max(view.radius?13:32,(13-view.y)/Math.sin(pitch));
+      const radius=clamp(framing*zoom,minDistance,176);
+      if(animal){
+        animal.root.getWorldPosition(aim);
+        if(!animal.flying){
+          aim.y+=animal.height*.52;
+          if(animal.id!=="brachiosaurus")aim.x-=Math.cos(animal.turn)*animal.length*.07;
+        }
+      }else aim.set(view.x,view.y,front+view.z);
       camera.position.set(sin*Math.cos(pitch),Math.sin(pitch),cos*Math.cos(pitch)).multiplyScalar(radius).add(aim);
       camera.lookAt(aim);
     }else if(mode==="ring"){
@@ -120,9 +150,10 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
       camera.position.copy(origin.pos);camera.quaternion.copy(origin.rot);
       if(fade)dissolve();
     }
-    touches.clear();mode="";auto=false;sync();
+    touches.clear();mode="";auto=false;canvas.style.cursor="grab";
+    message("");sync();
   }
-  function start(next){
+  function start(next,preset){
     if(locked())return;
     if(mode===next){stop();return;}
     if(mode)stop(false);
@@ -130,7 +161,14 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     mode=next;
     origin.pos.copy(camera.position);origin.rot.copy(camera.quaternion);
     if(mode==="air"){
-      focus.selectedIndex=0;selectView();
+      focus.selectedIndex=preset?Math.max(0,views.findIndex(view=>view.id===preset)):0;
+      selectView();
+      // A shared sightline over the pavilion. Selecting the fountain
+      // in the menu still opens the original closer view of the water.
+      if(preset==="forecourt"){
+        overlook={...views[focus.selectedIndex],y:6.5,radius:37};
+        angle=-.12;pitch=.25;
+      }
     }else{
       let nearest=Infinity;
       for(let i=0;i<120;i++){
@@ -143,7 +181,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   }
   function adjust(dx,dy){
     if(auto)setAuto(false);
-    angle-=dx;pitch=clamp(pitch+dy,.29,1.54);
+    angle-=dx;pitch=clamp(pitch+dy,views[focus.selectedIndex].animal ? .08 : overlook ? .25 : .29,1.54);
     invalidate();
   }
   function magnify(scale){
@@ -166,8 +204,30 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     canvas.focus({preventScroll:true});
   });
   function selectView(){
-    const view=views[focus.selectedIndex],portrait=!view.radius && camera.aspect<.8;
+    overlook=null;
+    const view=views[focus.selectedIndex],portrait=!view.radius && !view.animal && camera.aspect<.8;
+    if((view.id==="ridge"||view.animal) && auto)setAuto(false);
+    message(view.id==="ridge"?"輕點動物，近看牠的反應":"");
     angle=portrait ? .42 : view.angle;pitch=portrait ? .87 : view.pitch;zoom=1;
+  }
+  function observe(animal,pan=0){
+    if(locked() || !animal)return;
+    const index=views.findIndex(v=>v.id===animal.id);
+    views[index].animal=animal;
+    if(mode!=="air")start("air",animal.id);
+    else if(focus.selectedIndex!==index){
+      focus.selectedIndex=index;selectView();place();dissolve();
+    }
+    if(auto)setAuto(false);
+    reserve.react(animal);
+    call(animal.voice,pan);
+    message(animal.label);
+    invalidate();
+  }
+  function animalAt(e){
+    const rect=canvas.getBoundingClientRect();
+    const x=2*(e.clientX-rect.left)/rect.width-1,y=1-2*(e.clientY-rect.top)/rect.height;
+    return reserve.pick(camera,{x,y},rect.height,blocked);
   }
   const actions={ring:()=>start("ring"),air:()=>start("air"),prev:()=>jump(-1),next:()=>jump(1),
     pause:()=>setAuto(!auto),near:()=>magnify(.82),far:()=>magnify(1/.82),exit:()=>stop()};
@@ -178,19 +238,34 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   };
   listen(canvas,"pointerdown",e=>{
     if(mode!=="air" || locked() || e.button!==0)return;
-    canvas.setPointerCapture(e.pointerId);touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    canvas.setPointerCapture(e.pointerId);
+    // Capture the subject at press time so a passing wing can still be tapped.
+    touches.set(e.pointerId,{x:e.clientX,y:e.clientY,travel:0,subject:animalAt(e)});
+    if(touches.size>1)for(const p of touches.values())p.subject=null;
     pinch=separation();canvas.style.cursor="grabbing";
   });
   listen(canvas,"pointermove",e=>{
     const p=touches.get(e.pointerId);
-    if(!p || locked())return;
+    if(mode!=="air"||locked())return;
+    if(!p){
+      if(e.pointerType==="mouse" && !touches.size)canvas.style.cursor=animalAt(e)?"pointer":"grab";
+      return;
+    }
     const dx=e.clientX-p.x,dy=e.clientY-p.y;
-    p.x=e.clientX;p.y=e.clientY;
+    p.x=e.clientX;p.y=e.clientY;p.travel+=Math.hypot(dx,dy);
+    if(p.subject && p.travel<8)return;
+    p.subject=null;
     if(touches.size>1){const d=separation();if(pinch)magnify(pinch/d);pinch=d;}
     else adjust(dx*4.6/canvas.clientWidth,dy*1.9/canvas.clientHeight);
   });
   for(const name of ["pointerup","lostpointercapture","pointercancel"])listen(canvas,name,e=>{
-    if(touches.delete(e.pointerId) && !touches.size)canvas.style.cursor="grab";
+    const p=touches.get(e.pointerId);
+    if(!touches.delete(e.pointerId)||touches.size)return;
+    canvas.style.cursor="grab";
+    if(name==="pointerup" && p.subject && Math.hypot(e.clientX-p.x,e.clientY-p.y)<8){
+      const rect=canvas.getBoundingClientRect();
+      observe(p.subject,clamp(2*(p.x-rect.left)/rect.width-1,-1,1));
+    }
   });
   listen(canvas,"wheel",e=>{
     if(mode!=="air" || locked())return;
@@ -201,6 +276,10 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     if(e.code==="Escape"){stop();return true;}
     if(e.code==="Space"){if(!e.repeat)setAuto(!auto);return true;}
     if(mode!=="air")return false;
+    if(e.code==="Enter" && views[focus.selectedIndex].animal){
+      if(!e.repeat)observe(views[focus.selectedIndex].animal);
+      return true;
+    }
     switch(e.code){
       case "KeyA":case "ArrowLeft":adjust(.068,0);break;
       case "KeyD":case "ArrowRight":adjust(-.068,0);break;
@@ -212,6 +291,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     }
     return true;
   }
-  return {start,stop,place,keydown,get air(){return mode==="air";},get active(){return Boolean(mode);},
-    get running(){return auto;},dispose(){delete host.dataset.tour;ui.remove();}};
+  return {start,stop,place,keydown,observe,get air(){return mode==="air";},get active(){return Boolean(mode);},
+    get onRidge(){const view=views[focus.selectedIndex];return mode==="air" && (view.id==="ridge"||!!view.animal);},
+    get running(){return auto;},dispose(){clearTimeout(hintTimer);delete host.dataset.tour;ui.remove();}};
 }

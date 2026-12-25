@@ -24,7 +24,7 @@ try{
     sessionStorage.setItem("museum.environment.v1",JSON.stringify({weather:"晴朗",season:"夏季"}));
     localStorage.setItem("virtual-gallery.visitor-controls",JSON.stringify({welcomed:true,controlsDelay:0,landmarks:false}));
     const T=await import(new URL("vendor/three.module.js",base));
-    const {wildlifeLevel}=await import(new URL("soundscape.js?v=threshold130",base));
+    const {wildlifeLevel}=await import(new URL("soundscape.js?v=ridge132",base));
     window.heard=[0,0,0];
     const after=T.Scene.prototype.onAfterRender;
     T.Scene.prototype.onAfterRender=function(r,s,c){
@@ -55,7 +55,7 @@ try{
     };
   },base);
   const visit=async(view="")=>{
-    await page.goto(base+"?entry=grounds&v=habitat131"+view,{waitUntil:"domcontentloaded"});
+    await page.goto(base+"?entry=grounds&v=ridge132"+view,{waitUntil:"domcontentloaded"});
     await page.waitForFunction(()=>window.gardenActors?.length===3&&!document.querySelector(".garden-opening"));
   };
   const read=()=>page.evaluate(()=>window.gardenActors);

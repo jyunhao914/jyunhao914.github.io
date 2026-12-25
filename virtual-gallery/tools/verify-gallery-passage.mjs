@@ -13,7 +13,7 @@ try{
   await page.route(url,r=>r.fulfill({contentType:"text/html",body:'<!doctype html><meta name="viewport" content="width=device-width"><style>body{margin:0}main,canvas{display:block;width:100vw;height:100vh}.walk-stick,button{display:none!important}</style><main></main>'}));
   await page.goto(url);
   await page.evaluate(async()=>{
-    const {gallery}=await import("./gallery.js?v=threshold130");
+    const {gallery}=await import("./gallery.js?v=ridge132");
     const {galleryPassage,endWallRuns,passageWidth}=await import("./gallery-passage.js?v=walk120");
     const {arcadePlan}=await import("./arcade-plan.js?v=walk120");
     const {mountSpec}=await import("./mount-spec.js?v=touch100");

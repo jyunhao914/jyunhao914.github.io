@@ -169,21 +169,22 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
   // Moving meshes share their source geometry. Exclude them from the static
   // sky bake and refresh joint transforms only when drawing the sun map.
   const movingGroups=[];
-  function castMoving(group){
+  function castMoving(group,ridge=false){
     const parts=[];
     group.traverse(o=>{
       if(!o.isMesh || o.material.transparent || !o.material.isMeshStandardMaterial)return;
       const proxy=new T.Mesh(o.geometry,sharedDepth);
       proxy.matrixAutoUpdate=false;
+      if(o.morphTargetInfluences)proxy.morphTargetInfluences=o.morphTargetInfluences;
       proxy.visible=false;
       casters.add(proxy);
       parts.push({source:o,proxy});
     });
-    movingGroups.push({group,parts});
+    movingGroups.push({group,parts,ridge});
   }
-  function updateCasters(baking){
-    for(const {group,parts} of movingGroups){
-      const visible=!baking && group.visible;
+  function updateCasters(baking,north){
+    for(const {group,parts,ridge} of movingGroups){
+      const visible=!baking && group.visible && (!ridge||north);
       if(visible)group.updateWorldMatrix(true,true);
       for(const {source,proxy} of parts){
         proxy.visible=visible && source.visible;
@@ -191,12 +192,16 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
       }
     }
   }
-  let baked=false,last=-Infinity;
+  // Reuse the existing sun target over the forest when the visitor
+  // changes viewpoints. The baked sky atlas stays fixed over the museum.
+  const forest=new T.Vector3(0,6,root.position.z-80);
+  let baked=false,last=-Infinity,previousCentre;
   function reset(){baked=false;last=-Infinity;}
   renderer.domElement.addEventListener("webglcontextrestored",reset);
   return {
     receive,castMoving,
-    frame(position,now,still){
+    frame(position,now,still,north=false){
+      const target=north?forest:centre;
       if(!root.visible||position.y<-.2)return false;
       const ray=gardenRay.value;
       const sun=gardenSunPower.value>.07&&ray.y>.02;
@@ -204,9 +209,9 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
       // Behind the entrance glass and on high aerial passes, the eye resolves
       // considerably less foliage motion. Never throttle a new sun angle.
       const throughGlass=Math.abs(position.x)<5.5&&Math.abs(position.z)<root.position.z;
-      const interval=(mobile?260:115)*(throughGlass||position.y>8?3:1);
-      const moving=!still&&(parkWind.value.z>.01||movingGroups.some(({group})=>group.visible))&&now-last>=interval;
-      const refresh=sun&&(last===-Infinity||lastDirection.distanceToSquared(ray)>.000001||moving);
+      const interval=north?(mobile?185:85):(mobile?260:115)*(throughGlass||position.y>8?3:1);
+      const moving=!still&&(parkWind.value.z>.01||movingGroups.some(({group,ridge})=>group.visible && (!ridge||north)))&&now-last>=interval;
+      const refresh=sun&&(previousCentre!==target||last===-Infinity||lastDirection.distanceToSquared(ray)>.000001||moving);
       if(baked&&!refresh)return false;
       const previous=renderer.getRenderTarget();
       try{
@@ -219,8 +224,9 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
           baked=true;
         }
         if(refresh){
-          updateCasters(false);
-          sunView.position.copy(centre).addScaledVector(ray,81);sunView.lookAt(centre);
+          updateCasters(false,north);
+          previousCentre=target;
+          sunView.position.copy(target).addScaledVector(ray,81);sunView.lookAt(target);
           sunView.updateMatrixWorld();
           matrix.multiplyMatrices(sunView.projectionMatrix,sunView.matrixWorldInverse);
           renderer.setRenderTarget(sunMap);renderer.clear();renderer.render(casters,sunView);

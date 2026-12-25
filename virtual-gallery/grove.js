@@ -1,4 +1,5 @@
-import {treeSway} from "./garden-occlusion.js?v=threshold130";
+import {inClearing,verge} from "./ridge-habitat.js?v=ridge132";
+import {treeSway} from "./garden-occlusion.js?v=ridge132";
 // Build a small linear-colour atlas from individual twigs, leaf pairs and their
 // midribs. Each spray has open forks and a broken outline, even in its mipmaps.
 function generator(seed){
@@ -624,6 +625,13 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
       const cedar=rand()<(inner?.22:.09),slender=rand()<.14;
       const height=(5.7+rand()*6.2)*(inner?1.07:.9)*(cedar?1.24:1);
       const radius=height*(cedar?.2:slender?.27:.34+rand()*.123);
+      if(inClearing(x,z))continue;
+      if(verge(x,z)){
+        const h=1.32+.14*height;
+        plant(x,ground(x,z),z,h,h*.56,"sapling",32);
+        trees.push({x,z,radius:h*.56,height:h});
+        continue;
+      }
       trees.push({x,z,radius,height});
       if(Math.abs(x)<27 && z>=-64 && z<28)barrier(x,z,height*.056,height*.056);
       plant(x,ground(x,z),z,height,radius,cedar?"cedar":"oak",d);
@@ -638,7 +646,9 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
       const a=rand()*tau,b=1.6+rand()*2.4,X=x+b*Math.cos(a),Z=z+b*Math.sin(a);
       if(Math.abs(X)<27 && Z>=-64 && Z<28)continue;
       const h=1.8+rand()*2.6;
-      plant(X,ground(X,Z),Z,h,h*.53,"sapling",32);
+      if(inClearing(X,Z))continue;
+      const young=verge(X,Z)?h*.48:h;
+      plant(X,ground(X,Z),Z,young,young*.53,"sapling",32);
     }
   }
   // Scatter low growth along the first slopes so that a line of crowns,
@@ -765,7 +775,10 @@ function foothills(T,root,materials,textures,daylight,ground,plant){
       vec3 forest=woods*openness*(skyLight*.68+direct)*(1.-.58*gardenNight);
       forest+=vec3(.009,.016,.024)*openness*gardenNight;
       float haze=smoothstep(96.,365.,airDepth)*smoothstep(72.,155.,length(vMapUv*48.+vec2(0.,18.55)));
-      diffuseColor.rgb=mix(forest,gardenSky*.74,haze*.69);
+      // Air between the tree belt and the back ridges separates the
+      // treetops from the skyline, even at the lower orbit angles.
+      float valley=smoothstep(48.,104.,airDepth)*smoothstep(72.,118.,length(vMapUv*48.+vec2(0.,18.55)));
+      diffuseColor.rgb=mix(forest,gardenSky*.74,.69*haze+.22*valley*(1.-haze));
     `);
   };
   materials.push(mat);
