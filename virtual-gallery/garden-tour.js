@@ -6,6 +6,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   const ui=document.createElement("div");
   ui.className="garden-navigation";
   const glyphs={
+    basket:"M3 10h18l-2 10H5L3 10zm4 0 4-6m6 6-4-6M9 14v2m6-2v2",
     ring:"M20 7a9 6 0 1 0 1 8M20 3v5h-5M12 9v6M9 12h6",
     air:"M2 10l10-6 10 6-10 6zM3 15l9 5 9-5",
     prev:"m15 6-6 6 6 6",next:"m9 6 6 6-6 6",
@@ -69,7 +70,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   const sports=document.createElement("button");
   sports.type="button";sports.className="garden-sports";sports.textContent="運動中心";
   ui.querySelector(".garden-modes").append(sports);
-  listen(sports,"click",()=>start("air","sports"));
+  listen(sports,"click",()=>{if(!locked())play();});
   listen(go,"click",()=>{
     const view=views[focus.selectedIndex];
     if(!view.eye||locked())return;
@@ -231,7 +232,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   }
   function jump(delta){
     if(mode==="air" && views[focus.selectedIndex].id==="orchard"){
-      setAuto(false);showCrop(views[focus.selectedIndex],delta);place();dissolve();invalidate();
+      picked.hidden=true;setAuto(false);showCrop(views[focus.selectedIndex],delta);place();dissolve();invalidate();
     }else if(mode==="air")adjust(-delta*Math.PI/4,0);
     else {
       const t=path.getUtoTmapping(dist);
@@ -271,9 +272,63 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     message(animal.label);
     invalidate();
   }
-  function animalAt(e){
+  const {harvest}=grounds;
+  const tray=document.createElement("aside");
+  tray.className="harvest-tray";tray.hidden=true;
+  tray.innerHTML=svg("basket")+'<b></b><span></span>';
+  const total=tray.querySelector("b"),status=tray.querySelector("span");
+  const picked=document.createElement("output");
+  picked.className="harvest-picked";picked.hidden=true;
+  ui.append(tray,picked);
+  let dismiss,wake;
+  const inOrchard=()=>mode==="air"?views[focus.selectedIndex].id==="orchard":!mode && harvest.nearby(camera);
+  function refreshHarvest(){
+    if(!inOrchard()){
+      if(!tray.hidden)tray.hidden=picked.hidden=true;
+      return;
+    }
+    if(tray.hidden)tray.hidden=false;
+    if(total.textContent!==String(harvest.count)){
+      total.textContent=harvest.count;total.setAttribute("aria-label","已採收 "+harvest.count);
+    }
+    const seconds=harvest.seconds;
+    const text=seconds?harvest.last.label+" · "+seconds+" 秒後成熟":"點水果採摘";
+    if(status.textContent!==text)status.textContent=text;
+    if(seconds && reduced.matches && !wake)wake=setTimeout(()=>{wake=0;invalidate();},1000);
+  }
+  function gather(id){
+    if(locked()||!id)return false;
+    if(auto)setAuto(false);
+    const result=harvest.collect(id,camera);
+    refreshHarvest();invalidate();
+    if(result){
+      const {screen,label}=result;
+      picked.textContent=label+" +1";picked.hidden=false;
+      picked.style.left=clamp(50*(1+screen.x),17,83)+"%";
+      picked.style.top=clamp(50*(1-screen.y),19,92)+"%";
+      for(const a of picked.getAnimations())a.cancel();
+      if(!reduced.matches){
+        picked.animate([{opacity:0,translate:"0 10px"},{opacity:1,translate:"0 0",offset:.13},
+          {opacity:1,translate:"0 -12px",offset:.72},{opacity:0,translate:"0 -25px"}],{duration:1250,fill:"forwards"});
+      }
+      clearTimeout(dismiss);dismiss=setTimeout(()=>{picked.hidden=true;},1250);
+    }
+    return true;
+  }
+  const entranceRay=new T.Raycaster();
+  function subjectAt(e){
     const rect=canvas.getBoundingClientRect();
     const x=2*(e.clientX-rect.left)/rect.width-1,y=1-2*(e.clientY-rect.top)/rect.height;
+    if(inOrchard()){
+      const fruit=harvest.find(camera,{x,y},rect.height,e.pointerType!=="mouse");
+      return fruit?{fruit}:null;
+    }
+    if(views[focus.selectedIndex].id==="sports"){
+      const ndc={x,y};
+      entranceRay.setFromCamera(ndc,camera);
+      const [hit]=entranceRay.intersectObjects(grounds.sports,false);
+      return hit && !blocked(ndc,hit.distance)?{sports:true}:null;
+    }
     return reserve.pick(camera,{x,y},rect.height,blocked);
   }
   const actions={ring:()=>start("ring"),air:()=>start("air"),prev:()=>jump(-1),next:()=>jump(1),
@@ -287,7 +342,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     if(mode!=="air" || locked() || e.button!==0)return;
     canvas.setPointerCapture(e.pointerId);
     // Capture the subject at press time so a passing wing can still be tapped.
-    touches.set(e.pointerId,{x:e.clientX,y:e.clientY,travel:0,subject:animalAt(e)});
+    touches.set(e.pointerId,{x:e.clientX,y:e.clientY,travel:0,subject:subjectAt(e)});
     if(touches.size>1)for(const p of touches.values())p.subject=null;
     pinch=separation();canvas.style.cursor="grabbing";
   });
@@ -295,7 +350,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     const p=touches.get(e.pointerId);
     if(mode!=="air"||locked())return;
     if(!p){
-      if(e.pointerType==="mouse" && !touches.size)canvas.style.cursor=animalAt(e)?"pointer":"grab";
+      if(e.pointerType==="mouse" && !touches.size)canvas.style.cursor=subjectAt(e)?"pointer":"grab";
       return;
     }
     const dx=e.clientX-p.x,dy=e.clientY-p.y;
@@ -310,6 +365,8 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     if(!touches.delete(e.pointerId)||touches.size)return;
     canvas.style.cursor="grab";
     if(name==="pointerup" && p.subject && Math.hypot(e.clientX-p.x,e.clientY-p.y)<8){
+      if(p.subject.sports){play();return;}
+      if(p.subject.fruit){gather(p.subject.fruit);return;}
       const rect=canvas.getBoundingClientRect();
       observe(p.subject,clamp(2*(p.x-rect.left)/rect.width-1,-1,1));
     }
@@ -319,12 +376,20 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     e.preventDefault();magnify(Math.exp(clamp(e.deltaY*(e.deltaMode===1?.036:.0014),-.3,.3)));
   });
   function keydown(e){
+    if(e.code==="Enter" && inOrchard()){
+      if(!e.repeat)gather(harvest.find(camera,{x:0,y:0},canvas.clientHeight,true));
+      return true;
+    }
     if(!mode)return false;
     if(e.code==="Escape"){stop();return true;}
     if(e.code==="Space"){if(!e.repeat)setAuto(!auto);return true;}
     if(mode!=="air")return false;
     if(views[focus.selectedIndex].id==="orchard" && ["ArrowLeft","ArrowRight"].includes(e.code)){
       if(!e.repeat)jump(e.code==="ArrowLeft"?-1:1);
+      return true;
+    }
+    if(e.code==="Enter" && views[focus.selectedIndex].id==="sports"){
+      if(!e.repeat && !locked())play();
       return true;
     }
     if(e.code==="Enter" && views[focus.selectedIndex].animal){
@@ -342,7 +407,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     }
     return true;
   }
-  return {start,stop,place,keydown,observe,get air(){return mode==="air";},get active(){return Boolean(mode);},
+  return {start,stop,place,keydown,observe,gather,refreshHarvest,get air(){return mode==="air";},get active(){return Boolean(mode);},
     get onRidge(){const view=views[focus.selectedIndex];return mode==="air" && (view.id==="ridge"||!!view.animal);},
-    get running(){return auto;},dispose(){clearTimeout(hintTimer);delete host.dataset.tour;ui.remove();}};
+    get running(){return auto;},dispose(){clearTimeout(dismiss);clearTimeout(wake);clearTimeout(hintTimer);delete host.dataset.tour;ui.remove();}};
 }

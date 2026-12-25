@@ -1,4 +1,4 @@
-import {gardenOrchard} from "./garden-orchard.js?v=herds133";
+import {gardenOrchard} from "./garden-orchard.js?v=pick134";
 import {gardenFlock} from "./garden-flock.js?v=herds133";
 import {gardenDeer} from "./garden-deer.js?v=herds133";
 import {gardenInsects} from "./garden-insects.js?v=herds133";
@@ -473,14 +473,14 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
     if(z>0 && Math.abs(x-pathCenter(z))<pathWidth(z)*.5)return 0;
     return Math.max(0,ground(x,z));
   }
-  return {root,shell,prehistoric,get opening(){return entrance.opening;},sports,hits:[hit,...wildlife.hits,...sports],wildlife,floors,canWalk,heightAt,precipitation,birds,reflection,frame(position,now,reduced,frustum,north,visitorYaw,onFoot,chosenAnimal){
+  return {root,shell,prehistoric,harvest:orchard.harvest,get opening(){return entrance.opening;},sports,hits:[hit,...wildlife.hits,...sports],wildlife,floors,canWalk,heightAt,precipitation,birds,reflection,frame(position,now,reduced,frustum,north,visitorYaw,onFoot,chosenAnimal){
     const delta=Math.min(120,Math.max(0,(now-(wetTime??now))/1000));wetTime=now;
     const dry=targetMoisture<moisture.value;
     moisture.value+=(targetMoisture-moisture.value)*(1-Math.exp(-delta/(dry?52:3.2)));
     const moving=gardenLife?.(position,now,reduced);
     moveMeadow(position);
     if(root.visible){
-      orchard(position,now,reduced);
+      orchard.frame(position,now,reduced);
       blossoms(position,now,reduced,frustum);
       insects(position,now,reduced,frustum);
       flock(position,now,reduced,frustum);

@@ -77,10 +77,19 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
     ball.mesh.quaternion.premultiply(spin.setFromAxisAngle(axis,speed*dt/ball.r));
   }
   // Resolve contact along the common normal, retaining tangential velocity.
-  function collide(a,b,r,restitution){
+  function collide(a,b,r,restitution,dt=0){
     let x=b.x-a.x,z=b.z-a.z;
-    const d=hypot(x,z);
+    let d=hypot(x,z);
     if(d>=r||!d)return 0;
+    // A fast cue ball may travel a third of a ball diameter per tick.
+    // For cuts, reconstruct the contact normal at the instant of impact.
+    const vx=a.vx-b.vx,vz=a.vz-b.vz,closing=x*vx+z*vz;
+    let rewind=0;
+    if(dt&&closing>0){
+      const overlap=r*r-d*d;
+      const t=overlap/(closing+sqrt(closing*closing+overlap*(vx*vx+vz*vz)));
+      if(t<=dt){rewind=t;x+=vx*t;z+=vz*t;d=r;}
+    }
     x/=d;z/=d;
     const split=b.mass/(a.mass+b.mass),overlap=r-d;
     a.x-=x*overlap*split;a.z-=z*overlap*split;
@@ -90,6 +99,11 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
     const impulse=(1+restitution)*impact;
     a.vx-=x*impulse*split;a.vz-=z*impulse*split;
     b.vx+=x*impulse*(1-split);b.vz+=z*impulse*(1-split);
+    if(rewind){
+      const shift=rewind*impulse;
+      a.x-=x*shift*split;a.z-=z*shift*split;
+      b.x+=x*shift*(1-split);b.z+=z*shift*(1-split);
+    }
     return impact;
   }
   function brake(b,amount){
@@ -201,7 +215,7 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
     cylinder(mat(0x55799e),0,0,0,.006,.006,.009,14,stick);
     let dx=0,dz=-1,power=.85,strikeTime=0,active=false,shots=0,count=0,finished=false;
     const score=()=>`進球 ${count} / 15　·　${shots} 桿`;
-    const hint="往目標拖曳，拉遠加力，放開出桿";
+    const hint=()=>shots?"點球出桿，點袋口助攻，拖曳調力道":"點白球開球，或拖曳瞄準後放開";
     function guide(){
       // Show the centre of the cue ball at the first impact.
       let hit=null,reach=min((W-R-Math.sign(dx)*cue.x)/(abs(dx)||.00001),
@@ -234,17 +248,76 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
       stick.position.set(cue.x-dx*pull,R+.011,cue.z-dz*pull);
       stick.quaternion.setFromUnitVectors(new V(0,1,0),new V(dx,-.119,dz).normalize());
     }
-    function aim(nx,ny){
+    // The centre of the object ball must see both the pocket and the
+    // "ghost" position of the cue ball. Never steer a ball after release.
+    function clearPath(from,to,object){
+      const x=to.x-from.x,z=to.z-from.z,length=x*x+z*z;
+      if(length<.000001)return false;
+      return balls.every(b=>{
+        if(!b.n||b.sunk||b===object)return true;
+        const u=b.x-from.x,v=b.z-from.z,t=clamp((u*x+v*z)/length,0,1);
+        return hypot(u-x*t,v-z*t)>=R*2;
+      });
+    }
+    function planPocket(p){
+      let best;
+      for(const b of balls){
+        if(!b.n||b.sunk||!clearPath(b,p,b))continue;
+        const travel=hypot(p.x-b.x,p.z-b.z);
+        const x=(p.x-b.x)/travel,z=(p.z-b.z)/travel;
+        const ghost={x:b.x-x*2*R,z:b.z-z*2*R};
+        if(abs(ghost.x)>W-R||abs(ghost.z)>L-R||!clearPath(cue,ghost,b))continue;
+        const run=hypot(ghost.x-cue.x,ghost.z-cue.z);
+        const u=(ghost.x-cue.x)/run,v=(ghost.z-cue.z)/run;
+        const cut=u*x+v*z;
+        if(cut<.34)continue;
+        const speed=sqrt(1.3*run+(1.3*travel+.64)/(.96*cut)**2);
+        const cost=speed+travel*.28;
+        if(speed<4.97&&(!best||cost<best.cost))best={u,v,speed,cost,n:b.n};
+      }
+      return best;
+    }
+    const strength=()=>`力道 ${Math.round(power*100)}%`;
+    function aim(nx,ny,drag){
       if(active||finished)return false;
+      layout();
       ray.setFromCamera({x:nx,y:ny},camera);
       if(!ray.ray.intersectPlane(plane,target))return false;
+      const touchRadius=max(.035,Math.tan(camera.fov*PI/360)*camera.position.length()*26/height);
+      let label="";
+      if(!drag){
+        // Tapping the white ball plays the displayed line, including
+        // the initial break. A precise drag can still make a thin cut.
+        const p=pockets.find(p=>hypot(target.x-p.x,target.z-p.z)<max(touchRadius,p.r+.01));
+        if(p){
+          const plan=planPocket(p);
+          if(!plan){
+            power=0;hud(score(),"路線受阻，試試其他袋口或點球出桿");return true;
+          }
+          dx=plan.u;dz=plan.v;power=(plan.speed-.42)/4.55;
+          guide();hud(score(),`${plan.n} 號球　·　${strength()}`);return true;
+        }
+        let nearest=null,d=touchRadius;
+        for(const b of balls)if(!b.sunk){
+          const dist=hypot(b.x-target.x,b.z-target.z);
+          if(dist<d){d=dist;nearest=b;}
+        }
+        if(nearest===cue){
+          if(!power)power=shots ? .58 : .85;
+          guide();hud(score(),strength()+"　·　放開出桿");return true;
+        }
+        if(nearest){
+          target.set(nearest.x,R,nearest.z);
+          label=nearest.n+" 號球　·　";
+        }
+      }
       const x=target.x-cue.x,z=target.z-cue.z,d=hypot(x,z);
-      if(d<.035){power=0;return true;}
-      dx=x/d;dz=z/d;power=clamp(d/1.4,.1,1);
-      guide();hud(score(),`力道 ${Math.round(power*100)}%　·　放開出桿`);return true;
+      if(d<.035){power=0;hud(score(),"放開取消");return true;}
+      dx=x/d;dz=z/d;power=clamp(d/1.4,label ? .39 : .1,1);
+      guide();hud(score(),label+strength()+"　·　放開出桿");return true;
     }
     function fire(){
-      if(!power){hud(score(),hint);return;}
+      if(active||finished||!power)return;
       active=true;shots++;strikeTime=.12;group.visible=false;
       const speed=.42+power*4.55;cue.vx=dx*speed;cue.vz=dz*speed;
       hud(score(),"已出桿");
@@ -269,7 +342,7 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
         }else cushion(b);
       }
       for(let i=0;i<balls.length;i++)if(!balls[i].sunk){
-        for(let j=i+1;j<balls.length;j++)if(!balls[j].sunk)collide(balls[i],balls[j],2*R,.96);
+        for(let j=i+1;j<balls.length;j++)if(!balls[j].sunk)collide(balls[i],balls[j],2*R,.96,dt);
       }
       let moving=false;
       for(const b of balls)if(!b.sunk&&brake(b,dt*.65))moving=true;
@@ -284,12 +357,13 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
         cue.sunk=false;cue.mesh.visible=cue.shadow.visible=true;
       }
       // Start the next aim on a live ball.
-      const next=balls.find(b=>b.n&&!b.sunk);
+      const remaining=balls.filter(b=>b.n&&!b.sunk);
+      const next=remaining.find(b=>clearPath(cue,b,b))||remaining[0];
       const d=hypot(next.x-cue.x,next.z-cue.z);
       dx=(next.x-cue.x)/d;dz=(next.z-cue.z)/d;power=.58;
-      group.visible=stick.visible=true;guide();hud(score(),hint);
+      group.visible=stick.visible=true;guide();hud(score(),hint());
     }
-    let aspect=0,height=0;
+    let aspect=0,height=0,remainder=0;
     function layout(){
       if(camera.aspect===aspect&&height===canvas.clientHeight)return;
       height=canvas.clientHeight;aspect=camera.aspect;
@@ -311,13 +385,29 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
         if(strikeTime)return;
         stick.visible=false;
       }
-      for(let left=dt;left>0&&active;left-=1/240)physics(min(left,1/240));
+      if(active){
+        remainder+=dt;
+        while(remainder>=1/240&&active){physics(1/240);remainder-=1/240;}
+        if(!active)remainder=0;
+      }
       for(const b of balls)if(!b.sunk){
         b.mesh.position.set(b.x,R,b.z);b.shadow.position.set(b.x-.005,.001,b.z-.006);
       }
     }
-    guide();hud(score(),hint);
-    return {aim,fire,update,cancel:()=>hud(score(),hint)};
+    function key(code){
+      if(active||finished)return;
+      if(!power)power=shots ? .58 : .85;
+      if(code==="Enter"||code==="Space"){fire();return;}
+      if(code==="ArrowUp"||code==="ArrowDown"){
+        power=clamp(power+(code==="ArrowUp"?.05:-.05),.1,1);
+      }else{
+        const a=Math.atan2(dx,-dz)+(code==="ArrowRight"?.009:-.009);
+        dx=sin(a);dz=-cos(a);
+      }
+      guide();hud(score(),strength()+"　·　空白鍵出桿");
+    }
+    guide();hud(score(),hint());
+    return {aim,fire,key,update,cancel:()=>hud(score(),hint())};
   }
 
   function alley(){
@@ -413,10 +503,53 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
       socket.quaternion.setFromUnitVectors(new V(0,1,0),socket.position.clone().normalize());
     }
     const {group,dots,ring}=indicator(.014,27);
-    let frame=1,rollInFrame=0,standing=10,running=false,settle=0,finished=false;
-    let aimX=0,power=.78,cameraZ=0,first=0;
+    let frame=1,rollInFrame=0,standing=10,running=false,settle=0,finished=false,remainder=0;
+    let aimX=0,power=.78,cameraZ=0,first=0,freshRack=true;
     const throws=[];
-    const hint="左右拖曳瞄準，往上推加力，放開投球";
+    const hint="點瓶位圖投球，或左右瞄準、上推加力";
+    // A pin is only a few pixels wide from the foul line. A second view
+    // gives the player a full-width aiming surface for the remaining pins.
+    const diagram=texture(384,300,()=>{});
+    const ctx=diagram.image.getContext("2d");
+    const hudMap=mesh(flat,new T.MeshBasicMaterial({map:diagram,transparent:true,depthTest:false,depthWrite:false}));
+    hudMap.renderOrder=40;
+    const rack={left:12,top:74,w:0,h:0};
+    let lastMap="";
+    function updateDiagram(){
+      const w=canvas.clientWidth,h=canvas.clientHeight;
+      rack.w=clamp(min(w*.34,h*.25),94,172);
+      rack.h=rack.w*300/384;
+      rack.top=h<420?68:78;
+      const size=2*Math.tan(camera.fov*PI/360);
+      hudMap.position.set((rack.left+rack.w/2-w/2)*size/h,(h/2-rack.top-rack.h/2)*size/h,-1)
+        .applyMatrix4(camera.matrixWorld);
+      hudMap.quaternion.copy(camera.quaternion);
+      hudMap.scale.set(size*rack.w/h,size*rack.h/h,1);
+      const mask=pins.reduce((n,p,i)=>n+(!p.down&&p.mesh.visible?1<<i:0),0);
+      const arrow=running||finished?null:Math.round(192+aimX*300);
+      const key=mask+"/"+arrow;
+      if(key===lastMap)return;
+      lastMap=key;
+      ctx.clearRect(0,0,384,300);
+      ctx.beginPath();ctx.roundRect(2,2,380,296,32);
+      ctx.fillStyle="rgba(10,30,28,.91)";ctx.fill();
+      ctx.strokeStyle="#ffffff55";ctx.lineWidth=3;ctx.stroke();
+      if(arrow!==null){
+        ctx.beginPath();ctx.moveTo(arrow,264);ctx.lineTo(arrow,32);
+        ctx.strokeStyle=abs(aimX)>width?"#ff907d":"#efbf70";ctx.lineWidth=6;ctx.stroke();
+        ctx.fillStyle=ctx.strokeStyle;ctx.beginPath();
+        ctx.moveTo(arrow,238);ctx.lineTo(arrow-16,270);ctx.lineTo(arrow+16,270);ctx.fill();
+      }
+      ctx.textAlign="center";ctx.textBaseline="middle";ctx.font="bold 26px system-ui";
+      for(const [i,p] of pins.entries()){
+        const x=192+300*p.x0,y=207+(length+p.z0)*210;
+        const live=mask&(1<<i);
+        ctx.fillStyle=live?"#fff6de":"#ffffff21";
+        ctx.beginPath();ctx.arc(x,y,23,0,tau);ctx.fill();
+        if(live){ctx.fillStyle="#172622";ctx.fillText(i+1,x,y);}
+      }
+      diagram.needsUpdate=true;
+    }
     // A strike adds two subsequent rolls. A spare adds just one.
     function score(){
       let points=0,i=0;
@@ -436,19 +569,34 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
     function guide(){
       for(const [i,o] of dots.entries()){
         const t=(i+1)/dots.length;
-        o.position.set(aimX*t*.88,.018,-.23-t*length*.88);
+        const z=-.23-t*length*.966;
+        o.position.set(aimX*(.06-z)/length,.018,z);
         o.material=t<power?amber:white;
       }
-      ring.position.set(aimX*.88,.008,-.28-length*.88);
+      ring.position.set(aimX,.008,-length);
       ring.material=abs(aimX)>width?red:amber;
     }
-    function aim(nx,ny){
-      if(running||finished||abs(cameraZ)>.22)return false;
-      aimX=nx*(camera.aspect>.9?1.16:.73);
-      power=clamp(.63+.52*ny,.22,1);
-      guide();hud(score(),`力道 ${Math.round(power*100)}%　·　放開投球`);return true;
+    const deck=new V();
+    let pinScale=0,usingDiagram=false;
+    function aim(nx,ny,drag){
+      if(running||finished)return false;
+      const w=canvas.clientWidth,h=canvas.clientHeight;
+      const x=(nx+1)*w*.5-rack.left,y=(1-ny)*h*.5-rack.top;
+      if(!drag)usingDiagram=x>=0&&x<=rack.w&&y>=0&&y<=rack.h;
+      if(usingDiagram){
+        aimX=(clamp(x/rack.w,0,1)-.5)*384/300;
+        power=.83;
+      }else{
+        deck.set(1,.17,-length-.4).project(camera);
+        if(!drag)pinScale=abs(ny-deck.y)*h<64&&abs(nx)<.57*deck.x?deck.x:0;
+        aimX=pinScale?nx/pinScale:nx*(camera.aspect>.9?1.16:.73);
+        power=clamp(.66+.52*ny,.22,1);
+      }
+      guide();hud(score(),abs(aimX)>width?"會洗溝，請往中間移":`力道 ${Math.round(power*100)}%　·　放開投球`);
+      return true;
     }
     function fire(){
+      if(running||finished)return;
       const speed=4.8+power*5.9;
       ball.vz=-speed;ball.vx=aimX*speed/length;
       running=true;group.visible=false;hud(score(),"投球中");
@@ -462,7 +610,8 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
       const left=pins.filter(p=>p.mesh.visible&&!p.down).length;
       const n=standing-left;throws.push(n);
       if(!rollInFrame)first=n;
-      const strike=standing===10&&n===10;
+      // Ten after a gutter is a spare. Only a fresh rack can be a strike.
+      const strike=n===10&&freshRack;
       const text=strike?"全倒！":left===0?"補中！":ball.gutter&&!n?"洗溝":`擊倒 ${n} 瓶`;
       let fresh=!left;
       if(frame<10){
@@ -473,8 +622,8 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
         if(!finished)rollInFrame++;
       }
       if(finished){running=false;hud(score(),text+"　十局結束",true);return;}
-      standing=fresh?10:left;
-      setPins(fresh);reset();hud(score(),text+"　·　"+hint);
+      standing=fresh?10:left;freshRack=fresh;
+      setPins(fresh);reset();hud(score(),text+"　·　"+(fresh?"點瓶位圖或拖曳投球":`還剩 ${left} 瓶，點瓶位圖補中`));
     }
     function physics(dt){
       if(ball.mesh.visible){
@@ -512,7 +661,11 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
       }
     }
     function update(dt){
-      for(let left=dt;left>0&&running;left-=1/200)physics(min(left,1/200));
+      if(running){
+        remainder+=dt;
+        while(remainder>=1/200&&running){physics(1/200);remainder-=1/200;}
+        if(!running)remainder=0;
+      }
       for(const p of pins)if(p.mesh.visible){
         const tilt=sin(p.angle);
         p.mesh.position.set(p.x,.155*cos(p.angle)+.06*tilt,p.z);
@@ -522,16 +675,27 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
       }
       ball.mesh.position.set(ball.x,R-(ball.gutter?.083:0),ball.z);
       ball.shadow.position.set(ball.x-.009,.003,ball.z-.009);
-      const target=finished?-16:running?max(-16,ball.z):0;
-      cameraZ+=(target-cameraZ)*(1-Math.exp(-(running?11:6.8)*dt));
+      // Ease back while the pins settle. Once the next throw is enabled
+      // the ball is already in frame and the player can immediately aim.
+      if(!running)cameraZ=0;
+      else if(settle>.4)cameraZ=-16*(1-T.MathUtils.smoothstep(settle,.4,.96));
+      else cameraZ+=(max(-16,ball.z)-cameraZ)*(1-Math.exp(-11*dt));
       const narrow=clamp(1-camera.aspect,0,.6);
       camera.fov=39+narrow*28;
       camera.position.set(0,.83+narrow*.46,cameraZ+1.83+narrow*.39);
       camera.lookAt(0,.07,cameraZ-2.35);
       camera.updateProjectionMatrix();camera.updateMatrixWorld();
+      updateDiagram();
+    }
+    function key(code){
+      if(running||finished)return;
+      if(code==="Enter"||code==="Space"){fire();return;}
+      if(code==="ArrowUp"||code==="ArrowDown")power=clamp(power+(code==="ArrowUp"?.05:-.05),.22,1);
+      else aimX=clamp(aimX+(code==="ArrowRight"?.02:-.02),-.6,.6);
+      guide();hud(score(),`力道 ${Math.round(power*100)}%　·　空白鍵投球`);
     }
     setPins(true);reset();hud(score(),hint);
-    return {aim,fire,update,cancel:()=>hud(score(),hint)};
+    return {aim,fire,key,update,cancel:()=>hud(score(),hint)};
   }
 
   const game=bowling?alley():pool();
@@ -539,19 +703,23 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
     const batch=new T.InstancedMesh(unit,material,matrices.length);
     matrices.forEach((m,i)=>batch.setMatrixAt(i,m));scene.add(batch);
   }
-  let finger=null;
+  let finger=null,originX,originY,drag;
   function move(e){
     const rect=canvas.getBoundingClientRect();
-    return game.aim(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height);
+    if(hypot(e.clientX-originX,e.clientY-originY)>5)drag=true;
+    return game.aim(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height,drag);
   }
   listen(canvas,"pointerdown",e=>{
-    if(finger!==null||e.button!==0||!move(e))return;
+    if(finger!==null||e.button!==0)return;
+    originX=e.clientX;originY=e.clientY;drag=false;
+    if(!move(e))return;
     finger=e.pointerId;canvas.setPointerCapture(finger);
   });
   listen(canvas,"pointermove",e=>{if(e.pointerId===finger)move(e);});
   listen(canvas,"pointerup",e=>{
     if(e.pointerId!==finger)return;
-    finger=null;move(e);game.fire();
+    finger=null;
+    if(move(e))game.fire();else game.cancel();
   });
   const cancel=e=>{
     if(finger!==null&&(!e||e.pointerId===finger)){finger=null;game.cancel();}
@@ -559,6 +727,12 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
   listen(canvas,"pointercancel",cancel);
   listen(canvas,"lostpointercapture",cancel);
   listen(window,"blur",()=>cancel());
+  listen(canvas,"keydown",e=>{
+    if(finger!==null||!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Enter","Space"].includes(e.code))return;
+    e.preventDefault();
+    if(e.repeat&&(e.code==="Enter"||e.code==="Space"))return;
+    game.key(e.code);
+  });
   game.update(0);
   return dt=>game.update(clamp(dt,0,.1));
 }

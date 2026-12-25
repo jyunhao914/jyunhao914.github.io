@@ -1,3 +1,4 @@
+import {orchardHarvest} from "./orchard-harvest.js?v=pick134";
 // Each planting is one indexed mesh. Local +Z faces the promenade on
 // both sides, so signs and crops can share the same dimensions in metres.
 export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers}){
@@ -160,7 +161,14 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
   const white=0xffffff,stem=0x617238,green=0x66833f;
   const offset=(p,x,y,z)=>V(p.x+x,p.y+y,p.z+z);
   const polar=(p,a,r,h)=>offset(p,r*sin(a),h,r*cos(a));
-  let xyz,uv,rgb,flex,index;
+  let xyz,uv,rgb,flex,index,fruits;
+  // Record contiguous vertices, including the crown, calyx or stems that
+  // travel with the fruit. A bunch is harvested as a single unit.
+  function harvestable(anchor,draw){
+    const first=count();
+    draw();
+    fruits.push({first,end:count(),anchor});
+  }
   const count=()=>xyz.length/3;
   function vertex(p,tint,texture,u,v,value=1,bend=0){
     xyz.push(p.x,p.y,p.z);color.set(tint).multiplyScalar(value);
@@ -240,10 +248,11 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
           const stemPoint=tip.clone().lerp(elbow,.26);
           const length=k===1?.125:.078;
           const q=offset(stemPoint,.043,-length-.074,.038);
-          branch(stemPoint,q,.008,.004,stem,0,4);
+          const bud=offset(q,0,length*.86,0);
+          branch(stemPoint,bud,.008,.004,stem,0,4);
           const hue=k===1?(rand()>.47?0x58812c:0x354d26):
             k===2?(rand()>.58?0xffb32c:0xf67c13):(rand()>.38?0xc82c1c:0xe46d26);
-          fruit(q,k===1?.079:.083,length,hue,k);
+          harvestable(bud,()=>fruit(q,k===1?.079:.083,length,hue,k));
         }
       }
     }
@@ -278,8 +287,9 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
     if(!banana){
       for(let i=0;i<12;i++){
         const q=polar(p,i*2.4,.257,-.12-.21*(i%2));
-        branch(p,q,.02,.016,stem,0,4);
-        fruit(q,.118,.151,i%2?0x989c36:0xb4a442);
+        const bud=q.clone().lerp(p,.32);
+        branch(p,bud,.02,.016,stem,0,4);
+        harvestable(bud,()=>fruit(q,.118,.151,i%2?0x989c36:0xb4a442));
       }
       return;
     }
@@ -292,14 +302,16 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
     const hand=offset(p,.067+vary()*.42,-.236,.56+vary()*.16);
     branch(p,hand,.038,.024,green,0);
     branch(hand,offset(hand,0,-.87,0),.027,.018,green,0);
-    for(let j=0;j<5;j++)for(let i=0;i<9;i++){
-      const a=tau*i/9+j*.36,q=offset(hand,0,-.136*j,0);
-      const reach=.17+.033*rand()-.007*j;
-      const b=polar(q,a,reach*.54,-.048),end=polar(q,a,reach,.007),tip=polar(q,a,reach+.043,.093);
-      const tint=j<2?0xf7c02a:j<4?0xd6cf39:0xabb83e;
-      branch(q,b,.014,.036,tint,0,6);branch(b,end,.036,.037,tint,0,6);branch(end,tip,.037,.014,tint,0,5);
-      branch(tip,polar(tip,a,.006,.011),.015,.007,deepBrown,0,5);
-    }
+    harvestable(hand,()=>{
+      for(let j=0;j<5;j++)for(let i=0;i<9;i++){
+        const a=tau*i/9+j*.36,q=offset(hand,0,-.136*j,0);
+        const reach=.17+.033*rand()-.007*j;
+        const b=polar(q,a,reach*.54,-.048),end=polar(q,a,reach,.007),tip=polar(q,a,reach+.043,.093);
+        const tint=j<2?0xf7c02a:j<4?0xd6cf39:0xabb83e;
+        branch(q,b,.014,.036,tint,0,6);branch(b,end,.036,.037,tint,0,6);branch(end,tip,.037,.014,tint,0,5);
+        branch(tip,polar(tip,a,.006,.011),.015,.007,deepBrown,0,5);
+      }
+    });
     fruit(offset(hand,0,-.823,0),.067,.137,0x873c59);
     for(let i=0;i<4;i++)leaf(offset(hand,0,-.735,0),i*1.6,.086,.032,-.118,.02,0x922d42,2);
   }
@@ -311,8 +323,12 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
         leaf(p,2.4*j,.52*(1-f*.84),.07,.15+f*.58,.084,j%2?0x507244:0x71954e,5,3);
       }
       const top=offset(p,0,.664,0);
-      branch(p,top,.033,.025,green,0);fruit(top,.119,.193,white,9,12);
-      for(let j=0;j<13;j++)leaf(offset(top,0,.16,0),j*2.4,.146-.01*j,.038,.14+.016*j,.028,green,5);
+      const bud=offset(top,0,-.18,0);
+      branch(p,bud,.033,.025,green,0);
+      harvestable(bud,()=>{
+        fruit(top,.119,.193,white,9,12);
+        for(let j=0;j<13;j++)leaf(offset(top,0,.16,0),j*2.4,.146-.01*j,.038,.14+.016*j,.028,green,5);
+      });
     }
     if(k===3){
       for(let j=0;j<9;j++){
@@ -324,8 +340,10 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
         const a=j*2.44,q=polar(p,a,.17+.058*rand(),.06+.042*rand());
         const calyx=offset(q,0,.05,0);
         branch(p,calyx,.004,.0025,green,0,4);
-        fruit(q,.04,.056,white,3,8);
-        for(let i=0;i<5;i++)leaf(calyx,i*1.25,.033,.013,-.014,.012,green,5,1);
+        harvestable(calyx,()=>{
+          fruit(q,.04,.056,white,3,8);
+          for(let i=0;i<5;i++)leaf(calyx,i*1.25,.033,.013,-.014,.012,green,5,1);
+        });
       }
     }
     if(k===6){
@@ -339,7 +357,7 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
           last=next;
         }
       }
-      fruit(offset(p,.14,.178,.23),.194,.181,white,6,14);
+      harvestable(offset(p,.14,0,.23),()=>fruit(offset(p,.14,.178,.23),.194,.181,white,6,14));
     }
     if(k===5){
       const stake=offset(p,0,1.5,.028);
@@ -355,8 +373,9 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
         if(j%2)continue;
         for(let i=0;i<3;i++){
           const end=polar(q,a+i*2.1,.069,-.093-.034*i);
-          branch(q,end,.006,.004,green,0,3);
-          fruit(end,.064,.058,j===8?0x97b238:i===2?0xff6121:0xd93218,-1,7);
+          const bud=offset(end,0,.054,0);
+          branch(q,bud,.006,.004,green,0,3);
+          harvestable(bud,()=>fruit(end,.064,.058,i===2?0xff6121:0xd93218,-1,7));
         }
       }
     }
@@ -380,14 +399,16 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
       const end=offset(tip,0,-.164,.308);
       branch(tip,end,.007,.004,stem,0,4);
       const hue=j%3?0x52315b:0x95b540;
-      for(let k=0;k<(mobile?15:23);k++){
-        const d=k/(mobile?15:23),q=polar(end,k*2.4,.06*(1-d),-.237*d);
-        fruit(q,.036,.041,k%4?hue:(j%3?0x6d4679:0xb0c94a),-1,5);
-      }
+      harvestable(end,()=>{
+        for(let k=0;k<(mobile?15:23);k++){
+          const d=k/(mobile?15:23),q=polar(end,k*2.4,.06*(1-d),-.237*d);
+          fruit(q,.036,.041,k%4?hue:(j%3?0x6d4679:0xb0c94a),-1,5);
+        }
+      });
     }
   }
   function plot(k){
-    xyz=[];uv=[];rgb=[];flex=[];index=[];
+    xyz=[];uv=[];rgb=[];flex=[];index=[];fruits=[];
     const direction=k<5?1:-1;
     const x=69-direction*3.55,z=1-10*(k%5);
     function obstacle(u,v,w,d,h=1){
@@ -455,17 +476,20 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
     patch.name="orchard-"+kinds[k].toLowerCase();
     patch.userData.label=names[k];patch.userData.decorative=true;
     patch.raycast=()=>{};patch.rotation.y=direction*PI*.5;patch.position.set(x,ground(x,z),z);
+    patch.userData.fruits=fruits;
     orchard.add(patch);
   }
   names.forEach((_,i)=>plot(i));
   xyz=uv=rgb=flex=index=null;
-  return function frame(position,now,reduced){
+  const harvest=orchardHarvest(T,orchard);
+  function frame(position,now,reduced){
     wind.value=reduced?0:now*.001;
     const local=position.z-root.position.z;
     orchard.visible=position.x>14 || position.y>8;
     if(orchard.visible)for(const row of orchard.children){
       row.visible=position.y>10 || abs(row.position.z-local)<32;
     }
-    return orchard.visible && !reduced;
-  };
+    harvest.update();
+  }
+  return {frame,harvest};
 }

@@ -6,7 +6,7 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen){
   const W=table?.7625:shuttle?2.59:3.05,L=table?1.37:6.705;
   const net=table?.1525:shuttle?1.55:.91,R=table?.028:shuttle?.063:.087;
   const hand=table?.242:shuttle?1.54:.95,baseline=L*(table?1.04:shuttle?.83:.89);
-  const floor=table?-.76:-.012,line=table?.02:.047,reach=W*(shuttle?.246:.216);
+  const floor=table?-.76:-.012,line=table?.02:.047,reach=W*(shuttle?.238:table?.244:.216);
   const unit=table?.286:1,V=T.Vector3;
   const mat=(color,roughness=.62,metalness=0,map=null)=>new T.MeshStandardMaterial({color,roughness,metalness,map});
   const light=color=>new T.MeshBasicMaterial({color});
@@ -176,12 +176,24 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen){
     const rim=mesh(new T.TorusGeometry(radius,.059*radius,8,44),shuttle?face:dark,0,0,0,group);
     rim.scale.y=shuttle?1.29:table?1.1:1.26;
     scene.add(group);
-    return {group,shadow:shadow(radius*2.91),x:0,want:0,velocity:0,swing:0,side:own?1:-1};
+    group.name=own?"player-racket":"opponent-racket";
+    return {group,shadow:shadow(radius*2.91),x:0,want:0,velocity:0,swing:0,stretch:0,side:own?1:-1};
   }
   const player=paddle(true),cpu=paddle(false),ball=new T.Group();
-  scene.add(ball);
-  const ballShade=shadow(R*4.9),marker=mesh(new T.RingGeometry(W*.104,W*.122,40),light(0xffdf78),0,.007,0);
-  marker.rotation.x=-PI/2;marker.visible=false;
+  ball.name="rally-ball";scene.add(ball);
+  const ballShade=shadow(R*4.9);
+  // Keep the cue in the plane of the strings so it always lines up with
+  // the player's input, including the paddle hanging over the table edge.
+  const strikeZ=baseline+R*1.13,marker=new T.Group();
+  marker.name="return-target";marker.visible=false;
+  scene.add(marker);
+  const ring=light(0xffdb72);
+  mesh(new T.RingGeometry(reach*.82,reach,56),ring,0,0,0,marker);
+  mesh(new T.RingGeometry(reach*.78,reach*1.05,56),light(0x1c3030),0,0,-.003*unit,marker);
+  const pulse=mesh(new T.RingGeometry(reach*1.03,reach*1.092,56),ring,0,0,0,marker);
+  const cue=mesh(new T.CircleGeometry(.044*W,24),ring,0,0,0,marker);
+  marker.position.set(0,hand,strikeZ-.07*unit);
+  marker.scale.setScalar(table?.78:.68);
   if(shuttle){
     mesh(new T.SphereGeometry(.064,20,14),white,0,.107,0,ball);
     disk(dark,0,.064,0,.061,.061,.027,ball);
@@ -202,104 +214,190 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen){
     }
   }
 
+  // Keep a short tapered trace behind the ball. It stays in court space
+  // so that the table, strings and net can occlude it normally.
+  const traceGeo=new T.BufferGeometry(),tracePositions=new T.BufferAttribute(new Float32Array(30),3);
+  const traceColors=[],traceIndices=[],trail=Array.from({length:5},()=>new V());
+  const cross=new V(),lineOfSight=new V();
+  for(let i=0;i<trail.length;i++){
+    const alpha=.46*(1-i/4)**1.6;
+    for(let j=0;j<2;j++)traceColors.push(1,table?.52:.96,shuttle?.91:.23,alpha);
+    if(i){const k=i*2;traceIndices.push(k-2,k-1,k,k,k-1,k+1);}
+  }
+  traceGeo.setAttribute("position",tracePositions);
+  traceGeo.setAttribute("color",new T.Float32BufferAttribute(traceColors,4));
+  traceGeo.setIndex(traceIndices);
+  const trace=mesh(traceGeo,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,
+    depthWrite:false}),0,0,0);
+  trace.frustumCulled=false;trace.material.forceSinglePass=true;
+  function traceBall(dt){
+    trace.visible=Boolean(shot);
+    if(!shot)return;
+    trail[0].copy(ball.position);
+    lineOfSight.subVectors(camera.position,ball.position);
+    for(let i=1;i<trail.length;i++){
+      const point=trail[i],prev=trail[i-1];
+      point.lerp(prev,dt/(.025+dt));
+      cross.subVectors(point,prev).cross(lineOfSight).setLength(R*(1-i/5));
+      if(i===1){
+        tracePositions.setXYZ(0,prev.x+cross.x,prev.y+cross.y,prev.z+cross.z);
+        tracePositions.setXYZ(1,prev.x-cross.x,prev.y-cross.y,prev.z-cross.z);
+      }
+      tracePositions.setXYZ(i*2,point.x+cross.x,point.y+cross.y,point.z+cross.z);
+      tracePositions.setXYZ(i*2+1,point.x-cross.x,point.y-cross.y,point.z-cross.z);
+    }
+    tracePositions.needsUpdate=true;
+  }
+  const axisY=new V(0,1,0);
   let width=0,height=0,extent=.7;
   function frameCourt(){
     if(width===canvas.clientWidth&&height===canvas.clientHeight)return;
     width=canvas.clientWidth;height=canvas.clientHeight;
-    const aspect=width/max(1,height),narrow=clamp(1-aspect,0,.7);
-    const y=W*(1.96+1.72*narrow),eye=L+W*(1.78+1.91*narrow);
-    const bottom=atan2(y,eye-L-.15*unit);
-    const top=min(atan2(y-hand*1.68,eye+baseline),atan2(y-(shuttle?4.69:table?.41:1.8),eye));
-    const pitch=(bottom+top)/2,margin=max(.46,1-150/height);
-    const horizontal=W*1.14/(aspect*hypot(y,eye-L)*cos(bottom-pitch));
-    camera.fov=360/PI*Math.atan(max(tan(bottom-pitch)/margin,horizontal));
+    const aspect=max(.18,width/max(1,height)),portrait=clamp((1.13-aspect)*1.5,0,1);
+    // In portrait, look down the length of the court from higher up. Fit
+    // both ends of play, including a high clear, the grip and the target.
+    const y=W*((shuttle?2.31:1.92)+portrait*1.24),eye=L+W*(1.51+portrait*1.24);
+    const bottom=max(atan2(y,eye-L-.06*unit),
+      atan2(y-hand+.71*unit,eye-strikeZ-.19*unit));
+    const top=min(atan2(y-hand-.58*unit,eye+baseline),
+      atan2(y-(shuttle?4.43:table?.43:2.33),eye-.33*baseline));
+    const pitch=(bottom+top)/2;
+    const margin=clamp(1-143/max(1,height),.5,.86);
+    const vertical=tan(bottom-pitch)/margin;
+    const depth=(eye-strikeZ)*cos(pitch)+(y-hand)*sin(pitch);
+    const horizontal=(W+reach*1.06)/(aspect*depth);
+    camera.aspect=aspect;
+    camera.fov=360/PI*Math.atan(max(vertical,horizontal));
     camera.position.set(0,y,eye);
     camera.lookAt(0,y-sin(pitch),eye-cos(pitch));
     camera.updateProjectionMatrix();camera.updateMatrixWorld();
-    extent=abs(new V(W,hand,baseline).project(camera).x);
+    marker.quaternion.copy(camera.quaternion);
+    const compact=1-T.MathUtils.smoothstep(min(width,height),325,660);
+    ball.scale.setScalar(1+compact*(shuttle?.28:.45));
+    player.group.scale.setScalar(1+compact*.14);
+    cpu.group.scale.copy(player.group.scale);
+    extent=abs(new V(W,hand,strikeZ).project(camera).x);
   }
-  const hint="點一下發球，左右移動接球，先得 5 分";
+
+  const touch=matchMedia("(pointer: coarse)").matches;
+  const ready=touch?"點一下發球，左右滑動接球，先得 5 分":"點擊或空白鍵發球，滑鼠或 ← → 移動，先得 5 分";
   const points=[0,0],keys=new Set(),direction=new V();
   const score=()=>`你 ${points[0]}　對手 ${points[1]}　·　${rally} 拍`;
-  let rally=0,shot=null,cooldown=0,finished=false;
-  const duration=shuttle?1.74:table?1.14:1.61;
+  let rally=0,shot=null,cooldown=0,finished=false,preparing=0,queued=false;
+  const say=(text,done=false)=>hud(score(),text,done);
+  const duration=shuttle?1.54:table?1.19:1.39;
+  const swingTime=.32;
+  const gap=(p,goal)=>abs(goal-p.x);
   function launch(hitter){
     const serve=!shot,from=serve?hitter.x:shot.to;
-    const offset=(from-hitter.x)/reach;
+    const offset=(from-hitter.x)/reach,own=hitter===player;
+    const power=own&&Boolean(shot?.power);
     let to;
-    if(hitter===player){
-      // Brushing across the ball or catching it off centre steers the shot.
-      to=W*clamp(-.67*from/W+.66*offset+.15*hitter.velocity/W,-.89,.89);
+    if(own){
+      // Move the racket across the ball, or use one side of the strings
+      // to find an angle. Timing a press near impact adds pace and width.
+      const aim=(serve?-.64:-.83)*from/W+.58*offset+.106*hitter.velocity/W;
+      to=W*clamp(power?aim*1.22+(aim<0?-.23:.23):aim,-.92,.92);
       cpu.want=cpu.x;
     }else{
-      const side=(rally%4===1?-1:1)*(Math.random()<.76?1:-1);
-      to=side*W*(.29+.51*Math.random());
+      // Start with an easy retrieval. Later returns vary between a
+      // change of direction and a second shot to the same corner.
+      const last=player.x<0?-1:1;
+      const side=rally<3?(Math.random()<.5?-1:1):last*(Math.random()<.7?-1:1);
+      to=side*W*(.34+Math.random()*.19+min(.29,rally*.036));
     }
-    rally++;
+    hitter.stretch=from-hitter.x;
     hitter.swing=1;
-    shot={sign:-hitter.side,from,to,serve,time:0,duration:duration*max(.61,1.03-rally*.031),
-      aiError:W*(Math.random()-.5)*min(.94,.17+.064*rally)};
-    marker.visible=hitter===cpu;
-    marker.position.set(to,.008,baseline-.106*unit);
-    if(marker.visible)marker.material.color.setHex(0xffdf78);
-    hud(score(),marker.visible?"移到金色圓圈接球":"左右移動球拍，揮拍可改變回球方向");
+    for(const point of trail)point.set(from,hand,hitter.side*baseline);
+    const pace=1-min(.22,.024*rally);
+    // The opponent has to physically reach the contact point. Fatigue and
+    // reaction time create openings without random misses on easy shots.
+    const delay=.17+.082*Math.random()+min(.13,.011*rally)+(power?.081:0);
+    const speed=max(.45,1.41-.10*rally)*1.23/duration;
+    shot={sign:-hitter.side,from,to,serve,power:false,time:0,delay,speed,
+      duration:duration*pace*(power?.78:1),
+      loft:shuttle?(power?1.58:serve?2.27:2.61):table?(power?.136:.171):(power?.88:1.04)};
+    rally++;
+    marker.visible=!own;
+    marker.position.x=to;
+    if(!own){
+      cue.visible=true;ring.color.setHex(0xffd14c);
+      pulse.scale.setScalar(1.38);
+    }
+    if(own)say(power?"強擊！準備接下一球":"移動紅拍對準金圈，變綠自動回擊");
+    else say(touch?"對準金圈，球到時點一下強擊":"對準金圈，球到時點擊或按空白鍵強擊");
   }
   function miss(){
     const won=shot.sign<0;
     points[won?0:1]++;finished=max(...points)>=5;
-    shot=null;cooldown=1.07;marker.visible=false;
-    hud(score(),finished?(won?"你贏了！":"對手獲勝"):won?"對手沒接到，你得分":"沒接到，對手得分",finished);
+    shot=null;cooldown=.78;marker.visible=false;
+    const message=won?"你得分":"對手得分";
+    say(finished?(won?"你贏了！":"對手獲勝"):`${message}，點一下再發球`,finished);
   }
   function arc(t,a,b,h){
     return a+(b-a)*t+4*t*(1-t)*h;
   }
-  // The shuttle decelerates in flight. For balls, split the path into
-  // arcs at the bounce points. A table serve bounces on both sides.
   function trajectory(s,u){
-    const f=shuttle?(1-exp(-1.43*u))/(1-exp(-1.43)):u;
+    // A modest drag term brings the shuttle down onto the strings.
+    // A table serve bounces once on each half. Other balls bounce once.
+    const drag=.84,decay=exp(-drag*u),normal=1-exp(-drag);
+    const f=shuttle?(1-decay)/normal:u;
     const p=ball.position;
     p.x=s.from+(s.to-s.from)*f;p.z=s.sign*baseline*(2*f-1);
     if(shuttle){
-      p.y=arc(u,hand,hand,2.88);
-      direction.set(s.to-s.from,4*2.88*(1-2*u)*(1-exp(-1.43))/(1.43*exp(-1.43*u)),s.sign*2*baseline).normalize();
+      p.y=arc(u,hand,hand,s.loft);
+      direction.set(s.to-s.from,4*s.loft*(1-2*u)*normal/(drag*decay),s.sign*2*baseline).normalize();
       ball.quaternion.setFromUnitVectors(axisY,direction);
     }else{
+      const contact=R*ball.scale.x;
       if(table&&s.serve){
-        if(u<.18)p.y=arc(u/.18,hand,R,.011);
-        else if(u<.79)p.y=arc((u-.18)/.61,R,R,.263);
-        else p.y=arc((u-.79)/.21,R,hand,.034);
+        if(u<.18)p.y=arc(u/.18,hand,contact,.011);
+        else if(u<.79)p.y=arc((u-.18)/.61,contact,contact,.263);
+        else p.y=arc((u-.79)/.21,contact,hand,.034);
       }else{
         const bounce=table?.783:.759;
-        p.y=u<bounce?arc(u/bounce,hand,R,table?.171:1.04):arc((u-bounce)/(1-bounce),R,hand,table?.035:.168);
+        p.y=u<bounce?arc(u/bounce,hand,contact,s.loft):arc((u-bounce)/(1-bounce),contact,hand,table?.035:.168);
       }
       ball.rotation.x=2*baseline*s.sign*f/R;
     }
-    if(s.serve){
-      const toss=max(0,1-u*7);
-      p.y+=.28*unit*toss;
-      p.z-=.235*unit*toss;
-    }
     if(s.sign>0){
-      marker.scale.setScalar(.72+.57*(1-f));
-      marker.material.color.setHex(abs(s.to-player.x)<=reach?0x8effbf:0xffda68);
+      const aligned=gap(player,s.to)<=reach;
+      pulse.scale.setScalar(1+.38*(1-u));
+      cue.visible=!aligned;
+      ring.color.setHex(!aligned?0xffd14c:s.power?0x9df5ff:0x69ffad);
     }
   }
-  const axisY=new V(0,1,0);
   function move(p,dt){
-    const dx=clamp(p.want-p.x,-dt*W*(p===player?4.5:.99),dt*W*(p===player?4.5:.99));
+    const limit=dt*W*(p===player?3.66:shot?.sign<0?shot.speed:1.02);
+    const dx=clamp(p.want-p.x,-limit,limit);
     p.velocity+=(dx/max(dt,.001)-p.velocity)*(1-exp(-dt*18));
-    p.x+=dx;p.swing=max(0,p.swing-3.12*dt);
+    p.x+=dx;p.swing=max(0,p.swing-dt/swingTime);
+  }
+  function display(p){
     const sweep=sin(p.swing*PI),side=p.side;
-    p.group.position.set(p.x,hand+.31*unit*sweep,(baseline+.11*unit-.46*unit*sweep)*side);
+    const returning=shot?.sign===side;
+    const ready=returning ? T.MathUtils.smoothstep(shot.time/shot.duration,.84,1) : 0;
+    // Show the short wrist extension that closes the gap at the edge of
+    // the playable area, leaving the racket centred over its control point.
+    const stretch=returning?(shot.to-p.x)*ready*(1-T.MathUtils.smoothstep(gap(p,shot.to),reach,1.28*reach)):p.stretch*p.swing;
+    const x=p.x+stretch;
+    p.group.position.set(x,hand+.27*unit*sweep,(strikeZ-.37*unit*sweep)*side);
     p.group.rotation.set(.18*side-.75*sweep*side,-.21*p.x/W,-side*(.41-.82*sweep)+.077*p.velocity/W);
-    p.shadow.position.set(p.x,.005,side*min(baseline,L-.16*unit));
+    p.shadow.position.set(x,.005,side*min(baseline,L-.16*unit));
+  }
+  function prepare(){
+    queued=false;preparing=.19;
+    rally=0;say("發球中，先得 5 分獲勝");
   }
   function update(dt){
     frameCourt();
     if(finished)return;
     dt=clamp(dt,0,.085);
-    if(keys.size)player.want=clamp(player.want+dt*2.32*W*(Number(keys.has("ArrowRight"))-Number(keys.has("ArrowLeft"))),-W,W);
-    if(shot?.sign<0&&shot.time>.26)cpu.want=shot.to+shot.aiError;
+    if(keys.size){
+      const right=keys.has("ArrowRight")||keys.has("KeyD"),left=keys.has("ArrowLeft")||keys.has("KeyA");
+      player.want=clamp(player.want+dt*2.48*W*(Number(right)-Number(left)),-W,W);
+    }
+    if(shot?.sign<0&&shot.time>shot.delay)cpu.want=shot.to;
     else if(!shot||shot.sign>0)cpu.want=0;
     move(player,dt);move(cpu,dt);
     if(shot){
@@ -308,39 +406,66 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen){
       trajectory(shot,u);
       if(u===1){
         const receiver=shot.sign>0?player:cpu;
-        if(abs(receiver.x-shot.to)>reach)miss();
+        if(gap(receiver,shot.to)>reach)miss();
         else launch(receiver);
       }
     }else if(cooldown>0){
       cooldown=max(0,cooldown-dt);
-      ball.position.y=max(R,ball.position.y-dt*(1.38-cooldown)*unit*9);
-      if(!cooldown){rally=0;hud(score(),hint);}
+      ball.position.y=max(R*ball.scale.x,ball.position.y-dt*(1.1-cooldown)*unit*9);
+      if(!cooldown){
+        if(queued)prepare();
+        else{rally=0;say(ready);}
+      }
     }else{
-      ball.position.set(player.x,hand+.28*unit,baseline-.235*unit);
+      if(preparing>0){
+        preparing=max(0,preparing-dt);
+        if(!preparing)launch(player);
+      }
+      const toss=shot?0:preparing?preparing/.19:1;
+      ball.position.set(player.x,hand+unit*(.28*toss+.09*sin(toss*PI)),baseline-.235*unit*toss);
       if(shuttle)ball.quaternion.identity();
     }
+    display(player);display(cpu);
+    traceBall(dt);
     ballShade.position.set(ball.position.x,.006,clamp(ball.position.z,-L+.1*unit,L-.1*unit));
     ballShade.scale.setScalar(.8+.24*ball.position.y/unit);
   }
   function steer(e){
     const b=canvas.getBoundingClientRect();
-    player.want=W*clamp((2*(e.clientX-b.left)/b.width-1)/max(.24,extent),-1,1);
+    if(!b.width||finished)return;
+    player.want=W*clamp((2*(e.clientX-b.left)/b.width-1)/max(.01,extent),-1,1);
   }
-  function serve(){
-    if(!shot&&!finished&&cooldown===0)launch(player);
+  function action(){
+    if(finished||preparing)return;
+    if(!shot){
+      if(!cooldown)prepare();
+      else if(!queued){queued=true;say("準備下一球");}
+    }else if(shot.sign>0&&!shot.power){
+      if(shot.duration-shot.time<=.47){
+        shot.power=true;say("已蓄力，保持對準");
+      }else say("再等一下，球靠近紅拍時強擊");
+    }
   }
   listen(canvas,"pointerdown",e=>{
     if(!e.isPrimary||e.button!==0)return;
-    canvas.setPointerCapture(e.pointerId);steer(e);serve();
+    canvas.focus({preventScroll:true});
+    canvas.setPointerCapture(e.pointerId);steer(e);action();
   });
   listen(canvas,"pointermove",e=>{if(e.isPrimary)steer(e);});
   listen(window,"keydown",e=>{
     if(e.target?.matches("button,select,input,textarea")||e.ctrlKey||e.metaKey||e.altKey)return;
-    if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();keys.add(e.key);}
-    if(e.code==="Space"&&!e.repeat){e.preventDefault();serve();}
+    if(["ArrowRight","ArrowLeft","KeyA","KeyD"].includes(e.code)){
+      e.preventDefault();
+      if(!keys.has(e.code)){
+        const sign=e.code==="ArrowRight"||e.code==="KeyD"?1:-1;
+        player.want=clamp(player.want+sign*.069*W,-W,W);
+        keys.add(e.code);
+      }
+    }
+    if((e.code==="Space"||e.code==="Enter")&&!e.repeat){e.preventDefault();action();}
   });
-  listen(window,"keyup",e=>keys.delete(e.key));
+  listen(window,"keyup",e=>keys.delete(e.code));
   listen(window,"blur",()=>keys.clear());
-  hud(score(),hint);update(0);
+  say(ready);update(0);
   return update;
 }

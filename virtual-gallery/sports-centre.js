@@ -1,6 +1,15 @@
-import {basketball} from "./sports-court.js?v=herds133";
-import {lanesGame} from "./sports-lanes.js?v=herds133";
-import {racketGame} from "./sports-rackets.js?v=herds133";
+// The directory is usable even when a single room is slow or unavailable.
+function room(src,entry){
+  let ready;
+  return ()=>ready??=import(src).then(module=>module[entry]).catch(error=>{
+    ready=null;
+    src=src.split("&")[0]+"&retry="+Date.now();
+    throw error;
+  });
+}
+const basketball=room("./sports-court.js?v=pick134","basketball");
+const lanesGame=room("./sports-lanes.js?v=pick134","lanesGame");
+const racketGame=room("./sports-rackets.js?v=pick134","racketGame");
 
 const disciplines=[
   ["basketball","籃球場","十球投籃",'<circle cx="24" cy="24" r="18"/><path d="M11 11l26 26M11 37l26-26M6 23q17 0 17-17M25 42q0-17 17-17"/>',basketball],
@@ -12,9 +21,7 @@ const disciplines=[
 ];
 // One short-lived renderer shared across all six rooms. The outdoor
 // renderer stays paused while the visitor is playing.
-export function sportsCentre(T,host,leave){
-  const ui=document.createElement("dialog");
-  ui.className="sport-house";ui.setAttribute("aria-label","運動中心");
+export function sportsCentre(T,ui,leave){
   ui.innerHTML=`<div class="sport-directory">
     <header><div><span>SPORTS CENTRE</span><h2>運動中心</h2></div>
     <button data-back>回園區</button></header>
@@ -25,7 +32,6 @@ export function sportsCentre(T,host,leave){
       <header><button data-rooms>‹ 選館</button><b></b><output></output><button data-reset>重玩</button></header>
       <div class="sport-hint" role="status"></div>
     </div>`;
-  host.append(ui);
   const rooms=ui.querySelector(".sport-directory"),stage=ui.querySelector(".sport-play");
   const score=stage.querySelector("output"),tip=stage.querySelector(".sport-hint");
   let current,renderer,request,session,scene,closed=false;
@@ -33,6 +39,7 @@ export function sportsCentre(T,host,leave){
     cancelAnimationFrame(request);session?.abort();
     const assets=new Set();
     scene?.traverse(o=>{
+      if(o.isInstancedMesh)assets.add(o); // instance buffers are separate from geometry
       if(o.geometry)assets.add(o.geometry);
       for(const m of [].concat(o.material||[])){
         assets.add(m);
@@ -42,53 +49,85 @@ export function sportsCentre(T,host,leave){
     for(const item of assets)item.dispose();
     scene=null;
   }
+  function releaseRenderer(){
+    if(!renderer)return;
+    renderer.domElement.remove();
+    renderer.dispose();
+    if(!renderer.getContext().isContextLost())renderer.forceContextLoss();
+    renderer=null;
+  }
   function dispose(){
     if(closed)return;
-    closed=true;clear();renderer?.dispose();renderer?.forceContextLoss();
-    ui.close();ui.remove();leave();
+    closed=true;clear();releaseRenderer();
+    leave();
   }
   function choose(){
     clear();stage.hidden=true;rooms.hidden=false;
     ui.querySelector('[data-game="'+current+'"]')?.focus();
   }
-  function play(id){
+  async function play(id){
     clear();current=id;rooms.hidden=true;stage.hidden=false;
-    const [,name,,,init]=disciplines.find(([key])=>key===id);
+    stage.dataset.room=id;
+    const [,name,,,load]=disciplines.find(([key])=>key===id);
     stage.querySelector("b").textContent=name;
     session=new AbortController();
-    const listen=(target,type,fn,opts)=>target.addEventListener(type,fn,{...opts,signal:session.signal});
+    const {signal}=session;
+    const listen=(target,type,fn,opts)=>target.addEventListener(type,fn,{...opts,signal});
     const hud=(points,hint,done=false)=>{
       score.textContent=points;tip.textContent=hint;
       stage.classList.toggle("sport-done",done);
     };
+    const reset=stage.querySelector("[data-reset]");
+    function fail(error){
+      if(signal.aborted)return;
+      clear();releaseRenderer();
+      hud("","球場暫時無法顯示，請重試或選其他館。",true);
+      reset.textContent="重試";reset.focus({preventScroll:true});
+      console.warn(error);
+    }
+    reset.textContent="重玩";
+    if(renderer)renderer.domElement.style.visibility="hidden";
+    hud("","球場載入中…");
+    stage.querySelector("[data-rooms]").focus({preventScroll:true});
     try{
+      const init=await load();
+      if(signal.aborted)return;
+      if(renderer?.getContext().isContextLost())releaseRenderer();
       if(!renderer){
         renderer=new T.WebGLRenderer({antialias:true,alpha:false});
-        renderer.setPixelRatio(Math.min(1.65,devicePixelRatio));
         stage.prepend(renderer.domElement);
       }
       const canvas=renderer.domElement;
+      listen(canvas,"webglcontextlost",fail);
+      canvas.style.visibility="";
       canvas.tabIndex=0;canvas.setAttribute("aria-label",name);canvas.focus({preventScroll:true});
       scene=new T.Scene();
       const camera=new T.PerspectiveCamera(50,1,.012,130);
+      let resized=false;
       function resize(){
         const w=Math.max(stage.clientWidth,1),h=Math.max(stage.clientHeight,1);
-        renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+        const density=Math.min(1.65,devicePixelRatio,Math.sqrt(4_200_000/(w*h)));
+        renderer.setDrawingBufferSize(w,h,density);
+        camera.aspect=w/h;camera.updateProjectionMatrix();
+        resized=false;
       }
       resize();
-      const observer=new ResizeObserver(resize);
-      observer.observe(stage);session.signal.addEventListener("abort",()=>observer.disconnect());
-      const update=init===basketball?init(T,scene,camera,canvas,hud,listen):init(T,id,scene,camera,canvas,hud,listen);
+      const observer=new ResizeObserver(()=>resized=true);
+      listen(window,"resize",()=>resized=true);
+      observer.observe(stage);signal.addEventListener("abort",()=>observer.disconnect());
+      const update=id==="basketball"?init(T,scene,camera,canvas,hud,listen):init(T,id,scene,camera,canvas,hud,listen);
       let prev=performance.now(),elapsed=0;
       function tick(now){
-        const dt=Math.min(.075,Math.max(0,(now-prev)/1000));
-        prev=now;elapsed+=dt;update(dt,elapsed);
-        renderer.render(scene,camera);request=requestAnimationFrame(tick);
+        if(signal.aborted)return;
+        try{
+          if(resized)resize();
+          const dt=Math.min(.075,Math.max(0,(now-prev)/1000));
+          prev=now;elapsed+=dt;update(dt,elapsed);
+          renderer.render(scene,camera);request=requestAnimationFrame(tick);
+        }catch(error){fail(error);}
       }
       tick(prev);
-    }catch(error){
-      clear();hud("","球場載入失敗，請點重玩");console.error(error);
-    }
+    }catch(error){fail(error);}
   }
   ui.addEventListener("cancel",e=>{e.preventDefault();if(stage.hidden)dispose();else choose();});
   ui.addEventListener("click",e=>{
@@ -99,6 +138,6 @@ export function sportsCentre(T,host,leave){
     if(button.hasAttribute("data-rooms"))choose();
     if(button.hasAttribute("data-reset"))play(current);
   });
-  ui.showModal();
+  ui.querySelector("[data-game]").focus({preventScroll:true});
   return {dispose};
 }

@@ -1148,6 +1148,23 @@ body[data-nav-idle=asleep] :is(#quickControls>#directNavigation .step-controls,#
 .garden-focus {color:inherit;background:#ffffff12;cursor:pointer;border:0;border-radius:22px;padding:0 8px;min-height:44px;font-size:15px;color-scheme:dark}
 .ridge-hint {position:absolute;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 59px);left:50%;transform:translateX(-50%);background:#13271fde;color:#fff8e6;border-radius:22px;padding:7px 14px;white-space:nowrap;font-size:15px;letter-spacing:.04em}
 @media(min-width:700px){.ridge-hint {top:76px;bottom:auto;left:19px;transform:none}}
+.harvest-tray:not([hidden]),.harvest-picked:not([hidden]) {
+  display:flex;align-items:center;gap:6px;position:absolute;white-space:nowrap;padding:8px 13px;
+  color:#fdf9ed;background:#142923e6;border:1px solid #fff4d957;border-radius:24px;
+  font-size:15px;font-variant-numeric:tabular-nums;box-shadow:0 3px 14px #11202c24
+}
+.harvest-tray {top:calc(max(16px,env(safe-area-inset-top)) + 58px);right:max(12px,env(safe-area-inset-right))}
+.harvest-tray :is(svg,b) {color:#ffdd9f}
+.harvest-tray span {margin-left:3px;padding-left:9px;border-left:1px solid #fff4d94d}
+.harvest-picked:not([hidden]) {transform:translate(-50%,-136%);background:#ffe6b0;color:#143529;font-weight:700}
+@media (max-width:395px){
+  .harvest-tray:not([hidden]) {padding:8px 10px;gap:4px}
+  .harvest-tray span {font-size:.875rem!important;padding-left:7px}
+}
+@media (max-width:365px){
+  .harvest-tray:not([hidden]) {right:8px;flex-wrap:wrap;justify-content:center;max-width:138px;border-radius:14px}
+  .harvest-tray span {margin:0;border:0;padding:0}
+}
 .garden-focus option {color:#fff;background:#162722}
 .garden-focus:focus-visible {outline:2px solid #ffce80}
 @media(max-width:495px){
@@ -1194,34 +1211,60 @@ body[data-nav-idle=asleep] :is(#quickControls>#directNavigation .step-controls,#
   .garden-modes .garden-sports:hover {background:#203730}
 }
 
-dialog.sport-house {color:#f9f3df;background:#102724;border:1px solid #d7e8d454;
+dialog.sport-house {color:#f9f3df;background:#102724;border:1px solid #d7e8d454;-webkit-text-size-adjust:100%;text-size-adjust:100%;
   width:min(660px,94vw);max-height:94dvh;padding:0;border-radius:23px;overscroll-behavior:contain}
-dialog.sport-house::backdrop {background:#06141587;backdrop-filter:blur(7px)}
+dialog.sport-house::backdrop {
+  background:radial-gradient(ellipse at 50% 20%,#18352ef0,#071817fa);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)
+}
+dialog.sport-house {box-shadow:0 20px 72px #020b0999}
+#hallEntrance:has(.sport-house[open]) :is(.garden-navigation,.walk-pad,.lobby-head,#lobbyEnterDoor) {visibility:hidden}
 .sport-house header {display:flex;align-items:center;gap:12px;justify-content:space-between}
+.sport-house header button {flex:none}
 .sport-directory header {background:transparent;padding:0;border:0;margin:0}
 .sport-directory {padding:clamp(17px,4vw,32px)}
-.sport-directory header span {font:600 11px system-ui;letter-spacing:.21em;color:#dfbc8b}
-.sport-directory h2 {font-size:clamp(24px,4vw,30px);letter-spacing:.085em;margin:5px 0 0;color:inherit}
+.sport-directory header span {font-size:.75rem!important;letter-spacing:.21em!important;font-weight:600;color:#dfbc8b}
+.sport-directory h2 {font-size:clamp(1.5rem,4vw,1.875rem)!important;letter-spacing:.085em!important;line-height:1.2;margin:5px 0 0;color:inherit}
 .sport-house button {color:inherit;background:#f7ffe611;border:1px solid #fbf5d435;border-radius:30px;
   font:600 16px system-ui;min-height:44px;margin:0;padding:8px 15px}
-.sport-house button:hover,.sport-house button:focus-visible {border-color:#fbe4a8;background:#5a6550}
-.sport-rooms {display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:23px}
+@media(hover:hover){.sport-house button:hover {border-color:#fbe4a8;background:#315349}}
+.sport-house button:active {background:#345e51}
+.sport-house button:focus-visible {outline:2px solid #eac993;outline-offset:1px}
+.sport-rooms {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:23px}
 .sport-rooms button {display:grid;justify-items:start;text-align:left;border-radius:14px;padding:19px}
-.sport-rooms strong {font-size:19px;letter-spacing:.06em}
-.sport-rooms small {font-size:14px;font-weight:400;color:#ccd5c9;margin:5px 0 0}
+.sport-rooms strong {font-size:1.125rem!important;letter-spacing:.04em!important;line-height:1.3}
+.sport-rooms small {font-size:.9375rem!important;font-weight:400;color:#ccd5c9;margin:5px 0 0}
 .sport-rooms svg {width:43px;fill:none;stroke:#edcb91;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;margin:0 0 16px}
-@media(max-width:550px){.sport-rooms {grid-template-columns:repeat(2,1fr)}
-  .sport-rooms button {padding:13px 16px}.sport-rooms svg {width:35px;margin-bottom:8px}}
+@media(max-width:550px){.sport-rooms {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sport-rooms button {padding:13px clamp(8px,3vw,16px)}.sport-rooms svg {width:35px;margin-bottom:8px}}
+@media(max-height:520px){
+  .sport-directory {padding:10px 16px}
+  .sport-directory header span {display:none}
+  .sport-rooms {margin-top:10px;gap:8px}
+  .sport-rooms button {padding:10px 12px}
+  .sport-rooms svg {width:26px;margin-bottom:4px}
+  .sport-rooms strong {font-size:1rem!important}
+}
 dialog.sport-house:has(.sport-directory[hidden]) {max-width:none;max-height:none;width:100vw;height:100dvh;
   border-radius:0;border:0;overflow:hidden}
 .sport-play {position:relative;isolation:isolate;width:100%;height:100%;font-variant-numeric:tabular-nums;user-select:none}
-#lobbyStage .sport-play canvas {position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;z-index:0}
+/* The park can still be behind its opening photograph on a direct sports link. */
+#lobbyStage .sport-play canvas {position:absolute;inset:0;width:100%;height:100%;opacity:1;touch-action:none;cursor:crosshair;z-index:0}
 .sport-play header,.sport-hint {position:absolute;z-index:1;left:50%;transform:translateX(-50%);background:#0a1e1cee;
   border:1px solid #ffffff35;color:#fcf7ea;border-radius:30px;max-width:calc(100% - 16px);width:max-content;text-align:center}
 .sport-play header {top:max(env(safe-area-inset-top),9px);padding:4px;gap:16px;white-space:nowrap}
-.sport-play output {color:#ffda96;font-weight:bold}
-.sport-hint {bottom:max(env(safe-area-inset-bottom),12px);padding:10px 20px;pointer-events:none;font-size:16px}
-.sport-done .sport-hint {bottom:44%;font-size:21px;padding:18px 32px}
+.sport-play output {color:#ffda96;font-weight:bold;text-wrap:balance}
+.sport-hint {bottom:max(env(safe-area-inset-bottom),12px);padding:10px 20px;pointer-events:none;font-size:16px;text-wrap:balance}
+.sport-done .sport-hint {bottom:44%;font-size:1.25rem!important;padding:18px 32px}
 .sport-done [data-reset] {color:#112a29;background:#ffdf99}
 @media(max-width:600px){.sport-play header {gap:9px;font-size:14px}.sport-play header button {padding:4px 10px;font-size:15px}
-  .sport-play header b {display:none}.sport-play output {white-space:normal}.sport-hint {font-size:15px;padding:9px 14px}}
+  .sport-play header b {display:none}.sport-play output {white-space:normal}.sport-hint {font-size:.9375rem!important;padding:9px 14px}}
+@media(max-height:480px){
+  .sport-play header {top:max(env(safe-area-inset-top),3px);padding:2px;gap:10px;font-size:15px}
+  .sport-play:not(.sport-done) .sport-hint {bottom:max(env(safe-area-inset-bottom),4px);font-size:.9375rem!important;padding:5px 12px}
+}
+@media(max-height:480px) and (orientation:landscape){
+  .sport-play[data-room="bowling"]:not(.sport-done) .sport-hint {
+    left:auto;right:max(env(safe-area-inset-right),10px);max-width:36vw;transform:none;border-radius:14px;
+  }
+}

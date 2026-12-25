@@ -17,8 +17,8 @@ import { mobileControls } from "./mobile-controls.js?v=move109";
 import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=owl127";
 import {buildingAcoustics} from "./building-acoustics.js?v=threshold130";
 import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=ridge132";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=herds133";
-import {gardenTour} from "./garden-tour.js?v=herds133";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=pick134";
+import {gardenTour} from "./garden-tour.js?v=pick134";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=threshold130";
 import { buildLobby } from "./lobby-interior.js?v=threshold130";
 import {westWindow} from "./pavilion-envelope.js?v=lighting121";
@@ -133,19 +133,47 @@ export function createLobby(host, doors, onEnter, options = {}) {
     setPointerHighlight(null);
     canvas.style.cursor = "grab";
   }
-  let centre,loadingCentre=false;
-  async function playSports(){
-    if(loadingCentre||paused||options.editor||disposed)return;
-    loadingCentre=true;
-    try{
-      const {sportsCentre}=await import("./sports-centre.js?v=herds133");
-      if(disposed||paused)return;
-      setPaused(true);
-      centre=sportsCentre(T,host,()=>{centre=null;setPaused(false);canvas.focus({preventScroll:true});});
-    }catch(error){
-      console.error(error);
-      setPaused(false);
-    }finally{loadingCentre=false;}
+  let centre,centreUrl="./sports-centre.js?v=pick134";
+  // The door opens on pointerup. Suppress the subsequent iOS tap on the
+  // newly exposed sport button beneath the visitor's finger.
+  canvas.addEventListener("touchend",event=>{
+    if(centre && event.cancelable)event.preventDefault();
+  },{passive:false,signal:listeners.signal});
+  function playSports(){
+    if(centre||paused||options.editor||disposed||entering)return;
+    setPaused(true);
+    const ui=document.createElement("dialog");
+    ui.className="sport-house";ui.setAttribute("aria-label","運動中心");
+    ui.innerHTML=`<div class="sport-directory"><header><p role="status">運動中心載入中…</p>
+      <button data-retry hidden>重試</button><button data-back>回園區</button></header></div>`;
+    function leave(){
+      ui.close();ui.remove();centre=null;
+      if(!disposed){setPaused(false);canvas.focus({preventScroll:true});}
+    }
+    const pending=centre={dispose:leave};
+    const loader=ui.firstElementChild;
+    const retry=ui.querySelector("[data-retry]");
+    ui.querySelector("[data-back]").onclick=leave;
+    ui.oncancel=event=>{event.preventDefault();leave();};
+    host.append(ui);ui.showModal();
+    async function load(){
+      retry.hidden=true;ui.querySelector("p").textContent="運動中心載入中…";
+      try{
+        const {sportsCentre}=await import(centreUrl);
+        if(disposed||centre!==pending)return;
+        centre=sportsCentre(T,ui,leave);
+        ui.oncancel=null;
+      }catch(error){
+        centreUrl=centreUrl.split("&")[0]+"&retry="+Date.now();
+        if(disposed||centre!==pending)return;
+        ui.replaceChildren(loader);
+        ui.querySelector("p").textContent="運動中心載入失敗";
+        retry.hidden=false;
+        console.warn(error);
+      }
+    }
+    retry.onclick=load;
+    load();
   }
   function land({eye,target}){
     clearInput();cancelApproach();petHeight=undefined;
@@ -739,6 +767,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     const basement=zone==="lobby" && below(eye);
     if(basement)grounds.root.visible=false;
     if(grounds.frame(eye,now,still,visibleSpace,tour?.onRidge,camera.rotation.y,zone==="grounds"&&!options.editor&&!tour?.active,chosenAnimal))dirty=true;
+    tour?.refreshHarvest();
     interior.frontOpening.value=grounds.opening;
     const flying=grounds.birds.frame(still);
     const raining=grounds.precipitation.frame(daylight.uniforms.parkWind.value.w*1000);
@@ -879,16 +908,20 @@ export function createLobby(host, doors, onEnter, options = {}) {
   function pick(e) {
     const bounds = canvas.getBoundingClientRect();
     if (!bounds.width || !bounds.height) return null;
-    return pickAt(point.set(2 * (e.clientX - bounds.left) / bounds.width - 1, 1 - 2 * (e.clientY - bounds.top) / bounds.height));
+    return pickAt(point.set(2 * (e.clientX - bounds.left) / bounds.width - 1, 1 - 2 * (e.clientY - bounds.top) / bounds.height),e.pointerType==="touch");
   }
   function pickFloor(){
     return raycaster.intersectObjects(floorTargets,false).find(({object})=>
       (!grounds.floors.includes(object) || grounds.root.visible) &&
       (!arcade.floors.includes(object) || arcade.group.visible));
   }
-  function pickAt(screenPoint) {
+  function pickAt(screenPoint,touch=false) {
     if(stereoOrigin && looking)return null;
     camera.updateMatrixWorld();
+    if(tour && zone==="grounds"){
+      const fruit=grounds.harvest.find(camera,screenPoint,canvas.clientHeight,touch);
+      if(fruit)return "fruit:"+fruit;
+    }
     raycaster.setFromCamera(screenPoint, camera);
     const targets=zone==="grounds" ? grounds.hits : interior.signHits.concat(artwork?.targets || [],interior.stereo.hits,interior.corridorDoor.hit,stairSigns,
       arcade.group.visible ? arcade.hits : []);
@@ -932,6 +965,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if(action?.startsWith("arcade:"))return lowerTrip(action,lower.doors[Number(action.slice(7))]);
     if(action==="stairs-up" || action==="stairs-down")return takeStairs(action==="stairs-up");
     if(action==="sports")return playSports();
+    if(action?.startsWith("fruit:"))return tour.gather(action.slice(6));
     if(action?.startsWith("ridge:"))return tour.observe(grounds.prehistoric.animals[Number(action.slice(6))]);
     if(action==="floor")return walkToSurface(pickFloor());
     if(action?.startsWith("animal:") && zone==="grounds"){
@@ -1245,6 +1279,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       }
       if(options.previewWork)approachArt(artwork?.entries.findIndex(e=>e.a.id===options.previewWork),true);
       host.dispatchEvent(new CustomEvent("viewerready", {detail:earlyInput}));
+      if(zone==="grounds" && options.gardenView==="sports" && !document.querySelector("dialog[open]"))playSports();
     }
   } catch (error) {
     dispose(true);
