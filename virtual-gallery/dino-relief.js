@@ -47,11 +47,18 @@ export function dinoRelief(T,surfaces,textures,invalidate){
     shader.uniforms.dinoWing={value:wing?1:0};
     const varyings="varying vec3 dinoRest,dinoBlend;varying float dinoYoung;\n";
     shader.vertexShader=varyings+`
+      #ifdef REX_SKIN
+        attribute float moisture;
+        varying float wetD;
+      #endif
       #ifdef HAS_PATAGIUM
         attribute vec3 wingRest;
       #endif
     `+shader.vertexShader.replace("#include <begin_vertex>",`
       #include <begin_vertex>
+      #ifdef REX_SKIN
+        wetD=moisture;
+      #endif
       #ifdef HAS_PATAGIUM
         dinoRest=wingRest;
       #else
@@ -64,6 +71,9 @@ export function dinoRelief(T,surfaces,textures,invalidate){
       dinoBlend=weights*weights;
     `);
     shader.fragmentShader=varyings+`
+      #ifdef REX_SKIN
+        varying float wetD;
+      #endif
       uniform sampler2D dinoMap;
       uniform float dinoScale,dinoWing;
     `+shader.fragmentShader.replace("#include <normal_fragment_maps>",`
@@ -105,6 +115,23 @@ export function dinoRelief(T,surfaces,textures,invalidate){
                     +blendD.y*vec3(gY.r-.5,0.,gY.g-.5)
                     +blendD.z*vec3(gZ.r-.5,gZ.g-.5,0.));
       }
+      #ifdef REX_SKIN
+        // Finer scales around nostrils and eyes. Narrow overlapping
+        // creases sweep across the folded skin behind the jaw joint.
+        // Project in the rest pose to keep every mark on the hide.
+        vec3 skinD=dinoRest;
+        float faceD=smoothstep(2.11,3.08,skinD.x);
+        float collarD=smoothstep(1.92,2.55,skinD.x)*(1.-smoothstep(3.11,3.81,skinD.x));
+        vec2 grainUV=(skinD.xy+vec2(.39,.57)*skinD.z)*5.8;
+        vec3 grainD=texture2D(dinoMap,grainUV).rgb;
+        float lineD=skinD.x-.34*skinD.y+.052*sin(8.*skinD.y+skinD.z)+.12*bandD+.049*patchD+.013*(grainD.b-.7);
+        float grooveD=smoothstep(.31,.98,cos(47.*lineD+8.*sin(lineD*7.1)));
+        float dryD=1.-wetD;
+        diffuseColor.rgb*=1.+dryD*(.81*(grainD.b-.692)-.174*grooveD*collarD*smoothstep(.52,.8,cavityD));
+        slopeD+=vec3(grainD.rg-.5,.0)*(.34+.29*faceD);
+        slopeD*=dryD;
+        roughnessFactor=mix(roughnessFactor,.195,wetD);
+      #endif
       vec3 dxD=dFdx(-vViewPosition),dyD=dFdy(-vViewPosition);
       vec3 duD=cross(dyD,normal),dvD=cross(normal,dxD);
       float detD=dot(dxD,duD);
@@ -112,6 +139,11 @@ export function dinoRelief(T,surfaces,textures,invalidate){
       normal=normalize(normal+1.09*sign(detD)*nD/max(abs(detD),1e-9));
     `).replace("#include <lights_fragment_end>",`
       #include <lights_fragment_end>
+      #ifdef REX_SKIN
+        vec3 halfD=reflect(-normalize(vViewPosition),normal);
+        float gleamD=smoothstep(.58,.97,inverseTransformDirection(halfD,viewMatrix).y);
+        reflectedLight.indirectSpecular+=wetD*wetD*gleamD*gardenAmbient*vec3(.078,.079,.084);
+      #endif
       reflectedLight.indirectDiffuse+=dinoWing*gardenAmbient*diffuseColor.rgb*
         vec3(.38,.18,.09)*(1.-.7*abs(dot(normal,normalize(vViewPosition))));
     `);

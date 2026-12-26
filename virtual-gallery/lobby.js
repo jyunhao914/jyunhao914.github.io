@@ -1,7 +1,7 @@
 import {walkingRhythm,floorSeconds,floorProgress} from "./walking-rhythm.js?v=step152b";
 import {parkFar} from "./highlands.js?v=air148";
 import {contactLight} from "./contact-light.js?v=light138";
-import {isGardenView} from "./garden-stops.js?v=lens149";
+import {isGardenView} from "./garden-stops.js?v=clear153";
 import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=light138";
 import {vestibuleReflection} from "./vestibule-reflection.js?v=pace122";
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
@@ -20,12 +20,12 @@ import { mobileControls } from "./mobile-controls.js?v=light138";
 import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=stride152";
 import {buildingAcoustics} from "./building-acoustics.js?v=threshold130";
 import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=stride152";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=stride152";
-import {gardenTour} from "./garden-tour.js?v=lens149";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=clear153";
+import {gardenTour} from "./garden-tour.js?v=clear153";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=sight151";
 import { applyPavilionBake } from "./pavilion-bake.js?v=surface146";
-import { buildLobby } from "./lobby-interior.js?v=sight151";
-import {westWindow} from "./pavilion-envelope.js?v=air148";
+import { buildLobby } from "./lobby-interior.js?v=clear153";
+import {westWindow} from "./pavilion-envelope.js?v=clear153";
 
 import {gardenLighting} from "./garden-lighting.js?v=garden84";
 import {museumPassage,passageGaze,receptionView,outsidePath} from "./entrance-walk.js?v=orbit116";

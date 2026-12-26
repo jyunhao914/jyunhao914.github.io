@@ -1,4 +1,4 @@
-import {treeBuilder} from "./grove.js?v=stride152";
+import {treeBuilder} from "./grove.js?v=clear153";
 import {ground} from "./perimeter-garden.js?v=stride152";
 
 // Extend selected living branches of the three specimen trees. Attach the
@@ -96,7 +96,7 @@ function crownEdges(T,front,trees){
         const leaf=from.clone().addScaledVector(radial(a),span);
         leaf.y+=willow?-.43-rand()*.54:span*(rand()-.58);
         const fit=willow?.31:span*(.75+.26*rand());
-        front.spray(crown,from,leaf,fit,(rand()-.5)*2.67,willow?2:k%3,tint,.72+.65*rand(),center,nextFlex,true);
+        front.spray(crown,from,leaf,fit,(rand()-.5)*2.67,willow?2:k%3,tint,.72+.65*rand(),center,flex+(nextFlex-flex)*(.5+.5*u),true);
       }
       if(willow){
         const n=1+Number(!compact&&rand()<.27);

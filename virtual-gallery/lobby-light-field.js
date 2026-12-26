@@ -1,7 +1,9 @@
+import {atriumReturn} from "./sun-return.js?v=clear153";
 // Two different time scales. The static transfer field is integrated against
 // the built mesh offline. The directional depth pass uses today's actual sun
 // and the installed exhibition. Neither is recomputed for a mirror camera.
-export function lobbyLightField(T,texture,daylight){
+export function lobbyLightField(T,texture,daylight,rim){
+  const indirect=atriumReturn(T,rim);
   const atlas=texture("lobby-field.webp?v=glide123",false,false);
   atlas.flipY=false;atlas.minFilter=T.LinearFilter;atlas.generateMipmaps=false;
   const size=matchMedia("(pointer:coarse), (max-width:700px)").matches?768:1536;
@@ -30,7 +32,7 @@ export function lobbyLightField(T,texture,daylight){
     if(!uniforms.solarWeight.value)return;
     if(!rebuild && previous.distanceToSquared(dir)<1e-9)return;
     if(rebuild){
-      casters.clear();
+      casters.clear();indirect.reset();
       for(const name of ["lobby-interior","lobby-exhibition"]){
         const hall=world.getObjectByName(name);
         if(!hall)continue;
@@ -43,6 +45,7 @@ export function lobbyLightField(T,texture,daylight){
           if(bb.max.z< -10.3||bb.min.z>6.15||bb.max.y<.01||bb.min.y>6.65)return;
           const shape=new T.Mesh(m.geometry,proxy);
           shape.matrixAutoUpdate=false;shape.matrix.copy(m.matrixWorld);casters.add(shape);
+          indirect.add(shape,bb,m.material);
         });
       }
       rebuild=false;
@@ -53,10 +56,12 @@ export function lobbyLightField(T,texture,daylight){
     try{
       renderer.setRenderTarget(shadow);renderer.clear();renderer.render(casters,sun);
       uniforms.solarMap.value=depth;
+      indirect.project(dir);
       previous.copy(dir);
     }finally{renderer.setRenderTarget(prior);}
   }
   function solar(shader){
+    indirect.bind(shader);
     for(const k of ["solarMap","solarProjection","solarWeight"])shader.uniforms[k]=uniforms[k];
     shader.fragmentShader=`
       uniform highp sampler2D solarMap;
@@ -101,7 +106,7 @@ export function lobbyLightField(T,texture,daylight){
         #include <tonemapping_fragment>`);
     };
   }
-  return {solar,receive,render,refresh,dispose(){shadow.dispose();proxy.dispose();casters.clear();}};
+  return {solar,receive,render,refresh,dispose(){shadow.dispose();proxy.dispose();casters.clear();indirect.reset();}};
 }
 
 // Analytic shadow of the two narrow sliding stiles and the pulls, cast by

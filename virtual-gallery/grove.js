@@ -1,9 +1,9 @@
 import {buildHighlands,weatherOverTerrain} from "./highlands.js?v=air148";
-import {leafBlades} from "./leaf-blades.js?v=lantern143";
-import {paintFlora} from "./flora-atlas.js?v=alive137";
+import {leafBlades} from "./leaf-blades.js?v=clear153";
+import {paintFlora} from "./flora-atlas.js?v=clear153";
 import {district} from "./garden-districts.js?v=herds133";
 import {inClearing,verge,ridge} from "./ridge-habitat.js?v=light138";
-import {treeSway} from "./garden-occlusion.js?v=stride152";
+import {treeSway} from "./garden-occlusion.js?v=clear153";
 // Build a small linear-colour atlas from individual twigs, leaf pairs and their
 // midribs. Each spray has open forks and a broken outline, even in its mipmaps.
 function generator(seed){
@@ -59,6 +59,44 @@ function sprays(T){
       }
     }
   }
+  // Fine, flattened branchlets of the cypress carry two ranks of narrow,
+  // tapering needles. Keep each pinna attached to a continuous rachis.
+  ctx.setTransform(1,0,0,1,size,size);
+  ctx.clearRect(0,0,size,size);
+  ctx.save();ctx.beginPath();ctx.rect(2,2,size-4,size-4);ctx.clip();
+  function frond(x,y,dx,dy,light){
+    const len=Math.hypot(dx,dy),u=dx/len,v=dy/len;
+    const C=.083*(detail()-.52);
+    const seq=Math.ceil(len/5.4);
+    let px=x,py=y;
+    for(let i=1;i<=seq;i++){
+      const t=i/seq,sag=C*len*t*(1-t)*4;
+      const a=x+dx*t-sag*v,b=y+dy*t+sag*u;
+      stem(px,py,a,b,3.-t*1.84);
+      px=a;py=b;
+      const l=(.71+.46*detail())*light*(.72+.34*t);
+      for(const side of [-1,1]){
+        const spread=side*(.33+.68*Math.sin(Math.PI*t)**.72)*(.73+.42*detail())*22;
+        const span=6+detail()*11;
+        ctx.beginPath();ctx.moveTo(a-u*2.6,b-v*2.6);
+        ctx.quadraticCurveTo(a-v*spread*.7,b+u*spread*.7,a+u*span-v*spread,b+v*span+u*spread);
+        ctx.quadraticCurveTo(a+u*6-v*spread*.47,b+v*6+u*spread*.47,a-u*2.6,b-v*2.6);
+        const c=l*(.95+.13*side);
+        ctx.fillStyle='rgb('+c+','+(.97*c)+','+(.82*c)+')';ctx.fill();
+      }
+    }
+  }
+  let px=size*.5,py=size-1;
+  for(let j=0;j<26;j++){
+    const t=(j+detail()*.66)/26,side=j%2?1:-1;
+    const x=size*.5+16*Math.sin(4.2*t),y=424-354*t;
+    const width=(.46+.54*Math.sin(Math.PI*(t+.03)))*(.68+.37*detail())*166;
+    const reach=Math.min((y-34)*.65,30+51*detail()),tint=(119+94*t)*(.76+.49*detail());
+    stem(px,py,x,y,6-4*t);px=x;py=y;
+    frond(x,y,width*side,-reach,tint);
+    if(j%3!==0)frond(x,y,width*side*.64,-reach*1.53,tint*.87);
+  }
+  ctx.restore();
   // Palmate sprays have two opposite leaves at each node. The forks stop
   // clear of the atlas boundary, leaving the space between them transparent.
   for(let tile=0;tile<2;tile++){
@@ -274,11 +312,16 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
           float jag=grain(rake*vec2(143.,48.)+twist);
           float knotEdge=grain(knot*vec2(23.,16.)+lichen);
           float throat=radial+.007*(tear+jag-1.)+.013*(knotEdge-.5);
-          float wound=1.-smoothstep(.032,.047,throat);
+          float wound=1.-smoothstep(.021,.045,throat);
           float swelling=smoothstep(.03,.067,throat)*(1.-smoothstep(.072,.123,throat));
           uv-=eye*mature*(1.-smoothstep(.015,.24,radial))*vec2(.66,.34);
           uv+=vec2(.007,.021)*(tear+jag-1.)*closeUp;
           uv+=vec2(.019,.08)*(knotEdge-.5)*closeUp;
+          // Compressed lenticels and the oblique fissures around a fork
+          // interrupt the long vertical ribbons of mature bark.
+          float scaleBreak=grain(vec2(p.x*23.+p.z*39.,uv.y*12.)+patches);
+          float crack=grain(knot*vec2(28.,6.)+3.4*lichen+twist);
+          uv+=vec2(.039,.096)*(scaleBreak-.5)*strength;
           vec4 plate=textureGrad(corkMap,uv,du,dv);
           vec2 pitch=vec2(2.,2.37);
           vec4 chip=textureGrad(corkMap,uv*pitch+vec2(.19,.1)+.008*tear,du*pitch,dv*pitch);
@@ -298,12 +341,21 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
           aged*=clamp(.91+.91*ridges+.22*(plate.b-.35)+.44*(plate.a-.5),.16,1.72);
           aged=mix(aged,vec3(.044,.025,.011),wound*mature*.9);
           aged*=1.+mature*(swelling*.25-wound*.38);
+          float scar=smoothstep(.62,.93,crack)*smoothstep(.24,.52,twist);
+          aged*=mix(vec3(.62,.54,.49),vec3(1.39,1.28,1.14),scaleBreak);
+          aged=mix(aged,vec3(.18,.126,.081),.38*scar*strength);
+          float shoot=1.-smoothstep(.016,.065,width);
+          float bud=grain(vec2(p.y*63.,p.x*186.+p.z*131.));
+          vec3 fresh=diffuseColor.rgb*mix(vec3(.64,.38,.33),vec3(1.26,.87,.56),bud);
+          aged=mix(aged,fresh,shoot*.81);
           diffuseColor.rgb=mix(diffuseColor.rgb,aged,.26+.74*closeUp);
         `).replace("#include <normal_fragment_maps>",`
           #include <normal_fragment_maps>
           float relief=closeUp*(.0016+.003*strength)*(ridges+.16*(plate.b+plate.g)+
             (.113*chip.g+.09*splinters+.13*plate.a)*fine);
-          relief+=closeUp*mature*(swelling*.007-wound*.004);
+          relief+=closeUp*mature*(swelling*.004-wound*.003);
+          relief=relief*(1.-shoot*.94)+.0004*closeUp*(bud-.5);
+          relief+=closeUp*strength*(.0027*(scaleBreak-.5)+.0014*scar);
           vec3 dx=dFdx(stemView),dy=dFdy(stemView);
           vec3 sx=cross(dy,normal),sy=cross(normal,dx);
           float det=dot(dx,sx);
@@ -368,7 +420,7 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
             float lit=abs(ndl);
             float opposite=smoothstep(-.1,.26,-ndl*facing);
             float exposure=gardenSunPower*(.26+.74*sky);
-            vec3 filterLight=vec3(1.41,1.17,.42)*pigment;
+            vec3 filterLight=vec3(1.31,1.15,.49)*pigment;
             float veinLight=.25+.75*sky;
             float bronze=smoothstep(1.08,2.,color.r/max(.003,color.g));
             vec3 outer=vec3(1.08,1.01,.76);
@@ -389,12 +441,13 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
           // respond separately from the darker interior of each blade.
           vec2 local=fract(vMapUv*vec2(3.,2.));
           float dry=abs(local.x-.5)*1.18+local.y*.43;
-          float mottling=sin(local.x*64.+4.*sin(local.y*17.))*cos(local.y*61.);
-          float detail=1.-smoothstep(.011,.055,length(fwidth(local)));
+          float detail=1.-smoothstep(.009,.055,length(fwidth(local)));
+          float margin=smoothstep(.23,.53,abs(local.x-.5)+.10*local.y);
           tissue*=mix(vec3(.89,1.,1.03),vec3(1.35,1.15,.91),smoothstep(.24,.97,dry));
-          float dryVein=smoothstep(.79,.94,tissue.g)*detail;
-          tissue*=1.+detail*(mottling*.096+.47*(tissue.g-.63));
-          tissue+=dryVein*vec3(.11,.087,.041);
+          float dryVein=smoothstep(.77,.97,tissue.g)*detail;
+          float relief=clamp((dFdx(tissue.g)+.62*dFdy(tissue.g))/max(.001,length(fwidth(local))),-25.,25.);
+          tissue*=(.95+.18*margin)*(1.+detail*(.32*(tissue.g-.68)+.0067*relief));
+          tissue+=dryVein*vec3(.057,.063,.019);
           diffuseColor*=vec4(tissue*1.07,blade.a);
         `);
         if(mat===leaves)s.fragmentShader=s.fragmentShader.replace("#include <map_fragment>",`
@@ -426,6 +479,65 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
   return kit;
 }
 
+// The sky visible from a bud depends on the leaves actually above it.
+// Deposit the projected area of the cutouts in the tree's local volume
+// once. Diffusing the downward flux broadens the penumbra below each tier.
+// Store the result in the existing vertex pigments and release the grid.
+function screenCrown({frame,crown,blades},compact){
+  let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
+  for(const g of [crown,blades]){
+    const p=g.p;
+    for(let i=0;i<p.length;i+=3){
+      x0=Math.min(x0,p[i]);x1=Math.max(x1,p[i]);
+      y0=Math.min(y0,p[i+1]);y1=Math.max(y1,p[i+1]);
+      z0=Math.min(z0,p[i+2]);z1=Math.max(z1,p[i+2]);
+    }
+  }
+  if(!Number.isFinite(x0))return;
+  const scale=compact?4:6;
+  const nx=5+Math.ceil((x1-x0)*scale),ny=5+Math.ceil((y1-y0)*scale),nz=5+Math.ceil((z1-z0)*scale);
+  const stride=nx*nz,volume=new Float32Array(stride*ny);
+  for(const g of [crown,blades]){
+    const p=g.p,ids=g.idx;
+    const weight=(g===crown?.52:.49)*scale*scale*.5;
+    for(let i=0;i<ids.length;i+=3){
+      const a=ids[i]*3,b=ids[i+1]*3,c=ids[i+2]*3;
+      const x=2+Math.round(((p[a]+p[b]+p[c])/3-x0)*scale);
+      const y=2+Math.round(((p[a+1]+p[b+1]+p[c+1])/3-y0)*scale);
+      const z=2+Math.round(((p[a+2]+p[b+2]+p[c+2])/3-z0)*scale);
+      const area=(p[b]-p[a])*(p[c+2]-p[a+2])-(p[b+2]-p[a+2])*(p[c]-p[a]);
+      volume[x+y*stride+z*nx]+=weight*Math.abs(area);
+    }
+  }
+  for(let j=ny-2;j>=0;j--)for(let k=1;k<nz-1;k++)for(let i=1;i<nx-1;i++){
+    const p=j*stride+k*nx+i,h=p+stride;
+    const scattered=.25*(volume[h-1]+volume[h+1]+volume[h-nx]+volume[h+nx]);
+    volume[p]=Math.min(1.2,volume[p])+.28*volume[h]+.61*scattered;
+  }
+  for(const g of [frame,crown,blades]){
+    const p=g.p,rgb=g.rgb;
+    for(let i=0;i<p.length;i+=3){
+      const x=2+(p[i]-x0)*scale,y=2.84+(p[i+1]-y0)*scale,z=2+(p[i+2]-z0)*scale;
+      if(y<0||y>=ny-1||x<0||z<0||x>=nx-1||z>=nz-1)continue;
+      const a=Math.floor(x),b=Math.floor(y),c=Math.floor(z);
+      const dx=x-a,dy=y-b,dz=z-c,k=a+b*stride+c*nx;
+      let density=0;
+      for(let j=0;j<2;j++){
+        const s=k+stride*j;
+        density+=(j?dy:1-dy)*((1-dz)*((1-dx)*volume[s]+dx*volume[s+1])+
+          dz*((1-dx)*volume[s+nx]+dx*volume[s+nx+1]));
+      }
+      // Diffuse skylight cools exposed undersides in the shadow of the
+      // crown. Direct sunlight is sampled separately by the moving sun.
+      const sky=1/(1+1.8*density);
+      const tint=g===frame?.78+.22*sky:.56+.68*sky;
+      rgb[i]*=tint*(.86+.16*sky);
+      rgb[i+1]*=tint;
+      rgb[i+2]*=tint*(1.17-.24*sky);
+    }
+  }
+}
+
 // Build continuous tapered stems, anchored twigs and rolled sprays in local
 // metres. A tree's crown and all its limbs agree on each joint's wind weight.
 export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=false,{splitSpecimens=false}={}){
@@ -449,6 +561,23 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
   }
   function limb(g,joints,sides,wood){
     const phase=grain()*tau;
+    // An emerging side branch has a flared collar and a short concave
+    // transition into the parent. Seat the neck inside the trunk, easing
+    // the abrupt straight cut at oblique junctions.
+    const [base,r,weight]=joints[0];
+    const [to,r2,w2]=joints[1];
+    const join=forecourt && r>.007 && r<.19 && weight<.61 && to.y>base.y-.035 &&
+      to.distanceToSquared(base)>r*r*3.5;
+    if(join){
+      const length=base.distanceTo(to);
+      const opening=Math.min(.57,1.69*r/length);
+      const collar=base.clone().lerp(to,opening);
+      collar.y+=.092*r;
+      const next=base.clone().lerp(to,opening*1.47);
+      next.y+=.055*r;
+      joints=[[base,.89*r,weight],[collar,(r+(r2-r)*opening)*1.31,weight+(w2-weight)*opening],
+        [next,(r+(r2-r)*opening*1.47)*1.03,weight+(w2-weight)*opening*1.47],...joints.slice(1)];
+    }
     let left,distance=0;
     for(let i=0;i<joints.length;i++){
       const [point,radius,flex]=joints[i],first=g.bend.length;
@@ -461,7 +590,10 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
         const a=tau*k/sides,groove=Math.sin(5*a+phase+.36*i)+.36*Math.sin(9*a-phase);
         const r=radius*(1+.075*groove);
         const p=point.clone().addScaledVector(left,r*Math.cos(a)).addScaledVector(across,r*Math.sin(a));
-        vertex(g,p,wood,.82+groove*.065+.12*grain(),flex);
+        const seam=join && i<3;
+        const value=seam?(i===0?.61:i===1?.81:1):1;
+        const variation=seam&&i>0?.5+.5*Math.sin(a*8.23+phase):grain();
+        vertex(g,p,wood,value*(.82+groove*.065+.12*variation),flex);
         // Local cylindrical coordinates remain continuous over the seam
         // and keep bark furrows aligned with leaning, tapered limbs.
         const ring=joints[0][1];
@@ -497,14 +629,14 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
     const i=Math.min(rings.length-2,Math.floor(t));
     return rings[i][0].clone().lerp(rings[i+1][0],t-i);
   }
-  function spray(g,base,tip,width,roll,tile,coat,tone,center,flex,fine=false){
+  function spray(g,base,tip,width,roll,tile,coat,tone,center,flex,fine=false,random=rand){
     // Short shoots near the trunk carry smaller leaf pairs. Keep the width
     // proportional so the leaflet pattern never smears sideways.
     width=Math.min(width,tip.distanceTo(base)*1.22);
     const axis=tip.clone().sub(base).normalize();
     const side=axis.clone().cross(up).normalize().applyAxisAngle(axis,roll);
-    const arch=axis.clone().cross(side).multiplyScalar(width*(tile>3?.09+rand()*.083:.11+rand()*.18));
-    const j=g.bend.length,left=tile>3?2:tile%2,bottom=1-(tile>3?tile-4:tile>>1),flip=rand()<.5;
+    const arch=axis.clone().cross(side).multiplyScalar(width*(tile>3?.09+random()*.083:.11+random()*.18));
+    const j=g.bend.length,left=tile>3?2:tile%2,bottom=1-(tile>3?tile-4:tile>>1),flip=random()<.5;
     const rows=tile>3?3:fine?2:1;
     // Bend each shoot asymmetrically without changing the pivot at the
     // bud. Keep the distant crown on the same four triangles.
@@ -524,7 +656,7 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       const normal=p.clone().sub(center).multiplyScalar(.5);
       normal.addScaledVector(axis,.28).addScaledVector(side,i*.53);
       normal.y+=.37+(mid?.31:0)+twist*i;normal.normalize();
-      const brightness=(.51+.65*f)*(.88+rand()*.22);
+      const brightness=(.51+.65*f)*(.88+random()*.22);
       vertex(g,p,coat,tone*brightness,flex+(1-flex)*f);
       g.n.push(normal.x,normal.y,normal.z);
       g.uv.push((left+.5+i*(flip?-.498:.498))/3,(bottom+.003+f*.994)*.5);
@@ -557,6 +689,8 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       const t=i/segments;
       const node=origin.clone().lerp(end,willow?t*(2-t):t);
       node.y=origin.y+(end.y-origin.y)*t+4*lift*t*(1-t);
+      node.x-=Math.sin(bearing)*lift*.34*t*(1-t);
+      node.z+=Math.cos(bearing)*lift*.34*t*(1-t);
       joints.push([node,.0044-.0034*t,flex+(tipFlex-flex)*t]);
     }
     limb(frame,joints,3,wood);
@@ -574,7 +708,7 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       const fold=horizontal(a+Math.PI*.5).applyAxisAngle(dir,(random()-.5)*1.73);
       const n=fold.clone().cross(dir).normalize();
       const cedar=kind==="cedar";
-      const size=(maple?.094:willow?.181:cedar?.12:.11)*(.67+.54*random());
+      const size=(maple?.091:willow?.164:cedar?.126:.11)*(.67+.54*random());
       const tint=tone*(.74+.52*random()+t*.27);
       const variant=random(),skew=variant-.5;
       const w=maple?.45+.065*skew:willow?.068+.017*variant:cedar?.193:.18+.071*variant;
@@ -593,15 +727,18 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       // Pinch a willow blade at each end. At equal triangle cost we
       // can bend it over three intervals instead of one sharp crease.
       const whorl=maple&&!compact;
-      for(const u of willow?[0,.32,.65,1]:whorl?[0,.33,.67,1]:[0,.5,1]){
+      for(const u of willow?[0,.32,.65,1]:whorl?[0,.34,.63,.83,1]:[0,.5,1]){
         const narrow=willow && (u===0 || u===1);
         for(const v of narrow?[0]:[-1,0,1]){
-          const arch=.075*4*u*(1-u)-(.07+.095*variant)*u*u;
+          const arch=.057*4*u*(1-u)-(.055+.12*variant)*u*u;
+          const ripple=maple?.087*Math.sin(5*u+variant*4)*Math.abs(v):0;
           const roll=skew*v*(u-.27)+v*.17*Math.sin(u*6.+variant*8.);
-          const h=arch+w*(roll-(.18+.23*variant)*Math.abs(v));
+          // The petiole stays round and starts at the woody node. The
+          // lamina rolls away from the midrib only beyond the stem.
+          const h=arch+w*(roll+ripple-(.18+.23*variant)*Math.abs(v))*Math.min(1,3*u);
           const pos=p.clone().addScaledVector(dir,u*size).addScaledVector(fold,(v+.26*skew*u*u)*w*size).addScaledVector(n,h*size);
           const normal=n.clone().addScaledVector(fold,v*.49-skew*(u-.27)).addScaledVector(dir,1.01*u-.38).normalize();
-          const flutter=u*(.042+.041*variant+.029*v);
+          const flutter=u*(.057+.057*variant+.039*v);
           vertex(g,pos,leaf,tint*(.79+.28*u+.12*(1-Math.abs(v))),baseFlex+flutter);
           g.n.push(normal.x,normal.y,normal.z);
           g.uv.push((tile%3+.5+v*.494)/3,(Math.floor(tile/3)+.006+u*.988)*.5);
@@ -610,7 +747,7 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       if(willow){
         for(const i of [0,1,2,0,2,3,1,4,2,4,5,2,2,5,3,5,6,3,4,7,5,5,7,6])
           g.idx.push(start+i);
-      }else for(const j of whorl?[0,1,3,4,6,7]:[0,1,3,4]){
+      }else for(const j of whorl?[0,1,3,4,6,7,9,10]:[0,1,3,4]){
         const i=start+j;
         g.idx.push(i,i+1,i+3,i+3,i+1,i+4);
       }
@@ -964,6 +1101,7 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
     }
   }
   function finish(){
+    if(forecourt)for(const section of sections.values())screenCrown(section,compact);
     for(const {frame,crown,blades} of sections.values())for(const g of [frame,crown,blades]){
       if(!g.idx.length)continue;
       const geo=new T.BufferGeometry();
@@ -1001,7 +1139,8 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
 export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barrier,ground,soil=ground,trees,invalidate}){
   const V=T.Vector3,up=new V(0,1,0),tau=Math.PI*2,rand=generator(730741);
   const {plant,finish,spray,section,palette,lowBranch,limb}=treeBuilder(T,root,materials,daylight,parkShadows);
-  paintFlora(shared.get(root).leaves.map,"canopy",invalidate);
+  // Keep the needle and palmate cutouts, including their actual stems.
+  paintFlora(shared.get(root).leaves.map,"canopy",invalidate,3);
   const occupied=[];
   // Reserve the gaps behind the adult for the wider track of its calf.
   const reserved=(x,z)=>district(x,z)>0||inClearing(x,z)||(Math.abs(x)<17 && z< -81 && z> -100);
@@ -1122,27 +1261,57 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
   }
   // A tapered, buttressed trunk with whorls of fine, drooping fronds.
   // Uneven spacing keeps the view from the south bank open.
+  const swamp=generator(81278),compact=matchMedia("(pointer:coarse)").matches;
   for(let i=0;i<18;i++){
     const a=.13+i*.161,dx=7.87+1.25*rand(),dz=4.65+rand();
     const x=40+dx*Math.cos(a),z=-2-dz*Math.sin(a),h=6+5*rand();
     const {frame,crown}=section(x,z),wood=new T.Color(0x825640);
-    const leaf=new T.Color([0xaf5726,0xc48030,0x9c4726,0xa48433,0xbb6e31][i%5]);
+    const leaf=new T.Color([0xa64924,0xbf7838,0x994426,0x95843c,0xb55b2f][i%5]);
     const center=new V(x,h*.6,z);
     const axis=t=>new V(x+.23*t*Math.sin(i),h*t,z+.28*t*Math.cos(i));
-    limb(frame,[[-.045,.46],[.01,.24],[.09,.16],[.44,.098],[.77,.057],[1,.012]]
+    // A taxodium flares above the waterline and roots below it. Grow
+    // the buttresses out of the stem, disappearing into the actual bank.
+    const braced=axis(.093);
+    for(let j=0;j<(compact?4:7);j++){
+      const angle=j*2.4+i*3.9;
+      const dir=new V(Math.cos(angle),0,Math.sin(angle));
+      const start=braced.clone().addScaledVector(dir,.048);
+      const mid=axis(.035).addScaledVector(dir,.156);
+      const heel=axis(.009).addScaledVector(dir,.234+swamp()*.077);
+      const toe=axis(0).addScaledVector(dir,.42+swamp()*.27);
+      toe.y=Math.min(ground(toe.x,toe.z)-.09,-.22);
+      const sink=toe.clone();sink.y-=.48;
+      limb(frame,[[start,.09,.0037],[mid,.101,.0014],[heel,.084,0],[toe,.04,0],[sink,.011,0]],6,wood);
+    }
+    limb(frame,[[-.12,.45],[-.023,.39],[.017,.22],[.09,.16],[.44,.098],[.77,.057],[1,.012]]
       .map(([t,r])=>[axis(t),r,t*.04]),10,wood);
     barrier(x,z,.46,.46);trees.push({x,z,height:h,radius:1.65});
     for(let j=0;j<83;j++){
-      const f=.19+.79*(j+rand())/83,theta=j*2.4+rand()*.4;
-      const r=(1.08+.94*rand())*(1.1-f)*1.36;
+      const f=.217+.763*(j+rand())/83,theta=j*2.4+rand()*.4;
+      const shelf=.81+.19*Math.sin(17.*f+2.*i)+.10*swamp();
+      const r=(1.08+.94*rand())*(1.1-f)*1.32*shelf;
       const dir=new V(Math.cos(theta),0,Math.sin(theta)),side=new V(-dir.z,0,dir.x);
-      const b=axis(f),tip=b.clone().addScaledVector(dir,r);tip.y+=.48*f+.11*rand();
-      const mid=b.clone().lerp(tip,.55);mid.y-=.13;
-      limb(frame,[[b,.025,0],[mid,.014,.02],[tip,.004,.06]],4,wood);
+      const b=axis(f),tip=b.clone().addScaledVector(dir,r);tip.y+=.32*f+.11*rand();
+      const mid=b.clone().lerp(tip,.55);mid.y-=.07+swamp()*.16;
+      const flex=f*.04;
+      limb(frame,[[b,.026,flex],[mid,.014,flex+.025],[tip,.004,flex+.075]],4,wood);
       for(let k=-2;k<=2;k++){
-        const base=b.clone().lerp(tip,.18+rand()*.34);
-        const end=tip.clone().addScaledVector(side,k*r*.23);end.y+=rand()*.61-.24;
-        spray(crown,base,end,.58+rand()*.37,k*.63,2,leaf,.78+rand()*.37,center,.05,true);
+        const t=.18+rand()*.34;
+        const base=b.clone().lerp(mid,t/.55);
+        const end=tip.clone().addScaledVector(side,k*r*.236);end.y+=rand()*.61-.24;
+        const coat=leaf.clone().lerp(new T.Color(0xd79651),(.31*f+.28*swamp())*Math.abs(k)*.5);
+        const width=.46+rand()*.32;
+        const light=(.78+rand()*.37)*(.78+.61*f)*(.78+.42*swamp());
+        // The rachis begins on the deflected branch rather than hanging
+        // between the stem and its tip. Offshoots droop at the perimeter.
+        const roll=k*.51+(swamp()-.5)*.78;
+        spray(crown,base,end,width,roll,3,coat,light,center,flex+.025*t/.55,true);
+        if(k && j%3===0 && !compact){
+          const fork=mid.clone().lerp(tip,.39);
+          const distal=end.clone().addScaledVector(dir,.093);
+          distal.y-=.24+.32*swamp();
+          spray(crown,fork,distal,width*.53,-.4*roll,3,leaf,light*.74,center,flex+.0445,false,swamp);
+        }
       }
     }
   }
@@ -1154,7 +1323,7 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
   // lawn. Its steepest slopes sit *inside* that footprint but beyond the
   // walkable garden. Follow the tessellated soil there, not the lower,
   // coarsely sampled mountain surface. Leave a clearing behind the trail.
-  const edgeRnd=generator(6139),compact=matchMedia("(pointer:coarse)").matches;
+  const edgeRnd=generator(6139);
   function fringe(x,z,h,r,kind,depth){
     const y=soil(x,z);
     if(kind==="shrub"){

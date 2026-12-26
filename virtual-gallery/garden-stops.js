@@ -1,3 +1,4 @@
+import {ridge,herd} from "./ridge-habitat.js?v=light138";
 // Landing points on the paths. The smaller wildlife also has a close
 // camera position independent of the visitor's normal eye height.
 export const gardenStops=[
@@ -20,4 +21,8 @@ export const gardenStops=[
   ["dragonfly","蜻蜓",[18.81,1.52,-26.4],[20.86,.87,-26.25]],
   ["beetles","獨角仙與鍬形蟲",[17.10,1.36,-26.45],[16.79,1.09,-26.56]]
 ];
-export const isGardenView=id=>["ridge","forecourt","highlands"].includes(id) || gardenStops.some(([key])=>key===id);
+// Use the same species identifiers as the observation menu. A shared
+// link follows the live animal, even after it has moved from the trailhead.
+const viewpoints=new Set(["ridge","forecourt","highlands","pteranodon",ridge.id,
+  ...herd.map(site=>site.id),...gardenStops.map(([key])=>key)]);
+export const isGardenView=id=>viewpoints.has(id);

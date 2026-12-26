@@ -1,19 +1,19 @@
 import {skyRadius} from "./highlands.js?v=air148";
 import {lobbyGranite,stripLighting,benchLight} from "./atrium-stone.js?v=atrium147";
 import {roofLighting,lampGLSL} from "./roof-lantern.js?v=lantern143";
-import {lobbyLightField} from "./lobby-light-field.js?v=alive137";
+import {lobbyLightField} from "./lobby-light-field.js?v=clear153";
 import {lowerStairs,buildLowerStairs} from "./lower-stairs.js?v=walk120";
-import {indoorPlan,planter} from "./interior-planting.js?v=sight151";
+import {indoorPlan,planter} from "./interior-planting.js?v=clear153";
 import {upperDisplays,installDisplays} from "./upper-displays.js?v=sight151";
 import {atriumLight,cutTravertine} from "./atrium-finish.js?v=glide123";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
 import {buildSkylight} from "./lobby-skylight.js?v=pace122";
 import {mountPierLetters} from "./pier-lettering.js?v=light142";
-import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=sight151";
+import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=clear153";
 import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=lantern143";
 import {stairs,buildStairGallery} from "./lobby-stairs.js?v=lantern143";
 import {floorContacts} from "./lobby-contact.js?v=glide123";
-import {westWindow} from "./pavilion-envelope.js?v=air148";
+import {westWindow} from "./pavilion-envelope.js?v=clear153";
 
 // Use the same solid envelope for a walking visitor and a planned route.
 function walkingPlan(w,d,obstacles){
@@ -130,7 +130,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   const oakMap=texture("boards-color.webp"),oakNormal=texture("boards-normal.webp",false);
   const oak=standard({color:0xe3caab,map:oakMap,normalMap:oakNormal,normalScale:new T.Vector2(.16,.16),roughness:.65});
   const shell=atriumLight(T,texture);
-  const field=lobbyLightField(T,texture,period);
+  const field=lobbyLightField(T,texture,period,rim);
   const vein=texture("vein-cut-color.webp"),surface=texture("vein-cut-surface.webp",false);
   vein.anisotropy=surface.anisotropy=4;
   const cutStone=(color,roughness)=>standard({color,map:vein,normalMap:surface,normalScale:new T.Vector2(.77,.77),
@@ -386,7 +386,8 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
           ${mat===stone?"throughRoof":".15+.85*throughRoof"};
         reflectedLight.indirectDiffuse*=mix(ao*(.55+.17*skyVisible),.31+.23*openArea,exposureMap.a);
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*(gardenWindow*gardenAmbient*vec3(.76,.91,1.18)*(reflectedSky+sky*3.56)+
-          gardenWindow*vec3(1.,.82,.64)*gardenAmbient*bounce*.56*openSky+
+          gardenWindow*vec3(1.,.82,.64)*gardenAmbient*bounce*(.56-.32*solarWeight)*openSky+
+          gardenSun*gardenSunPower*8.23*atriumBounce(p,nWorld)*occlusion+
           gardenSun*gardenSunPower*sunFacing*(5.42*windowLight+8.23*beam*dapple));
         // The bright limestone apron is a broad, cool secondary source.
         // Its projected solid angle diminishes inside the entrance.

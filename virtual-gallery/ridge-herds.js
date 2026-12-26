@@ -1,6 +1,6 @@
 import {connectSkin} from "./dino-skin.js?v=studio145";
 import {makeBrachiosaurus,browseCanopy} from "./brachiosaurus.js?v=range148";
-import {ridgeBiped} from "./ridge-bipeds.js?v=fold150";
+import {ridgeBiped} from "./ridge-bipeds.js?v=clear153";
 import {armoredHerbivore} from "./armored-herbivores.js?v=lens149";
 import {ridge,herd} from "./ridge-habitat.js?v=light138";
 
@@ -108,6 +108,10 @@ export function ridgeHerds(T,habitat,materials,surface){
         stride:site.stride*scale,stance:four||site===ridge?.65:.58,loc:{},index:j,
         pace:site.speed,motion:{focus:0,alarm:0,phase:(i*.319+j*.493)%1,walk:0,feed:0,look:0,curve:0}};
       const foot={},pads=new Map(),inv=new T.Quaternion(),point=new T.Vector3();
+      // Contact centres and both ground tangents are already solved in
+      // this frame. Share them with the fern and soil shaders. A moving
+      // torso circle cannot represent two independently planted feet.
+      if(site.id==="tyrannosaurus")a.tracks=Array.from({length:4},()=>new T.Vector4());
       const basis=new T.Matrix4();a.basis=basis;
       a.inverse=inv;
       for(const [bias,sole] of soles){
@@ -244,6 +248,11 @@ export function ridgeHerds(T,habitat,materials,surface){
         pad.load=load*m.walk;
         pad.roll=lift*m.walk*sin(PI*(swing-.5));
         pad.fold=fold;
+        if(a.tracks){
+          const i=4*bias;
+          a.tracks[i].set(pad.x,Y,pad.z,height);
+          a.tracks[i+1].set(pad.c,pad.s,pad.along,pad.across);
+        }
         return pad;
       };
       a.contact=new T.Vector4();

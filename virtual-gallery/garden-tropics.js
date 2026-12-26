@@ -1,4 +1,4 @@
-import {paintFlora} from "./flora-atlas.js?v=alive137";
+import {paintFlora} from "./flora-atlas.js?v=clear153";
 // The glasshouse has six raised beds. All the trunks and underplanting sit
 // inside those existing footprints, with the cross aisles clear for visitors.
 export function glasshousePlants(T,root,{materials,textures,invalidate}){

@@ -124,10 +124,39 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
       float edge=1.-smoothstep(.345,.498,max(abs(q.x-.5),abs(q.y-.5)));
       if(edge<=0. || q.z<.0 || q.z>1.)return 0.;
       q.z-=(.0012+estatePitch*(.11+.52*(1.-facing)))/160.;
+      #ifdef STONE_SUN
+        // Probe comparative depth at two separations in metres. A remote
+        // crown has a much larger solar penumbra than a projecting jamb.
+        // Test both sides of a silhouette to soften its illuminated side too.
+        const float texel=1./${size}.;
+        vec2 seek=vec2(.059,.031)*texel/estatePitch;
+        float upper=1.-.5*(texture(estateDepth,q+vec3(seek,-7./160.))+
+                            texture(estateDepth,q+vec3(-seek,-7./160.)));
+        vec2 lateral=vec2(seek.y,-seek.x)*.52;
+        float lower=1.-.5*(texture(estateDepth,q+vec3(lateral,-1.65/160.))+
+                            texture(estateDepth,q+vec3(-lateral,-1.65/160.)));
+        float reach=1.5+4.2*lower+9.5*upper;
+        float radius=clamp(.00465*reach/estatePitch,.68,${mobile?"2.1":"3.75"});
+        // Bias each tap to the receiver plane instead of displacing
+        // everything far enough to clear the largest possible footprint.
+        vec2 slope=vec2(dot(n,vec3(estateSun[0].x,estateSun[1].x,estateSun[2].x)),
+                        dot(n,vec3(estateSun[0].y,estateSun[1].y,estateSun[2].y)));
+        slope*=estatePitch*estatePitch*${size}./(320.*max(.19,facing));
+        vec2 disk=vec2(.821,.571);
+        float sun=0.;
+        const int samples=${mobile?5:11};
+        for(int i=0;i<samples;i++){
+          vec2 off=disk*(radius*sqrt((float(i)+.48)/float(samples)));
+          sun+=texture(estateDepth,q+vec3(off*texel,dot(off,slope)));
+          disk=mat2(-.737369,.67549,-.67549,-.737369)*disk;
+        }
+        sun/=float(samples);
+      #else
       vec2 o=vec2(.65,.29)/${size}.;
       float sun=${mobile?"texture(estateDepth,q)":
         `.25*(texture(estateDepth,q+vec3(o,0.))+texture(estateDepth,q-vec3(o,0.))
               +texture(estateDepth,q+vec3(o.y,-o.x,0.))+texture(estateDepth,q-vec3(o.y,-o.x,0.)))`};
+      #endif
       return (1.-sun)*estateStrength*edge;
     }`;
   function receive(material,leaves){
@@ -135,6 +164,7 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
     surfaces.add(material);
     const compile=material.onBeforeCompile;
     const key=material.customProgramCacheKey();
+    if(material.userData.softSun)material.defines={...material.defines,STONE_SUN:1};
     material.customProgramCacheKey=()=>key+"-estate-"+(leaves?"leaf":"solid");
     material.onBeforeCompile=function(s,r){
       compile.call(this,s,r);Object.assign(s.uniforms,cells);
@@ -156,7 +186,12 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
         #include <project_vertex>`);
       s.fragmentShader=uniforms+"varying vec3 estatePoint;\n"+s.fragmentShader.replace("#include <lights_fragment_end>",`
         #include <lights_fragment_end>
-        float directLoss=estateShade(estatePoint,inverseTransformDirection(normal,viewMatrix));
+        #ifdef STONE_SUN
+          vec3 planeNormal=normalize(cross(dFdx(estatePoint),dFdy(estatePoint)));
+          float directLoss=estateShade(estatePoint,planeNormal);
+        #else
+          float directLoss=estateShade(estatePoint,inverseTransformDirection(normal,viewMatrix));
+        #endif
         float skyLoss=estateSky(estatePoint);
         // Strong direct sun and cool hemispherical fill. Retain the
         // underlying albedo in penumbra and on overcast days.

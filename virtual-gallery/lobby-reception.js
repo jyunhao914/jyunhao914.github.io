@@ -317,6 +317,8 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
       compile.call(this,shader,renderer);
       shader.uniforms.receptionFill=coveFill;
       field.solar(shader);
+      shader.uniforms.seatSun=period.uniforms.gardenSun;
+      shader.uniforms.seatPower=period.uniforms.gardenSunPower;
       shader.uniforms.seatRay=period.uniforms.gardenRay;
       shader.vertexShader="varying vec3 seatPoint;\n"+shader.vertexShader.replace("#include <begin_vertex>",
         "#include <begin_vertex>\nseatPoint=(modelMatrix*vec4(position,1.)).xyz;");
@@ -328,12 +330,13 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
           vec3 slub=texture2D(map,mat2(1.381,.073,-.11,.741)*vMapUv).rgb;
           diffuseColor.rgb*=mix(warp,slub,.38);`);
       }
-      shader.fragmentShader="uniform float receptionFill; uniform vec3 seatRay; varying vec3 seatPoint;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",
+      shader.fragmentShader="uniform float receptionFill; uniform vec3 seatRay,seatSun; uniform float seatPower; varying vec3 seatPoint;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",
         `#include <lights_fragment_end>
          vec3 facing=inverseTransformDirection(normal,viewMatrix);
          float lit=sunVisibility(seatPoint,facing,max(0.,dot(facing,seatRay)));
          reflectedLight.directDiffuse*=.28+.72*lit;
          reflectedLight.directSpecular*=lit;
+         reflectedLight.indirectDiffuse+=diffuseColor.rgb*seatSun*seatPower*8.23*atriumBounce(seatPoint,facing);
          reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.69,.43)*receptionFill*(.21+.34*max(0.,facing.z));
          ${[cover,binding,paper,print,walnut].includes(finish)?`
            // Local downlight catches the covers and the table, including at night.

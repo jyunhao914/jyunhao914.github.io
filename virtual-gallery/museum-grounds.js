@@ -1,27 +1,28 @@
+import {facadeStone} from "./facade-stone.js?v=clear153";
 import {gardenSightlines} from "./garden-sightlines.js?v=sight151";
 import {pathFoundation} from "./path-foundation.js?v=lantern143";
 import {mountMuseumName} from "./pier-lettering.js?v=light142";
-import {gardenOrchard} from "./garden-orchard.js?v=stride152";
+import {gardenOrchard} from "./garden-orchard.js?v=clear153";
 import {gardenFlock} from "./garden-flock.js?v=lens149";
 import {gardenDeer} from "./garden-deer.js?v=stride152";
 import {gardenInsects} from "./garden-insects.js?v=herds133";
-import {blossomTrees} from "./garden-blossom.js?v=stride152";
+import {blossomTrees} from "./garden-blossom.js?v=clear153";
 import {openPark,lakeRadius} from "./garden-districts.js?v=herds133";
-import {buildWings} from "./garden-wings.js?v=stride152";
-import {ridgeLife,ridgeShade} from "./ridge-life.js?v=sight151";
-import {gardenWildlife} from "./garden-wildlife.js?v=stride152";
+import {buildWings} from "./garden-wings.js?v=clear153";
+import {ridgeLife,ridgeShade} from "./ridge-life.js?v=clear153";
+import {gardenWildlife} from "./garden-wildlife.js?v=clear153";
 import {waterResponse} from "./water-response.js?v=stride152";
-import {gardenOcclusion} from "./garden-occlusion.js?v=stride152";
-import {buildEnvelope} from "./pavilion-envelope.js?v=air148";
+import {gardenOcclusion} from "./garden-occlusion.js?v=clear153";
+import {buildEnvelope} from "./pavilion-envelope.js?v=clear153";
 import {gardenCourts} from "./garden-courts.js?v=surface146";
 import {runningWater} from "./water-features.js?v=stride152";
 import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=stride152";
-import {buildGrove} from "./grove.js?v=stride152";
-import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=stride152";
+import {buildGrove} from "./grove.js?v=clear153";
+import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=clear153";
 import {buildSculptures} from "./sculpture-garden.js?v=stride152";
 import {gardenDoors} from "./entrance-doors.js?v=fold150";
-import {parkTrees,parkBirds} from "./park-life.js?v=stride152";
-import {plantBanks} from "./forecourt.js?v=stride152";
+import {parkTrees,parkBirds} from "./park-life.js?v=clear153";
+import {plantBanks} from "./forecourt.js?v=clear153";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
 import {waterMaterial,waterMirror} from "./museum-water.js?v=stride152";
@@ -58,6 +59,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   const exposed=material({color:0xd3d1c2,map:limestone,normalMap:limeNormal,normalScale:new T.Vector2(.075,.075),roughness:.83});
   const ashlar=material({color:0xe1dfcd,map:limestone,normalMap:limeNormal,normalScale:new T.Vector2(.21,.21)});
   const concrete=material({color:0xbabbb0,map:limestone,roughness:.88});
+  for(const mat of [ashlar,exposed])mat.userData.softSun=true;
   const pale=material({color:0xc1c0ac,map:limestone,normalMap:limeNormal,normalScale:new T.Vector2(.14,.14),roughness:.88});
   const timber=material({color:0xd3b89c,map:grain,normalMap:scan("nor_gl"),
     normalScale:new T.Vector2(.48,.48),roughnessMap:scan("Rough"),roughness:.92});
@@ -73,6 +75,8 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   }
   // Metres to all four edges, interpolated over the face. Curved rails
   // and uncoursed sections in a shared batch have no cut edge.
+  const bed=texture("vein-cut-color.webp",true),relief=texture("vein-cut-surface.webp");
+  for(const mat of [pale,concrete,timber])mat.userData.softSun=true;
   const dressed=new Set([timber,ashlar,exposed,concrete,pale,fascia,bronze]);
   function joint(b,l,bottom,r,top){
     const edge=b.edge??=[];
@@ -127,6 +131,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   const moisture={value:0},parkShadows={value:null};
   let targetMoisture=0,wetTime;
   function softenEdges(s,m){
+    if(m===ashlar||m.userData.cladding)facadeStone(s,bed,relief);
     // In the near field, resolve the eased arris in metres. At
     // distance integrate it over a pixel rather than flashing a line.
     const radius=m===timber||m.userData.uprightOak?".0035":m===bronze?".0015":m===fascia?".004":".006";

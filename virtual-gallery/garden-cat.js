@@ -394,7 +394,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
       // Overlapping locks turn down from the shoulder and hip onto
       // the upper legs instead of stopping at the joint.
       const skirt = head ? 0 : ramp((247 - p.y) / 55) * ramp((78 - abs(abs(p.z) - 129)) / 43);
-      const len = head ? 3.6 + 8.6 * cheek : 12.4 + 6 * ramp((169 - p.y) / 44) + 5.2 * ruff + 8.8 * skirt;
+      const len = head ? 3.6 + 8.6 * cheek : 12.4 + 6 * ramp((169 - p.y) / 44) + 5.2 * ruff + 15 * skirt;
       if (head) t.set(p.x * .029, .97 - 1.41 * cheek - 1.57 * ramp((-p.y - 5) / 15), -1.14);
       else t.set(.003 * p.x, -.71 + .49 * n.y - ruff - .92 * skirt, -1 + .71 * ruff + .48 * skirt);
       // Local locks lean together. Sparse longer tips soften the outline.
@@ -531,18 +531,18 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
   trunk.loft(
     [
       [0, 217, -215, 0, 0],
-      [0, 222, -204, 36, 46],
-      [0, 230, -170, 61, 72],
-      [0, 235, -132, 66, 76],
-      [0, 236, -89, 58, 68],
-      [0, 231, -57, 54, 70],
-      [0, 224, -12, 59, 76],
-      [0, 221, 36, 63, 80],
-      [0, 223, 84, 62, 84],
-      [0, 229, 126, 58, 86],
-      [0, 239, 156, 54, 79],
-      [0, 257, 181, 49, 69],
-      [0, 275, 202, 43, 57],
+      [0, 221, -204, 37, 51],
+      [0, 232, -170, 62, 80],
+      [0, 237, -132, 67, 80],
+      [0, 235, -89, 56, 72],
+      [0, 230, -57, 53, 72],
+      [0, 221, -12, 58, 79],
+      [0, 218, 36, 64, 82],
+      [0, 224, 84, 64, 88],
+      [0, 232, 126, 57, 89],
+      [0, 237, 156, 54, 79],
+      [0, 255, 181, 46, 66],
+      [0, 275, 202, 42, 56],
       [0, 293, 221, 31, 40],
       [0, 302, 235, 0, 0],
     ],
@@ -602,20 +602,24 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     (out,i,x,y,z) => {out[i+2]=nape(y,z);},
     (out,i,x,y,z) => {
       // The scapula glides beneath the coat as the leading paw reaches.
-      const shoulder=z-122+.48*(y-235);
+      const shoulder=z-132+.37*(y-235);
       const ridge=ramp((y-187)/105)*ramp(1-abs(shoulder)/76);
       const leading=ramp((y-211)/55)*ramp(1-abs(shoulder-22)/41);
       const trailing=ramp((y-191)/62)*ramp(1-abs(shoulder+21)/39);
-      out[i]=ridge*2.5+3.6*(leading-trailing);
-      out[i+1]=ridge*x*.147;
-      out[i+2]=ridge*x*.266;
+      out[i]=ridge*3+4.3*(leading-trailing);
+      out[i+1]=ridge*x*.136;
+      out[i+2]=ridge*x*.353;
     },
     (out,i,x,y,z) => {
       // Rotate the croup with the advancing thigh. Leave the last rib
       // comparatively still and blend into the base of the tail.
       const pelvis=ramp((-z-39)/94);
       out[i]=pelvis*(142+z)*.12;
-      out[i+2]=pelvis*x*.16;
+      out[i+2]=pelvis*x*.19;
+      // The skin over the gluteals rolls forwards with the stifle.
+      const thigh=ramp(1-abs(z+135+.35*(y-225))/66)*ramp((y-135)/59);
+      out[i]+=3.7*thigh;
+      out[i+1]=-x*thigh*.115;
     },
     // Arc length along the back stays nearly constant. Inside ribs
     // compress and the outside flank stretches as the head leads a turn.
@@ -628,6 +632,25 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
       const hollow=ramp(1-abs(z+22)/156);
       out[i+1]=hollow*(10+7*ramp((y-185)/105))-6*ramp((z-54)/102);
       out[i+2]=.038*(y-230)*Math.tanh(z/108);
+    },
+    // Fore and hind pads transfer load independently. Displace the dorsal
+    // margin of each blade, the loose abdominal skin and the supporting hip.
+    // Use the same shape for the hairs and their underlying follicles.
+    ...[-1,1].map(side=>(out,i,x,y,z)=>{
+      const blade=z-132+.37*(y-235);
+      const sideWeight=ramp((side*x+14)/46);
+      const underSkin=ramp((y-154)/72)*ramp(1-abs(blade)/77);
+      const crest=ramp((y-233)/82)*ramp(1-abs(blade)/66);
+      out[i]=side*sideWeight*(5.6*underSkin-3.2*crest);
+      out[i+1]=(4.3*underSkin+14*crest)*sideWeight;
+      out[i+2]=-10*crest*sideWeight;
+    }),
+    (out,i,x,y,z)=>{
+      const loin=ramp(1-abs(z+52)/142);
+      const belly=ramp((211-y)/69);
+      out[i]=.052*x*loin;
+      out[i+1]=loin*(11*ramp((y-211)/71)+9*belly);
+      out[i+2]=-belly*loin*14;
     },
   );
 
@@ -1029,25 +1052,25 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
         fore
           ? [
               [0, 268, -18, 0, 0],
-              [0, 236, -9, 20, 28],
-              [0, 210, -8, 24, 37],
-              [0, 182, -10, 24, 35],
-              [0, 143, -16, 22, 27],
-              [0, 109, -9, 18, 20],
-              [0, 60, -1, 15, 17],
+              [0, 236, -9, 23, 42],
+              [0, 210, -8, 27, 41],
+              [0, 182, -10, 25, 36],
+              [0, 143, -16, 21, 24],
+              [0, 109, -9, 18, 21],
+              [0, 60, -1, 13, 15],
               [0, 31, 2, 14, 15],
               [0, 15, 7, 13, 15],
               [0, 8, 8, 0, 0],
             ]
           : [
               [0, 273, -4, 0, 0],
-              [0, 235, -3, 24, 42],
-              [0, 204, 1, 28, 54],
-              [0, 164, 13, 29, 44],
-              [0, 136, 17, 24, 34],
-              [0, 109, -2, 19, 25],
-              [0, 80, -22, 16, 21],
-              [0, 61, -17, 14, 17],
+              [0, 235, -3, 27, 46],
+              [0, 204, 1, 31, 53],
+              [0, 164, 13, 28, 46],
+              [0, 136, 17, 22, 30],
+              [0, 109, -2, 18, 24],
+              [0, 80, -22, 14, 17],
+              [0, 61, -17, 13, 15],
               [0, 32, -5, 14, 16],
               [0, 14, 3, 12, 15],
               [0, 8, 5, 0, 0],
@@ -1113,6 +1136,10 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
       // A horizontal section would flatten the forearm in a long stride.
       const span=19,sections=(fore?9:10)*3+1;
       const centreY=new Float32Array(sections),centreZ=new Float32Array(sections);
+      const lineY=new Float32Array(sections),lineZ=new Float32Array(sections);
+      const surface=new Float32Array(3*span*sections);
+      const sleeve=attr.array.subarray(0,surface.length);
+      const insideFold=Float32Array.from({length:span},(_,k)=>ramp(cos(tau*k/(span-1))));
       const paw = new T.Vector3();
       paws.push(paw);
       const foot=gait.feet[legs.length],mate=gait.feet[legs.length^1];
@@ -1147,17 +1174,20 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
         // A sliding scapula extends the foreleg. The hind metatarsus
         // rolls forward under load and folds back as the toes lift.
         const pushOff=ramp((-reach-19)/109)*(1-.45*flex);
-        const shoulderZ=(fore?-9:-2)+(fore?.30:.11)*reach-5*roll-body.rotation.y*m.position.x;
-        const shoulderY=top+bob+gait.camber*m.position.x-sin(gait.pitch-.051*gait.transfer)*m.position.z-4*roll-(fore?11:8)*ramp((abs(reach)-43)/100);
+        const shoulderZ=(fore?-9:-2)+(fore ? .39 : .14)*reach-5*roll-body.rotation.y*m.position.x;
+        const bladeLift=fore?6*spine[side<0?10:11]:0;
+        const shoulderY=top+bob+bladeLift+gait.camber*m.position.x
+          -sin(gait.pitch-.051*gait.transfer)*m.position.z-4*roll
+          -(fore?11:8)*ramp((abs(reach)-43)/100);
         // Unfold the rear ankle as the planted foot trails the hips. Keeping
         // it vertical would drag the whole thigh away from the pelvis.
-        const hockZ=fore?reach+2:max(reach*.82-22-11*flex+25*pushOff,reach+47-foot.clearance);
-        const hockY=fore?ankle+rise:16+rise+Math.sqrt(max(22**2,68**2-(reach+1-hockZ)**2));
+        const hockZ=fore?reach+2-10*tuck:max(reach*.82-22-11*flex+25*pushOff,reach+47-foot.clearance);
+        const hockY=fore?ankle+rise+6*tuck:16+rise+Math.sqrt(max(22**2,68**2-(reach+1-hockZ)**2));
         // Two-link solve in the sagittal plane, opposite bending direction
         // for elbow and stifle. Allow a soft extension at maximum reach.
         const dz=hockZ-shoulderZ,dy=shoulderY-hockY;
         const length=Math.max(1,Math.hypot(dz,dy));
-        const upper=94,lower=fore?112:72;
+        const upper=fore?89:91,lower=fore?115:75;
         const along=(length*length+upper*upper-lower*lower)/(2*length*length);
         const bend2=upper*upper-(along*length)**2;
         const bend=(fore?-1:1)*Math.sqrt(.5*(bend2+Math.hypot(bend2,190)))/length;
@@ -1185,20 +1215,95 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
           centreY[j]=(P[a+1]+P[a+28])*.5;
           centreZ[j]=(P[a+2]+P[a+29])*.5;
         }
+        // Muscle and skin do not make a sharp hinge at the joint.
+        // Round the moving centreline on both sides of the elbow, stifle,
+        // hock and wrist, preserving the ankle and the planted toes.
+        for(let j=0;j<sections;j++){
+          const a=max(0,j-1),b=min(sections-1,j+1);
+          const w=.36*ramp((raw[3*span*j+1]-26)/24);
+          lineY[j]=centreY[j]+w*(centreY[a]+centreY[b]-2*centreY[j]);
+          lineZ[j]=centreZ[j]+w*(centreZ[a]+centreZ[b]-2*centreZ[j]);
+        }
         for(let j=1;j<sections-1;j++){
           const index=3*span*j,height=raw[index+1];
-          const weight=ramp((height-39)/40)*ramp((230-height)/44);
+          const weight=ramp((height-24)/23)*ramp((248-height)/55);
           if(!weight)continue;
-          // Average the bone tangent over a wider arc through the thigh.
-          // This keeps the muscular envelope rounded over a flexed joint.
-          const above=max(0,j-2),below=min(sections-1,j+2);
-          const slope=weight*(fore?.78:.54+.24*ramp((123-height)/45))*Math.atan2(centreZ[above]-centreZ[below],
-            max(11,centreY[above]-centreY[below]));
-          const a=cos(slope)-1,b=sin(slope);
+          const above=j-1,below=j+1;
+          const dy=lineY[above]-lineY[below],dz=lineZ[above]-lineZ[below];
+          const slope=weight*(fore ? .94 : .96-.22*ramp((height-102)/52))*Math.atan2(dz,max(3,dy));
+          const a=cos(slope),b=sin(slope);
+          const bulk=ramp((height-94)/63)*ramp((226-height)/46);
+          // A shortening belly expands across the bone. Keep the tendon
+          // narrow and carve the hollow behind a flexed wrist or hock.
+          const gain=bulk*(.05*flex+.076*ramp((176-length)/49));
+          // Slide the proximal mass under the flank. A slight hollow
+          // behind the blade lets the longer coat bridge the armpit.
+          const inset=(fore?3.2:5.4)*ramp((height-134)/69);
+          const calf=ramp(1-abs(height-(fore?114:125))/74);
+          const hollow=ramp(1-abs(height-(fore?54:89))/30);
           for(let i=index;i<index+span*3;i+=3){
-            const extent=P[i+2]-centreZ[j];
-            P[i+1]-=b*extent;
-            P[i+2]+=a*extent;
+            const extent=(P[i+2]-centreZ[j])*(1+gain*.66-.09*hollow);
+            P[i]+=raw[i]*gain-side*inset;
+            // The fleshy portion of the calf fills the inside of the
+            // fold. Its lower end draws in towards the Achilles tendon.
+            const inside=ramp(.5+(fore?1:-1)*extent/40);
+            const web=inside*calf*(fore?4:9)*(1+.3*flex);
+            P[i+1]=lineY[j]+(P[i+1]-centreY[j])*(1-weight)-b*extent+web;
+            P[i+2]=lineZ[j]+a*extent+(fore ? .26 : -.5)*web;
+          }
+        }
+        // A flexed joint shortens the inside surface more than the
+        // outside. Spread that compression across adjacent rings so
+        // the inner skin never hinges around a single row of vertices.
+        const row=3*span;
+        for(let pass=0;pass<3;pass++){
+          surface.set(sleeve);
+          for(let j=2;j<sections-1;j++){
+            const index=j*row,h=raw[index+1];
+            if(h<29)break;
+            const w=.29*ramp((h-27)/14);
+            for(let i=index;i<index+row;i++){
+              P[i]+=w*(surface[i-row]+surface[i+row]-2*surface[i]);
+            }
+          }
+        }
+        // Inside a folded elbow or stifle, keep the skin rings in bone
+        // order. Split excess compression between neighbours instead of
+        // letting an inside edge fold back through the previous section.
+        for(let pass=0;pass<3;pass++){
+          let adjusted=false;
+          for(let k=3;k<sections-5;k++){
+            const j=pass%2?sections-3-k:k;
+            if(raw[row*(j+1)+1]<34)continue;
+            const dy=lineY[j+1]-lineY[j],dz=lineZ[j+1]-lineZ[j];
+            const scale=1/max(.1,dy*dy+dz*dz);
+            for(let i=row*j+1;i<row*(j+1);i+=3){
+              const stretch=((P[i+row]-P[i])*dy+(P[i+row+1]-P[i+1])*dz)*scale;
+              if(stretch>=.22)continue;
+              adjusted=true;
+              const adjust=.5*(.22-stretch);
+              P[i]-=dy*adjust;P[i+row]+=dy*adjust;
+              P[i+1]-=dz*adjust;P[i+row+1]+=dz*adjust;
+            }
+          }
+          if(!adjusted)break;
+        }
+        // A loose web spans the back of the stifle as the calf
+        // approaches the thigh. Bridge across the fold instead of
+        // letting those two inside surfaces roll through each other.
+        if(!fore){
+          const close=.77*ramp((bend-.025)/.172);
+          const upper=8,lower=16; // mid-thigh to just above the hock
+          for(let j=upper+1;j<lower;j++){
+            const t=(j-upper)/(lower-upper);
+            const curve=8*sin(PI*t);
+            for(let k=0;k<span;k++){
+              const mix=close*insideFold[k];
+              if(!mix)continue;
+              const a=upper*row+k*3,b=lower*row+k*3,i=j*row+k*3;
+              P[i+1]+=mix*(P[a+1]*(1-t)+P[b+1]*t-P[i+1]);
+              P[i+2]+=mix*(P[a+2]*(1-t)+P[b+2]*t+curve-P[i+2]);
+            }
           }
         }
         attr.needsUpdate = true;
@@ -1233,7 +1338,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     sides,
     (t, u, v) => {
       const tuft = .64*sin(94*t + 8*u) + .42*sin(66*t - 7*v);
-      const r = (20 - 5.4*t + tuft) * Math.sqrt(clamp((1 - t) * 16));
+      const r = (19 - 6*t + tuft) * Math.sqrt(clamp((1 - t) * 16));
       return [u * r, v * r, -t * 393];
     },
     (x, y, z, t, u, v) => {
@@ -1330,6 +1435,13 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     return 26*Math.tanh(side/(48*max(1,total)));
   }
   let greetedAt,breast=0,rump=0,crouch=0,catchStep=0;
+  // As the loaded paw moves under the sternum, its blade travels up
+  // and back over the ribs. The opposite blade drops in recovery.
+  function scapularLoad(foot){
+    const support=foot.planted?1:1-ramp(foot.recovery/.025);
+    const upright=1-ramp((abs(foot.reach+8)-8)/106);
+    return gait.walking*(support*(.28+.85*upright)-.28);
+  }
   function pose(time, distance, speed, interest, still, lookUp = 0, vocal = 0, affection = 0) {
     const t = still ? 0 : time;
     const {walking,trot,phase}=gait.step(time,still,floor);
@@ -1392,6 +1504,15 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     spine[7] = gait.pelvis;
     spine[8] = gait.arc+.38*side*arch;
     spine[9] = arch+.58*gait.lip;
+    const pads=gait.feet;
+    const response=reset?1:1-Math.exp(-dt*23);
+    for(let i=0;i<2;i++){
+      const target=scapularLoad(pads[i])+.28*side*pads[i].side*shoulder;
+      spine[10+i]+=(target-spine[10+i])*response;
+    }
+    // Shorten the lower trunk while the stifle folds underneath.
+    const gather=Math.tanh((pads[2].reach+pads[3].reach-pads[0].reach-pads[1].reach)/146);
+    spine[12]+=(gait.walking*gather-spine[12])*(reset?1:1-Math.exp(-dt*15));
     jaw[0] = voice;
     vocalMouth.visible = voice > 0.016;
     mouthPosition[0] = voice;
@@ -1478,7 +1599,7 @@ function comb(T,rig,body,limbs,tail,material,random){
       const a=row*(columns+1),y=p.getY(a);
       const ankle=plume?1:T.MathUtils.smoothstep(y,20,109);
       if(!plume && (y>246 || y<22))continue;
-      const length=plume?14:5+10*ankle+3*T.MathUtils.smoothstep(y,115,173);
+      const length=plume?14:5+10*ankle+7*T.MathUtils.smoothstep(y,115,173);
       const density=plume?4:y>98?4:2;
       for(let i=0;i<columns*density;i++){
         const cell=a+Math.floor(i/density);

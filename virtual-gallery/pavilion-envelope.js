@@ -134,7 +134,7 @@ export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,tur
   // The rear fins are oak sections with continuous grain. The underside of
   // each adjacent roof shades the upper joint. Keep guide lighting to the base.
   const oak=timber.clone();
-  oak.userData.dressed=oak.userData.uprightOak=true;
+  oak.userData.softSun=oak.userData.dressed=oak.userData.uprightOak=true;
   oak.name="oiled-oak-fins";
   oak.onBeforeCompile=shader=>{
     softenEdges(shader,oak);
@@ -163,26 +163,23 @@ export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,tur
   };
   oak.customProgramCacheKey=()=>"pavilion-oak";
   const stone=ashlar.clone();
-  stone.userData.dressed=stone.userData.cladding=true;
+  stone.userData.softSun=stone.userData.dressed=stone.userData.cladding=true;
   stone.name="courtyard-limestone";
-  const vein=texture("vein-cut-color.webp",true);
+
   stone.onBeforeCompile=shader=>{
     softenEdges(shader,stone);
     Object.assign(shader.uniforms,daylight.uniforms);
-    shader.uniforms.crown={value:vein};
     shader.vertexShader="varying vec3 skinP;\n"+shader.vertexShader.replace("#include <begin_vertex>",
       "#include <begin_vertex>\nskinP=position;");
-    shader.fragmentShader=`varying vec3 skinP; uniform float gardenNight;uniform vec4 gardenWeather;uniform sampler2D crown;
+    shader.fragmentShader=`varying vec3 skinP; uniform float gardenNight;uniform vec4 gardenWeather;
       `+shader.fragmentShader.replace("#include <map_fragment>",`#include <map_fragment>
         float mineral=dot(sampledDiffuseColor.rgb,vec3(.2126,.7152,.0722));
         vec3 tint=sampledDiffuseColor.rgb/max(.05,mineral);
-        vec2 bedding=vMapUv*vec2(.74,.81);
-        float bed=texture2D(crown,bedding).r;
         float worn=texture2D(map,vMapUv.yx*vec2(.76,.95)).r;
         mineral=mix(mineral,worn,.36);
         float rain=gardenWeather.y;
         diffuseColor.rgb=vec3(.579,.536,.459)*mix(vec3(1.),tint,.53)*vColor.rgb
-          *(.475+.375*smoothstep(.15,.59,mineral)+.29*bed)*(1.-.21*rain);`).replace(
+          *(.624+.392*smoothstep(.15,.59,mineral))*(1.-.21*rain);`).replace(
         "#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
         roughnessFactor=mix(.86-.19*mineral,.34,rain);`).replace(
         "#include <lights_fragment_end>",`#include <lights_fragment_end>

@@ -1,6 +1,6 @@
 import {animalFinish} from "./fauna-finish.js?v=grain139";
 import {wildlifeLevel} from "./soundscape.js?v=stride152";
-import {makeCat} from "./garden-cat.js?v=stride152";
+import {makeCat} from "./garden-cat.js?v=clear153";
 import {makeOwl} from "./garden-owl.js?v=atrium147";
 
 // Walk each side of a path and round the ends, using the distance along

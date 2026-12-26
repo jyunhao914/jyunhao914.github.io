@@ -1,7 +1,7 @@
 // Seeded canvas foliage is available during the first frame and if the
 // connection drops. Replace pixels in place so depth, wind and reflection
 // passes share one atlas, and never resize an allocated WebGL texture.
-export function paintFlora(texture,key,invalidate){
+export function paintFlora(texture,key,invalidate,tiles=0){
   const image=new Image(),canvas=texture.image;
   const release=()=>{
     image.onload=image.onerror=null;
@@ -12,7 +12,15 @@ export function paintFlora(texture,key,invalidate){
   image.onload=()=>{
     release();
     const c=canvas.getContext("2d");
-    c.save();c.resetTransform();c.globalCompositeOperation="copy";
+    c.save();c.resetTransform();
+    if(tiles){
+      // The three broadleaf cells in the upper left and lower left
+      // coexist with the tree builder's species-specific silhouette maps.
+      c.beginPath();
+      for(let i=0;i<tiles;i++)c.rect(i%2*canvas.width/3,(i>>1)*canvas.height/2,canvas.width/3,canvas.height/2);
+      c.clip();
+    }
+    c.globalCompositeOperation="copy";
     c.drawImage(image,0,0,canvas.width,canvas.height);c.restore();
     texture.needsUpdate=true;
     invalidate?.();

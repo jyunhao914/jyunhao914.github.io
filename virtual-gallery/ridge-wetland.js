@@ -61,7 +61,7 @@ function foliage(T,rand){
 
 // Raster the paths, plant shadows and damp river margins into one reusable
 // terrain mask. The animals and their worn routes share a spline in metres.
-export function ridgeWetland(T,garden,daylight,lightField,materials,textures,surface){
+export function ridgeWetland(T,garden,daylight,lightField,materials,textures,surface,tracks){
   const compact=globalThis.matchMedia?.("(pointer:coarse)").matches;
   let state=76213;
   const rand=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};
@@ -103,9 +103,16 @@ export function ridgeWetland(T,garden,daylight,lightField,materials,textures,sur
   terrain.minFilter=T.LinearMipmapLinearFilter;terrain.magFilter=T.LinearFilter;
   terrain.generateMipmaps=true;terrain.needsUpdate=true;
   textures.push(terrain);
+  const footprint=`
+    uniform vec4 tracks[4];
+    vec2 padFrame(vec2 delta,vec2 axis){
+      return vec2(dot(delta,axis),dot(delta,vec2(-axis.y,axis.x)));
+    }
+  `;
   function shade(shader){
+    shader.uniforms.tracks={value:tracks};
     shader.uniforms.oxbow={value:terrain};
-    shader.fragmentShader="uniform sampler2D oxbow;\n"+shader.fragmentShader.replace(
+    shader.fragmentShader=footprint+"uniform sampler2D oxbow;\n"+shader.fragmentShader.replace(
       "#include <color_fragment>",`#include <color_fragment>
       if(bed.y< -60. && bed.y> -114. && abs(bed.x)<48.){
         vec2 meadowUV=(bed+vec2(48.,114.))/vec2(96.,54.);
@@ -127,6 +134,18 @@ export function ridgeWetland(T,garden,daylight,lightField,materials,textures,sur
         float mottlingD=dot(texture2D(map,bed*.79).rgb,weights)-.1;
         soilD*=clamp(.55+.43*grain+.63*(macro-.2)+2.05*fibre+1.22*debrisD+1.96*mottlingD,.38,1.69);
         soilD*=1.-.71*fieldD.g;
+        // Soft occlusion underneath the ball and the two splayed outer
+        // digits. Widen the penumbra as the claws come off the ground.
+        for(int i=0;i<4;i+=2){
+          vec4 foot=tracks[i];
+          vec2 p=padFrame(bed-foot.xz,tracks[i+1].xy);
+          float air=smoothstep(.005,.187,foot.w);
+          p.y=abs(p.y);
+          vec2 pad=(p-vec2(.027,0.))*vec2(1.56,2.09);
+          vec2 claw=vec2((p.x-.21)*2.81,(p.y-.271-.33*p.x)*5.4);
+          float dist=min(dot(pad,pad),dot(claw,claw));
+          soilD*=mix(.23+.72*air,1.,smoothstep(.012,1.+air,dist));
+        }
         // The scrub at the forest edge casts a cool, uneven penumbra.
         float edgeD=smoothstep(0.,6.4,max(abs(bed.x)-35.,-bed.y-104.)+variation.y*2.);
         soilD*=mix(vec3(1.),vec3(.39,.53,.55),edgeD);
@@ -359,11 +378,27 @@ export function ridgeWetland(T,garden,daylight,lightField,materials,textures,sur
   const mat=new T.MeshStandardMaterial({map:atlas,roughness:.91,side:T.DoubleSide,vertexColors:true,alphaTest:.29});
   mat.onBeforeCompile=s=>{
     Object.assign(s.uniforms,daylight.uniforms);
-    s.vertexShader="uniform vec4 parkWind;\n"+s.vertexShader.replace("#include <begin_vertex>",`
+    s.uniforms.tracks={value:tracks};
+    s.vertexShader=footprint+"uniform vec4 parkWind;\n"+s.vertexShader.replace("#include <begin_vertex>",`
       #include <begin_vertex>
       float wave=sin(dot(position.xz,parkWind.xy)*1.27-parkWind.w*2.61);
       float stem=fract(4.*uv.x);
       transformed.xz+=parkWind.xy*parkWind.z*stem*stem*(wave*.073+.021);
+      // Bow the rushes against the footprint plane. Only low foliage
+      // moves. Large fronds and the tree canopy retain their own wind.
+      if(position.x< -13.){
+        for(int i=0;i<4;i+=2){
+          vec4 foot=tracks[i],axis=tracks[i+1];
+          vec2 d=padFrame(transformed.xz-foot.xz,axis.xy);
+          float floorY=foot.y+dot(d,axis.zw);
+          float h=max(0.,transformed.y-floorY);
+          vec2 q=vec2(d.x-.063,d.y*1.14);
+          float pressure=(1.-smoothstep(.311,1.083,dot(q,q)))
+            *(1.-smoothstep(.91,1.63,h))*(1.-smoothstep(.026,.34,foot.w));
+          transformed.y-=pressure*(h+.018);
+          transformed.xz+=pressure*stem*d.y*vec2(-axis.y,axis.x)*.31;
+        }
+      }
     `);
     s.fragmentShader="uniform float gardenAmbient,gardenNight;\n"+s.fragmentShader
       .replace("#include <map_fragment>",`#include <map_fragment>
