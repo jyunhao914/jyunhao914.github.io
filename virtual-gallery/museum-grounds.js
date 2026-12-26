@@ -4,8 +4,8 @@ import {pathFoundation} from "./path-foundation.js?v=court154";
 import {mountMuseumName} from "./pier-lettering.js?v=light142";
 import {gardenOrchard} from "./garden-orchard.js?v=clear153";
 import {gardenFlock} from "./garden-flock.js?v=fibre153b";
-import {gardenDeer} from "./garden-deer.js?v=fibre153b";
-import {gardenInsects} from "./garden-insects.js?v=herds133";
+import {gardenDeer} from "./garden-deer.js?v=water155";
+import {gardenInsects} from "./garden-insects.js?v=water155";
 import {blossomTrees} from "./garden-blossom.js?v=clear153";
 import {openPark,lakeRadius} from "./garden-districts.js?v=herds133";
 import {buildWings} from "./garden-wings.js?v=clear153";
@@ -15,22 +15,23 @@ import {waterResponse} from "./water-response.js?v=stride152";
 import {gardenOcclusion} from "./garden-occlusion.js?v=clear153";
 import {buildEnvelope} from "./pavilion-envelope.js?v=clear153";
 import {gardenCourts} from "./garden-courts.js?v=surface146";
-import {runningWater} from "./water-features.js?v=stride152";
-import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=stride152";
+import {runningWater} from "./water-features.js?v=water155";
+import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=water155";
 import {buildGrove} from "./grove.js?v=court154";
 import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=clear153";
-import {buildSculptures} from "./sculpture-garden.js?v=stride152";
+import {buildSculptures} from "./sculpture-garden.js?v=water155";
 import {gardenDoors} from "./entrance-doors.js?v=fold150";
-import {parkTrees,parkBirds} from "./park-life.js?v=court154";
-import {plantBanks} from "./forecourt.js?v=clear153";
+import {parkTrees,parkBirds} from "./park-life.js?v=water155";
+import {plantBanks} from "./forecourt.js?v=water155";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
-import {waterMaterial,waterMirror} from "./museum-water.js?v=stride152";
+import {waterMaterial,waterMirror} from "./museum-water.js?v=water155";
 import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=fold150";
 
 // Exterior and foyer share metres, the same sun and the same eye height.
 // +z runs from the open south door out to the garden walk.
 export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,invalidate,panorama,daylight}) {
+  const poolX=-7.27,poolZ=8.62,poolW=3.54,poolD=10.55;
   const root=new T.Group(), textures=[], materials=[], batches=new Map();
   root.name="museum-grounds";
   root.position.z=d;
@@ -376,6 +377,32 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
             (.027+.24*graze)*(1.-.78*roughnessFactor);
         `:""}
         ${m===ashlar?`
+          // The limestone at the head of the pool faces the sky reflected
+          // in the water. Trace the incoming sun via the level surface and
+          // clip the moving caustic to the actual opening inside the rim.
+          if(p.z>3.24 && p.z<3.31 && p.y<1.01 && p.x<-5.47 && p.x>-13.1){
+            vec2 centre=vec2(${poolX},${poolZ});
+            vec2 aperture=vec2(${(poolW-.13)/2},${(poolD-.13)/2});
+            float height=max(.0,p.y-.047);
+            vec2 rayFoot=p.xz-centre+height*tilt;
+            vec2 gap=aperture-abs(rayFoot);
+            float transfer=smoothstep(-.1,.15,min(gap.x,gap.y))*
+              smoothstep(.05,.34,gardenRay.y)*smoothstep(.01,.21,gardenRay.z);
+            float wetEdge=1.-smoothstep(.04,.34,abs(p.x-centre.x)-aperture.x);
+            float tone=parkWind.w;
+            vec2 incident=vec2(p.x-centre.x,height);
+            vec2 wave=incident*vec2(11.,17.)+.53*sin(8.*incident.yx+vec2(1.3,-1.72)*tone);
+            float crest=sin(wave.x+1.54*sin(wave.y+.85*tone))+
+                        cos(wave.y+1.27*sin(wave.x-.95*tone));
+            float ripple=exp(-5.5*abs(crest))*(.46+.42*sin(7.*p.x+1.47*tone));
+            float face=max(0.,inverseTransformDirection(normal,viewMatrix).z);
+            float lamp=1./(1.+.94*incident.x*incident.x+2.7*height*height);
+            vec3 lightPool=gardenSun*gardenSunPower*transfer*(.071+.56*ripple)
+              +vec3(.092,.152,.174)*gardenAmbient*wetEdge*exp(-2.3*height)
+              +vec3(1.,.69,.39)*gardenNight*lamp*(.41+.92*ripple);
+            reflectedLight.indirectDiffuse+=diffuseColor.rgb*face*lightPool*smoothstep(.0,.11,height);
+            reflectedLight.indirectDiffuse*=1.-.16*exp(-max(0.,.944-p.y)*34.);
+          }
           float spill=exp(-2.4*abs(p.y-3.56))*step(-26.,p.x);
           reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.72,.43)*spill*(.14+gardenNight);
         `:""}
@@ -598,18 +625,34 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   for(let k=0;k<17;k++)block(timber,7.48+k*.188,1.837,-.555,.064,3.545,.15,.80+rand()*.27,true);
   block(ashlar,9.05,.157,-.237,3.47,.32,.82);
   // Low mineral garden walls finish the lawn and leave the shadow line beneath the upper volume visible.
-  block(dark,-w-4.45,-.096,3.12,8.16,.218,.32);
-  block(dark,-w-8.41,-.096,.90,.25,.218,4.58);
-  block(ashlar,-w-4.45,.485,3.12,8.20,.97,.34);
-  block(concrete,-w-4.45,.987,3.12,8.22,.036,.36);
-  block(exposed,-w-8.41,.485,.90,.27,.97,4.6);
+  // Return the same courses as the portico across the garden wall. A
+  // recessed continuous backing closes the sightline through the joints.
+  const endWall=-w-4.45;
+  block(dark,endWall,.478,3.12,8.178,.97,.306);
+  block(dark,endWall-3.96,.475,.78,.236,.972,4.36);
+  block(bronze,endWall,.053,3.12,8.19,.026,.327);
+  for(let course=0;course<2;course++){
+    const y=.291+course*.44;
+    let left=endWall-4.10;
+    for(let i=0;i<(course?6:5);i++){
+      const width=course&&(i===0||i===5)?.82:1.64;
+      block(ashlar,left+width*.5,y,3.12,width-.007,.434,.34,
+        .968+.057*Math.sin(2.75*i+course*1.77));
+      left+=width;
+    }
+    for(let i=0;i<3;i++)block(ashlar,endWall-3.96,y,2.22-1.46*i,.27,.434,1.452,
+      .986+.041*Math.sin(i*2.5+course));
+  }
+  // Projecting caps and a recessed drip below them cast separate shadows.
+  block(bronze,endWall,.955,3.12,8.19,.02,.33);
+  for(let i=0;i<5;i++)block(concrete,endWall+(i-2)*1.644,.986,3.12,1.638,.038,.372);
+  for(let i=0;i<3;i++)block(concrete,endWall-3.96,.986,2.202-i*1.46,.292,.038,1.454);
   barrier(-w-4.45,3.12,8.22,.36,1);
   barrier(-w-8.41,.90,.27,4.60,1);
   barrier(w+2.47,-2.61,4.80,3.90);
   barrier(bar.right-1.40,bar.face(bar.right-1.40)-4.19,2.64,2.88);
   const facade=buildFacade(T,root,{width:w,depth:d,panorama:surroundings,timberTexture:grain,stone:limestone,materials,daylight});
   const entrance=gardenDoors(T,root,materials,facade.getObjectByName("museum-reflective-glazing").material,daylight);
-  const poolX=-7.27,poolZ=8.62,poolW=3.54,poolD=10.55;
   barrier(poolX,poolZ,poolW+.12,poolD+.12);
   // Capped basin with a continuous dark overflow slot inside the coping.
   block(dark,poolX,-.105,poolZ,poolW,.28,poolD);

@@ -18,11 +18,12 @@ try{
       'window.sikaTest={T,root,deer,pawFloor,herd:root.getObjectByName("garden-deer").children};');
    await route.fulfill({response,body});
  });
- await page.goto(base+"?v=stride152&entry=grounds",{waitUntil:'domcontentloaded'});
+ await page.goto(base+"?v=water155&entry=grounds",{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.sikaTest?.herd.every(a=>a.getObjectByName("sika-head").userData.blenderSurface));
  const stats=await page.evaluate(()=>{
  const {T,root,deer,pawFloor,herd}=window.sikaTest;
  const eye=new T.Vector3(),p=new T.Vector3(),tip=new T.Vector3();
+ const axis=new T.Vector3(),offset=new T.Vector3();
  const data=herd.map(a=>{
    const leg=a.getObjectByName("sika-legs").geometry.attributes.position;
    const head=a.getObjectByName("sika-head"),muzzle=[];
@@ -38,7 +39,7 @@ try{
      return {verts,knee:i+(n===17?8:9)*14,ankle:i+(n===17?13:15)*14,center:p.clone()};
    });
    const metrics={minSupport:4,slip:0,drifts:0,touches:0,sink:0,muzzle:1,eat:0,
-     cannon:0,cross:1,travel:0,steps:0,rapid:0};
+     cannon:0,bow:0,cross:1,travel:0,steps:0,rapid:0};
    return {a,leg,head,muzzle,feet,metrics};
  });
  let now=0;
@@ -76,6 +77,14 @@ try{
        const length=p.distanceTo(f.center);
        f.ref??=length;
        m.cannon=Math.max(m.cannon,Math.abs(length-f.ref));
+       // The endpoints alone cannot detect a rubbery S-shaped cannon.
+       // Check the centre of every intermediate ring in the moving rig.
+       axis.subVectors(p,f.center).normalize();
+       for(let i=f.knee+14;i<f.ankle;i+=14){
+          ring(offset,i).sub(f.center);
+          offset.addScaledVector(axis,-offset.dot(axis));
+          m.bow=Math.max(m.bow,offset.length());
+       }
      }
      m.minSupport=Math.min(m.minSupport,support);
      for(const k of [0,2])m.cross=Math.min(m.cross,feet[k+1].center.z-feet[k].center.z);
@@ -121,8 +130,8 @@ try{
  for(const m of stats){
    assert.ok(m.minSupport>=2&&m.touches>25000&&m.steps>75);
    assert.ok(!m.drifts&&m.slip<.001&&m.sink<.001);
-   assert.ok(m.travel<.25&&m.rapid<5);
-   assert.ok(m.cross>.025&&m.cannon<.0001);
+   assert.ok(m.travel<.22&&m.rapid<5);
+   assert.ok(m.cross>.025&&m.cannon<.0001&&m.bow<.001);
    assert.ok(m.muzzle>0&&m.muzzle<.03&&m.eat>40);
  }
 }finally{await browser.close();}

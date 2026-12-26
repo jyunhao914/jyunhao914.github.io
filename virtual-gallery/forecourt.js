@@ -1,7 +1,8 @@
+import {bankSoil} from "./bank-flora.js?v=water155";
 import {districtPath,district} from "./garden-districts.js?v=herds133";
 import {herd,ridge} from "./ridge-habitat.js?v=light138";
 import {shrubSway} from "./garden-occlusion.js?v=clear153";
-import {stream} from "./perimeter-garden.js?v=stride152";
+import {stream} from "./perimeter-garden.js?v=water155";
 
 // Nine linear-intensity masks for the finest details on the stems. Each is
 // draped over a curved shoot, rooted in the garden, never facing the camera.
@@ -208,13 +209,20 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
   // Real inflorescences on the approach. Paper-thin masked cards here
   // used to disappear edge-on, leaving their tips suspended in mid-air.
   // The stalk, seedlets and florets share the same bend at each junction.
+  const besideRill=(x,z)=>x>9 && x<28 && z> -34 && z< -21;
   function flowers(p,x,y,z,a,r,h,width,tile,tone){
     const umbel=tile===7,grain=tile===6;
-    const n=mobile?11:17,rows=mobile?3:5;
+    const n=besideRill(x,z)?(mobile?7:12):(mobile?11:17),rows=mobile?3:5;
     const pigment=grain?[.61,.487,.208]:umbel?[1.24,1.19,1.04]:[.67,.33,1.09];
     const stalk=grain?[.25,.23,.075]:[.125,.21,.061];
     const c=cos(a),s=sin(a),lean=.13*h*sin(9*a);
-    const stem=t=>r*(.68+.32*t)*t+lean*t*(1-t);
+    const top=umbel?.938:1;
+    const offset=t=>r*(.68+.32*t)*t+lean*t*(1-t);
+    // Attach florets to the actual straight segments of a bent stem.
+    function stem(t){
+      const v=t*rows/top,j=Math.min(rows-1,Math.floor(v)),f=v-j;
+      return offset(top*j/rows)*(1-f)+offset(top*(j+1)/rows)*f;
+    }
     const point=(t,dir,d,dy,ink,f)=>{
       const u=cos(dir),v=sin(dir),l=f*tone;
       p.positions.push(x+c*stem(t)+d*u,y+h*t+dy,z+s*stem(t)+d*v);
@@ -224,7 +232,6 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
       p.colour.push(ink[0]*l,ink[1]*l,ink[2]*l);
       p.normals.push(.6*u,.8,.6*v);
     };
-    const top=umbel?.938:1;
     for(let j=0;j<=rows;j++){
       const t=top*j/rows;
       const start=p.bend.length;
@@ -258,6 +265,23 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
         }
         continue;
       }
+      // The small violet blooms nearest the bridge have a cupped,
+      // scalloped corolla. Upper buds remain more tightly rolled.
+      if(tile===8 && besideRill(x,z)){
+        const m=mobile?6:10,open=.38+.62*sqrt(q);
+        const reach=d*1.12,rise=high*(.62+.22*sin(7*dir)),spread=size*open;
+        const flower=(dir%3)<1.2?[.398,.193,.696]:[.533,.268,.85];
+        point(t,dir,0,0,flower,.39*f);
+        point(t,dir,reach*.77,rise*.75,flower,.5*f);
+        for(let k=0;k<m;k++){
+          const phi=k*turn/m,g=cos(phi),rad=spread*(k%2?1.21:.73);
+          const u=reach-rad*g*.68,v=rad*sin(phi);
+          point(t,dir+Math.atan2(v,u),Math.hypot(u,v),rise+rad*(g*.76+(k%2?.28:0)),flower,(k%2?1.38:1.06)*f);
+          const o=b+2+k,w=b+2+(k+1)%m;
+          p.faces.push(b,o,w,b+1,w,o);
+        }
+        continue;
+      }
       const j=p.bend.length;
       point(t,dir,0,0,pigment,.44*f);
       for(let k=0;k<3;k++){
@@ -277,7 +301,8 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
     const wx=s*width*cos(roll),wy=width*sin(roll),wz=-c*width*cos(roll);
     const base=p.bend.length,u=tile%3,v=2-Math.floor(tile/3);
     const flip=rand()<.5,steps=far?1:(tile===5||tile===4)?3:2;
-    if(tile>=6 && !far && z>3 && z<14 && Math.abs(x)<10 && h>.16){
+    const brook=besideRill(x,z);
+    if(tile>=6 && !far && (brook || (z>3 && z<14 && Math.abs(x)<10)) && h>.16){
       flowers(p,x,y,z,a,r,h,width,tile,tone);
       return;
     }
@@ -285,12 +310,13 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
     // Curve near sprays across the central stem as well as along it.
     // Rotate the two halves in opposite directions to break up edge-on
     // silhouettes without duplicating texture samples or shadow casters.
-    const folded=tile<(mobile?3:4) && !far && z>2 && z<15 && Math.abs(x)<12;
+    const folded=!far && ((tile<(mobile?3:4) && z>2 && z<15 && Math.abs(x)<12) ||
+      (brook && tile<6 && h>.31));
     const columns=folded?3:2;
     const g=colour.setHex(tint);
     for(let j=0;j<=steps;j++){
       const f=tile>=6&&j===1?.76:j/steps,f2=f*f;
-      const w=tile>=6?.7+.38*f:tile>=4?.67+.56*f:1+.08*f-.23*f2;
+      const w=tile>=6?.7+.38*f:tile>=4?(brook?.23+1.05*f:.67+.56*f):1+.08*f-.23*f2;
       const reach=r*(.66*f+.34*f2);
       const X=x+c*reach,Y=y+f*h+4*lift*f*(1-f),Z=z+s*reach;
       const up=.35+.58*f,n=sqrt(1-up*up);
@@ -444,10 +470,12 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
     const fern=tile===3,rush=tile===5;
     const width=h*(fern?.96:rush?.62:.83);
     if(y<-.49 || !soil(x,z,width*.83) || raked(x,z))return;
+    if(besideRill(x,z))y=bankSoil(ground,x,z);
     const phase=rand()*turn,p=plot(x,z);
     const count=fern?6:4;
     const tint=fern?(phase<3?0x70934a:0x528052):rush?0x648852:(phase<3.8?0x78924e:0x91974c);
     if(!fern && z>3 && z<14 && Math.abs(x)<10 && h>.21)bladeFan(p,x,y,z,phase,h);
+    else if(!mobile && rush && besideRill(x,z) && h>.44)bladeFan(p,x,y-.04,z,phase,h);
     const tone=.6+.67*rand();
     for(let i=0;i<count;i++){
       const a=phase+i*2.4+rand()*.69;

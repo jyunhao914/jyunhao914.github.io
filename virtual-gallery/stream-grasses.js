@@ -1,8 +1,10 @@
-import {stream} from "./perimeter-garden.js?v=stride152";
+import {bankFlora,bankSoil} from "./bank-flora.js?v=water155";
+import {stream} from "./perimeter-garden.js?v=water155";
 
 // Shoreline sedges. Each bank is a cullable batch of tufts; the leaf
 // ribbons and the sprays of seed are actual geometry from every angle.
 export function streamGrasses(T,root,{materials,daylight,ground,trees}){
+  bankFlora(T,root,{materials,daylight,ground,trees});
   let seed=59147;
   function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
   const {sin,cos,PI}=Math;
@@ -19,7 +21,7 @@ export function streamGrasses(T,root,{materials,daylight,ground,trees}){
     const width=.006+.007*rand(),tone=rand();
     const segments=spread>.54?4:3;
     for(let j=0;j<=segments;j++){
-      const t=j/segments,r=(.185+.52*t*t+.295*t)*reach+.036*t;
+      const t=j/segments,r=(.018+.63*t*t+.352*t)*reach+.036*t;
       const x=r*cos(angle),z=r*sin(angle),y=t*height*(1.36-.36*t)-.26*spread*t*t*t;
       const w=width*(1-.71*t*t),bearing=angle+turn*t*2.2;
       const k=vertices.length/3;
@@ -27,13 +29,16 @@ export function streamGrasses(T,root,{materials,daylight,ground,trees}){
         point(x,y,z,0,tone);
         index.push(k-2,k-1,k);
       }else{
-        for(const side of [-1,1])point(x+side*w*sin(bearing),y,z-side*w*cos(bearing),side,tone);
+        for(const side of [-1,1])point(x+side*w*sin(bearing),y+side*w*turn*t,z-side*w*cos(bearing),side,tone);
         if(j>0)index.push(k-2,k-1,k,k,k-1,k+1);
       }
     }
   }
   // A fine, nodding panicle. The branchlets share the bend of the culm.
-  const axis=y=>.14*y*y;
+  function axis(y){
+    const i=Math.floor(y/.312),a=.312*i,b=a+.312;
+    return .14*(a*a+(a+b)*(y-a));
+  }
   for(let i=0;i<5;i++){
     const y=i*.312,k=vertices.length/3;
     for(const side of [-1,1])point(axis(y),y,side*.004,side,.65,1);
@@ -43,9 +48,12 @@ export function streamGrasses(T,root,{materials,daylight,ground,trees}){
     const y=.998+i*.011,x=axis(y),a=i*2.4,r=(.03+rand()*.045)*(1-i/23);
     const k=vertices.length/3;
     point(x,y,0,0,.5,1);
-    point(x+.016+r*.44*cos(a),y+.036,r*.47*sin(a),-1,rand(),2);
-    point(x+.037+r*cos(a),y+.066+rand()*.023,r*sin(a),1,rand(),2);
-    index.push(k,k+1,k+2);
+    const l=rand(),rise=.066+rand()*.023;
+    for(const d of [-1,1]){
+      point(x+.016+r*.44*cos(a)-d*.0029*sin(a),y+rise*.57,r*.47*sin(a)+d*.0029*cos(a),d,l,2);
+    }
+    point(x+.037+r*cos(a),y+rise,r*sin(a),0,rand(),2);
+    index.push(k,k+1,k+2,k+2,k+1,k+3);
   }
 
   const m=new T.ShaderMaterial({
@@ -65,7 +73,8 @@ export function streamGrasses(T,root,{materials,daylight,ground,trees}){
         vec2 radial=mat2(habit.x,habit.y,-habit.y,habit.x)*v.xz;
         vec2 p=tuft.xz+radial;
         float phase=dot(parkWind.xy,p)*1.51-parkWind.w*2.03;
-        float gust=.37+.54*sin(phase)+.28*sin(1.76*phase+.77*p.y+vein.y);
+        float strand=mix(vein.y,.65,step(.5,vein.z));
+        float gust=.37+.54*sin(phase)+.28*sin(1.76*phase+.77*p.y+strand);
         vec2 lean=.09*habit.xy+vec2(.062*sin(p.y*.94),.051*sin(p.x*1.5));
         v.xz=radial+(lean+parkWind.xy*(parkWind.z*gust*.145))*v.y*v.y;
         // Dense foreground, sparse undergrowth at the tree line.
@@ -75,11 +84,14 @@ export function streamGrasses(T,root,{materials,daylight,ground,trees}){
         gl_Position=projectionMatrix*modelViewMatrix*vec4(tip,1.);
 
         float sky=smoothstep(.02,1.12,blade);
-        float glint=.5+.5*sin(vein.y*19.+habit.y*3.+vein.x*1.45);
+        vec2 tangent=radial/max(.01,length(radial));
+        float broad=abs(dot(tangent,gardenRay.xz));
+        float glint=.22+.42*broad+.18*sin(vein.y*19.+habit.y*3.+vein.x*1.45+.26*gust);
         float seed=smoothstep(.81,1.24,blade)*step(.5,vein.z);
         vec3 reed=mix(vec3(.037,.074,.027),vec3(.137,.144,.050),habit.z);
         reed*=mix(vec3(1.),gardenLeaf/max(.035,dot(gardenLeaf,vec3(.21,.72,.07))),.27);
-        reed=mix(reed,vec3(.38,.30,.166),seed);
+        reed=mix(reed,vec3(.252,.162,.048),smoothstep(.71,1.,vein.y*habit.z)*sky);
+        reed=mix(reed,vec3(.50,.387,.19),seed);
         reed=mix(reed,vec3(.52,.57,.60),gardenWeather.z*sky*.72);
         float through=dot(gardenRay.xz,radial);
         vec3 sun=gardenSun*gardenSunPower*(.25+.33*glint+.32*through);
@@ -116,7 +128,7 @@ export function streamGrasses(T,root,{materials,daylight,ground,trees}){
         if(trunks.some(o=>(o.x-x)**2+(o.z-z)**2<.18))continue;
         if((x-21.51)**2+(z+29.72)**2<.5 || (x-14.37)**2+(z+29.68)**2<.39 ||
           (x-12.95)**2+(z+24.29)**2<.51)continue;
-        const y=ground(x,z)-.084;
+        const y=bankSoil(ground,x,z)-.039;
         // Leave a low lip where the stream meets the timber pavilion.
         const near=Math.hypot(x-23.25,z+22.4);
         const high=east?T.MathUtils.smoothstep(x,19.7,24.94)*T.MathUtils.smoothstep(near,.97,3.75):.16;

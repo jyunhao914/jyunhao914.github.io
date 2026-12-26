@@ -1,7 +1,7 @@
 import {parkFar} from "./highlands.js?v=air148";
 import {waterExposure,waterResponse,waterView,waterOptics,waterCurrent} from "./water-response.js?v=stride152";
 import {gardenShader} from "./garden-lighting.js?v=garden84";
-import {sprays} from "./water-features.js?v=stride152";
+import {sprays,jetFlow} from "./water-features.js?v=water155";
 // Pool and façade geometry share metres. Trace the first opaque architectural
 // surface in the reflected direction, then composite any glass in front of it.
 export function waterMaterial(T, panorama, front, halfWidth, daylight) {
@@ -15,7 +15,7 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         waterPoint=world.xyz;
         gl_Position=projectionMatrix*viewMatrix*world;
       }`,
-    fragmentShader: gardenShader+waterExposure+waterResponse+waterOptics+waterCurrent+`
+    fragmentShader: gardenShader+waterExposure+waterResponse+waterOptics+waterCurrent+jetFlow+`
       uniform sampler2D skyMap;
       uniform float front,hallWidth;
       uniform vec3 jets[3];
@@ -142,6 +142,28 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         if(hit.surface!=0)color*=mix(vec3(.13,.15,.19),vec3(1.),gardenAmbient);
         return color;
       }
+      // Trace a ray through the aerated core and the looser cloud that
+      // surrounds it. Flight time is the rising root of the same gravity
+      // equation as the jets. The falling spray spreads farther downwind.
+      float plumeDensity(vec2 base,vec3 ray,int i,vec2 breeze,float grain){
+        float run=dot(ray.xz,ray.xz);
+        float t=-dot(base,ray.xz)/max(.0001,run);
+        float h=jets[i].z;
+        float peak=sqrt(2.*h/9.81);
+        float q=ray.y*t/h;
+        if(t<=0. || q>1.28 || q<0.)return 0.;
+        float crest=1.+.094*peak*pressure(parkWind.w-peak,float(i))/h;
+        float f=q/crest;
+        float rise=peak*(1.-sqrt(max(0.,1.-f)));
+        float fall=2.*peak-rise;
+        vec2 delta=base+ray.xz*t;
+        float core=length(delta-.15*rise*rise*breeze);
+        float mist=length(delta-.15*fall*fall*breeze);
+        float radius=.037+(.21+.1*h)*rise;
+        float volume=exp(-core*core/(radius*radius))*(1.-smoothstep(.61,1.,f));
+        float veil=exp(-mist*mist/(.021+.17*fall*fall))*(1.-smoothstep(.78,1.19,f));
+        return smoothstep(.0,.034,t)*(.91*volume+.25*veil)*grain;
+      }
       void main() {
         vec3 local=waterPoint-vec3(0,0,front);
         vec3 eye=normalize(cameraPosition-waterPoint);
@@ -202,19 +224,10 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         normal.xz-=inward*.10*exp(-wall*92.)*fine;
         normal=normalize(normal);
         vec3 ray=reflect(-eye,normal);
-        // All plumes see the same combined normal, including interference
-        // where waves from adjacent nozzles cross.
+        // A local reflected ray sees an unoccluded part of the stream,
+        // even where the capture omits transparent sub-pixel spray.
         for(int i=0;i<3;i++){
-          vec2 nozzle=local.xz-jets[i].xy;
-          float along=dot(-nozzle,ray.xz)/max(.01,dot(ray.xz,ray.xz));
-          float ht=ray.y*along/jets[i].z;
-          // Reject points above the apex before evaluating attenuation.
-          // Looking almost straight down must not produce 0 * infinity.
-          if(ht>0. && ht<1.09){
-            float plume=length(nozzle+ray.xz*along-.066*breeze*min(ht,1.));
-            mirror+=smoothstep(0.,.08,ht)*(1.-smoothstep(.77,1.09,ht))*exp(-plume*(15.-6.*ht))*
-              (.19+.47*grain.b+.78*fleck.g);
-          }
+          mirror+=plumeDensity(local.xz-jets[i].xy,ray,i,breeze,.46+.68*fleck.g+.38*beads.x);
         }
         vec4 shore=shoreView(waterPoint,ray);
         vec3 reflected=shore.a>.999?shore.rgb:mix(reflection(local,ray),shore.rgb,shore.a);
@@ -225,26 +238,49 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         vec2 reach=(halfSize-sign(through.xz)*pos)/max(abs(through.xz),vec2(.0001));
         float floorT=.38/max(.1,-through.y),depth=min(floorT,min(reach.x,reach.y));
         vec2 bed=pos+through.xz*depth;
-        float beam=exposure.x*gardenSunPower*(1.-gardenWeather.x)*(1.-gardenNight);
+        float direct=exposure.x*gardenSunPower*(1.-gardenWeather.x)*(1.-gardenNight);
         vec3 stone=current(bed*13.);
-        float caustic=sin(11.*bed.x+swell+2.*sin(6.*bed.y-tide)+1.73*grain.b)+
-                      cos(13.*bed.y+1.4*sin(4.*bed.x+1.6*tide)+grain.x);
+        // Follow sunlight back out of the water at the refracted angle.
+        // The penumbra stretches in the evening, and vanishes in shade.
+        vec3 sunPath=-refract(-gardenRay,vec3(0.,1.,0.),.751);
+        vec2 sunPoint=bed+sunPath.xz*(depth*(-through.y)/max(.1,sunPath.y));
+        float shade=0.,beam=direct;
+        if(beam>.002 && gardenRay.y>.0){
+          for(int i=0;i<3;i++){
+            shade+=plumeDensity(sunPoint+vec2(-7.27,8.62)-jets[i].xy,gardenRay,i,breeze,1.);
+          }
+        }
+        beam*=1.-.75*min(1.,shade);
+        vec2 causticP=sunPoint*8.+.64*sin(4.7*sunPoint.yx+vec2(.94,-1.37)*tide)+.32*grain.xy;
+        float grid=sin(1.13*causticP.x+.96*sin(causticP.y+.83*tide))+
+                   cos(1.21*causticP.y+.82*sin(.97*causticP.x-1.07*tide));
+        float caustic=grid+.31*cos(.71*causticP.x+.87*causticP.y-.82*tide);
         float contact=(.36+.64*smoothstep(.0,.15,wall))*(1.-.7*collar);
-        float focus=pow(max(0.,1.-abs(caustic)),10.)*fine*(.24+1.38*grain.y);
-        vec2 joint=abs(fract(bed*vec2(1.76,1.73)+.5)-.5);
-        float grout=1.-.39*(1.-smoothstep(.002,.012+footprint,min(joint.x,joint.y)))*fine;
+        float focus=exp(-10.*abs(caustic))*fine*(.16+1.58*grain.y);
+        // Joints continue down the pool walls and hold their width even
+        // at the corner. Tile variation stays fixed in basin coordinates.
+        vec2 tile=bed;
+        if(depth<floorT){
+          if(reach.x<reach.y)tile.x=depth*through.y;
+          else tile.y=depth*through.y;
+        }
+        vec2 unit=tile*vec2(1.76,1.73);
+        vec2 joint=abs(fract(unit+.5)-.5);
+        float grout=1.-.51*(1.-smoothstep(.002,.012+footprint,min(joint.x,joint.y)))*fine;
+        float slab=.82+.28*currentNoise(floor(unit)).r+.21*stone.z;
         vec3 bottom=vec3(.026,.066,.061)*exposure.y*gardenAmbient*
-                    (.63+.49*beam+.93*focus*beam)*contact*grout*(.79+.41*stone.z);
-        bottom*=.24+.76*smoothstep(.89,1.,depth/floorT);
+                    (.58+.57*beam+1.08*focus*beam)*contact*grout*slab;
+        bottom*=.31+.69*smoothstep(.89,1.,depth/floorT);
+        reflected=mix(reflected,white*(.81+.4*grain.r),clamp(mirror,0.,1.));
         vec3 pool=mix(bottom,reflected,fresnel);
         float gleam=pow(clamp(dot(ray,gardenRay),0.,1.),470.);
-        pool+=gardenSun*beam*gleam*1.28+white*rains.z*.14;
+        pool+=gardenSun*direct*gleam*1.28+white*rains.z*.14;
         white*=mix(.54,1.,exposure.x);
         float fizz=stir*fine*smoothstep(.81,.98,beads.z);
         // Subsurface aeration stays in the ring while sharp highlights
         // ride the short surface crests, not a static painted disk.
         pool=mix(pool,white*(.68+.27*grain.x),min(.74,jump+.41*foam));
-        pool+=white*(foam*.24+fizz*.47+light*.062+mirror*(.09+.72*fresnel));
+        pool+=white*(foam*.24+fizz*.47+light*.062+mirror*.044);
         pool+=vec3(.67,.47,.26)*light*light*gardenNight;
         gl_FragColor=vec4(pool,1.);
         #include <tonemapping_fragment>

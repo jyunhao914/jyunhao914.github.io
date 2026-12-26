@@ -24,7 +24,7 @@ try{
         window.basin={r,s,frames:(window.basin?.frames||0)+1};
     };
   },base);
-  await page.goto(base+"?v=stride152&entry=grounds&view=cypress",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?v=water155&entry=grounds&view=cypress",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.basin?.frames>3&&!document.querySelector(".garden-opening"),null,{timeout:55000});
   const stats=await page.evaluate(async base=>{
     const {s,r}=window.basin;
@@ -60,7 +60,7 @@ try{
     }
     // Ray depth on the actual terrain grid at texel centres. Check both
     // triangle orientations and the irregular boundary of each water body.
-    const {ground}=await import(new URL("perimeter-garden.js?v=stride152",base));
+    const {ground}=await import(new URL("perimeter-garden.js?v=water155",base));
     const banks=[];
     for(const [surface,map,step] of [[pond,planes[0].bedMap.value,1],[brook,planes[1].channel.value,.25]]){
       const {width:w,height:d}=surface.geometry.parameters,{x,y,z}=surface.position;

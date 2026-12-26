@@ -3,9 +3,16 @@ import {waterCurrent} from "./water-response.js?v=stride152";
 // are shared with the disturbance fields in the two receiving water shaders.
 export const sprays=[[-7.27,5.95,.79],[-7.27,8.62,1.32],[-7.27,11.29,.79]];
 export const plunge=[11.84,-27.02];
+// The low frequency pressure wave is evaluated at launch in the jet,
+// the mirrored plume and its transmitted shadow on the bottom.
+export const jetFlow=`
+  float pressure(float launch,float jet){
+    return sin(5.4*launch+jet*2.1);
+  }
+`;
 export function runningWater(T,root,{daylight,materials}){
   const {parkWind,gardenNight,gardenAmbient,gardenSun,gardenSunPower}=daylight.uniforms;
-  const uniforms={parkWind,gardenNight,gardenAmbient,gardenSun,gardenSunPower,screenSize:{value:new T.Vector2(1024,640)}};
+  const uniforms={gardenRay:daylight.uniforms.gardenRay,parkWind,gardenNight,gardenAmbient,gardenSun,gardenSunPower,screenSize:{value:new T.Vector2(1024,640)}};
   let seed=428;
   const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
   const tau=2*Math.PI;
@@ -49,7 +56,7 @@ export function runningWater(T,root,{daylight,materials}){
       arc.push(phase,seconds,diameter,impactSpeed);
     }
   }
-  for(const [x,z,h] of sprays){
+  for(const [jet,[x,z,h]] of sprays.entries()){
     const height=Math.sqrt(2*9.81*h),v=.21+.1*h;
     for(let i=0;i<18;i++){
       const a=i*tau/18,dx=Math.cos(a),dz=Math.sin(a),lift=height*(.81+.18*rand()),pace=v*(.4+.94*rand());
@@ -59,7 +66,7 @@ export function runningWater(T,root,{daylight,materials}){
         for(const side of [-1,1]){
           const drift=side*span*(.62+f);
           p.push(x+dx*r+dz*drift,.043+t*(lift-4.905*t),z+dz*r-dx*drift);
-          u.push(f,side,rand()*.05+i,t);
+          u.push(f,side,rand()*.05+i+jet*18,t);
         }
         if(j){
           const k=first+j*2;
@@ -137,40 +144,85 @@ export function runningWater(T,root,{daylight,materials}){
   const light=`
     uniform float gardenAmbient,gardenNight,gardenSunPower;
     uniform vec3 gardenSun;
-    vec3 glint(float shine){
-      return vec3(.58,.78,.89)*gardenAmbient*(.63+shine)+gardenSun*gardenSunPower*shine+
-        vec3(1.,.67,.35)*gardenNight*(.52+shine);
+  `;
+  // Share the garden sun atlas. The same daylight can reach the tip of a
+  // stream while its nozzle is still in shade. Read at the moving vertex,
+  // not at the source, and leave skylight and the recessed lamps intact.
+  const sunProbe=`
+    varying float exposure;
+    #ifdef GARDEN_SUN_MAP
+      uniform highp sampler2DShadow estateDepth;
+      uniform mat4 estateSun;
+    #endif
+    float sunAt(vec3 world){
+      #ifdef GARDEN_SUN_MAP
+        vec3 q=.5+.5*(estateSun*vec4(world,1.)).xyz;
+        if(all(lessThan(q,vec3(1.))) && all(greaterThan(q,vec3(0.))))
+          return texture(estateDepth,q);
+      #endif
+      return 1.;
+    }
+  `;
+  const scatter=`
+    uniform vec3 gardenRay;
+    varying float exposure;
+    // Forward scattered sunlight is strongest looking into the sun.
+    // At night the pool lamps illuminate the base more than the crown.
+    vec3 aeration(float density,float specular,float facing,float rise){
+      float forward=pow(max(0.,facing),8.);
+      vec3 sky=vec3(.66,.79,.89)*gardenAmbient*(.24+.7*density);
+      vec3 sun=gardenSun*gardenSunPower*exposure*
+        ((.18+.52*forward)*density+(.82+1.45*forward)*specular);
+      vec3 lamp=vec3(1.,.66,.33)*gardenNight*(.32+.69*density+.45*specular)/(1.+2.7*rise*rise);
+      return sky+sun+lamp;
     }
   `;
   const ribbons=new T.ShaderMaterial({
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,uniforms,
-    vertexShader:`
+    vertexShader:sunProbe+jetFlow+`
       attribute vec4 streamUV;
-      uniform vec4 parkWind; varying vec4 veil;
+      uniform vec4 parkWind;
+      varying vec4 veil;
+      varying vec3 world;
       void main(){
         vec3 point=position;
-        float t=parkWind.w,f=streamUV.x;
-        float phase=streamUV.z*3.7-16.*(t-streamUV.w);
-        point.y+=f*(.03*sin(phase*.38)+.016*cos(phase*1.943));
-        point.xz+=.15*streamUV.w*streamUV.w*parkWind.xy*parkWind.z+f*vec2(.026*sin(phase),.021*cos(phase*1.46));
+        float f=streamUV.x,k=streamUV.z;
+        // A fluctuation propagates up the stream with the parcel launched
+        // at this time. At the lip displacement is identically zero.
+        float launch=parkWind.w-streamUV.w;
+        float pump=pressure(launch,floor(k/18.))+.55*cos(11.3*launch+1.1*k);
+        float phase=k*3.7-16.*launch;
+        point.y+=streamUV.w*(.094*pump+.045*sin(phase*.38)+.025*cos(phase*1.943));
+        point.xz+=.15*streamUV.w*streamUV.w*parkWind.xy*parkWind.z+
+          f*(.44+.56*f)*vec2(.035*sin(phase),.03*cos(phase*1.46));
         veil=streamUV;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(point,1.);
+        world=(modelMatrix*vec4(point,1.)).xyz;
+        exposure=sunAt(world);
+        gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
       }`,
-    fragmentShader:light+waterCurrent+`
-      uniform vec4 parkWind; varying vec4 veil;
+    fragmentShader:light+scatter+waterCurrent+`
+      uniform vec4 parkWind;
+      varying vec4 veil;
+      varying vec3 world;
       void main(){
-        float t=parkWind.w,f=veil.x,k=veil.z;
-        float opacity,shine;
-        float age=veil.w-t;
+        float f=veil.x,k=veil.z,age=veil.w-parkWind.w;
         vec3 filament=current(vec2(2.*veil.y+8.*k,age*12.));
         vec3 rim=current(vec2(5.*veil.y+17.*k,age*36.)+filament.xy*1.8);
-        shine=clamp(.08+.62*filament.x+.79*(rim.y-.33),.04,1.);
-        opacity=(1.-smoothstep(.36,1.,abs(veil.y)))*(.078+.59*rim.g)*(.22+.91*filament.r);
-        opacity*=1.-smoothstep(.35,1.,f+.16*(filament.y-.5));
-        float core=(1.-smoothstep(.14,.76,f))*(1.-abs(veil.y));
-        opacity+=.30*core*(.55+.87*filament.b);
-        float sparkle=pow(smoothstep(.57,.92,rim.x),2.);
-        gl_FragColor=vec4(glint(shine+.31*sparkle),min(.84,opacity));
+        float ridge=abs(veil.y+.31*(rim.y-.5));
+        float core=(1.-smoothstep(.1,.71,f))*(1.-ridge);
+        // Let pockets open in the sheet as air entrainment breaks the
+        // water into threads. Thin curved edges catch a narrow highlight.
+        float beads=smoothstep(.26,.76,.51*filament.y+.49*rim.z);
+        float thread=1.-smoothstep(.14,.99,ridge);
+        float opacity=thread*(.11+.41*rim.g)*(.18+filament.r);
+        opacity*=1.-smoothstep(.23,.85,f+.28*(filament.y-.5));
+        opacity+=.22*max(0.,core)*(.18+1.45*filament.b);
+        opacity+=.31*thread*beads*(1.-smoothstep(.36,.94,f));
+        vec3 view=normalize(world-cameraPosition);
+        float gloss=smoothstep(.58,.93,rim.x+.26*ridge);
+        float foam=.13+.59*filament.x+.28*beads;
+        vec3 c=aeration(foam,gloss*gloss,dot(gardenRay,view),world.y);
+        gl_FragColor=vec4(c,min(.83,opacity));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -180,16 +232,11 @@ export function runningWater(T,root,{daylight,materials}){
     transparent:true,depthWrite:true,side:T.DoubleSide,forceSinglePass:true,
     uniforms:{...uniforms,gardenSky:daylight.uniforms.gardenSky,gardenRay:daylight.uniforms.gardenRay,
       panorama:brook?.panorama??{value:null}},
-    vertexShader:waterCurrent+`
+    vertexShader:sunProbe+waterCurrent+`
       attribute vec4 streamUV;
       uniform vec4 parkWind;
       varying vec4 veil;
       varying vec3 world;
-      varying float exposure;
-      #ifdef GARDEN_SUN_MAP
-        uniform highp sampler2DShadow estateDepth;
-        uniform mat4 estateSun;
-      #endif
       void main(){
         vec3 point=position;
         float t=parkWind.w;
@@ -205,11 +252,7 @@ export function runningWater(T,root,{daylight,materials}){
         point.z+=air*(.018*wave.y+.005*ripple);
         veil=streamUV;
         world=(modelMatrix*vec4(point,1.)).xyz;
-        exposure=1.;
-        #ifdef GARDEN_SUN_MAP
-          vec3 uv=.5+.5*(estateSun*vec4(world,1.)).xyz;
-          if(all(lessThan(abs(uv-.5),vec3(.5))))exposure=texture(estateDepth,uv);
-        #endif
+        exposure=sunAt(world);
         gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
       }`,
     fragmentShader:light+waterCurrent+`
@@ -272,17 +315,17 @@ export function runningWater(T,root,{daylight,materials}){
   });
   // The garden's depth map is attached after the scene is assembled.
   // Read it at vertex rate without adding another light or render pass.
-  sheet.onBeforeCompile=shader=>{
+  function connectSun(shader){
     if(!brook?.estateDepth)return;
     shader.vertexShader="#define GARDEN_SUN_MAP\n"+shader.vertexShader;
     shader.uniforms.estateDepth=brook.estateDepth;
     shader.uniforms.estateSun=brook.estateSun;
-  };
+  }
   const spray=new T.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms,
-    vertexShader:`
-      uniform vec2 screenSize; uniform vec4 parkWind; attribute vec4 speed; attribute vec2 size,parentFlight;
-      varying float sparkle;
+    vertexShader:sunProbe+`
+      uniform vec3 gardenRay; uniform vec2 screenSize; uniform vec4 parkWind; attribute vec4 speed; attribute vec2 size,parentFlight;
+      varying float sparkle; varying vec2 optics;
       varying vec3 streak;
       void main(){
         float t=fract(size.x+parkWind.w/speed.w)*speed.w;
@@ -294,7 +337,10 @@ export function runningWater(T,root,{daylight,materials}){
         vec3 p=position+speed.xyz*t;
         p.y-=4.905*t*t;
         p.xz+=.15*(t*t+parent*parent)*parkWind.xy*parkWind.z;
-        vec4 point=modelViewMatrix*vec4(p,1.);
+        vec3 world=(modelMatrix*vec4(p,1.)).xyz;
+        exposure=sunAt(world);
+        optics=vec2(dot(normalize(world-cameraPosition),gardenRay),max(0.,world.y));
+        vec4 point=viewMatrix*vec4(world,1.);
         sparkle=.48+.33*sin(size.x*61.+t*18.);
         gl_Position=projectionMatrix*point;
         // Project instantaneous velocity through the same lens as the
@@ -308,14 +354,17 @@ export function runningWater(T,root,{daylight,materials}){
         gl_PointSize=width+span;
         streak=vec3(normalize(vec2(velocity.x,-velocity.y)+vec2(.001)),gl_PointSize/width);
       }`,
-    fragmentShader:light+`
-      varying float sparkle;
+    fragmentShader:light+scatter+`
+      varying float sparkle; varying vec2 optics;
       varying vec3 streak;
       void main(){
         vec2 delta=gl_PointCoord-.5;
         vec2 q=vec2(dot(delta,streak.xy),dot(delta,vec2(streak.y,-streak.x))*streak.z);
         float weight=(1.-smoothstep(.008,.25,dot(q,q)))*inversesqrt(streak.z);
-        gl_FragColor=vec4(glint(sparkle),(.16+.52*sparkle)*weight);
+        float rim=smoothstep(.01,.15,dot(q,q));
+        float glimmer=smoothstep(.59,.84,sparkle+.12*(q.x-q.y));
+        vec3 c=aeration(.44+.54*rim+.32*sparkle,glimmer,optics.x,optics.y);
+        gl_FragColor=vec4(c,(.18+.49*sparkle+.2*glimmer)*weight);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -332,7 +381,7 @@ export function runningWater(T,root,{daylight,materials}){
   rings.boundingSphere.radius=46;
   const crests=new T.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms,
-    vertexShader:`
+    vertexShader:sunProbe+`
       attribute vec3 impact;
       attribute vec4 arc;
       uniform vec4 parkWind;
@@ -353,10 +402,11 @@ export function runningWater(T,root,{daylight,materials}){
         vec4 v=modelViewMatrix*vec4(p,1.);
         energy=arc.z*32.*(.45+.55*strength)*(1.-smoothstep(.05,life,elapsed))*
                (1.-smoothstep(5.,15.,-v.z));
+        exposure=sunAt((modelMatrix*vec4(p,1.)).xyz);
         p.xz+=radial;
         gl_Position=energy>.002?projectionMatrix*modelViewMatrix*vec4(p,1.):vec4(2.,2.,2.,1.);
       }`,
-    fragmentShader:light+`
+    fragmentShader:light+scatter+`
       varying vec2 radial;
       varying float radius,energy;
       void main(){
@@ -366,11 +416,12 @@ export function runningWater(T,root,{daylight,materials}){
         float echo=exp(-(d+.032)*(d+.032)/(blur*blur));
         float brightness=clamp(.38+dot(normalize(radial+vec2(.00001)),vec2(.36,.21)),.05,1.);
         float alpha=(crest+.4*echo)*energy*min(.72,.0028/blur)*brightness;
-        gl_FragColor=vec4(glint(brightness),alpha);
+        gl_FragColor=vec4(aeration(brightness,.61*brightness,.0,.0),alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
   });
+  for(const material of [sheet,ribbons,spray,crests])material.onBeforeCompile=connectSun;
   for(const [obj,name] of [[new T.Mesh(curtain,ribbons),"garden-water-jets"],[new T.Points(drops,spray),"garden-spray"],
       [new T.Mesh(falls,sheet),"garden-cascade"],[new T.Mesh(rings,crests),"garden-impact-rings"]]){
     obj.name=name;obj.renderOrder=obj.material===spray?3:2;obj.userData.decorative=true;obj.raycast=()=>{};
