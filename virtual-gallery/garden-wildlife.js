@@ -1,3 +1,4 @@
+import {animalFinish} from "./fauna-finish.js?v=blend135";
 import {wildlifeLevel} from "./soundscape.js?v=ridge132";
 import {makeCat} from "./garden-cat.js?v=herds133";
 import {makeOwl} from "./garden-owl.js?v=habitat131";
@@ -198,11 +199,12 @@ function addContact(T,{root,paws},materials){
   root.add(patch);
 }
 
-export function gardenWildlife(T,garden,{materials,textures,pathCenter,lightField,night,ambient,perch,canWalk=()=>true,heightAt=()=>0}){
+export function gardenWildlife(T,garden,{materials,textures,invalidate,pathCenter,lightField,night,ambient,perch,canWalk=()=>true,heightAt=()=>0}){
   const colony=new T.Group();
   colony.name="garden-wildlife";
   garden.add(colony);
   const animals=[],hits=[],voices=[];
+  const finish=animalFinish(T,textures,invalidate);
   const focus=perch.clone().add(new T.Vector3(0,.186,garden.position.z));
   const hitMaterial=new T.MeshBasicMaterial({visible:false});
   materials.push(hitMaterial);
@@ -228,6 +230,16 @@ export function gardenWildlife(T,garden,{materials,textures,pathCenter,lightFiel
   function add(model,route,offset=0){
     const {root,pose}=model;
     colony.add(root);
+    finish?.sculpt(root);
+    const groomed=new Set();
+    root.traverse(o=>{
+      const mat=o.material;
+      if(mat?.map && !groomed.has(mat)){
+        groomed.add(mat);
+        finish?.surface(mat,route?(o.name==="tabby mask"||o.name==="coat"?"tabby":"fur"):"down",
+          route?.27:.048);
+      }
+    });
     if(route)addContact(T,model,materials);
     const finishes=new Set();
     root.traverse(o=>{

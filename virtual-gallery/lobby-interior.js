@@ -1,6 +1,6 @@
 import {lobbyLightField} from "./lobby-light-field.js?v=glide123";
 import {lowerStairs,buildLowerStairs} from "./lower-stairs.js?v=walk120";
-import {indoorPlan,planter} from "./interior-planting.js?v=threshold130";
+import {indoorPlan,planter} from "./interior-planting.js?v=blend135";
 import {upperDisplays,installDisplays} from "./upper-displays.js?v=estate119";
 import {atriumLight,cutTravertine} from "./atrium-finish.js?v=glide123";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
@@ -1044,6 +1044,8 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     geo.setAttribute("uv",new T.Float32BufferAttribute(batch.uv,2));
     geo.setIndex(batch.index);
     const mesh=new T.Mesh(geo,batch.mat);mesh.name=batch.name;root.add(mesh);
+    if(batch.mat.isMeshStandardMaterial && !batch.mat.transparent && !batch.mat.emissive.getHex())
+      mesh.userData.pavilionBatch="atrium";
     if(batch.mat===stone)reflectionFloor=mesh;
   }
   batches.clear();

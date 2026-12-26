@@ -1,10 +1,11 @@
-import {ridgeHerds} from "./ridge-herds.js?v=herds133";
-import {makePteranodon} from "./pteranodon.js?v=ridge132";
+import {dinoRelief} from "./dino-relief.js?v=blend135";
+import {ridgeHerds} from "./ridge-herds.js?v=blend135";
+import {makePteranodon} from "./pteranodon.js?v=blend135";
 import {ridge} from "./ridge-habitat.js?v=herds133";
 
 // The animals occupy the far clearing, in the same coordinate space as
 // the trees. Keep picking separate from floor and navigation targets.
-export function ridgeLife(T,garden,materials,daylight,lightField,surface){
+export function ridgeLife(T,garden,materials,daylight,lightField,surface,textures=[],invalidate){
   const {sin,cos,atan2,hypot}=Math;
   const habitat=new T.Group();
   habitat.name="prehistoric-ridge";
@@ -59,14 +60,21 @@ export function ridgeLife(T,garden,materials,daylight,lightField,surface){
     pose(t+phase*2,Math.max(reaction,.87*T.MathUtils.smoothstep(sin(1.48*u+phase),.15,.9)));
   }
   lightField?.castMoving(habitat,true);
-  const skins=new Set();
+  const skins=new Map(),surfaces=new Map();
   habitat.traverse(o=>{
     if(!o.isMesh)return;
     o.userData.decorative=true;
-    if(o.material.isMeshStandardMaterial)skins.add(o.material);
+    if(o.material.isMeshStandardMaterial){
+      skins.set(o.material,o.name.split("-")[0]);
+      surfaces.set(o.geometry,o.name);
+    }
   });
-  for(const material of skins){
-    material.onBeforeCompile=lightSkin;
+  const detail=dinoRelief(T,surfaces,textures,invalidate);
+  for(const [material,species] of skins){
+    material.onBeforeCompile=shader=>{
+      lightSkin(shader);
+      detail.apply(shader,species,material.name==="patagium");
+    };
     lightField?.receive(material);
   }
   const animals=land.concat(flights);
@@ -82,6 +90,7 @@ export function ridgeLife(T,garden,materials,daylight,lightField,surface){
     const visible=garden.visible && (!frustum||frustum.intersectsBox(bounds));
     habitat.visible=visible;
     if(!visible || (still && held))return false;
+    detail.load();
     held=still;
     if(!still)time+=dt;
     update(still?0:dt,time);

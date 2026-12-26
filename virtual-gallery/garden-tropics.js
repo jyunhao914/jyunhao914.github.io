@@ -1,6 +1,7 @@
+import {paintFlora} from "./flora-atlas.js?v=blend135";
 // The glasshouse has six raised beds. All the trunks and underplanting sit
 // inside those existing footprints, with the cross aisles clear for visitors.
-export function glasshousePlants(T,root,{materials,textures}){
+export function glasshousePlants(T,root,{materials,textures,invalidate}){
   const {PI,sin,cos,pow}=Math,tau=2*PI,V=T.Vector3;
   let seed=431793;
   const rnd=()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296);
@@ -106,15 +107,17 @@ export function glasshousePlants(T,root,{materials,textures}){
     }
   });
 
+  paintFlora(atlas,"fronds",invalidate);
   // A curved rachis supports two folded halves. The edges droop independently
   // as a frond rolls and tapers toward its outer end.
   function frond(slot,base,a,len,rise,sag,width,c,n=7){
     const roll=noise()*.87;
     for(let j=0;j<=n;j++){
       const t=j/n;
-      const center=shift(base,a+t*roll*.22,len*t,rise*t+sag*t*(1-t));
+      const center=shift(base,a+t*roll*.29,len*t,rise*t+sag*t*(1-t));
+      const torsion=roll*(.43+.65*t)+.22*sin(a+t*4.1);
       for(let i=-1;i<=1;i++){
-        const p=shift(center,a+PI/2,i*width,width*(roll*i*t-i*i*(slot<2?.48:.24)));
+        const p=shift(center,a+PI/2,i*width,width*(torsion*i-i*i*(slot<2?.44:.22)));
         const vi=leaves.add(p,c,(.49+.47*t+.12*sin(t*PI))*(i===0?1.09:.92),
           (slot+.5+.493*i)/4,.007+t*.986);
         if(j&&i>-1)leaves.quad(vi-4,vi-3,vi-1,vi);
@@ -254,8 +257,18 @@ export function glasshousePlants(T,root,{materials,textures}){
   }
   wood.finish("glasshouse-branches-and-blooms",
     new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
-  leaves.finish("glasshouse-palm-and-fern",
-    new T.MeshLambertMaterial({map:atlas,alphaTest:.37,vertexColors:true,side:T.DoubleSide}));
+  // The bake already supplies occlusion between leaflets. Scatter a little
+  // of the ambient sky through backlit laminae, keeping the veins and the
+  // actual day/night lighting rather than a fixed emissive tint.
+  const leafMat=new T.MeshLambertMaterial({
+    map:atlas,color:new T.Color(1.32,1.29,1.31),alphaTest:.37,vertexColors:true,side:T.DoubleSide
+  });
+  leafMat.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
+      reflectedLight.indirectDiffuse+=diffuseColor.rgb*ambientLightColor*vec3(.17,.145,.08);
+    `);
+  };
+  leaves.finish("glasshouse-palm-and-fern",leafMat);
   shade.finish("glasshouse-root-shade",new T.MeshBasicMaterial({map:contact,transparent:true,depthWrite:false}));
   return garden;
 }

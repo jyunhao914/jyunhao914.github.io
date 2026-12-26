@@ -1,7 +1,7 @@
 import {endWallRuns,passageHeight} from "./gallery-passage.js?v=walk120";
-import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=threshold130";
+import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=blend135";
 import {roomClimate} from "./room-climate.js?v=estate119";
-import {aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=pace122";
+import {aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=blend135";
 import {roomBounce} from "./gallery-bounce.js?v=lighting121";
 import * as T from "./vendor/three.module.js";
 
@@ -98,7 +98,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
         );
       }),
     );
-    const index=scanNames.indexOf(file);
+    const index=scanNames.indexOf(file==="pavilion-lime.webp"?"plaster-normal.webp":file);
     const ashPreview=file.startsWith("mount/veneer/ash_veneer_")?scanNames.indexOf(color?"wood-color.webp":"wood-normal.webp"):index;
     const arrivalSlot=file==="study-garden-detail.webp" ? 13 : file==="canopy-light.webp" ? 14 : ashPreview;
     function applySwatch(image,slot,level){
@@ -121,7 +121,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
   function surface(type, x, y) {
     const props = {
       map: texture(type + "-color.webp", true, x, y),
-      normalMap: texture(type + "-normal.webp", false, x, y),
+      normalMap: texture(type==="plaster"?"pavilion-lime.webp":type + "-normal.webp", false, x, y),
     };
     if (type !== "plaster")
       props.roughnessMap = texture(type + "-rough.webp", false, x, y);

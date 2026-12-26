@@ -1,3 +1,4 @@
+import {planterAtlas} from "./flora-atlas.js?v=blend135";
 // A fine-branched ficus and an understorey of cast-iron plants. Every blade
 // curves away from a real petiole. The ribs and veins share a single draw.
 export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
@@ -44,14 +45,15 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
   function leaf(origin,a,length,width,lift,bend,colour,segments){
     const out=polar(a,length,0),axis=polar(a+Math.PI/2,1,0);
     const tilt=random()-.5,curl=(random()-.5)*width;
+    const twist=.38*Math.sin(11*a+origin.y*4.3);
     for(let j=0;j<=segments;j++){
       const t=j/segments,s=Math.sin(t*Math.PI),span=width*Math.pow(Math.max(.003,s),.72);
       const centre=origin.clone().addScaledVector(out,t).addScaledVector(axis,curl*t*t);
       centre.y+=length*(lift*t-bend*t*t);
       const offset=p.length/3;
       for(const d of [-1,-.055,0,.055,1]){
-        const point=centre.clone().addScaledVector(axis,d*span);
-        point.y+=span*(tilt*d-.27*Math.abs(d)+.115*d*Math.cos(t*12+2*a));
+        const point=centre.clone().addScaledVector(axis,d*span*(1+.071*d*Math.sin(12*t+a)));
+        point.y+=span*((tilt+twist*t)*d-.27*Math.abs(d)+.115*d*Math.cos(t*12+2*a));
         // The longer cast-iron blades turn and droop at the unsupported tip.
         point.y-=length*t*t*t*(.13+.10*Math.sin(a*3));
         vert(point,colour.clone().multiplyScalar((d===0?1.29:d<0?.87:1)*(.44+.60*t)),d,t,2);
@@ -92,10 +94,12 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
   geometry.setAttribute("surface",new T.Float32BufferAttribute(surface,3));
   geometry.setIndex(idx);geometry.computeVertexNormals();
   const mat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.64});
+  const detail=planterAtlas(T,parent,mat);
   mat.onBeforeCompile=shader=>{
+    shader.uniforms.pottedFronds={value:detail};
     shader.vertexShader="attribute vec3 surface;varying vec3 finishCoord;varying vec3 localLeaf;\n"+shader.vertexShader.replace(
       "#include <begin_vertex>","#include <begin_vertex>\nfinishCoord=surface;localLeaf=position;");
-    shader.fragmentShader="varying vec3 finishCoord;varying vec3 localLeaf;\n"+shader.fragmentShader.replace("#include <color_fragment>",`
+    shader.fragmentShader="uniform sampler2D pottedFronds;varying vec3 finishCoord;varying vec3 localLeaf;\n"+shader.fragmentShader.replace("#include <color_fragment>",`
       #include <color_fragment>
       float blade=step(1.5,finishCoord.z);
       float ware=step(.5,finishCoord.z)-blade;
@@ -109,10 +113,17 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       float spread=smoothstep(.06,.44,length(localLeaf.xz));
       float sunward=smoothstep(.62,1.85,localLeaf.y);
       float overlap=mix(.53,1.,max(spread,sunward));
-      diffuseColor.rgb*=1.+blade*(overlap*(1.+.24*rib+.18*centre-.17*u*u)-1.);
+      // Follow a real lamina's taper so its veins run all the way to
+      // the existing geometry's edges. No cutout holes on the ceramic.
+      float t=clamp(v,0.,1.);
+      float width=pow(max(.001,sin(t*3.14159)),.74);
+      vec2 st=vec2(.875+.085*width*finishCoord.x,.017+.938*t);
+      vec4 frond=texture2D(pottedFronds,st);
+      vec3 detail=mix(vec3(1.),frond.rgb*1.39,frond.a*blade);
+      diffuseColor.rgb*=detail*(1.+blade*(overlap*(1.+.12*rib+.22*centre-.15*u*u)-1.));
       diffuseColor.rgb*=1.+ware*(.032*flute-.36*smoothstep(.29,.43,v));
     `).replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
-      reflectedLight.indirectDiffuse+=diffuseColor.rgb*(.07+.17*blade);
+      reflectedLight.indirectDiffuse+=diffuseColor.rgb*(.07+.25*blade);
       reflectedLight.directSpecular*=.23+.31*blade;
       reflectedLight.indirectSpecular*=.62;
     `);

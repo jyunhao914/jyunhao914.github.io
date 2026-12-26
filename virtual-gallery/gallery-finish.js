@@ -207,16 +207,22 @@ export function mineralCoat(T,shader,wall,custom=false){
     float sand=sampledDiffuseColor.r-texture2D(map,vMapUv,1.67).r;
     float lime=texture2D(map,undercoatUV).r-texture2D(map,undercoatUV,1.48).r;
     float strokes=texture2D(map,undercoatUV*.59).g-texture2D(map,undercoatUV*.59,3.8).g;
-    float grit=clamp(1.64*sand+1.14*lime+.75*strokes,-.23,.23);
+    // The Blender lime tile stores trowel colour and pore depth in blue.
+    // Band-limit it so flat normal-map previews have no effect on exposure.
+    vec3 mineral=texture2D(normalMap,vNormalMapUv).rgb;
+    vec3 binder=texture2D(normalMap,undercoatUV).rgb;
+    float patina=mineral.b-texture2D(normalMap,vNormalMapUv,3.9).b;
+    float fleck=binder.b-texture2D(normalMap,undercoatUV,4.8).b;
+    float grit=clamp(1.58*sand+1.08*lime+.68*strokes+.52*patina+.32*fleck,-.23,.23);
     diffuseColor.rgb=diffuse*(${wall?".808+grit":".76+.48*grit"});
   `;
   const relief=`
-    vec2 coatSlope=texture2D(normalMap,vNormalMapUv).xy-vec2(.5078);
-    vec2 baseSlope=texture2D(normalMap,undercoatUV).xy-vec2(.5078);
-    vec2 slopes=coatSlope*3.51+baseSlope*coatTurn*2.28;
+    vec2 coatSlope=mineral.xy-vec2(.5078);
+    vec2 baseSlope=binder.xy-vec2(.5078);
+    vec2 slopes=coatSlope*3.1+baseSlope*coatTurn*1.91;
     normal=normalize(tbn*vec3(slopes,1.0));
     // Preserve the full roughness range selected in the studio.
-    roughnessFactor=clamp(roughnessFactor+.49*lime-.29*sand+.33*strokes${custom?",.05,1.":"-.065,.62,.94"});
+    roughnessFactor=clamp(roughnessFactor-.36*patina+.49*lime-.29*sand+.33*strokes${custom?",.05,1.":"-.065,.62,.94"});
   `;
   shader.fragmentShader=shader.fragmentShader
     .replace("#include <map_fragment>",aggregate)

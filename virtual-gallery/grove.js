@@ -1,3 +1,4 @@
+import {paintFlora} from "./flora-atlas.js?v=blend135";
 import {district} from "./garden-districts.js?v=herds133";
 import {inClearing,verge,ridge} from "./ridge-habitat.js?v=herds133";
 import {treeSway} from "./garden-occlusion.js?v=ridge132";
@@ -237,13 +238,13 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
           float sky=smoothstep(.08,.94,.36*mass+.27*lace+.37*top);
           float through=pow(max(0.,dot(-eye,gardenRay)),4.);
           float rim=pow(1.-min(1.,abs(dot(normal,eye))),3.);
-          vec3 ambient=mix(vec3(.82,.9,1.),gardenSky,.37)*(.67+.35*top)*gardenAmbient;
+          vec3 ambient=mix(vec3(.82,.9,1.),gardenSky,.37)*(.79+.38*top)*gardenAmbient;
           vec3 sun=gardenSun*gardenSunPower*(.115+.89*light);
           // Light transmitted through thin leaves is warmer than light
           // reflected from their waxy surface. Keep the interior cool.
           sun+=vec3(1.47,1.16,.49)*gardenSunPower*through*(.42+1.08*top);
           sun*=.24+1.05*sky;
-          ambient*=mix(vec3(.46,.55,.66),vec3(1.04,1.05,1.04),sky);
+          ambient*=mix(vec3(.62,.72,.84),vec3(1.04,1.05,1.04),sky);
           pigment=mix(pigment,vec3(.7,.77,.83),gardenWeather.z*top*.66);
           vColor.rgb=pigment*(ambient+sun)*(.86-.37*gardenNight);
           vColor.rgb+=vec3(.061,.066,.053)*rim*light*gardenSunPower*(.31+.7*gardenWeather.y);
@@ -258,6 +259,12 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
           float face=abs(dx.x*dy.y-dx.y*dy.x)/max(.00000001,dot(dx,dx)+dot(dy,dy));
           float openness=smoothstep(.044,.214,face);
           vec3 tint=twig.rgb/max(.01,twig.a);
+          // Warm luminous leaf faces, with cooler recesses inside the cluster.
+          float wax=smoothstep(.28,.81,tint.g);
+          // The plate already contains leaf-on-leaf occlusion. Retain the
+          // blue skylight in deep folds instead of multiplying it out twice.
+          tint=mix(tint,tint*vec3(.72,.8,.9)+vec3(.15,.17,.17),.8*(1.-wax));
+          tint*=mix(vec3(.91,1.,1.12),vec3(1.28,1.19,.98),wax);
           diffuseColor*=vec4(tint,twig.a*(.32+.68*openness));
         `);
       }
@@ -321,11 +328,15 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
     const arch=axis.clone().cross(side).multiplyScalar(width*(tile>3?.09+rand()*.083:.11+rand()*.18));
     const j=g.bend.length,left=tile>3?2:tile%2,bottom=1-(tile>3?tile-4:tile>>1),flip=rand()<.5;
     const rows=tile>3?3:fine?2:1;
+    // Bend each shoot asymmetrically without changing the pivot at the
+    // bud. Keep the distant crown on the same four triangles.
+    const curl=Math.sin(base.x*34.06+tip.y*17.82+tip.z*9.36);
     const twist=tile>3?Math.sin(base.x*31+tip.z*21)*.28:.0;
     for(let row=0;row<=rows;row++)for(let i=-1;i<=1;i++){
       const f=row/rows,mid=row>0 && row<rows;
       const p=base.clone().lerp(tip,f).addScaledVector(side,width*i*(mid?.56:.45));
-      if(i)p.addScaledVector(arch,.44+f*.75);
+      if(i)p.addScaledVector(arch,(.44+f*.75)*(1.+.36*curl*i));
+      p.addScaledVector(side,curl*width*f*f*.083);
       if(mid)p.y+=width*(tile>3?.045:.085);
       if(tile>3){
         p.y-=width*f*f*(.18+twist*.5);
@@ -616,9 +627,10 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
   return {plant,finish,spray,section,palette,lowBranch,limb};
 }
 
-export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barrier,ground,trees}){
+export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barrier,ground,trees,invalidate}){
   const V=T.Vector3,up=new V(0,1,0),tau=Math.PI*2,rand=generator(730741);
   const {plant,finish,spray,section,palette,lowBranch,limb}=treeBuilder(T,root,materials,daylight,parkShadows);
+  paintFlora(shared.get(root).leaves.map,"canopy",invalidate);
   const occupied=[];
   // Reserve the gaps behind the adult for the wider track of its calf.
   const reserved=(x,z)=>district(x,z)>0||inClearing(x,z)||(Math.abs(x)<17 && z< -81 && z> -100);

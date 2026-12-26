@@ -17,10 +17,11 @@ import { mobileControls } from "./mobile-controls.js?v=move109";
 import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=owl127";
 import {buildingAcoustics} from "./building-acoustics.js?v=threshold130";
 import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=ridge132";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=pick134";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=blend135";
 import {gardenTour} from "./garden-tour.js?v=pick134";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=threshold130";
-import { buildLobby } from "./lobby-interior.js?v=threshold130";
+import { applyPavilionBake } from "./pavilion-bake.js?v=blend135";
+import { buildLobby } from "./lobby-interior.js?v=blend135";
 import {westWindow} from "./pavilion-envelope.js?v=lighting121";
 
 import {gardenLighting} from "./garden-lighting.js?v=garden84";
@@ -110,7 +111,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   let petHeight,chosenAnimal=-1;
   const speaker=new T.Vector3();
   const sunFrom=new T.Vector3(),sunTo=new T.Vector3();
-  let acoustics, interior, grounds, stick, observer, zone, artwork, editView, looking;
+  let releaseBake, acoustics, interior, grounds, stick, observer, zone, artwork, editView, looking;
   let disposed = false, paused = false, entering = false, space = false;
   let drag = null, dirty = true, frame = 0, last = 0;
   let approach = null, hoverPosition=null, hovered=null;
@@ -1072,6 +1073,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       centre?.dispose();
       tour?.dispose();
       artwork?.dispose();
+      releaseBake?.();
       grounds?.dispose();
       doorReflection?.dispose();floorReflection?.dispose();
       arcadeMirror?.dispose();filmHall?.dispose();arcade?.dispose();
@@ -1162,6 +1164,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     doorReflection=vestibuleReflection(T,renderer,scene,interior.corridorDoor,compact);
     floorReflection=createFloorReflection(T,renderer,scene,interior.reflectionFloor,invalidate);
     grounds = buildMuseumGrounds(T,scene,{renderer,halfWidth:plan.halfWidth,halfDepth:plan.halfDepth,panorama:interior.panorama,invalidate,daylight});
+    releaseBake=applyPavilionBake(T,scene,invalidate);
     floorTargets=[interior.reflectionFloor,...grounds.floors];
     stairSigns=["stairs-up","stairs-down","lower-down","lower-up","lower-upper","lower-return","lower-foyer"]
       .map(name=>scene.getObjectByName(name)).filter(Boolean);

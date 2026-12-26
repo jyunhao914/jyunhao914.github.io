@@ -1,3 +1,4 @@
+import {animalFinish} from "./fauna-finish.js?v=blend135";
 const {PI,sin,cos,tan,min,max,abs,atan2,hypot}=Math;
 const tau=2*PI,cx=1.6,cz=14.86,step=PI/3;
 
@@ -100,7 +101,7 @@ function dovecote(T,materials,textures){
 // rotate below them, and the toes tuck up against the belly in flight.
 function birdShape(T,kind){
   const brown=kind==="sparrow",raptor=kind==="eagle";
-  const colors=[],positions=[],indices=[],change=Array.from({length:5},()=>[]);
+  const colors=[],positions=[],uv=[],indices=[],change=Array.from({length:5},()=>[]);
   const dark=raptor?0x30251d:brown?0x3c291f:0x303641;
   const breast=raptor?0x744c2e:brown?0xd9bc99:0xb1b5bf;
   const head=raptor?0xb58b56:brown?0x8e5130:0x525764;
@@ -111,6 +112,10 @@ function birdShape(T,kind){
     const id=positions.length/3;
     positions.push(x,y,z);paint.set(c).multiplyScalar(shade);colors.push(paint.r,paint.g,paint.b);
     const v=open||[x,y,z],leg=part==="leg";
+    // Keep the feather field attached as the folded primaries spread.
+    if(part==="wing"||part==="tail")uv.push((v[0]+v[2]*.34)*3,v[2]*3.9);
+    else if(part==="chest"||part==="neck")uv.push(x*5,(z+y*.58)*3.65);
+    else uv.push(0,0);
     const lift=leg?max(0,1-y/.092):0;
     change[0].push(v[0]-x,v[1]-y+.066*lift,v[2]-z-.082*lift);
     const span=open?max(0,abs(v[0])-.037):0;
@@ -201,13 +206,14 @@ function birdShape(T,kind){
   }
   const g=new T.BufferGeometry();
   g.setAttribute("position",new T.Float32BufferAttribute(positions,3));
+  g.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
   g.setAttribute("color",new T.Float32BufferAttribute(colors,3));g.setIndex(indices);
   g.computeVertexNormals();g.morphTargetsRelative=true;
   g.morphAttributes.position=change.map(a=>new T.Float32BufferAttribute(a,3));
   return g;
 }
 
-export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight,lightField}){
+export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight,lightField,invalidate}){
   const V=(...v)=>new T.Vector3(...v);
   const {smoothstep,clamp}=T.MathUtils;
   const group=new T.Group();group.name="garden-flock";root.add(group);
@@ -216,10 +222,12 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
   if(barrier)barrier(cx,cz,.69,.69,2.91);
   else barriers?.push({x:cx,z:cz,width:.69,depth:.69,height:2.91});
   const shapes=new Map(),coats=new Map();
+  const finish=animalFinish(T,textures,invalidate);
   function bird(kind,tone,scale){
     if(!shapes.has(kind))shapes.set(kind,birdShape(T,kind));
     if(!coats.has(tone)){
       const m=new T.MeshStandardMaterial({color:tone,vertexColors:true,roughness:.84,side:T.DoubleSide});
+      finish?.surface(m,"down",.017);
       materials.push(m);coats.set(tone,m);lightField?.receive(m,false);
     }
     const mesh=new T.Mesh(shapes.get(kind),coats.get(tone));

@@ -1,0 +1,209 @@
+"""Editable snapshots. blender -b -P tools/blender/campus.py -- survey_dir Campus.blend"""
+from pathlib import Path
+import bpy, sys, json, math
+import numpy as np
+from mathutils import Matrix, Vector
+sys.path.insert(0, str(Path(__file__).parent))
+sys.dont_write_bytecode=True
+from survey_io import Survey
+
+root, target = [Path(s).resolve() for s in sys.argv[sys.argv.index('--')+1:]]
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.context.preferences.filepaths.save_version=0
+initial=bpy.context.scene
+up=Matrix.Rotation(math.pi/2,4,'X')
+def world(a):
+    return up @ Matrix(np.asarray(a).reshape(4,4).T.tolist())
+
+def mesh_for(node,record):
+    mesh=bpy.data.meshes.new(node['name'].split('/')[-1] or '結構')
+    p=record.array(node,'pos')
+    f=record.faces(node)
+    assert f.min()>=0 and f.max()<len(p)
+    mesh.vertices.add(len(p))
+    mesh.vertices.foreach_set('co',p.ravel())
+    mesh.loops.add(f.size)
+    mesh.loops.foreach_set('vertex_index',f.ravel())
+    mesh.polygons.add(len(f))
+    mesh.polygons.foreach_set('loop_start',np.arange(0,f.size,3,dtype=np.int32))
+    mesh.update(calc_edges=True)
+    uv=record.array(node,'uv')
+    if uv is not None:
+        layer=mesh.uv_layers.new(name="UVMap",do_init=False)
+        layer.uv.foreach_set("vector",uv[f.ravel(),:2].ravel())
+    color=record.array(node,'color')
+    if color is not None:
+        rgba=np.ones((len(p),4),dtype=np.float32)
+        rgba[:,:color.shape[1]]=color
+        attr=mesh.color_attributes.new(name='Tint',type='FLOAT_COLOR',domain='POINT')
+        attr.data.foreach_set("color",rgba.ravel())
+    normal=record.array(node,'normal')
+    if normal is not None:
+        mesh.polygons.foreach_set('use_smooth',np.ones(len(f),dtype=np.bool_))
+    return mesh
+
+def surface(a,record,has_color):
+    mat=bpy.data.materials.new(a['name'] or '陶土')
+    mat.use_nodes=True
+    nodes=mat.node_tree.nodes
+    link=mat.node_tree.links.new
+    bs=nodes.get('Principled BSDF')
+    rgba=[*a['color'],1]
+    # Distant hill colours came from a procedural shader in the visitor app.
+    if a['name']=='woodland-foothills':rgba=[.12,.175,.14,1.]
+    mat.diffuse_color=rgba
+    bs.inputs['Base Color'].default_value=rgba
+    bs.inputs['Roughness'].default_value=a.get('rough',.74)
+    bs.inputs['Metallic'].default_value=a.get('metal',0)
+    bs.inputs['Alpha'].default_value=a.get('alpha',1)
+    if 'emission' in a and max(a['emission'])>0:
+        bs.inputs['Emission Color'].default_value=[*a['emission'],1]
+        bs.inputs['Emission Strength'].default_value=1
+    def new(kind,x,y):
+        n=nodes.new(kind)
+        n.location=(x,y)
+        return n
+    src=None
+    if a.get('file'):
+        tex=new('ShaderNodeTexImage',-905,174)
+        img=bpy.data.images.load(str(record.root/a['file']),check_existing=True)
+        if a['name']=='woodland-canopy':
+            img.colorspace_settings.name='Non-Color'
+        if not img.packed_file:
+            img.pack()
+        tex.image=img
+        nodes.active=tex
+        src=tex.outputs['Color']
+        u,v=a.get('repeat',[1,1])
+        if u!=1 or v!=1:
+            uv=new('ShaderNodeTexCoord',-1460,170)
+            mapping=new('ShaderNodeVectorMath',-1205,170)
+            mapping.operation='MULTIPLY'
+            mapping.inputs[1].default_value=(u,v,1)
+            link(uv.outputs['UV'],mapping.inputs[0])
+            link(mapping.outputs[0],tex.inputs[0])
+        alpha=new('ShaderNodeMath',-535,-225)
+        threshold=a.get('cutout',0)
+        alpha.operation='GREATER_THAN' if threshold else 'MULTIPLY'
+        alpha.inputs[1].default_value=threshold or a.get('alpha',1)
+        link(tex.outputs['Alpha'],alpha.inputs[0])
+        link(alpha.outputs[0],bs.inputs['Alpha'])
+    def multiply(x,src,other=None):
+        n=new('ShaderNodeMixRGB',x,240)
+        n.blend_type='MULTIPLY'
+        n.inputs[0].default_value=1.
+        link(src,n.inputs[1])
+        if other is None:n.inputs[2].default_value=rgba
+        else:link(other,n.inputs[2])
+        return n.outputs[0]
+    if a.get('vertex') and has_color:
+        attr=new('ShaderNodeVertexColor',-905,441)
+        attr.layer_name='Tint'
+        src=multiply(-584,src,attr.outputs[0]) if src else attr.outputs[0]
+    if src:
+        pigment=multiply(-344,src)
+        link(pigment,bs.inputs['Base Color'])
+        if a['name']=='woodland-canopy':
+            # Represent the wrap light of thin backlit leaflets.
+            link(pigment,bs.inputs['Emission Color'])
+            bs.inputs['Emission Strength'].default_value=.46
+            bs.inputs['Specular IOR Level'].default_value=.07
+    return mat
+
+def build(folder,title,scene):
+    print('Processing',folder,flush=True)
+    record=Survey(root/folder)
+    scene.name=title
+    scene.unit_settings.system='METRIC'
+    scene.unit_settings.length_unit='METERS'
+    scene.render.engine='CYCLES'
+    scene.cycles.samples=28
+    scene.cycles.use_denoising=True
+    scene.cycles.transparent_max_bounces=20
+    scene.render.resolution_x=1260
+    scene.render.resolution_y=772
+    scene.world=bpy.data.worlds.new(title+'・環境')
+    scene.world.color=(.63,.77,.93) if scene==initial else (.34,.43,.52)
+    groups={}
+    def place(obj,group):
+        if group not in groups:
+            c=bpy.data.collections.new(group)
+            scene.collection.children.link(c)
+            groups[group]=c
+        groups[group].objects.link(obj)
+    def light(name,kind,energy,location,direction,size,color):
+        data=bpy.data.lights.new(name,kind)
+        data.color=color
+        data.energy=energy
+        if kind=='AREA':data.size=size
+        if kind=='SUN':data.angle=size
+        obj=bpy.data.objects.new(name,data)
+        place(obj,'光源')
+        obj.location=location
+        obj.rotation_euler=Vector(direction).to_track_quat('-Z','Y').to_euler()
+    light('午後陽光','SUN',3.8 if scene==initial else 1.1,(0,0,16),(-.55,.72,-1),.08,(1,.91,.75))
+    if scene==initial:
+        light('大廳天光','AREA',690,(0,.6,3.56),(0,0,-1),5,(1,.86,.69))
+    else:
+        for d in (-4,0,4):
+            light('展廳漫射光','AREA',152,(0,d,3.4),(0,0,-1),3.6,(1,.84,.68))
+    cache={}
+    meshes={}
+    for n in record.nodes:
+        if not n['instances']:continue
+        key=(n['mesh'],n['mat'])
+        name=n['name'].split('/')[-1] or record.material(n)['name'] or '結構'
+        if key not in meshes:
+            mesh=mesh_for(n,record)
+            mk=(n['mat'],bool(mesh.color_attributes))
+            if mk not in cache:cache[mk]=surface(record.material(n),record,mk[1])
+            mesh.materials.append(cache[mk])
+            meshes[key]=mesh
+        path=n['name'].split('/')
+        group=path[0] if len(path)>1 else '建築與陳設'
+        if group=='museum-grounds':
+            group='園區・'+path[1] if len(path)>2 else '園區・景觀'
+        if name.startswith(('picture-','museum-label','artwork-')):group='作品與吊掛'
+        for instance in n['instances']:
+            obj=bpy.data.objects.new(name,meshes[key])
+            place(obj,group)
+            obj.matrix_world=world(instance)
+            if name.endswith('artwork-face'):
+                axis=obj.matrix_world.to_3x3().col[2].normalized()
+                aim=axis*1.25+Vector((0,0,1.16))
+                light('作品柔光','AREA',96,obj.matrix_world.translation+aim,-aim,.71,(1,.81,.61))
+    def camera(name,matrix,angle):
+        data=bpy.data.cameras.new(name)
+        data.sensor_fit='VERTICAL'
+        data.angle_y=math.radians(angle)
+        data.clip_start=.035
+        data.clip_end=950.
+        obj=bpy.data.objects.new(name,data)
+        place(obj,'鏡位')
+        obj.matrix_world=matrix
+        return obj
+    scene.camera=camera(title,world(record.camera),json.loads((record.root/'scene.json').read_text())['fov'])
+    if scene==initial:
+        vista=Matrix.Translation((22,-38,31)) @ Vector((-22,47,-30)).to_track_quat('-Z','Y').to_matrix().to_4x4()
+        scene.camera=camera('綠廊與前庭',vista,44)
+        camera('入口前庭',up@Matrix.Translation((0,1.6,14)),55)
+        camera('大廳入口',up@Matrix.Translation((0,1.6,3)),61)
+    print(title,len(scene.objects),len(meshes),len(cache),flush=True)
+
+for i,(folder,name) in enumerate([('campus','01 園區與大廳'),('calligraphy','02 書法展廳'),('permanent','03 光的形跡')]):
+    build(folder,name,initial if not i else bpy.data.scenes.new(name))
+for screen in bpy.data.screens:
+    for area in screen.areas:
+        if area.type!='VIEW_3D':continue
+        space=area.spaces.active
+        space.overlay.show_overlays=False
+        space.shading.color_type='TEXTURE'
+        space.clip_end=1000
+        view=space.region_3d
+        view.view_perspective='CAMERA'
+        view.view_camera_zoom=9
+        view.view_distance=59
+        view.view_rotation=initial.camera.matrix_world.to_quaternion()
+        view.view_location=(0,10,0)
+target.parent.mkdir(exist_ok=True,parents=True)
+bpy.ops.wm.save_as_mainfile(filepath=str(target),compress=True,relative_remap=True)

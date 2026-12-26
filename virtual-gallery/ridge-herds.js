@@ -1,6 +1,6 @@
-import {makeBrachiosaurus} from "./brachiosaurus.js?v=herds133";
-import {ridgeBiped} from "./ridge-bipeds.js?v=herds133";
-import {armoredHerbivore} from "./armored-herbivores.js?v=herds133";
+import {makeBrachiosaurus} from "./brachiosaurus.js?v=blend135";
+import {ridgeBiped} from "./ridge-bipeds.js?v=blend135";
+import {armoredHerbivore} from "./armored-herbivores.js?v=blend135";
 import {ridge,herd} from "./ridge-habitat.js?v=herds133";
 
 const {abs,sin,cos,atan2,hypot,min,max,exp,sqrt,PI}=Math;

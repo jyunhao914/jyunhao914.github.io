@@ -1,3 +1,4 @@
+import {animalFinish} from "./fauna-finish.js?v=blend135";
 // Sika deer, in metres. The coat map follows each flank from the white
 // rump to the shoulder. Keep stationary hoof tips on the meadow plane.
 const {sin,cos,PI,max,min,hypot,atan2,abs}=Math,tau=2*PI;
@@ -18,7 +19,9 @@ function coat(T,textures){
       const d=((x-u)**2+(.42*(y-v))**2)/(r*r);
       fill=max(fill,min(1,1.51-d));
     }
-    const grain=.88+.12*rand();
+    const grain=(.88+.12*rand())*(.89+.11*sin(y*PI)+.055*sin(42*y+.9*sin(x*12)));
+    // Pale ventral surface and irregular saddle transition.
+    fill=max(fill,.9*T.MathUtils.smoothstep(.31+.042*sin(7*x)-y,.02,.3));
     bytes.set([grain*(186+69*fill),grain*(103+132*fill),grain*(52+159*fill),255],i*4);
   }
   const map=new T.DataTexture(bytes,w,h);textures.push(map);
@@ -29,7 +32,7 @@ function coat(T,textures){
 
 function sika(T,stag,fur,hide){
   const V=(...a)=>new T.Vector3(...a),c=new T.Color();
-  const chestnut=stag?0x955035:0xbb7140,pale=0xe1c5a0,deep=0x58382c;
+  const chestnut=stag?0x9f603d:0xc58251,pale=0xe1c5a0,deep=0x674031;
   const animal=new T.Group();
   animal.name=stag?"sika-stag":"sika-doe";
   let positions=[],colors=[],uv=[],index=[];
@@ -57,11 +60,11 @@ function sika(T,stag,fur,hide){
   }
   function oval(x,y,z,w,h,d,tint){
     const rows=[];
-    for(let j=0;j<7;j++){
-      const a=j*PI/6;
+    for(let j=0;j<6;j++){
+      const a=j*PI/5;
       rows.push([x-w*cos(a),y,z,h*sin(a),d*sin(a)]);
     }
-    loft(rows,tint,10);
+    loft(rows,tint,8);
   }
   function finish(parent,name,mat=hide){
     const g=new T.BufferGeometry();
@@ -75,7 +78,7 @@ function sika(T,stag,fur,hide){
   loft([[-.63,.754,0,.002],[-.594,.766,0,.12,.114],[-.532,.779,0,.176,.157],[-.413,.761,0,.203,.189],
     [-.249,.737,0,.199,.177],[-.12,.719,0,.211,.198],[.017,.703,0,.231,.214],[.168,.711,0,.24,.208],
     [.327,.737,0,.235,.186],[.432,.722,0,.207,.151],[.536,.738,0,.137,.108],[.576,.779,0,0]],
-    (u,v,j)=>u>.93?0x816155:u<-.64?0xffe7d5:j<2?0xc6bbaa:stag?0xe3d4cd:0xffffff,24,V(1,0,0));
+    (u,v,j)=>u>.93?0x90705e:u<-.64?0xffe7d5:j<2?0xc6bbaa:stag?0xe3d4cd:0xffffff,24,V(1,0,0));
   finish(body,"flank",fur);
   oval(-.572,.788,0,.075,.121,.112,0xf2e3c9);
   loft([[-.566,.889,0,.034],[-.642,.855,0,.054],[-.688,.78,0,.041],[-.69,.748,0,0]],deep);
@@ -116,13 +119,27 @@ function sika(T,stag,fur,hide){
   loft([[-.097,0,0,0],[-.061,.003,0,.075,.076],[.004,.013,0,.105,.084],
     [.064,0,0,.093,.083],[.124,-.022,0,.067,.057],[.205,-.058,0,.049,.046],[.256,-.073,0,.042,.042],[.284,-.08,0,0]],
     (u,v,j)=>u<-.44?pale:j>5?0x5b382a:chestnut,16,V(1,0,0));
-  oval(.253,-.068,0,.03,.027,.041,0x28211f);
+  oval(.257,-.069,0,.035,.026,.044,0x342b29);
+  oval(.20,-.095,0,.064,.017,.035,0xebd7b8);
+  for(const s of [-1,1]){
+    // Split upper lip, muzzle, tear duct, nostrils and reflected skylight.
+    oval(.278,-.061,s*.029,.012,.007,.008,0x110e0d);
+    oval(.274,-.053,s*.017,.007,.004,.008,0x897463);
+    loft([[.166,-.079,.042*s,.0004],[.20,-.088,.041*s,.0025],
+      [.242,-.09,.038*s,.002],[.272,-.089,.023*s,.0001]],0x503e32,7);
+    oval(.11,.012,s*.066,.018,.008,.008,0x4b3325);
+  }
   for(const s of [-1,1]){
     oval(.076,.025,s*.069,.034,.025,.015,pale);
-    oval(.082,.025,s*.077,.022,.018,.012,0x261b17);
-    oval(.092,.03,s*.086,.004,.004,.003,0xeadbcd);
+    oval(.079,.027,s*.074,.026,.019,.014,0x503225);
+    oval(.082,.025,s*.077,.021,.015,.013,0x201919);
+    oval(.083,.025,s*.086,.016,.007,.005,0x100e0c);
+    oval(.09,.031,s*.09,.0045,.004,.0036,0xf1efe8);
+    oval(.083,.032,s*.091,.002,.002,.002,0xcfd7de);
     loft([[-.03,.059,s*.056,.011],[-.072,.101,s*.106,.04,.024],[-.122,.141,s*.145,.039,.022],
       [-.162,.178,s*.171,.021,.01],[-.182,.19,s*.182,0]],(u,v)=>u<-.35?pale:deep,12);
+    loft([[-.029,.082,s*.073,.003],[-.049,.109,s*.103,.023,.014],[-.095,.149,s*.142,.029,.016],
+      [-.154,.177,s*.17,.009,.005],[-.174,.187,s*.178,0]],(u,v)=>v<-.52?0x87533d:0xd9b595,12);
     if(!stag)continue;
     const tine=rows=>loft(rows.map(([x,y,z,r])=>[x,y,s*z,r]),(u,v,j)=>j>2?0xe5cf9e:0x916a44,8);
     tine([[0,.067,.04,.031],[.017,.179,.088,.025],[-.061,.285,.163,.019],[-.168,.383,.197,.014],[-.196,.54,.162,0]]);
@@ -147,16 +164,19 @@ function sika(T,stag,fur,hide){
   return {animal,pose};
 }
 
-export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightField}){
+export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightField,invalidate}){
   const group=new T.Group();group.name="garden-deer";root.add(group);
   const fur=new T.MeshStandardMaterial({vertexColors:true,map:coat(T,textures),roughness:.96});
   const hide=new T.MeshStandardMaterial({vertexColors:true,roughness:.91});
   materials.push(fur,hide);lightField?.receive(fur,false);lightField?.receive(hide,false);
+  const finish=animalFinish(T,textures,invalidate);
+  finish?.surface(fur,"flank",.042);
   const herd=[];
   const {clamp,smoothstep}=T.MathUtils;
   function add(x,z,size,angle,stag=false){
     const {animal,pose}=sika(T,stag,fur,hide);
     group.add(animal);
+    finish?.sculpt(animal);
     const p=animal.position;
     p.set(x,ground(x,z),z);
     animal.scale.setScalar(size);

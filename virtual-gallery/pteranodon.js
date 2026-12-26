@@ -27,7 +27,9 @@ export function makePteranodon(T,materials){
     geometry.setAttribute("color",new T.Float32BufferAttribute(rgb,3));
     geometry.setIndex(index);
     geometry.computeVertexNormals();
-    const mesh=new T.Mesh(geometry,material);
+    const surface=name==="pteranodon-wings"?material.clone():material;
+    if(surface!==material){surface.name="patagium";surface.defines.HAS_PATAGIUM=1;materials.push(surface);}
+    const mesh=new T.Mesh(geometry,surface);
     mesh.name=name;
     mesh.raycast=()=>{};
     mesh.userData.decorative=true;
@@ -121,7 +123,7 @@ export function makePteranodon(T,materials){
     [3.57,-.363,-.775,.018,.009],[3.81,-.589,-.827,-.024,.007],
     [3.943,-.761,-.849,-.058,.005],[4,-.862,-.864,-.08,.001]
   ];
-  const chord=[0,.04,.115,.239,.38,.55,.70,.827,.918,.974,1];
+  const chord=[0,.04,.085,.115,.178,.239,.315,.38,.46,.55,.637,.70,.772,.827,.87,.918,.952,.974,1];
   const ranges=[];
   for(const side of [-1,1]){
     let previous;
@@ -129,13 +131,14 @@ export function makePteranodon(T,materials){
       const start=xyz.length/3,span=z/4;
       for(const [k,u] of chord.entries()){
         const arch=(front-back)*(.101*sin(PI*u)+.022*sin(2*PI*u));
-        const fold=.009*cos(11*j+3*u)*sin(PI*u)*(1-span);
+        const fold=(.012*cos(9*j+3*u)+.007*sin(7*j-2*u))*sin(PI*u)*(1-span);
+        const scallop=.015*(1-span)*sin(3.7*j)*u**4;
         const ankle=T.MathUtils.smoothstep(-front-(back-front)*u,.48,.91)*(1-T.MathUtils.smoothstep(z,.45,.69));
         const veins=.91+.14*cos(2.63*j+u)+.11*sin(6*u+j*.93);
         const edge=span>.78+.072*sin(u*5);
         const saddle=span>.61+.05*sin(u*7)&&span<.74+.044*sin(u*7);
         const col=edge?0x493128:k<2||u>.963?0x674232:u>.85?0x87522f:saddle?0xc99563:0xb07448;
-        const a=point(front+(back-front)*u,y+arch+fold-.04*u*(1-span)-.123*ankle,z*side,col,veins*(.76+.31*span));
+        const a=point(front+(back-front)*u+scallop,y+arch+fold-.04*u*(1-span)-.123*ankle,z*side,col,veins*(.76+.31*span));
         if(j&&k)panel(previous+k-1,previous+k,a-1,a,side<0);
       }
       for(let i=0;i<8;i++){
@@ -161,6 +164,7 @@ export function makePteranodon(T,materials){
   }
   const geometry=build("pteranodon-wings");
   const pos=geometry.attributes.position,rest=pos.array.slice();
+  geometry.setAttribute("wingRest",new T.BufferAttribute(rest,3));
   pos.setUsage(T.DynamicDrawUsage);
   geometry.boundingSphere=new T.Sphere(new T.Vector3(),4.65);
   function pose(t,effort=0){

@@ -1,0 +1,92 @@
+// R / G are baked tangent slopes, B is local pigment + cavity shade.
+// Project in bind space so a turning body or flapping wing carries the relief.
+export function dinoRelief(T,surfaces,textures,invalidate){
+  const neutral=new T.DataTexture(new Uint8Array([128,128,186,255]),1,1);
+  neutral.needsUpdate=true;
+  textures.push(neutral);
+  let disposed=false,started=false;
+  neutral.addEventListener("dispose",()=>{disposed=true;});
+  const maps={hide:{value:neutral},membrane:{value:neutral},plumage:{value:neutral}};
+  const url=name=>new URL("./materials/dino-"+name+"?v=blend135",import.meta.url);
+  function load(){
+    if(started||disposed)return;
+    started=true;
+    const loader=new T.TextureLoader();
+    for(const kind of Object.keys(maps)){
+      const texture=loader.load(url(kind+".webp").href,t=>{
+        if(disposed)return;
+        maps[kind].value=t;
+        invalidate?.();
+      },undefined,()=>{}); // Offline: retain the animal's base pigmentation.
+      texture.wrapS=texture.wrapT=T.RepeatWrapping;
+      textures.push(texture);
+    }
+    const tier=globalThis.matchMedia?.("(pointer:coarse)").matches?"lite":"full";
+    fetch(url("occlusion-"+tier+".bin")).then(r=>r.ok?r.arrayBuffer():null).then(buffer=>{
+      if(disposed||!buffer)return;
+      const n=new DataView(buffer).getUint32(0,true);
+      const index=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,4,n)));
+      const ao=new Uint8Array(buffer,4+n);
+      for(const [geometry,name] of surfaces){
+        const colors=geometry.attributes.color;
+        const [offset,count]=index[name]||[];
+        if(!colors||colors.count!==count||offset+count>ao.length)continue;
+        for(let i=0;i<count;i++){
+          const light=ao[offset+i]/255;
+          colors.setXYZ(i,light*colors.getX(i),light*colors.getY(i),light*colors.getZ(i));
+        }
+        colors.needsUpdate=true;
+      }
+      invalidate?.();
+    }).catch(()=>{}); // Bakes are optional and never block movement or sound.
+  }
+  function apply(shader,species,wing){
+    const feather=species==="deinonychus";
+    shader.uniforms.dinoMap=wing?maps.membrane:feather?maps.plumage:maps.hide;
+    shader.uniforms.dinoScale={value:feather?2.1:wing?.8:species==="brachiosaurus"?.69:1.17};
+    shader.uniforms.dinoWing={value:wing?1:0};
+    const varyings="varying vec3 dinoRest,dinoBlend;\n";
+    shader.vertexShader=varyings+`
+      #ifdef HAS_PATAGIUM
+        attribute vec3 wingRest;
+      #endif
+    `+shader.vertexShader.replace("#include <begin_vertex>",`
+      #include <begin_vertex>
+      #ifdef HAS_PATAGIUM
+        dinoRest=wingRest;
+      #else
+        dinoRest=position;
+      #endif
+      vec3 weights=normal*normal;
+      dinoBlend=weights*weights;
+    `);
+    shader.fragmentShader=varyings+`
+      uniform sampler2D dinoMap;
+      uniform float dinoScale,dinoWing;
+    `+shader.fragmentShader.replace("#include <normal_fragment_maps>",`
+      #include <normal_fragment_maps>
+      vec3 blendD=dinoBlend/max(.0001,dot(dinoBlend,vec3(1.)));
+      vec3 posD=dinoRest*dinoScale;
+      vec3 sX=texture2D(dinoMap,posD.zy).rgb;
+      vec3 sY=texture2D(dinoMap,posD.xz).rgb;
+      vec3 sZ=texture2D(dinoMap,posD.xy).rgb;
+      float cavityD=dot(vec3(sX.b,sY.b,sZ.b),blendD);
+      diffuseColor.rgb*=clamp(.88+1.44*(cavityD-.70),.29,1.25);
+      roughnessFactor=clamp(roughnessFactor-.115+.34*(.70-cavityD),.5,.96);
+      // Pull the bind-space slope through the live pose's screen derivatives.
+      vec3 slopeD=blendD.x*vec3(0.,sX.g-.5,sX.r-.5)
+                 +blendD.y*vec3(sY.r-.5,0.,sY.g-.5)
+                 +blendD.z*vec3(sZ.r-.5,sZ.g-.5,0.);
+      vec3 dxD=dFdx(-vViewPosition),dyD=dFdy(-vViewPosition);
+      vec3 duD=cross(dyD,normal),dvD=cross(normal,dxD);
+      float detD=dot(dxD,duD);
+      vec3 nD=duD*dot(dFdx(dinoRest),slopeD)+dvD*dot(dFdy(dinoRest),slopeD);
+      normal=normalize(normal+1.68*sign(detD)*nD/max(abs(detD),1e-9));
+    `).replace("#include <lights_fragment_end>",`
+      #include <lights_fragment_end>
+      reflectedLight.indirectDiffuse+=dinoWing*gardenAmbient*diffuseColor.rgb*
+        vec3(.38,.18,.09)*(1.-.7*abs(dot(normal,normalize(vViewPosition))));
+    `);
+  }
+  return {load,apply};
+}

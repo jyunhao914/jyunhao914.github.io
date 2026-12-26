@@ -1,4 +1,4 @@
-import {glasshousePlants} from "./garden-tropics.js?v=herds133";
+import {glasshousePlants} from "./garden-tropics.js?v=blend135";
 import {flowerBed} from "./garden-blossom.js?v=herds133";
 import {gardenShader} from "./garden-lighting.js?v=garden84";
 

@@ -1,3 +1,4 @@
+import {paintFlora} from "./flora-atlas.js?v=blend135";
 import {districtPath,lakeRadius} from "./garden-districts.js?v=herds133";
 // The cut lawn, wooded banks and stream bed share one surface. Vary the
 // undergrowth at plot, patch and blade scales to avoid repeating sod squares.
@@ -129,11 +130,11 @@ function grassMaterial(T,atlas,daylight,parkShadows,canopy,reach){
         float sway=sin(dot(parkWind.xy,base.xz)*1.65-parkWind.w*2.63);
         vec2 breeze=(.056+.112*sway)*parkWind.xy*parkWind.z;
         float blade=position.y;
-        float scale=clump.w*factor*mix(.69,.92,smoothstep(2.1,5.85,distance(cameraPosition,centre)));
+        float scale=clump.w*factor*mix(.56,.83,smoothstep(2.1,5.85,distance(cameraPosition,centre)));
         vec2 tip=scale*(blade*breeze+vec2(-axis.y,axis.x)*
           (straw.z*position.z+blade*(straw.z*.63+position.x*.55)));
         vec3 transformed=base;
-        transformed.xz+=axis*(position.x*scale*2.85)+tip;
+        transformed.xz+=axis*(position.x*scale*2.34)+tip;
         transformed.y+=blade*scale-.005;
         vec3 field=texture2D(parkShadows,.5+(base.xz+vec2(0.,19.))/128.).rgb;
         vec2 sun=base.xz+gardenRay.xz/max(.15,gardenRay.y)*6.8;
@@ -144,11 +145,11 @@ function grassMaterial(T,atlas,daylight,parkShadows,canopy,reach){
         float sheen=.26*max(.0,dot(gardenRay.xz,axis))*gardenSunPower;
         green+=vec3(.12,.065,.015)*smoothstep(.83,.99,fract(straw.x*9.2))*blade;
         bladeTint=mix(green,green*gardenLeaf/max(.025,dot(gardenLeaf,vec3(.21,.72,.07))),.26)
-          *mix(.59,1.74+sheen,blade)*(.85+.31*fract(straw.x*4.2));
+          *mix(.72,1.87+sheen,blade)*(.85+.31*fract(straw.x*4.2));
       `);
     s.fragmentShader="varying vec3 bladeTint,plotShade;uniform vec4 gardenWeather;uniform float gardenNight;\n"+s.fragmentShader
       .replace("#include <map_fragment>",`#include <map_fragment>
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.75),.43)*mix(bladeTint,vec3(.6,.62,.55),gardenWeather.z*.8);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.82),.35)*mix(bladeTint,vec3(.6,.62,.55),gardenWeather.z*.8);
       `)
       .replace("#include <normal_fragment_maps>",`
         normal=normalize(mat3(viewMatrix)*vec3(.06,1.,.04));
@@ -322,10 +323,11 @@ function nearTurf(T,daylight,lightField,phone,materials){
 }
 
 
-export function meadow(T,root,{materials,textures,daylight,parkShadows,canopy,pathCenter,pathWidth,barriers,turf,slabs,lightField}){
+export function meadow(T,root,{materials,textures,daylight,parkShadows,canopy,pathCenter,pathWidth,barriers,turf,slabs,lightField,invalidate}){
   const phone=matchMedia("(pointer:coarse)").matches;
   const size=phone?5:6,reach=size*2,density=phone?7:10,rows=size*density;
   const atlas=bladeMap(T),m=grassMaterial(T,atlas,daylight,parkShadows,canopy,reach);
+  paintFlora(atlas,"grass",invalidate);
   materials.push(m);textures.push(atlas);
   // Grass plots are instantiated lazily when the eye is near the lawn.
   lightField?.receive(m);

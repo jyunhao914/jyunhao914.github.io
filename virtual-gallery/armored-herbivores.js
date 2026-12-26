@@ -13,28 +13,8 @@ export function armoredHerbivore(T,materials,kind){
   const skin=new T.MeshStandardMaterial({vertexColors:true,roughness:.89});
   materials.push(skin);
 
-  // Subtle, irregular grains across the larger pigment fields. The map
-  // is built once during construction, then sampled by all four batches.
-  const N=128,pixels=new Uint8Array(N*N*4);
-  let seed=41017;
+  let seed=743722645;
   const rand=()=>(seed=seed*16807%2147483647)/2147483647;
-  const knots=Array.from({length:256},()=>[.16+.68*rand(),.14+.72*rand(),.83+rand()*.17]);
-  for(let i=0;i<N*N;i++){
-    const x=(i%N)/8,y=Math.floor(i/N)/8;
-    let a=6,b=6,t=1;
-    for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++){
-      const X=Math.floor(x)+u,Y=Math.floor(y)+v,k=knots[16*(Y&15)+(X&15)];
-      const d=(x-X-k[0])**2+(y-Y-k[1])**2;
-      if(d<a){b=a;a=d;t=k[2];}else b=min(b,d);
-    }
-    const l=255*t*(.7+.3*ease((b-a)*5));
-    pixels.set([l,l,l,255],4*i);
-  }
-  const tex=new T.DataTexture(pixels,N,N);
-  tex.wrapS=tex.wrapT=T.RepeatWrapping;
-  tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;
-  tex.generateMipmaps=true;tex.needsUpdate=true;skin.map=tex;
-  skin.addEventListener("dispose",()=>tex.dispose());
   const hide=C(tri?0x66675c:steg?0x747846:0x75604b);
   const shade=C(tri?0x3d4543:steg?0x373e32:0x493d36),sand=C(tri?0xc49d71:steg?0xd1b884:0xb09369);
   function pigment(x,y,z,u,v,t){
@@ -164,7 +144,7 @@ export function armoredHerbivore(T,materials,kind){
     feet.push({first,end:limbs.count,footX,z,ax,ay,bx,by,cx,cy,upper,lower,
       sign:fore?-1:1,offset:fore?(side>0?.75:.25):(side>0?0:.5)});
   }
-  const horn=(x,y,z,u,v,t)=>C(0x615340).lerp(C(0xe7cd98),ease(t*1.81))
+  const horn=(x,y,z,u,v,t)=>C(0x615340).lerp(C(0xd3b47e),ease(t*1.81))
     .lerp(C(0x755739),ease((t-.828)*5.5)).multiplyScalar(.876+.111*v+.058*cos(36*t));
   function spike(batch,x,y,z,dx,dy,dz,r,paint=horn){
     batch.loft([[x-.26*dx,y-.26*dy,z-.26*dz,0,0],[x,y,z,r,r],[x+.37*dx,y+.342*dy,z+.36*dz,.747*r,.78*r],
@@ -196,8 +176,8 @@ export function armoredHerbivore(T,materials,kind){
       const a=Math.atan2(z,y+.36),rib=cos(22*a+.43*sin(4*y));
       const edge=max(abs(v),1.32*t-.21);
       const ring=hypot((abs(z)-.51)*3.4,(y-.964)*3.13);
-      return C(0x504b38).lerp(C(0xac5b38),ease((y-.08)*1.31)*(.92+.08*rib))
-        .lerp(C(0xc69b58),.89*ease((1.08-ring)*4.24))
+      return C(0x504b38).lerp(C(0x92472e),ease((y-.08)*1.31)*(.92+.08*rib))
+        .lerp(C(0xb7925f),.89*ease((1.08-ring)*4.24))
         .lerp(C(0x5d382b),.74*ease((.71-ring)*5))
         .lerp(shade,ease((edge-.71)*6.45)).lerp(sand,ease((edge-.952)*26))
         .multiplyScalar(.9+.124*rib-.082*u+.052*sin(38*y+3*v));
@@ -239,17 +219,17 @@ export function armoredHerbivore(T,materials,kind){
     const heights=[.16,.224,.308,.401,.572,.831,1.082,1.269,1.337,1.375,1.263,1.084,.807,.604,.442,.324,.236];
     for(const [j,x] of stations.entries()){
       const [,y,h,w]=section(x),s=j%2?1:-1,H=heights[j];
-      const lean=x*.23-.114+.086*sin(j*2.34);
+      const lean=x*.23-.114+.113*sin(j*2.34);
       const base=y+h-.126,z=s*min(w*.343,.164);
       const plate=[[-.114,0],[0,.128], [.13,.205],[.376,.318],[.59,.355],[.764,.238],[.942,.068],[1,0]];
       body.loft(plate.map(([t,width])=>[
         x+H*(t*lean-.089*sin(PI*t)),base+H*t,z+s*H*t*.121,width*H,
-        H*(1-t)*(.079+.052*cos(t*PI))*ease((t+.114)*9)]),(X,Y,Z,u,v,t)=>{
+        H*(1-t)*(.092+.06*cos(t*PI))*ease((t+.114)*9)]),(X,Y,Z,u,v,t)=>{
           const scar=cos(u*(10+3*t)+.38*sin(13*t));
-          return shade.clone().lerp(C(0xa24e34),ease(t*2.2))
-            .lerp(C(0xd09553),.73*ease((abs(u)-.764)*4+.21)+.19*ease((t-.507)*2))
+          return shade.clone().lerp(C(0x814329),ease(t*2.2))
+            .lerp(C(0xa6794e),.73*ease((abs(u)-.764)*4+.21)+.19*ease((t-.507)*2))
             .multiplyScalar(.88+.09*scar+.08*sin(u*25+1.2*t)+.09*cos(j*1.84));
-        },14,12,1);
+        },20,16,1);
     }
     for(const s of [-1,1]){
       spike(body,-4.48,1.463,.053*s,-.431,.641,.842*s,.138);
@@ -273,12 +253,12 @@ export function armoredHerbivore(T,materials,kind){
     for(let j=0;j<12;j++){
       const x=-1.99+j*.336;
       for(let k=-4;k<=4;k++){
-        const X=x+(abs(k)%2)*.146,[,y,h,w]=section(X),a=k*.327;
+        const X=x+(abs(k)%2)*.146+.035*sin(3*j+1.6*k),[,y,h,w]=section(X),a=k*.327+.04*sin(j*2.6+k);
         const H=min(.246,h*.39)*(.8+rand()*.38);
         const z=sin(a)*w*.974,Y=y+h*cos(a)*.925;
         const profile=[[-.245,0],[-.095,.832],[.014,1],[.147,.71],[.218,0]];
-        body.loft(profile.map(([dx,amp])=>[X+dx,Y+.052*amp,z,.146*amp*(dx<0?1.27:.81),H*amp]),
-          (x,y,z,u,v,t)=>C(0x473c31).lerp(C(0xae905d),.44*ease((u+.12)*1.3)+.34*ease((u-.91)*12))
+        body.loft(profile.map(([dx,amp])=>[X+dx,Y+.072*amp*cos(a),z+.089*amp*sin(a),.158*amp*(dx<0?1.27:.81),H*amp]),
+          (x,y,z,u,v,t)=>C(0x473c31).lerp(C(0x94784c),.44*ease((u+.12)*1.3)+.34*ease((u-.91)*12))
             .multiplyScalar(.87+.15*sin(23*t+.18*k)+.12*cos(j*3+k)),5,8,1,"x");
       }
     }

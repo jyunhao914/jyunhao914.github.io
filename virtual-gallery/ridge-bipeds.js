@@ -8,41 +8,18 @@ export function ridgeBiped(T,materials,kind){
   const {sin,cos,abs,min,max,PI}=Math;
   const ease=(x,lo,hi)=>T.MathUtils.smoothstep(x,lo,hi);
   const color=hex=>new T.Color(hex);
-  const [flank,back,belly,accent]=(rex?[0x84654c,0x372e27,0xd2ac7c,0x884732]:
-    duck?[0x768564,0x343e38,0xd6bd85,0xcd7638]:
-    feather?[0x596364,0x192126,0xb5a98c,0x9e5034]:[0xa0774d,0x42362e,0xe1c394,0xb64d2c]).map(color);
+  const [flank,back,belly,accent]=(rex?[0x84654c,0x372e27,0xd2ac7c,0x774635]:
+    duck?[0x768564,0x343e38,0xd6bd85,0xad683d]:
+    feather?[0x596364,0x192126,0xb5a98c,0x9e5034]:[0xa0774d,0x42362e,0xe1c394,0x96412d]).map(color);
   const horn=color(0x3c352b),tip=color(0x231d18),mouth=color(0x50252a),ridge=color(0xe4ad56);
   const root=new T.Group();
   root.name=kind;
   root.userData.decorative=true;
 
-  // A small repeating, seam-wrapped relief map. Feathered animals instead
-  // use fine strokes along the rachis. It is owned by the single material.
-  let seed=65291;
+  let seed=4286002955;
   const rand=()=>{seed=Math.imul(seed,16807)>>>0;return seed/4294967296;};
-  const pixels=new Uint8Array(128*128*4),cells=[];
-  for(let i=0;i<256;i++)cells.push([rand()*.76+.12,rand()*.76+.12,rand()*.16+.84]);
-  for(let i=0;i<16384;i++){
-    const u=i%128,v=i>>7,x=u/8,y=v/8;
-    let val;
-    if(feather)val=.82+.1*cos(.24*x+4*v+.37*sin(.7*x))+.10*rand();
-    else{
-      let nearest=5,next=5,shade=1;
-      for(let a=(x|0)-1;a<=(x|0)+1;a++)for(let b=(y|0)-1;b<=(y|0)+1;b++){
-        const [dx,dy,g]=cells[(a&15)+16*(b&15)],d=(a+dx-x)**2+(b+dy-y)**2;
-        if(d<nearest){next=nearest;nearest=d;shade=g;}
-        else next=min(next,d);
-      }
-      val=shade*(.66+.34*ease(next-nearest,.01,.21))*(.955+.045*rand());
-    }
-    pixels.fill(Math.round(255*val),i*4,i*4+3);pixels[i*4+3]=255;
-  }
-  const map=new T.DataTexture(pixels,128,128);
-  map.generateMipmaps=true;map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;
-  map.wrapS=map.wrapT=T.RepeatWrapping;map.needsUpdate=true;
-  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.91,side:T.DoubleSide,map});
-  mat.addEventListener("dispose",()=>map.dispose());materials.push(mat);
-
+  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.91,side:T.DoubleSide});
+  materials.push(mat);
   // Independent influence arrays survive Group.clone(true). Keep the skin
   // and two hind legs in three meshes so the vertex shader only samples the
   // relevant targets, including when drawing their animated shadows.
@@ -138,7 +115,17 @@ export function ridgeBiped(T,materials,kind){
       last=row;
       for(let i=0;i<=n;i++){
         const theta=(i/n-.5)*2*PI,up=cos(theta),side=sin(theta);
-        const x=cx+(vertical?up*h:0),y=cy+(vertical?0:up*h),z=cz+side*w;
+        const x=cx+(vertical?up*h:0),y=cy+(vertical?0:up*h);
+        let z=cz+side*w;
+        if(region==="body"){
+          // Scapula, last ribs and the fold where the femur meets the flank.
+          const flank=(1-up*up)**2;
+          const ribs=.026*sin(x*18+2.6*y+.8*sin(4*y))*ease(x,.31,.72)*(1-ease(x,1.12,1.81));
+          const shoulder=.13*Math.exp(-((x-1.88+.38*(y-3.1))**2)*8);
+          const hip=.10*Math.exp(-((x+.23-.15*sin(y*2))**2)*6);
+          const throat=.033*sin(22*x+3*y+sin(y*8))*ease(x,1.87,2.7);
+          z+=side*w*flank*(ribs+shoulder+hip+throat);
+        }
         const rgb=typeof shade==="function"?shade(x,y,z,up,j/count):shade;
         const a=vertex(x,y,z,rgb,run*2.45,i/n*max(1,PI*(h+w)*2));
         if(i&&j)mesh.idx.push(a-n-2,a-n-1,a-1,a-1,a-n-1,a);
@@ -188,7 +175,20 @@ export function ridgeBiped(T,materials,kind){
     [2.78,3.372,.335,.263],[3.12,3.739,.351,.279],[3.619,3.812,.286,.207],
     [3.79,3.8,.009,.01]
   ];
-  profile(torso,paint,24);
+  loft(torso.map(([x,y,h,w])=>[x,y,0,h,w]),paint,28,false,7);
+  // Narrow, loosely overlapping feather vanes on the back and sides.
+  if(feather)for(const side of [-1,1]){
+    for(let j=3;j<10;j++){
+      const [x,y,h,w]=torso[j],[tx,ty,th,tw]=torso[j+1];
+      for(let k=0;k<5;k++)for(let row=0;row<3;row++){
+        const t=(k+.14*row)/5,a=.22+.54*row;
+        const X=x+(tx-x)*t,Y=y+(ty-y)*t+cos(a)*(h+t*(th-h))*.94;
+        const Z=(w+(tw-w)*t)*sin(a)*side*.92;
+        plume(X,Y,Z,X-.39-.15*sin(2.6*k+row),Y+.17-.104*row,Z+.18*side,
+          .103,k%4?flank:back,side);
+      }
+    }
+  }
   if(feather){
     for(const s of [-1,1])for(let i=0;i<38;i++){
       const x=-6.73+i*.124;
@@ -337,6 +337,18 @@ export function ridgeBiped(T,materials,kind){
     bead(eyeX+.022,eyeY+.002,eyeZ+.064*side,.036,.041,.014,tip);
     bead(eyeX+.041,eyeY+.016,eyeZ+.077*side,.009,.009,.006,belly,5);
     bead(eyeX+.024,eyeY+.087,z*.953,.182,.067,.078,crown);
+    if(rex){
+      // Orbital ridge and the arch of the jugal below the eye.
+      skull([[-.13,.25,.02,.013],[.03,.306,.09,.108],[.194,.31,.072,.102],
+        [.29,.276,.047,.073],[.46,.19,.027,.031],[.49,.139,.008,.009]],crown,10,z*.85);
+      skull([[-.151,-.013,.023,.012],[.11,.019,.097,.064],[.304,.021,.069,.044],
+        [.42,.065,.044,.039],[.576,.134,.016,.013]],flank,10,z*.88);
+      for(let j=0;j<14;j++){
+        const u=.11+.097*j;
+        bead(hx+u,hy-.098+.009*cos(5*j),side*(.447-.115*u),.047,.028,.021,
+          flank.clone().lerp(belly,.11+.04*cos(j)),6);
+      }
+    }
     if(rex)bead(hx+.29,hy+.487,z*.513,.231,.127,.127,accent);
     bead(hx+length*.848,hy+(duck?-.16:rex?.16:twin?.118:.04),z*(duck?.634:rex?.623:twin?.531:.68),.051,.029,.032,tip);
   }

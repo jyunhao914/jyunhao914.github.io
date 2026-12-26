@@ -12,31 +12,6 @@ export function makeBrachiosaurus(T,materials){
   const skin=new T.MeshStandardMaterial({vertexColors:true,roughness:.92});
   materials.push(skin);
 
-  // Small scales with irregular seams and occasional larger scutes.
-  // This tile is shared by the head, limbs and trunk.
-  const size=128,texels=new Uint8Array(size*size*4);
-  const cells=[];
-  let seed=791;
-  const rand=()=>(seed=seed*16807%2147483647)/2147483647;
-  for(let i=0;i<256;i++)cells.push([.13+.74*rand(),.16+.68*rand(),.85+.15*rand()]);
-  for(let i=0;i<size*size;i++){
-    const x=(i%size)/8,y=Math.floor(i/size)/8;
-    let near=4,second=4,tint=1;
-    for(let j=-1;j<2;j++)for(let k=-1;k<2;k++){
-      const a=Math.floor(x)+j,b=Math.floor(y)+k,c=cells[(a&15)+16*(b&15)];
-      const d=(x-a-c[0])**2+(y-b-c[1])**2;
-      if(d<near){second=near;near=d;tint=c[2];}
-      else second=min(second,d);
-    }
-    const l=255*tint*(.71+.28*ease((second-near)*6));
-    texels.set([l,l,l,255],4*i);
-  }
-  const map=new T.DataTexture(texels,size,size);
-  map.wrapS=map.wrapT=T.RepeatWrapping;
-  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
-  map.generateMipmaps=true;map.needsUpdate=true;skin.map=map;
-  skin.addEventListener("dispose",()=>map.dispose());
-
   const earth=colour(0x7c7056),olive=colour(0x595b43),buff=colour(0xb09b75);
   function hide(x,y,z,v){
     const patch=sin(2.8*x+.71*y+sin(y*2.34)+2.7*z)+.72*sin(3.64*y-4.1*z-.89*x)+.4*sin(5.5*x+y*5.1);
@@ -140,14 +115,21 @@ export function makeBrachiosaurus(T,materials){
     [5.68,9.23,0,.734,.53],[6.09,10.59,0,.615,.448],[6.56,11.8,0,.499,.366],
     [7.17,12.93,0,.418,.32],[8.01,13.79,0,.36,.286],[8.77,14.12,0,.326,.256],
     [9.16,14.17,0,.283,.25],[9.37,14.12,0,0,0]
-  ],136,32,(x,y,z,v,s,side)=>{
+  ],202,38,(x,y,z,v,s,side)=>{
     const flank=sin(7.8*s+.9*sin(v*5)+side);
     const throat=ease((y-5.65)*.58)*ease(-v*1.6);
     const wrinkle=.23*ease((flank-.1)*1.5);
     const vein=.068*cos(23*v+.71*sin(s*1.02))*ease((y-5.1)*.7)*ease(1.1-abs(v));
     const spot=ease((cos(6.82*s+v*6)+sin(17*v+1.62*s)+.58*sin(s*3.8)-.87)*2);
     return hide(x,y,z,v).multiplyScalar((1-wrinkle*(throat+.28))*(1-.32*ease((v-.76)*6)+vein+.24*spot));
-  },10,(s,v,x,y)=>1+.014*sin(s*8+sin(v*6))*ease(-v+.48)+.025*ease(-v)*ease((y-6)*.5)*sin(s*6.4)+.032*ease((v-.89)*10),null,spine);
+  },10,(s,v,x,y)=>{
+    const alongNeck=ease((y-6)*.52)*ease((14-y)*.65);
+    const sternum=.107*ease(-v*2.6-1.25)*alongNeck;
+    const tendon=.032*cos(v*19+.46*sin(1.7*s))*alongNeck*(1-v*v);
+    const muscle=.081*Math.exp(-((x-2.04-.77*v)**2)*2.6)*(1-v*v);
+    return 1+sternum+tendon+muscle+.018*sin(s*8+sin(v*6))*ease(-v+.48)
+      +.032*ease(-v)*alongNeck*sin(s*6.4)+.032*ease((v-.89)*10);
+  },null,spine);
   const body=trunk.mesh("brachiosaurus-hide",root);
 
   // Forelimbs carry the higher shoulder girdle. The hind knee bends
