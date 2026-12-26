@@ -9,7 +9,7 @@ export function catGait(root){
   const feet=[];
   for(const fore of [true,false])for(const side of [-1,1]){
     feet.push({fore,side,hipX:side*(fore?.033:.039),hipZ:fore?.143:-.121,
-      tip:0,swing:0,lift:0,recovery:0,planted:true,heading:0});
+      tip:0,swing:0,lift:0,recovery:0,landing:null,planted:true,heading:0});
   }
   const gait={feet,walking:0,trot:0,phase:0,step,front:0,back:0,blade:0,pelvis:0,bob:0,pitch:0,arc:0,bank:0,transfer:0,inspect:0,lip:0,camber:0};
   let last=null,stopped=0,pace=0,travel=0,forward=0;
@@ -91,11 +91,22 @@ export function catGait(root){
       }
       f.y=level;
     }
-    f.planted=true;f.recovery=f.lift=f.swing=0;f.due=false;
+    f.landing=null;f.planted=true;f.recovery=f.lift=f.swing=0;f.due=false;
   }
   function release(f,height,settle=false){
     f.fromX=f.x;f.fromY=f.y;f.fromZ=f.z;f.fromYaw=f.heading;
     f.planted=false;f.swing=0;f.height=height;f.settle=settle;
+  }
+  // On a descending step the toes sometimes clear the last few mm of the
+  // lip just as the gait reaches the nominal end of swing. Hold the actual
+  // landing X/Z fixed. Withhold the plant and its load until the pad arrives.
+  function descend(f,landing,y){
+    const gap=max(0,y-landing);
+    f.landing=gap>0?landing:null;
+    f.planted=gap===0;
+    f.swing=gap?1:0;
+    f.recovery=f.lift=gap;
+    f.y=landing+gap;
   }
   // The planted foot is the obstacle, not just its final footprint.
   // Route the other paw around it in the frame of the moving shoulders.
@@ -128,6 +139,9 @@ export function catGait(root){
     const duty=.645-.145*gait.trot;
     const cycles=path/stride;
     const subdivisions=reset?1:max(1,Math.ceil(cycles/.028),Math.ceil(abs(turn)/.07));
+    // In metres per substep. At a walk the wrist can extend more slowly
+    // than during a trot. Apply this rate through the last step as well.
+    const drop=(.69+.93*pace)*dt/subdivisions;
     const travelSign=dx*sin(yaw)+dz*cos(yaw);
     const headingVelocity=path>1e-6?turn/path:0;
     const pivot=ease((abs(headingVelocity)-1.2)/4.5);
@@ -150,6 +164,10 @@ export function catGait(root){
         if(reset){
           purchase(f,restX,restZ,a,floor);
           support(f,f.goalX,f.goalZ,a,floor);
+          continue;
+        }
+        if(f.landing!==null){
+          descend(f,f.landing,f.y-drop);
           continue;
         }
         const error=hypot(restX-f.x,restZ-f.z);
@@ -195,7 +213,10 @@ export function catGait(root){
         purchase(f,goalX,goalZ,targetYaw,floor);
         const targetX=f.goalX,targetZ=f.goalZ;
         if(u===1){
+          const lastY=f.y;
           support(f,targetX,targetZ,targetYaw,floor);
+          if(f.fore && f.fromY>f.y+.012 && lastY-f.y>drop)
+            descend(f,f.y,lastY-drop);
         }else{
           // Limb recovery follows the arc of the swing, while contact
           // darkening tracks the actual gap below the sole. They diverge
@@ -248,7 +269,8 @@ export function catGait(root){
           if(front<0 && f.fore){
             f.recovery*=1-.57*ease(-front)*ease((bridge-level)/.035);
           }
-          f.y=bridge+f.recovery;
+          const nextY=bridge+f.recovery;
+          f.y=f.fore && front<0?max(nextY,f.y-drop):nextY;
           f.lift=f.y-shore;
         }
       }

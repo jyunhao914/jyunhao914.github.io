@@ -53,10 +53,11 @@ try{
         root.rotation.y=0;
         pose(0,0,0,0,true);
         let fore=Infinity,hind=Infinity,raised=0,lowered=0,stopped=0;
-        let stretch=0,elbow=0,knee=0,hock=0,dropSpeed=0;
+        let stretch=0,elbow=0,knee=0,hock=0,dropSpeed=0,frameSpeed=0;
         // Sample at the same 33 ms interval at 30 and 60 fps. Use
         // one full frame when the display rate drops below 30.
         const windowSize=Math.max(1,fps/30);
+        const last=gait.feet.map(f=>f.y);
         const history=Array.from({length:windowSize},()=>gait.feet.map(f=>f.y));
         for(let n=1;n<=fps*7;n++){
           const t=n/fps,speed=t<=4?.78:t<=5?.39:0;
@@ -70,7 +71,8 @@ try{
           for(let k=0;k<2;k++){
             const y=gait.feet[k].y;
             if(t<4)dropSpeed=Math.max(dropSpeed,(before[k]-y)*fps/windowSize);
-            before[k]=y;
+            if(t<4)frameSpeed=Math.max(frameSpeed,(last[k]-y)*fps);
+            last[k]=before[k]=y;
           }
           const shift=height()-neutral;
           if(t<4){
@@ -108,7 +110,7 @@ try{
             }
           });
         }
-        rows.push({coat,fps,fore,hind,dropSpeed,stretch,elbow,knee,hock,raised,lowered,stopped,rest:gait.feet.every(f=>f.planted)});
+        rows.push({coat,fps,fore,hind,dropSpeed,frameSpeed,stretch,elbow,knee,hock,raised,lowered,stopped,rest:gait.feet.every(f=>f.planted)});
       }
     }
     return rows;
@@ -116,6 +118,7 @@ try{
   console.log(JSON.stringify({engine,results}));
   for(const r of results){
     assert(r.dropSpeed<1.65,"Forepaw dropped too abruptly on the kerb");
+    assert(r.frameSpeed<1.55,"Single-frame forepaw snap");
     assert(r.stretch<.01,"Toe roll stretched the pad");
     assert(r.elbow<42&&r.knee<33&&r.hock<50,"Sharp fold at a limb joint");
     assert(r.fore>12&&r.hind>12,"A flexing limb collapsed");
