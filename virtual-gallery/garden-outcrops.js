@@ -82,11 +82,17 @@ export function stoneFinishes(T,{texture,materials,daylight,parkShadows}){
             // Retain the scan's iron and lichen colour variation while
             // bringing the ochre into the cooler palette of the stream bed.
             vec3 grey=vec3(dot(mineral,lum));
-            vec3 body=mix(grey,mineral*vec3(.79,1.,1.36),.64);
+            vec3 body=mix(grey,mineral*vec3(.78,1.,1.55),.51);
             float micro=texture2D(crust,pStone.zy*2.3).r*weight.x+
                         texture2D(crust,pStone.xz*2.3).r*weight.y+texture2D(crust,pStone.xy*2.3).r*weight.z;
             float patina=smoothstep(.104,.21,micro+.099*(1.-cavity)+.044*wN.y);
-            vec3 hue=mix(vec3(1.),vec3(.59,.84,.38),.68*patina);
+            vec3 hue=mix(vec3(.85,.945,1.07),vec3(.74,.96,.52),.66*patina);
+            float bloom=texture2D(crust,pStone.xz*.75+pStone.y*vec2(.64,.31)).g;
+            float coolFace=.5-.5*wN.x;
+            float sheltered=1.-smoothstep(-.08,.22,rockPos.y-.35*bloom+.074*strata);
+            float reach=smoothstep(.56,.77,.24*coolFace+.18*wN.y+2.9*bloom+.32*sheltered+1.02*micro);
+            float green=reach*(1.-smoothstep(.15,.48,rockPos.y))*smoothstep(-.17,-.05,rockPos.y);
+            hue*=mix(vec3(1.),vec3(.50,.82,.24),green);
             diffuseColor.rgb=body*1.59*hue*(.24+.76*cavity)*(.83+2.1*micro+1.25*strata)*(.66+.34*smoothstep(-.09,.06,rockPos.y));
           `:`
             // Triplanar sampling avoids stretching the lip of a tread
@@ -107,7 +113,11 @@ export function stoneFinishes(T,{texture,materials,daylight,parkShadows}){
               float grains=dot(detail,lum);
               float wetEdge=1.-smoothstep(-.009,.039,vMapUv.x+.019*strata);
               float island=.39*rim+.19*wetEdge+1.02*cool+1.36*grains-.34*strata;
-              float moss=smoothstep(.41,.62,island)*smoothstep(.21,.66,rim);
+              // Clumps spread from the damp side of a split rather than
+              // tracing a uniform outline around the entire walking face.
+              float pocket=texture2D(crust,pStone.xz*.79+vec2(.12,.53)).g;
+              island+=.12*sin(5.*rockPos.x+8.3*rockPos.z)+1.7*pocket;
+              float moss=smoothstep(.36,.56,island)*smoothstep(.18,.61,rim);
               vec3 mineral=diffuseColor.rgb*vec3(.83,.91,1.02)*clamp(.84+1.7*grains+.41*strata,.56,1.51);
               vec3 growth=vec3(.068,.094,.027)*clamp(.44+6.2*grains+1.4*cool,.53,1.93);
               diffuseColor.rgb=mix(mineral,growth,.87*moss)*(1.-.35*wetEdge);

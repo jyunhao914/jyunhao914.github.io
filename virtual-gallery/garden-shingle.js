@@ -45,6 +45,22 @@ export function buildShingle(T,data,ground){
       if(stones.every(s=>(x-s.x)**2+(z-s.z)**2>(.79*(s.a+a))**2))stones.push({x,z,a});
     }
   }
+  // Small fans of grit at the outside of the rake runs, where the
+  // coarser chips collect. Keep seed changes out of the larger boulders.
+  const resume=seed;
+  for(const [cx,cz,rx,rz,t0,t1] of [
+    [5.51,8.03,1,.87,1.42,2.26],[5.51,8.03,1,.85,2.87,3.64],
+    [6.05,11.55,1.02,.82,3.45,4.46],[6.04,11.57,.99,.84,1.28,2.02],
+    [7.07,9.32,.45,.49,1.81,4.28]
+  ]){
+    for(let j=0;j<57;j++){
+      const t=t0+(t1-t0)*rand(),r=.88+.23*rand();
+      const x=cx+rx*cos(t)*r,z=cz+rz*sin(t)*r;
+      const a=.009+.059*rand()**4;
+      if(stones.every(o=>(x-o.x)**2+(z-o.z)**2>(.91*(o.a+a))**2))stones.push({x,z,a});
+    }
+  }
+  seed=resume;
   // A rolled shoulder, broader base and shallow crown. Blend the normals
   // across the entire cap, including the pole. The skirt ends under sand.
   const profiles=[

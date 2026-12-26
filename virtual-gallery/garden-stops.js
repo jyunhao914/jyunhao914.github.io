@@ -3,6 +3,7 @@ import {ridge,herd} from "./ridge-habitat.js?v=light138";
 // camera position independent of the visitor's normal eye height.
 export const gardenStops=[
   ["fountain","噴泉池畔",[-4.74,1.29,10.39],[-7.27,.72,8.47]],
+  ["karesansui","枯山水石庭",[2.08,1.04,7.03],[5.52,.34,8.17]],
   ["courtyard","北側庭院",[-3,1.56,-58.7],[-1,3.4,-49.35]],
   ["westcourt","西側格柵",[-17.5,1.6,-20.25],[-13.16,2.09,-17.35]],
   ["sports","運動中心",[-17.89,2.06,-4.4],[-27,2.7,-7]],

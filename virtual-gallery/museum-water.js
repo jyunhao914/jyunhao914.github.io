@@ -1,7 +1,7 @@
 import {parkFar} from "./highlands.js?v=air148";
-import {waterExposure,waterResponse,waterView,waterOptics,waterCurrent} from "./water-response.js?v=stride152";
+import {waterExposure,waterResponse,waterView,waterOptics,waterCurrent} from "./water-response.js?v=land159";
 import {gardenShader} from "./garden-lighting.js?v=touch157";
-import {sprays,jetFlow} from "./water-features.js?v=water155";
+import {sprays,jetFlow} from "./water-features.js?v=land159";
 // Pool and façade geometry share metres. Trace the first opaque architectural
 // surface in the reflected direction, then composite any glass in front of it.
 export function waterMaterial(T, panorama, front, halfWidth, daylight) {
@@ -188,9 +188,11 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         normal.xz+=chop*(.008+.013*parkWind.z);
         float coarse=1.-smoothstep(.04,.18,footprint);
         float breakUp=smoothstep(.34,.85,.39*grain.z+.32*fleck.x+.38*beads.y);
+        vec2 nozzleOffset=local.xz-jets[0].xy;
         float foam=0.,light=0.,mirror=0.,stir=0.,collar=0.,jump=0.;
         for(int i=0;i<3;i++){
           vec2 nozzle=local.xz-jets[i].xy;
+          if(dot(nozzle,nozzle)<dot(nozzleOffset,nozzleOffset))nozzleOffset=nozzle;
           float h=jets[i].z;
           // Mean flight, launch radius, radial velocity and quadratic
           // wind offset from the ballistic spray in water-features.
@@ -201,11 +203,17 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
           float phase=radius*26.-tide*15.97+.73*swell+dot(chop,vec2(.78,1.26));
           float trail=radius*45.1-tide*21.06+grain.g*3.1+.72*swell;
           float disturbed=exp(-radius*1.12);
-          float rim=exp(-6.6*abs(radius-landing+.084*chop.x));
+          // Pressure at launch changes the fall time and landing radius.
+          // Eddies drift radially away from each point of re-entry.
+          vec2 radial=delta/max(.04,radius);
+          float pump=pressure(tide-flight,float(i));
+          vec3 boil=current(vec2(9.*radius-1.64*tide,2.4*radial.x)+2.5*radial.yx+.8*grain.yz);
+          float rim=exp(-6.6*abs(radius-landing*(1.+.024*pump)+.112*chop.x+.09*(boil.z-.5)));
+          rim*=.56+.87*boil.x;
           // Phase speed follows gravity-wave dispersion. Short capillary
           // crests broaden, then vanish as they approach the pixel pitch.
           float crest=coarse*(.078*sin(phase)+.04*cos(trail))+fine*.029*sin(trail*1.8+3.*fleck.z);
-          normal.xz+=disturbed*(delta/max(.04,radius)*crest+(.121+.36*rim)*chop);
+          normal.xz+=disturbed*(radial*crest+(.121+.36*rim)*chop);
           jump+=rim*(.09+.63*breakUp)*(.81+.19*cos(phase))*fine;
           float flecks=mix(.18,smoothstep(.64,.93,fleck.z+.31*grain.z+.71*(beads.x-.5)),fine);
           foam+=rim*(.066+.76*flecks)*(.55+.63*grain.g);
@@ -217,6 +225,12 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         vec2 pos=local.xz-vec2(-7.27,8.62);
         vec2 edge=halfSize-abs(pos);
         float wall=min(edge.x,edge.y);
+        // The same capillary climb occurs around the outer edge of
+        // each brass nozzle. Hold the disturbed normal still at contact.
+        float nozzleDistance=length(nozzleOffset);
+        float meniscus=max(0.,nozzleDistance-.102);
+        normal.xz*=.12+.88*smoothstep(.0,.068,meniscus);
+        normal.xz+=.22*exp(-meniscus*121.)*fine*nozzleOffset/max(.02,nozzleDistance);
         // The wetting line climbs the coping. Damp the waves over its
         // last few centimetres so they do not drag the rim across the basin.
         vec2 inward=edge.x<edge.y?vec2(sign(pos.x),0.):vec2(0.,sign(pos.y));
@@ -271,7 +285,56 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         vec3 bottom=vec3(.026,.066,.061)*exposure.y*gardenAmbient*
                     (.58+.57*beam+1.08*focus*beam)*contact*grout*slab;
         bottom*=.31+.69*smoothstep(.89,1.,depth/floorT);
+        // The feed continues through the water to a recessed bronze
+        // flange in the basin. Intersect the *refracted* viewing ray.
+        // The same cylinder casts a short shadow away from the sun.
+        if(nozzleDistance<.96){
+          vec2 base=nozzleOffset+depth*through.xz;
+          float radius=length(base);
+          vec2 az=base/max(.001,radius);
+          float bolts=2.*pow(abs(az.x*(az.x*az.x-3.*az.y*az.y)),2.)-1.;
+          float plate=1.-smoothstep(.149,.156,radius);
+          float seat=1.-smoothstep(.089,.156,radius);
+          float patina=.8+.22*stone.z;
+          float bolt=smoothstep(.95,.995,bolts)*(1.-smoothstep(.003,.011,abs(radius-.127)));
+          float groove=1.-smoothstep(.001,.006,abs(radius-.143));
+          vec3 metal=vec3(.113,.092,.059)*exposure.y*gardenAmbient;
+          vec3 mount=metal*(.51+.46*beam+bolt*.94-.36*groove)*patina;
+          bottom=mix(bottom,mount,plate)*(1.-.62*seat);
+          vec2 travel=sunPoint-bed;
+          float along=clamp(-dot(base,travel)/max(.00001,dot(travel,travel)),0.,1.);
+          float penumbra=.008+.023*along;
+          float pipeShade=1.-smoothstep(.066-penumbra,.066+penumbra,length(base+along*travel));
+          bottom*=1.-.59*min(beam,1.)*pipeShade;
+          float a=max(.000001,dot(through.xz,through.xz));
+          float b=dot(nozzleOffset,through.xz);
+          float disc=b*b-a*(dot(nozzleOffset,nozzleOffset)-.066*.066);
+          if(disc>0. && b<0.){
+            float hit=(-b-sqrt(disc))/a;
+            if(hit>0. && hit<depth){
+              vec2 n=normalize(nozzleOffset+hit*through.xz);
+              float y=-hit*through.y;
+              float ring=1.-smoothstep(.002,.008,abs(y-.326));
+              float diffuse=max(0.,dot(n,sunPath.xz));
+              float gleam=pow(max(0.,dot(n,normalize(sunPath-through).xz)),32.);
+              float shade=.34+.66*smoothstep(.01,.10,y)*(1.-smoothstep(.31,.38,y));
+              bottom=metal*shade*(.45+.42*ring+.47*diffuse*direct+gleam*direct)*patina;
+            }
+          }
+        }
+        // Long paths through the water lose warmer wavelengths first.
+        bottom*=exp(-vec3(.71,.24,.16)*depth);
         reflected=mix(reflected,white*(.81+.4*grain.r),clamp(mirror,0.,1.));
+        // Short broken reflection from the brass lip. The mirror alone
+        // cannot resolve a two-centimetre rise above the waterline.
+        if(nozzleDistance<.32){
+          float along=-dot(nozzleOffset,ray.xz)/max(.0001,dot(ray.xz,ray.xz));
+          float crossTrack=length(nozzleOffset+ray.xz*along);
+          float lip=smoothstep(.0,.006,along)*(1.-smoothstep(.090,.103,crossTrack))*
+            (1.-smoothstep(.010,.026,along*ray.y))*smoothstep(.0,.09,ray.y);
+          reflected=mix(reflected,vec3(.19,.096,.041)*gardenAmbient+
+            vec3(.43,.26,.09)*gardenNight,lip);
+        }
         vec3 pool=mix(bottom,reflected,fresnel);
         float gleam=pow(clamp(dot(ray,gardenRay),0.,1.),470.);
         pool+=gardenSun*direct*gleam*1.28+white*rains.z*.14;
@@ -350,6 +413,11 @@ export function waterMirror(T,renderer,scene,root,facade){
       }
       const size=compact?256:448;
       target=new T.WebGLRenderTarget(size,size,{stencilBuffer:false});
+      // Expose the existing depth attachment instead of drawing the
+      // surroundings twice. All three sheets sample the same capture.
+      target.depthTexture=new T.DepthTexture(size,size,T.UnsignedIntType);
+      target.depthTexture.name="garden-shore-depth";
+      target.depthTexture.minFilter=target.depthTexture.magFilter=T.NearestFilter;
       target.texture.name="garden-shore-view";target.texture.colorSpace=T.SRGBColorSpace;
     }
     offset.subVectors(centre,eye);
@@ -367,6 +435,8 @@ export function waterMirror(T,renderer,scene,root,facade){
     try{
       renderer.setRenderTarget(target);renderer.clear();renderer.render(scene,camera);
       u.waterEye.value.copy(camera.position);
+      u.waterDepth.value=target.depthTexture;
+      u.waterDepthScale.value=1-h/parkFar;
       u.waterImage.value=target.texture;u.waterWeight.value=fade;
       eyeAtCapture.copy(eye);active=sheet;last=now;
     }finally{
@@ -376,7 +446,10 @@ export function waterMirror(T,renderer,scene,root,facade){
   }
   return {render,dispose(){
     renderer.domElement.removeEventListener("webglcontextrestored",reset);
-    for(const {u} of sheets)u.waterImage.value=null;
+    for(const {u} of sheets){
+      u.waterWeight.value=u.waterDepthScale.value=0;
+      u.waterImage.value=u.waterDepth.value=null;
+    }
     target?.dispose();facade.dispose();
   }};
 }

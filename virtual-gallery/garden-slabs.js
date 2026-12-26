@@ -57,11 +57,11 @@ export function buildSlabs(T,data,ground){
         const dot=ux*nx+uz*nz;
         if(dot>0)r=Math.min(r,h/dot);
       }
-      const scar=random()**7;
-      r*=1-.087*scar-.044*random();
+      const scar=random()**5;
+      r*=1-.126*scar-.044*random();
       const dx=r*(w*ux*cx-d*uz*sz);
       const dz=r*(d*uz*cx+w*ux*sz);
-      const rough=.008*(random()-.5);
+      const rough=.013*(random()-.5);
       const split=.5+.5*cos(3*t+phase);
       const wear=.016+.037*random()+.081*scar+.047*split;
       const chip=.002+.009*scar+.007*split;

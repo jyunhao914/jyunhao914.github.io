@@ -37,27 +37,40 @@ export const waterExposure=`
 // Off-axis water captures share one target. Domain is in world metres,
 // including a filter border beyond the coping and the sides of the stream.
 export function waterView(T){
-  return {waterImage:{value:null},waterDomain:{value:new T.Vector4(0,0,1,1)},
+  return {waterImage:{value:null},waterDepth:{value:null},waterDepthScale:{value:0},waterDomain:{value:new T.Vector4(0,0,1,1)},
     waterEye:{value:new T.Vector3()},waterWeight:{value:0}};
 }
 export const waterOptics=`
   uniform sampler2D waterImage;
+  uniform highp sampler2D waterDepth;
+  uniform float waterDepthScale;
   uniform vec4 waterDomain;
   uniform vec3 waterEye;
   uniform float waterWeight;
   vec4 shoreView(vec3 p,vec3 r){
     if(waterWeight<.001)return vec4(0.);
-    // Intersect a short segment along the perturbed reflection ray, then
-    // project it back from the last capture eye. This keeps architecture
-    // registered during a pan and limits stretching at grazing angles.
-    float reach=mix(2.4,6.5,smoothstep(.03,.64,r.y));
-    vec3 q=p+reach*r;
-    float rise=max(.04,q.y-waterEye.y);
-    vec2 uv=(waterEye.xz+(q.xz-waterEye.xz)*(p.y-waterEye.y)/rise-waterDomain.xy)/waterDomain.zw+.5;
+    // A ripple displaces a distant treetop much farther than the lip of
+    // a stone at the waterline. Project both limits onto the capture:
+    // origin is the water point, origin+delta the ray at infinity.
+    vec2 origin=(p.xz-waterDomain.xy)/waterDomain.zw+.5;
+    float h=p.y-waterEye.y;
+    vec2 delta=(waterEye.xz-p.xz+h*r.xz/max(.028,r.y))/waterDomain.zw;
+    // The capture looks straight up, near plane at the water. Its own
+    // hardware depth is (1 - h / z) / (1 - h / far), so a single
+    // multiply gives the interpolation weight without reconstructing z.
+    // Start at the surface, then correct at the reprojected hit. Contact
+    // points stay put even when reusing a frame during a walk.
+    float t=textureLod(waterDepth,origin,0.).r*waterDepthScale;
+    vec2 uv=origin+delta*t;
+    float u=textureLod(waterDepth,uv,0.).r*waterDepthScale;
+    // At a silhouette favour the nearer layer. Otherwise a passing wave
+    // could pull a whole strip of the sky in front of a low bank.
+    float hit=mix(u,min(t,u),smoothstep(.12,.48,abs(t-u)));
+    uv=origin+delta*hit;
     vec2 edge=abs(uv-.5);
     float valid=1.-smoothstep(.44,.495,max(edge.x,edge.y));
     vec3 sampleRGB=texture2D(waterImage,uv).rgb;
-    return vec4(sampleRGB,valid*waterWeight*smoothstep(-.03,.08,r.y));
+    return vec4(sampleRGB,valid*waterWeight*smoothstep(.0,.088,r.y));
   }
   float waterFresnel(float cosine){
     // Unpolarised reflectance at an air/water interface, including the

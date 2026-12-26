@@ -1,7 +1,7 @@
-import {buildSlabs} from "./garden-slabs.js?v=grain139";
-import {buildShingle} from "./garden-shingle.js?v=stone124";
+import {buildSlabs} from "./garden-slabs.js?v=land159";
+import {buildShingle} from "./garden-shingle.js?v=land159";
 import {stoneShade} from "./garden-footing.js?v=stone124";
-import {outcropBatch,stoneFinishes} from "./garden-outcrops.js?v=grain139";
+import {outcropBatch,stoneFinishes} from "./garden-outcrops.js?v=land159";
 
 // Reset the scale between the long gallery and the trees: a gravel court at
 // the threshold, a recirculating cascade and a covered seat across the brook.
@@ -47,17 +47,17 @@ export function gardenCourts(T,root,{materials,texture,textures,daylight,limesto
   const {boulders,river,slabs}=stoneFinishes(T,{texture,materials,daylight,parkShadows});
   const place=outcropBatch(T,batch(boulders));
   for(const [id,x,z,w,h,d,angle,slope,tone] of [
-    [4,5.56,8.02,.52,.79,.49,.38,.10,1.04],[1,5.01,7.71,.44,.43,.32,-.16,-.11,.81],
+    [4,5.56,8.02,.52,.79,.49,.38,.10,1.04],[2,5.01,7.71,.44,.39,.32,.53,.27,.81],
     [0,5.55,8.62,.39,.23,.315,-1.32,.08,.88],[5,6.12,11.59,.64,.61,.46,-.10,-.26,.96],
     [4,5.56,11.81,.32,.32,.26,-.41,-.15,.93],[2,6.43,11.08,.47,.28,.31,-1.03,.02,1.05],
-    [2,7.46,10.41,.41,.45,.45,2.12,.18,1.01],[1,7.71,7.91,.42,.31,.64,3.08,.06,.87]
+    [2,7.46,10.41,.41,.45,.45,2.12,.18,1.01],[5,7.71,7.91,.42,.31,.64,2.24,.23,.87]
   ]){
     place(id,x,ground(x,z)-h*.006,z,w,h,d,angle,slope,tone);
     barrier(x,z,w*1.84,d*1.84,h);
   }
   // Submerged toe stones break up the sand at the foot of the tall groups.
   for(const [id,x,z,w,h,d,r] of [[2,5.00,8.31,.22,.175,.18,-1.1],
-    [1,5.96,8.02,.245,.185,.34,.25],[5,5.21,8.53,.16,.092,.158,.94],[4,4.72,7.94,.136,.094,.164,.42],
+    [1,5.96,8.02,.245,.185,.34,.25],[5,5.17,8.55,.176,.164,.167,.94],[4,4.72,7.94,.136,.094,.164,.42],
     [0,6.08,8.26,.18,.107,.165,-.36],[1,6.35,11.97,.322,.18,.19,1.44],
     [4,5.36,11.36,.29,.17,.23,1.52]]){
     place(id,x,ground(x,z),z,w,h,d,r,0,.8);

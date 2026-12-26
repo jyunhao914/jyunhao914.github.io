@@ -1,4 +1,4 @@
-import {vergeFlowers} from "./flora-understory.js?v=touch157";
+import {vergeFlowers} from "./flora-understory.js?v=land159";
 import {paintFlora} from "./flora-atlas.js?v=clear153";
 import {districtPath,lakeRadius} from "./garden-districts.js?v=herds133";
 // The underlayer is resolved at a fixed scale irrespective of how many
@@ -104,38 +104,42 @@ export function groundCover(shader,woodland,depth,footing){
     vec2 court=bed-vec2(5.32,9.54);
     float lip=length(court/vec2(2.72,3.83))+.069*sin(court.y*1.17+1.3*court.x)+.03*(grain-1.);
     if(lip<1.08){
-      float rake=court.x+.16*sin(court.y*1.48)+.014*variation.x;
       float island=length((bed-vec2(5.58,8.02))*vec2(.91,1.13));
       float reef=length((bed-vec2(6.04,11.56))*vec2(.94,1.18));
       float field=min(island,reef);
-      float granular=texture2D(woodland,bed*2.47).g;
-      float drift=.29*(grain-1.)+.26*variation.y;
-      float ripples=mix(sin(76.*rake+drift),cos(78.*field+drift),1.-smoothstep(1.14,1.67,field));
-      float near=1.-smoothstep(.002,.046,pixel);
-      // Angle the slope of the combed grooves toward the daylight. The
-      // side facing the visitor changes as the sun moves. Keep the specks
-      // of coarse aggregate independent of the groove and the rake spacing.
-      vec2 pole=island<reef?vec2(5.58,8.02):vec2(6.04,11.56);
-      vec2 radial=(bed-pole)*vec2(.87,1.32);
-      vec2 tilt=mix(-vec2(1.,.236*cos(court.y*1.48))*cos(76.*rake+drift),
-        radial/max(.05,length(radial))*sin(78.*field+drift),1.-smoothstep(1.14,1.67,field));
+      // The comb marks are geometry. Sample smaller chips independently
+      // of the direction of the strokes so light travels over their crests.
+      vec4 chip=texture2D(sward,turn*bed*.41);
+      vec4 chipB=texture2D(sward,bed*.65+vec2(.04,.2));
       vec2 grit=vec2(tuft.a,curl.a)-.5;
-      float sand=smoothstep(1.02,1.21,field)*(1.-smoothstep(.978,1.011,lip));
-      turfSlope=mix(turfSlope,tilt*.257*near+.48*grit,sand);
-      float granules=clamp(1.+dot(grit,vec2(.68,.355)),.52,1.43);
-      vec3 gravel=vec3(.53,.493,.424)*(.54+.13*grain+1.43*granular+.027*near*ripples)*granules;
+      float granular=texture2D(woodland,bed*2.47).g;
+      float sand=smoothstep(.54,.99,field)*(1.-smoothstep(.978,1.011,lip));
+      vec2 gritSlope=vec2(chip.a,chipB.a)-.5;
+      float grains=clamp(.99+dot(grit,vec2(.58,.33))+dot(gritSlope,vec2(.44,.25)),.44,1.62);
+      turfSlope=mix(turfSlope,gritSlope*.46+grit*.38,sand);
+      vec3 gravel=vec3(.48,.465,.418)*(.69+.117*grain+1.01*granular)*grains;
+      gravel*=mix(vec3(.80,.85,.90),vec3(1.14,1.09,1.015),chip.a);
       gravel*=1.-.39*gardenWeather.y;
       // Moss collects against the cool faces of the rocks, following
       // microvariations in the matrix, leaving the raked sand clear.
-      float mossEdge=field+.26*(grain-1.)+.16*variation.y;
-      float moss=1.-smoothstep(.52,1.16,mossEdge);
+      float mossEdge=field+.23*(grain-1.)+.154*variation.y+.088*gritSlope.x;
+      float moss=1.-smoothstep(.71,.84,mossEdge);
       vec2 lamp=abs(bed-vec2(5.69,12.96))-vec2(.218);
       float feet=length(max(abs(lamp)-.073,0.));
       gravel*=1.-.52*exp(-feet*16.);
-      gravel=mix(gravel,vec3(.086,.126,.048)*grain*clamp(1.+fibre*6.,.5,1.4),moss);
+      gravel=mix(gravel,vec3(.076,.124,.024)*grain*clamp(1.+fibre*6.+.64*gritSlope.y,.5,1.48),moss);
       gravel*=1.-.31*smoothstep(.90,1.04,lip);
 
       gravel=mix(gravel,turf*.8,.8*(1.-smoothstep(.44,.89,field+.37*(grain-1.))));
+      if(vMapUv.y<0.){
+        // Multi-scale moss nap and yellow-green tips on the convex pads.
+        float stem=smoothstep(.0,.046,vMapUv.x);
+        float sunTip=clamp(.26*variation.y+.29*grain+.32*stem+2.63*fibre+.43*gritSlope.x,.0,1.);
+        vec3 nap=mix(vec3(.022,.051,.009),vec3(.193,.246,.043),sunTip);
+        nap*=clamp(.72+.82*film+.63*gritSlope.y,.5,1.61);
+        gravel=mix(gravel,nap,smoothstep(0.,.011,vMapUv.x));
+        turfSlope=gritSlope*.65+relief*1.07;
+      }
       float edge=lip+.027*(film-.38)+.021*grit.x+.016*variation.y;
       float seam=exp(-124.*abs(edge-.997));
       turf=mix(gravel,turf,smoothstep(.988,1.006,edge))*(1.-.38*seam);

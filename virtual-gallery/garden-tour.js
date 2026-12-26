@@ -1,4 +1,4 @@
-import {gardenStops} from "./garden-stops.js?v=water155";
+import {gardenStops} from "./garden-stops.js?v=land159";
 // The ground camera follows the centreline of the perimeter promenade.
 // Air and ground tours are deliberately separate from the gallery's walking rig.
 export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate,reset,locked,reduced,call,blocked,land,play,tapPath,sensitivity,resumeLook}){

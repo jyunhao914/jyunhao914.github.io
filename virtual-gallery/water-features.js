@@ -1,4 +1,4 @@
-import {waterCurrent} from "./water-response.js?v=stride152";
+import {waterCurrent} from "./water-response.js?v=land159";
 // Three low aerating jets and a pair of broad spillways. Coordinates here
 // are shared with the disturbance fields in the two receiving water shaders.
 export const sprays=[[-7.27,5.95,.79],[-7.27,8.62,1.32],[-7.27,11.29,.79]];
@@ -21,17 +21,26 @@ export function runningWater(T,root,{daylight,materials}){
     [.079,.05],[.075,.05],[.072,.053],[.066,.057],[.066,.069],[.061,.073],
     [.052,.073],[.049,.069],[.049,.039]];
   const nozzle=new T.InstancedMesh(new T.LatheGeometry(lip.map(r=>new T.Vector2(...r)),32),
-    new T.MeshStandardMaterial({color:0x967b4d,emissive:0x362610,metalness:.48,roughness:.29}),sprays.length);
+    new T.MeshStandardMaterial({color:0x816137,emissive:0x190f06,metalness:.68,roughness:.25}),sprays.length);
   // A narrow turned edge picks up the sky even without an environment map.
   nozzle.material.onBeforeCompile=shader=>{
     shader.uniforms.nozzleLight=gardenAmbient;
     shader.uniforms.nozzleNight=gardenNight;
-    shader.fragmentShader="uniform float nozzleLight,nozzleNight;\n"+shader.fragmentShader.replace(
+    shader.vertexShader="varying vec2 turned;\n"+shader.vertexShader.replace(
+      "#include <begin_vertex>","#include <begin_vertex>\nturned=vec2(length(position.xz),position.y);");
+    shader.fragmentShader="uniform float nozzleLight,nozzleNight; varying vec2 turned;\n"+shader.fragmentShader.replace(
       "#include <lights_fragment_end>",`#include <lights_fragment_end>
         float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
         float sky=inverseTransformDirection(normal,viewMatrix).y;
         vec3 gloss=vec3(.58,.42,.25)*nozzleLight+vec3(.46,.25,.09)*nozzleNight;
-        reflectedLight.indirectSpecular+=gloss*(.047+.43*pow(1.-facing,4.))*(.4+.6*sky);
+        float line=turned.x+turned.y;
+        float brush=.5+.5*cos(line*1380.)*(1.-smoothstep(.0002,.003,fwidth(line)));
+        vec3 reflected=reflect(-normalize(vViewPosition),normal);
+        float band=pow(max(0.,dot(reflected,normalize(vec3(.41,.78,.48)))),21.);
+        float wet=1.-smoothstep(.047,.063,turned.y);
+        reflectedLight.indirectDiffuse*=.79-.27*wet;
+        reflectedLight.indirectSpecular+=gloss*((.048+.43*pow(1.-facing,4.))*(.4+.6*sky)
+          +(.42+.68*wet)*band)*(.76+.39*brush);
       `);
   };
   nozzle.name="garden-aerators";
@@ -61,8 +70,10 @@ export function runningWater(T,root,{daylight,materials}){
     for(let i=0;i<18;i++){
       const a=i*tau/18,dx=Math.cos(a),dz=Math.sin(a),lift=height*(.81+.18*rand()),pace=v*(.4+.94*rand());
       const span=.016+.025*rand(),first=p.length/3;
-      for(let j=0;j<=16;j++){
-        const f=j/16,t=f*lift/9.81*1.36,r=.032+pace*t;
+      // Sample the early jet densely. Stretching a whole vertical
+      // ribbon between sparse points makes laminar stripes up the plume.
+      for(let j=0;j<=28;j++){
+        const f=j/28,t=f*lift/9.81*1.36,r=.032+pace*t;
         for(const side of [-1,1]){
           const drift=side*span*(.62+f);
           p.push(x+dx*r+dz*drift,.043+t*(lift-4.905*t),z+dz*r-dx*drift);
@@ -193,8 +204,14 @@ export function runningWater(T,root,{daylight,materials}){
         float pump=pressure(launch,floor(k/18.))+.55*cos(11.3*launch+1.1*k);
         float phase=k*3.7-16.*launch;
         point.y+=streamUV.w*(.094*pump+.045*sin(phase*.38)+.025*cos(phase*1.943));
+        // Convect small vortices with the launch time. Neighbouring
+        // filaments start together at the lip, then separate into spray.
+        float eddy=launch*45.+floor(k)*5.7;
+        vec2 wobble=vec2(sin(eddy),cos(eddy*.79))+.54*vec2(cos(eddy*1.81),sin(eddy*2.42));
+        float fan=smoothstep(.0,.5,f);
         point.xz+=.15*streamUV.w*streamUV.w*parkWind.xy*parkWind.z+
-          f*(.44+.56*f)*vec2(.035*sin(phase),.03*cos(phase*1.46));
+          f*vec2(.053*sin(phase),.046*cos(phase*1.46))+
+          fan*(.011+.014*f)*wobble;
         veil=streamUV;
         world=(modelMatrix*vec4(point,1.)).xyz;
         exposure=sunAt(world);
@@ -208,7 +225,8 @@ export function runningWater(T,root,{daylight,materials}){
         float f=veil.x,k=veil.z,age=veil.w-parkWind.w;
         vec3 filament=current(vec2(2.*veil.y+8.*k,age*12.));
         vec3 rim=current(vec2(5.*veil.y+17.*k,age*36.)+filament.xy*1.8);
-        float ridge=abs(veil.y+.31*(rim.y-.5));
+        vec3 grain=current(vec2(11.*veil.y+12.*k,age*87.)+rim.xy*2.8);
+        float ridge=abs(veil.y+.69*(rim.y-.5)+.25*(grain.z-.5));
         float core=(1.-smoothstep(.1,.71,f))*(1.-ridge);
         // Let pockets open in the sheet as air entrainment breaks the
         // water into threads. Thin curved edges catch a narrow highlight.
@@ -219,7 +237,11 @@ export function runningWater(T,root,{daylight,materials}){
         opacity+=.22*max(0.,core)*(.18+1.45*filament.b);
         opacity+=.31*thread*beads*(1.-smoothstep(.36,.94,f));
         vec3 view=normalize(world-cameraPosition);
-        float gloss=smoothstep(.58,.93,rim.x+.26*ridge);
+        // Small transparent voids, then glints on the curved air/water
+        // boundary. Their spacing follows the launch, not the camera.
+        float breakup=smoothstep(.09,.64,f);
+        opacity*=mix(.56+.69*grain.g,smoothstep(.29,.72,.61*grain.g+.39*rim.y),breakup);
+        float gloss=smoothstep(.62,.94,.55*rim.x+.59*grain.b+.13*ridge);
         float foam=.13+.59*filament.x+.28*beads;
         vec3 c=aeration(foam,gloss*gloss,dot(gardenRay,view),world.y);
         gl_FragColor=vec4(c,min(.83,opacity));

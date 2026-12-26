@@ -1,31 +1,32 @@
+import {rakeCourt} from "./raked-court.js?v=land159";
 import {facadeStone} from "./facade-stone.js?v=clear153";
 import {gardenSightlines} from "./garden-sightlines.js?v=sight151";
 import {pathFoundation} from "./path-foundation.js?v=court154";
 import {mountMuseumName} from "./pier-lettering.js?v=light142";
-import {gardenOrchard} from "./garden-orchard.js?v=touch157";
+import {gardenOrchard} from "./garden-orchard.js?v=land159";
 import {gardenFlock} from "./garden-flock.js?v=fibre153b";
 import {gardenDeer} from "./garden-deer.js?v=walk156";
 import {gardenInsects} from "./garden-insects.js?v=water155";
-import {blossomTrees} from "./garden-blossom.js?v=touch157";
+import {blossomTrees} from "./garden-blossom.js?v=land159";
 import {openPark,lakeRadius} from "./garden-districts.js?v=herds133";
-import {buildWings} from "./garden-wings.js?v=touch157";
+import {buildWings} from "./garden-wings.js?v=land159";
 import {ridgeLife,ridgeShade} from "./ridge-life.js?v=walk156";
 import {gardenWildlife} from "./garden-wildlife.js?v=touch157";
-import {waterResponse} from "./water-response.js?v=stride152";
-import {gardenOcclusion} from "./garden-occlusion.js?v=touch157";
+import {waterResponse} from "./water-response.js?v=land159";
+import {gardenOcclusion} from "./garden-occlusion.js?v=land159";
 import {buildEnvelope} from "./pavilion-envelope.js?v=touch157";
-import {gardenCourts} from "./garden-courts.js?v=surface146";
-import {runningWater} from "./water-features.js?v=water155";
-import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=touch157";
-import {buildGrove} from "./grove.js?v=touch157";
-import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=touch157";
-import {buildSculptures} from "./sculpture-garden.js?v=touch157";
+import {gardenCourts} from "./garden-courts.js?v=land159";
+import {runningWater} from "./water-features.js?v=land159";
+import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=land159";
+import {buildGrove} from "./grove.js?v=land159";
+import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=land159";
+import {buildSculptures} from "./sculpture-garden.js?v=land159";
 import {gardenDoors} from "./entrance-doors.js?v=fold150";
-import {parkTrees,parkBirds} from "./park-life.js?v=touch157";
-import {plantBanks} from "./forecourt.js?v=touch157";
+import {parkTrees,parkBirds} from "./park-life.js?v=land159";
+import {plantBanks} from "./forecourt.js?v=land159";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=touch157";
-import {waterMaterial,waterMirror} from "./museum-water.js?v=touch157";
+import {waterMaterial,waterMirror} from "./museum-water.js?v=land159";
 import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=touch157";
 
 // Exterior and foyer share metres, the same sun and the same eye height.
@@ -689,6 +690,8 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   floors.push(courts.deck);
   runningWater(T,root,{daylight,materials});
   const meadowY=lawnSurface(turf);
+  const court=rakeCourt(T,meadowY,lawn,!!renderer?.isWebGLRenderer && matchMedia("(pointer:coarse)").matches);
+  root.add(court);
   const perch=buildGrove(T,root,{materials,textures,invalidate,daylight,parkShadows,barrier,ground,trees,soil:meadowY});
   const gardenLife=buildSculptures(T,root,{materials,textures,daylight,barrier,ground,trees});
   barrier(perch.x,perch.z,.46,.38);
@@ -781,7 +784,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
        (Math.abs(x)<=15 && (Math.abs(z+55)<=1.29 || Math.abs(z-17.5)<=1.29)) ||
        (z>0 && z<=32 && Math.abs(x-pathCenter(z))<pathWidth(z)*.5))return -.001;
     const tris=cells.get(key(Math.floor(x*4),Math.floor(z*4)));
-    let height=meadowY(x,z);
+    let height=court.support(x,z,meadowY(x,z));
     if(tris)for(const t of tris){
       const dx=x-t.x,dz=z-t.z;
       const u=dz*t.cx-dx*t.cz,v=dx*t.bz-dz*t.bx;
