@@ -1,8 +1,8 @@
 import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=glide123";
-import {galleryLighting} from "./gallery-lighting.js?v=pace122";
+import {galleryLighting} from "./gallery-lighting.js?v=alive137";
 import {galleryPassage,passageLength,passageWidth,passageHeight} from "./gallery-passage.js?v=walk120";
 import {drawingRatio} from "./rendering.js?v=estate119";
-import {roomPlanting} from "./interior-planting.js?v=blend135";
+import {roomPlanting} from "./interior-planting.js?v=alive137";
 import {footsteps} from "./soundscape.js?v=ridge132";
 import {circulation} from "./space-model.js?v=museum98";
 import {furnishing} from "./space-scene.js?v=museum98";
@@ -19,8 +19,8 @@ import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
 import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=estate119";
-import { architecture } from "./architecture.js?v=blend135";
-import { createFloorReflection } from "./lobby-floor-reflection.js?v=threshold130";
+import { architecture } from "./architecture.js?v=alive137";
+import { createFloorReflection } from "./lobby-floor-reflection.js?v=alive137";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 export function gallery(host, works, onPick, onMove, onRead = () => {}, tools, portalEntry = false, reuseCanvas = false, connection = null) {
@@ -397,7 +397,10 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
         emissiveIntensity: 0.045,
       }),
     );
-    if(isStill)paperFinish(face.material,a);
+    if(isStill){
+      paperFinish(face.material,a);
+      building.illuminate?.(face.material,true);
+    }
     face.name="artwork-face";
     face.position.z=spec.faceZ;
     face.userData.a = a;
@@ -450,8 +453,11 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   syncHanging();
   function setLight(light,art) {
     invalidateReflection();
-    const t=(art.kelvin-2500)/4500;
-    light.color.setRGB(1,.72+.26*t,.46+.54*t);
+    // White balance around D65. Interpolate linear intensities, preserving
+    // the cool end of the studio's adjustment range as well as tungsten.
+    const t=Math.max(0,Math.min(1,(art.kelvin-2500)/4000));
+    const cool=Math.max(0,Math.min(1,(art.kelvin-6500)/500));
+    light.color.setRGB(1-.08*cool,.54+.46*t-.045*cool,.26+.45*t+.29*t*t);
     light.intensity=art.power;
     light.angle=art.angle*Math.PI/180;
     light.position.set(art.lx,art.ly,art.lz);

@@ -160,19 +160,22 @@ def grass(i,origin):
     seed=i%4==1
     base=rnd(.65,1.19)
     lean=rnd(-.18,.18)
+    # Irregular narrow blades with skylight between them. Keep the seeded
+    # draws stable across the plates, regardless of the thinning ratio.
     for j in range(int(65*base)):
-        x=rnd(-.32,.32)
+        x=rnd(-.429,.429)
         p=V((x,.019,rnd(-.13,.13)))
-        length=rnd(.29,.951)*(1-.62*abs(x))*(.89 if seed else 1)
-        tip=max(-.453,min(.453,x+x*.32+lean+rnd(-.175,.175)))
+        length=rnd(.27,.947)*(1-.17*abs(x))*(.89 if seed else 1)
+        tip=max(-.453,min(.453,x+x*.05+lean+rnd(-.175,.175)))
         tone=rnd(.36,.87)
         bend=rnd(-.13,.19);arch=rnd(.55,1.18)
+        if j%7 in (1,2,4,5):continue
         for k in range(7):
             s=k/6
-            width=.013*base*(1-s**1.47)
+            width=.0087*base*(1-s**1.47)
             center=p+V(((tip-x)*s**1.78+.5*bend*sin(s*pi),s*length+arch*.146*sin(pi*s),bend*s*s))
             for n in [-1,0,1]:
-                b=tone*(.28+.72*s)*(.73 if n<0 else 1.23 if not n else 1)
+                b=tone*(.51+.49*s)*(.73 if n<0 else 1.23 if not n else 1)
                 m=g.v(center+V((n*width,0,-abs(n)*width*.65)),(b*(.86+.17*s),b,b*.76))
                 if n>-1 and k:g.faces.append((m-4,m-1,m,m-3))
     if seed:
@@ -248,6 +251,7 @@ scene.render.image_settings.color_mode="RGBA"
 bpy.ops.wm.save_as_mainfile(filepath=str(out),compress=True)
 with TemporaryDirectory() as scratch:
     for (name,_,w,h,_),camera in zip(plates,cameras):
+        if "--grass" in sys.argv and name!="grass":continue
         scene.camera=camera
         scene.render.resolution_x=w;scene.render.resolution_y=h
         src=Path(scratch)/(name+".png")

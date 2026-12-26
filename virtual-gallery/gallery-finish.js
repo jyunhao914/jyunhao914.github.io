@@ -235,13 +235,15 @@ export function mineralCoat(T,shader,wall,custom=false){
   const beams=T.ShaderChunk.lights_pars_begin.replace(
     /float spotAttenuation = getSpotAttenuation\([^;]+;/,
     `float radiusSquared=max(0.,1.-angleCos)/max(.001,1.-spotLight.coneCos);
-     float spotAttenuation=(2.48*exp(-2.61*radiusSquared)+.34*exp(-.791*radiusSquared))
+     float spotAttenuation=(4.1*exp(-3.38*radiusSquared)+.26*exp(-1.03*radiusSquared))
        *smoothstep(.0,.58,angleCos);`);
   shader.fragmentShader=shader.fragmentShader
     .replace("#include <lights_pars_begin>",beams)
     .replace("#include <aomap_fragment>",`
       #include <aomap_fragment>
       float graze=1.-saturate(dot(normal,normalize(vViewPosition)));
+      // Separate the cool plaster in shade from the warm pool of each track lamp.
+      reflectedLight.indirectDiffuse*=vec3(.66,.70,.765);
       // Eggshell paint has a soft specular tail at grazing angles.
       vec3 sheen=(reflectedLight.indirectDiffuse+reflectedLight.directDiffuse)*(.42*graze*graze);
       reflectedLight.indirectSpecular+=sheen;

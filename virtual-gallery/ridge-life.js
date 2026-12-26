@@ -1,6 +1,6 @@
-import {dinoRelief} from "./dino-relief.js?v=blend135";
-import {ridgeHerds} from "./ridge-herds.js?v=blend135";
-import {makePteranodon} from "./pteranodon.js?v=blend135";
+import {dinoRelief} from "./dino-relief.js?v=alive137";
+import {ridgeHerds} from "./ridge-herds.js?v=alive137";
+import {makePteranodon} from "./pteranodon.js?v=alive137";
 import {ridge} from "./ridge-habitat.js?v=herds133";
 
 // The animals occupy the far clearing, in the same coordinate space as

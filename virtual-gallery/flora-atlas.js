@@ -18,7 +18,7 @@ export function paintFlora(texture,key,invalidate){
     invalidate?.();
   };
   image.onerror=release;
-  image.src=new URL("./materials/flora-"+key+".webp",import.meta.url).href;
+  image.src=new URL("./materials/flora-"+key+".webp?v=alive137",import.meta.url).href;
 }
 
 // All planters in a room share the frond map and release it with the last

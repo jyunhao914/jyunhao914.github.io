@@ -1,7 +1,7 @@
 import {endWallRuns,passageHeight} from "./gallery-passage.js?v=walk120";
-import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=blend135";
+import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=alive137";
 import {roomClimate} from "./room-climate.js?v=estate119";
-import {aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=blend135";
+import {aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=alive137";
 import {roomBounce} from "./gallery-bounce.js?v=lighting121";
 import * as T from "./vendor/three.module.js";
 
@@ -39,6 +39,36 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     windowRGB:{value:new T.Color(0xf0f6ff)}, sunLevel:{value:1}, skyLevel:{value:1},
   };
   const uniformHeader="uniform vec3 sunDir, sunRGB, windowRGB; uniform float sunLevel, skyLevel;\n";
+  // Project the same aperture on recessed paper and projecting rails. Use
+  // real depth, so a sun stripe shifts at the lip of a frame. Incoming light
+  // is attenuated on the print to keep white paper and ink legible.
+  function mountLight(aperture,extra={}){
+    if(!aperture)return;
+    const installed=new WeakSet();
+    const header=uniformHeader+"varying vec3 hangingPoint;\n"+
+      (extra.activeTracks?"uniform vec4 activeTracks;\n":"")+
+      (extra.studyLeafMask?"uniform sampler2D studyLeafMask; uniform vec4 outdoorWind;\n":"");
+    return function illuminate(mat,paper=false){
+      if(!mat?.isMeshStandardMaterial || mat.transparent || installed.has(mat))return;
+      installed.add(mat);
+      const prior=mat.onBeforeCompile,key=mat.customProgramCacheKey();
+      mat.customProgramCacheKey=()=>key+"-sunlit-"+(paper?"print":"mount");
+      mat.onBeforeCompile=function(shader,renderer){
+        prior.call(this,shader,renderer);
+        Object.assign(shader.uniforms,daylight,extra);
+        shader.vertexShader="varying vec3 hangingPoint;\n"+shader.vertexShader.replace(
+          "#include <project_vertex>","#include <project_vertex>\nhangingPoint=(modelMatrix*vec4(transformed,1.)).xyz;");
+        shader.fragmentShader=header+shader.fragmentShader.replace("#include <aomap_fragment>",`
+          {
+            vec3 roomPoint=hangingPoint;
+            vec3 worldNormal=inverseTransformDirection(normal,viewMatrix);
+            ${aperture}
+            reflectedLight.indirectDiffuse+=diffuseColor.rgb*daylightTerm*${paper?".34":".78"};
+          }
+          #include <aomap_fragment>`);
+      };
+    };
+  }
   const climate=roomClimate(T,invalidate);
   daylight.outdoorWind=climate.wind;
   const glazing=[], outside=[], baked=[];
@@ -241,6 +271,40 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       for(const {a} of entries)tracks.setComponent(Number(a.wall)||0,1);
     }
     const leafMask=study ? texture("canopy-light.webp") : null;
+    const aperture=study ? `
+      vec3 toGarden=sunDir;
+      float travel=max(0.,roomPoint.x+${(w+.206).toFixed(4)});
+      vec2 atGlass=roomPoint.yz+toGarden.yz*travel/max(.07,-toGarden.x);
+      float bayZ=mod(atGlass.y+${l.toFixed(4)},${bayPitch.toFixed(4)})-${(bayPitch/2).toFixed(4)};
+      float aperture=min(${(openingWidth/2-.075).toFixed(4)}-abs(bayZ),min(atGlass.x-1.274,2.904-atGlass.x));
+      float penumbra=.012+.006*travel/max(.11,-toGarden.x)+.5*fwidth(aperture);
+      float beam=smoothstep(-penumbra,penumbra,aperture)*smoothstep(.05,.27,-toGarden.x);
+      float meeting=abs(bayZ+${(openingWidth*.15).toFixed(4)});
+      beam*=.46+.54*smoothstep(0.,.033+penumbra,meeting);
+      vec2 breeze=outdoorWind.xy*(.082*outdoorWind.z*sin(dot(atGlass,vec2(.77,.95))-outdoorWind.w*1.91));
+      float foliage=texture2D(studyLeafMask,(atGlass.yx-breeze)*vec2(.083,.16)+vec2(.23,.07)).r;
+      float incidence=max(0.,dot(worldNormal,toGarden));
+      vec3 daylightTerm=sunRGB*sunLevel*incidence*beam*(.46+foliage*3.6);
+    ` : theater ? "" : `
+      vec2 roofHit=roomPoint.xz+sunDir.xz*(${(height+.10).toFixed(3)}-roomPoint.y)/max(.09,sunDir.y);
+      vec2 localPane=roofHit-vec2(${apertureX.toFixed(3)},${apertureZ.toFixed(3)});
+      vec2 inside=vec2(${halfPaneX.toFixed(3)},${halfPaneZ.toFixed(3)})-abs(localPane);
+      float penumbra=.009+.005*max(0.,${height.toFixed(3)}-roomPoint.y)/max(.1,sunDir.y)
+        +.5*fwidth(min(inside.x,inside.y));
+      float opening=smoothstep(-penumbra,penumbra,min(inside.x,inside.y));
+      float panePitch=${(2*halfPaneZ/Math.ceil(2*halfPaneZ/1.6)).toFixed(4)};
+      float rail=abs(mod(localPane.y+${halfPaneZ.toFixed(3)}+panePitch*.5,panePitch)-panePitch*.5);
+      opening*=1.-min(1.,.018/penumbra)*(1.-smoothstep(.012,penumbra+.02,rail));
+      ${roofGallery?`
+        vec2 atTrack=roomPoint.xz+sunDir.xz*(3.79-roomPoint.y)/max(.09,sunDir.y);
+        vec4 railDelta=abs(vec4(atTrack.yx,-atTrack.yx)+vec2(${(l-2.13).toFixed(4)},${(w-2.13).toFixed(4)}).xyxy);
+        vec4 ends=step(abs(atTrack.xyxy),vec2(${(w-.232).toFixed(4)},${(l-.232).toFixed(4)}).xyxy);
+        float trackShade=min(1.,dot(activeTracks*ends,1.-smoothstep(.014,.115,railDelta)));
+        opening*=1.-.37*trackShade*(1.-smoothstep(3.72,3.81,roomPoint.y));`:""}
+      vec3 daylightTerm=sunRGB*sunLevel*opening*max(0.,dot(worldNormal,sunDir))*${roofGallery?"3.38":"3.94"};
+    `;
+    const illuminate=mountLight(aperture,{activeTracks:{value:tracks},
+      ...(study?{studyLeafMask:{value:leafMask}}:{})});
     // Broad reflected window light and occlusion at perpendicular surface joins.
     for (const mesh of [floor, ...ceilings, ...walls]) {
       const horizontal=mesh===floor || ceilings.includes(mesh);
@@ -276,19 +340,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
             }
             // Project the west aperture onto receivers with a broad penumbra,
             // softened further by the trees between the sun and the gallery.
-            vec3 toGarden=sunDir;
-            float travel=max(0.,roomPoint.x+${(w+.206).toFixed(4)});
-            vec2 atGlass=roomPoint.yz+toGarden.yz*travel/max(.07,-toGarden.x);
-            float bayZ=mod(atGlass.y+${l.toFixed(4)},${bayPitch.toFixed(4)})-${(bayPitch/2).toFixed(4)};
-            float aperture=min(${(openingWidth/2-.075).toFixed(4)}-abs(bayZ),min(atGlass.x-1.274,2.904-atGlass.x));
-            float penumbra=.035+.052*travel;
-            float beam=smoothstep(-penumbra,penumbra,aperture)*smoothstep(.05,.27,-toGarden.x);
-            float meeting=abs(bayZ+${(openingWidth*.15).toFixed(4)});
-            beam*=.46+.54*smoothstep(0.,.033+penumbra,meeting);
-            vec2 breeze=outdoorWind.xy*(.082*outdoorWind.z*sin(dot(atGlass,vec2(.77,.95))-outdoorWind.w*1.91));
-            float foliage=texture2D(studyLeafMask,(atGlass.yx-breeze)*vec2(.083,.16)+vec2(.23,.07)).r;
-            float incidence=max(0.,dot(worldNormal,toGarden));
-            vec3 daylightTerm=sunRGB*sunLevel*incidence*beam*(.31+foliage*1.51);
+            ${aperture}
             float lampOffset=(${height.toFixed(3)}-roomPoint.y-.53)/1.22;
             float grazing=max(0.,-worldNormal.x)*exp(-lampOffset*lampOffset)*
               smoothstep(0.,1.2,edge.y);
@@ -323,22 +375,9 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
               vec3 ray=toLamp*inversesqrt(dist2);
               wash+=max(0.,dot(worldNormal,ray))*max(0.,ray.y)/(1.+dist2*.27);
             }
-            vec2 roofHit=roomPoint.xz+sunDir.xz*(${(height+.10).toFixed(3)}-roomPoint.y)/max(.09,sunDir.y);
-            vec2 localPane=roofHit-vec2(${apertureX.toFixed(3)},${apertureZ.toFixed(3)});
-            vec2 inside=vec2(${halfPaneX.toFixed(3)},${halfPaneZ.toFixed(3)})-abs(localPane);
-            float penumbra=.034+.03*max(0.,${height.toFixed(3)}-roomPoint.y);
-            float opening=smoothstep(-penumbra,penumbra,min(inside.x,inside.y));
-            float panePitch=${(2*halfPaneZ/Math.ceil(2*halfPaneZ/1.6)).toFixed(4)};
-            float rail=abs(mod(localPane.y+${halfPaneZ.toFixed(3)}+panePitch*.5,panePitch)-panePitch*.5);
-            opening*=1.-(.012/penumbra)*(1.-smoothstep(.012,penumbra+.02,rail));
-            ${roofGallery?`
-              vec2 atTrack=roomPoint.xz+sunDir.xz*(3.79-roomPoint.y)/max(.09,sunDir.y);
-              vec4 railDelta=abs(vec4(atTrack.yx,-atTrack.yx)+vec2(${(l-2.13).toFixed(4)},${(w-2.13).toFixed(4)}).xyxy);
-              vec4 ends=step(abs(atTrack.xyxy),vec2(${(w-.232).toFixed(4)},${(l-.232).toFixed(4)}).xyxy);
-              float trackShade=min(1.,dot(activeTracks*ends,1.-smoothstep(.014,.115,railDelta)));
-              opening*=1.-.37*trackShade*(1.-smoothstep(3.72,3.81,roomPoint.y));`:""}
+            ${aperture}
             reflectedLight.indirectDiffuse+=diffuseColor.rgb*(vec3(1.,.93,.87)*wash*${design?(design.wash/150).toFixed(3):".44"}+
-              sunRGB*sunLevel*opening*max(0.,dot(worldNormal,sunDir))*${roofGallery?"1.21":"1.8"});
+              daylightTerm);
           `}
           ${mesh===floor && aisle?aisle("roomPoint"):""}
           ${diffuseField?.glsl||""}
@@ -415,13 +454,29 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       plane:-w-.206,halfLength:l,pitch:bayPitch,openingWidth,
       tint:daylight.windowRGB,level:daylight.skyLevel
     } : null;
-    return {solarRay:daylight.sunDir,receivers:[floor,...walls].map(m=>m.material),vestibule,floor, height, wood, textures, westWindow, updateTracks, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(arrivals), ready: Promise.all(loads)};
+    return {solarRay:daylight.sunDir, illuminate,receivers:[floor,...walls].map(m=>m.material),vestibule,floor, height, wood, textures, westWindow, updateTracks, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(arrivals), ready: Promise.all(loads)};
   }
   const illumination = texture("daylight.webp");
   illumination.channel = 1;
   illumination.flipY = false;
   illumination.wrapS = illumination.wrapT = T.ClampToEdgeWrapping;
   const aisle=aisleLights(T,scene,6,7,false,false);
+  const aperture=`
+      vec2 roofHit=roomPoint.xz+sunDir.xz*(5.28-roomPoint.y)/max(.09,sunDir.y);
+      float skylight=min(.27-abs(abs(roofHit.x)-3.),6.92-abs(roofHit.y));
+      float edgeWidth=.009+.005*max(0.,5.28-roomPoint.y)/max(.1,sunDir.y)+.5*fwidth(skylight);
+      float roof=smoothstep(-edgeWidth,edgeWidth,skylight);
+      float rail=abs(mod(roofHit.y+5.+1.75,3.5)-1.75);
+      roof*=.62+.38*smoothstep(.02,.02+edgeWidth,rail);
+      vec2 winHit=roomPoint.yz+sunDir.yz*(roomPoint.x+6.13)/max(.07,-sunDir.x);
+      float jamb=min(2.005-abs(winHit.y+4.5),1.53-abs(winHit.x-1.98));
+      float windowEdge=.009+.005*max(0.,roomPoint.x+6.13)/max(.1,-sunDir.x)+.5*fwidth(jamb);
+      float west=smoothstep(-windowEdge,windowEdge,jamb)*smoothstep(.06,.28,-sunDir.x);
+      float mullion=min(abs(winHit.y+5.18),abs(winHit.y+3.82));
+      west*=1.-min(.93,.022/windowEdge)*(1.-smoothstep(.01,.018+windowEdge,mullion));
+      vec3 daylightTerm=sunRGB*sunLevel*max(0.,dot(worldNormal,sunDir))*max(roof,west)*4.25;
+  `;
+  const illuminate=mountLight(aperture);
   const receivers=[];
   function bake(mesh, face) {
     if(mesh===floor || face>0 && face<5)receivers.push(mesh.material);
@@ -437,18 +492,9 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
         reflectedLight.indirectDiffuse*=.67+.33*smoothstep(0.,.46,contact);
         // Project the two continuous skylights and west window onto each receiving surface.
         vec3 worldN=inverseTransformDirection(normal,viewMatrix);
-        vec2 roofHit=galleryPoint.xz+sunDir.xz*(5.28-galleryPoint.y)/max(.09,sunDir.y);
-        float skylight=min(.27-abs(abs(roofHit.x)-3.),6.92-abs(roofHit.y));
-        float edgeWidth=.04+.025*max(0.,5.28-galleryPoint.y);
-        float roof=smoothstep(-edgeWidth,edgeWidth,skylight);
-        float rail=abs(mod(roofHit.y+5.+1.75,3.5)-1.75);
-        roof*=.62+.38*smoothstep(.02,.02+edgeWidth,rail);
-        vec2 winHit=galleryPoint.yz+sunDir.yz*(galleryPoint.x+6.13)/max(.07,-sunDir.x);
-        float jamb=min(2.005-abs(winHit.y+4.5),1.53-abs(winHit.x-1.98));
-        float west=smoothstep(-.14,.14,jamb)*smoothstep(.06,.28,-sunDir.x);
-        float mullion=min(abs(winHit.y+5.18),abs(winHit.y+3.82));
-        west*=.6+.4*smoothstep(.02,.13,mullion);
-        reflectedLight.indirectDiffuse+=diffuseColor.rgb*sunRGB*sunLevel*max(0.,dot(worldN,sunDir))*max(roof,west)*1.45;
+        vec3 roomPoint=galleryPoint,worldNormal=worldN;
+        ${aperture}
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*daylightTerm;
         `);
       if(face!==0){
         mineralCoat(T,shader,face<5);
@@ -725,7 +771,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     key.color.setHex(light.sun);
     key.intensity=.035+.44*light.sunPower*(1-light.night);
   }
-  return { solarRay:daylight.sunDir, shadowKey:key, receivers, vestibule, floor, bench, height:5.26, textures, wood, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(arrivals), ready: Promise.all(loads) };
+  return { solarRay:daylight.sunDir, illuminate, shadowKey:key, receivers, vestibule, floor, bench, height:5.26, textures, wood, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(arrivals), ready: Promise.all(loads) };
 }
 
 // The west wall of the calligraphy study overlooks one continuous planted court.

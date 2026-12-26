@@ -66,17 +66,28 @@ export function lobbyLightField(T,texture,daylight){
         if(solarWeight<.001||p.z< -9.92||cosine<.025)return 1.;
         vec3 q=(solarProjection*vec4(p+n*(.009+.022*(1.-cosine)),1.)).xyz*.5+.5;
         if(max(abs(q.x-.5),abs(q.y-.5))>.494)return 1.;
-        // Filter the blocker in light space so the penumbra remains still
-        // during camera movement, including in the floor reflection.
+        // Orthographic depth is linear. Estimate the blocker distance
+        // in metres, then project the solar disc onto the receiver. The
+        // fixed light-space taps keep both the view and its mirror stable.
+        const float texel=1./${size}.;
+        const float metre=21.2*texel;
+        const vec2 axis=vec2(.966,.259);
+        vec2 dx=axis*texel*1.25,dy=vec2(-dx.y,dx.x);
+        float z=q.z-.00012;
+        vec4 blockers=vec4(texture2D(solarMap,q.xy+dx).r,texture2D(solarMap,q.xy-dx).r,
+          texture2D(solarMap,q.xy+dy).r,texture2D(solarMap,q.xy-dy).r);
+        vec4 gaps=max(vec4(0.),(z-blockers)*46.9);
+        vec4 weights=smoothstep(vec4(.04),vec4(.11),gaps);
+        float separation=dot(weights,gaps)/max(1.,dot(weights,vec4(1.)));
+        float radius=clamp(.00465*separation/metre,.85,3.65);
         float shadow=0.;
-        float z=q.z-.00029;
         for(int i=0;i<9;i++){
           float a=2.399963*float(i);
-          vec2 delta=vec2(cos(a),sin(a))*sqrt(float(i))*(.75/${size}.);
+          vec2 delta=vec2(cos(a),sin(a))*sqrt(float(i)/8.)*radius*texel;
           float d=texture2D(solarMap,q.xy+delta).r;
-          shadow+=smoothstep(.0,.0018,z-d);
+          shadow+=smoothstep(.0,.00076,z-d);
         }
-        return 1.-.91*solarWeight*shadow/9.;
+        return 1.-.956*solarWeight*shadow/9.;
       }
     `+shader.fragmentShader;
   }

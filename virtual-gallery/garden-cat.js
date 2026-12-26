@@ -249,7 +249,7 @@ export function makeCat(T, { materials, textures, coat }) {
   // Tapered, combed guard hairs share the coat atlas and the normal of
   // the skin underneath. A little lift breaks up the silhouette.
   function groom(g, head) {
-    const count = head ? 3370 : 5060;
+    const count = head ? 4350 : 7280;
     const { position, normal, uv } = g.attributes;
     const index = [...g.index.array],
       srcLength = index.length;
@@ -279,9 +279,10 @@ export function makeCat(T, { materials, textures, coat }) {
       blend(n, normal).normalize();
       const cheek = ramp((abs(p.x) - 27) / 28);
       if (head && p.z > 37 && p.y < 18 && p.y > -19 && !cheek) continue;
-      const len = head ? 3.2 + 7 * cheek : 10 + 4 * ramp((155 - p.y) / 35);
-      if (head) t.set(p.x * 0.018, 0.8 - 1.7 * cheek, -1);
-      else t.set(0.004 * p.x, -0.62 + 0.35 * n.y, -1);
+      const ruff = ramp((p.z - 95) / 72) * ramp((291 - p.y) / 60);
+      const len = head ? 4.1 + 9.3 * cheek : 13 + 6 * ramp((169 - p.y) / 44) + 8 * ruff;
+      if (head) t.set(p.x * 0.024, 0.8 - 1.8 * cheek, -1);
+      else t.set(0.004 * p.x, -0.62 + 0.35 * n.y - ruff, -1 + 1.14 * ruff);
       t.addScaledVector(n, -t.dot(n)).normalize();
       across.crossVectors(t, n).normalize();
       t.multiplyScalar(len * (0.39 + 0.58 * random())).addScaledVector(across, len * (random() - 0.5) * 0.3);
@@ -289,15 +290,16 @@ export function makeCat(T, { materials, textures, coat }) {
       const start = points.length / 3;
       const u = uv.getX(a) * (1 - x) + uv.getX(b) * (x - y) + uv.getX(c) * y;
       const v = uv.getY(a) * (1 - x) + uv.getY(b) * (x - y) + uv.getY(c) * y;
-      const gain = 0.71 + 0.61 * random(),
-        w = (head ? 0.28 : 0.47) * (0.6 + random());
+      const gain = .73 + .71 * random(),
+        w = (head ? .61 : 1.03) * (.53 + random());
       for (let j = 0; j < 3; j++) {
         temp.copy(p);
         if (j === 2) temp.add(t);
         else temp.addScaledVector(n, -0.27).addScaledVector(across, j ? w : -w);
         points.push(temp.x, temp.y, temp.z);
         normals.push(n.x, n.y, n.z);
-        shades.push(gain, gain, gain);
+        const bright = j === 2 ? gain * 1.39 : gain * .78;
+        shades.push(bright, bright, bright);
         coords.push(u, v);
       }
       index.push(start, start + 1, start + 2);
@@ -576,7 +578,7 @@ export function makeCat(T, { materials, textures, coat }) {
     ears.push(pinna);
 
     // Almond shaped eyelids, radial flecks in the iris and a dark limbus.
-    const green = color(ginger ? 0x89a27a : 0x9c8a54),
+    const green = color(ginger ? 0x84af8c : 0xb98d41),
       amber = color(ginger ? 0xc7bd72 : 0xdbc17d);
     const rim = color(0x2e231d),
       sky = color(0x929fab);
@@ -593,12 +595,12 @@ export function makeCat(T, { materials, textures, coat }) {
         const r = 1 - t;
         const streak = .5 + .34 * sin(71 * u + 23 * v) + .15 * sin(24 * v + 9 * r);
         const stone = green.clone().lerp(amber, streak * ramp((0.89 - r) * 2.8));
-        stone.multiplyScalar(.67 + .41 * streak - .67 * ramp((y + 2) / 10.5));
-        const slit = ramp((1.05 - Math.hypot((x - 22.3 * s) / (ginger ? 3.1 : 3.45), y / 8.1)) * 5);
+        stone.multiplyScalar(.79 + .67 * streak - .60 * ramp((y + 2) / 10.5));
+        const slit = ramp((1.05 - Math.hypot((x - 22.3 * s) / (ginger ? 3.8 : 4.1), y / 8.1)) * 5);
         const reflection = ramp((y - 1.23 - 0.62 * sin(x * 0.68)) / 2.1) * ramp((0.93 - r) * 4.2);
         return stone
           .lerp(pupil, max(ramp((r - .71) * 4.3), slit))
-          .lerp(sky, 0.21 * reflection)
+          .lerp(sky, 0.29 * reflection)
           .lerp(rim, ramp((r - 0.93) * 15));
       },
     );
@@ -618,11 +620,11 @@ export function makeCat(T, { materials, textures, coat }) {
       },
     );
     for (const [dx, y, r] of [
-      [-2.75, 3.05, .92],
-      [0.4, 3.2, 0.38],
+      [-2.75, 3.05, 1.31],
+      [0.4, 3.2, 0.51],
     ]) {
       const x = 23 * s + dx;
-      light.oval(x, y, frontZ(x, y + 6) + 4.68, r, 0.71 * r, 0.5, cream, 0, 8);
+      light.oval(x, y, frontZ(x, y + 6) + 4.86, r, 0.8 * r, 0.5, cream, 0, 8);
     }
     for (let i = 0; i < 12; i++) {
       const x = s * (10 + (i % 3) * 5 + random() * 3),
@@ -634,8 +636,8 @@ export function makeCat(T, { materials, textures, coat }) {
         4,
         (t, u, v) => [
           x + s * t * length,
-          y - (i - 5) * 3.36 * t - 15 * t * t + u * .27 * (1 - t),
-          frontZ(x, y) + 10 * t - (20 + i * 1.9) * t * t + v * .27 * (1 - t) * s,
+          y - (i - 5) * 3.36 * t - 15 * t * t + u * .42 * (1 - t),
+          frontZ(x, y) + 10 * t - (20 + i * 1.9) * t * t + v * .42 * (1 - t) * s,
         ],
         cream,
       );
@@ -907,8 +909,12 @@ export function makeCat(T, { materials, textures, coat }) {
       309 - 13 * walking - bob * 0.68 + 3.2 * sin(t * 1.83) + attention * 5 + 7 * settle - 19 * shoulder,
       214 + walking * 8 + rub * 16 - shoulder * 8,
     );
+    // Brief paired sniffs while the cat is standing beside a visitor.
+    const sniff = (t + (ginger ? 1.7 : 4.1)) % 7.14;
+    const snuffle = attention * (1 - walking) * ramp(1 - abs(sniff - 1) / .65) * sin(17 * sniff);
+    face.position.z += snuffle * 3.4;
     face.rotation.set(
-      -0.014 + 0.051 * sin(t * 1.88) + 0.086 * walking - lookUp * (.98 + .23 * settle) - voice * .068 + .29 * shoulder,
+      -0.014 + 0.051 * sin(t * 1.88) + 0.086 * walking - lookUp * (.98 + .23 * settle) - voice * .068 + .29 * shoulder + .055 * snuffle,
       interest * (.83 + .16 * settle) + .12 * sin(t * 1.03) * (1 - attention * 0.75) - .42 * side * rub,
       .029 * sin(t * 1.54) - .061 * interest + .064 * ramp(1-abs((t%11)-6.9)/.91) - side * (.39 * rub + .092 * settle),
       "YXZ",

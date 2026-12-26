@@ -276,7 +276,56 @@ def occlude(positions,normals,triangles,range_,bias):
         shades[j]=max(.54,1-.071*weight)
     return shades
 
+def brushed_coat(ob,p,tri,rgb,uv,shade,neck):
+    """Plant tapered locks on the final Subsurf limit surface with density
+    proportional to triangle area. Keep shading continuous across their roots."""
+    rng=np.random.default_rng(1173 if neck else 6314)
+    count=1370 if neck else 4180
+    normal=np.empty_like(p)
+    ob.data.vertices.foreach_get('normal',normal.ravel())
+    def unit(v):
+        return v/np.maximum(np.linalg.norm(v,axis=1,keepdims=True),1e-6)
+    def noise():
+        return rng.random((count,1))
+    abc=p[tri]
+    prob=np.linalg.norm(np.cross(abc[:,1]-abc[:,0],abc[:,2]-abc[:,0]),axis=1)
+    prob=prob.astype('f8')
+    ids=tri[rng.choice(len(tri),count,p=prob/prob.sum())]
+    r=np.sqrt(noise());v=r*noise()
+    weights=np.stack((1-r,r-v,v),axis=1)
+    def interpolate(arr):
+        return (arr[ids]*weights).sum(axis=1)
+    root=interpolate(p)
+    n=unit(interpolate(normal))
+    direction=np.tile((-.69,-1.,0.) if neck else (-1.,-.6,0.),(count,1))
+    tangent=unit(direction-n*(n*direction).sum(axis=1,keepdims=True))
+    across=unit(np.cross(tangent,n))
+    length=(.011 if neck else .015)+noise()*.018
+    tip=root+length*(tangent+(.27+.31*noise())*n+(.27*noise()-.135)*across)
+    width=across*(.0012+.0019*noise())
+    base=root-.00035*n
+    pos=np.stack((base-width,base+width,tip),axis=1).reshape((-1,3))
+    normals=n.repeat(3,axis=0)
+    color=interpolate(rgb*shade[:,None])*(.79+.37*noise())
+    colors=color.repeat(3,axis=0)*np.tile([.68,.76,1.42],count)[:,None]
+    tex=interpolate(uv).repeat(3,axis=0)
+    mesh=bpy.data.meshes.new('Guard hair')
+    mesh.from_pydata(pos.tolist(),[],np.arange(count*3).reshape((-1,3)).tolist())
+    mesh.update()
+    mesh.polygons.foreach_set('use_smooth',np.ones(count,dtype='?'))
+    mesh.normals_split_custom_set_from_vertices(normals.tolist())
+    color_mesh(mesh,colors)
+    mesh.uv_layers.new().data.foreach_set('uv',tex.astype('f').ravel())
+    mesh.materials.append(ob.data.materials[0])
+    lock=obj('Nape fringe' if neck else 'Saddle fringe',mesh,ob.users_collection[0])
+    lock.parent=ob
+    return b''.join((np.rint(pos*10000).astype('<i2').tobytes(),
+        np.rint(normals*127).astype('i1').tobytes(),
+        np.clip(np.sqrt(colors)*255,0,255).astype('u1').tobytes(),
+        np.clip(np.rint(tex*255),0,255).astype('u1').tobytes()))
+
 def collection():
+    fibres=bytearray()
     mesh_data=bytearray()
     directory={}
     surface=vertex_material("Woods · pigment")
@@ -316,6 +365,8 @@ def collection():
         records=[]
         for j,(ob,p,tri,rgb,uv,sub,begin) in enumerate(items):
             factor=shade[begin:begin+len(p)]
+            if sub and j in (0,1):
+                fibres.extend(brushed_coat(ob,p,tri,rgb,uv,factor,j==1))
             if sub:
                 mesh_data.extend(np.rint(p*10000).astype('<i2').tobytes())
                 if j==0:mesh_data.extend(np.rint(uv*10000).astype('<i2').tobytes())
@@ -326,6 +377,7 @@ def collection():
             records.append([len(p),tri.size if sub else 0])
             if len(mesh_data)%2:mesh_data.append(0)
         directory[key]=records
+    (destination/'fauna-sika.bin').write_bytes(fibres)
     header=json.dumps(directory).encode()
     if len(header)%2:header+=b' '
     (destination/'fauna-surfaces.bin').write_bytes(struct.pack('<I',len(header))+header+mesh_data)

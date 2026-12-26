@@ -1,6 +1,6 @@
-import {makeBrachiosaurus} from "./brachiosaurus.js?v=blend135";
-import {ridgeBiped} from "./ridge-bipeds.js?v=blend135";
-import {armoredHerbivore} from "./armored-herbivores.js?v=blend135";
+import {makeBrachiosaurus} from "./brachiosaurus.js?v=alive137";
+import {ridgeBiped} from "./ridge-bipeds.js?v=alive137";
+import {armoredHerbivore} from "./armored-herbivores.js?v=alive137";
 import {ridge,herd} from "./ridge-habitat.js?v=herds133";
 
 const {abs,sin,cos,atan2,hypot,min,max,exp,sqrt,PI}=Math;
@@ -52,16 +52,47 @@ export function ridgeHerds(T,habitat,materials,surface){
         progress:site.start-offset,delay:j*.57,height:site.height*scale,length:site.length*scale,
         stride:site.stride*scale,stance:four||site===ridge?.65:.58,loc:{},index:j,
         motion:{phase:(i*.319+j*.493)%1,walk:0,feed:0,look:0,curve:0}};
-      const foot={},inv=new T.Quaternion(),point=new T.Vector3();
+      const foot={},pads=new Map(),inv=new T.Quaternion(),point=new T.Vector3();
       a.inverse=inv;
       a.motion.step=(x,z,bias)=>{
         const m=a.motion,p=a.loc,q=(m.phase+bias)%1;
+        // Hold one world-space contact per foot. Sampling the path at each
+        // frame made feet skid when braking, rounding bends or changing lanes.
+        let pad=pads.get(bias);
+        if(!pad){pad={};pads.set(bias,pad);}
+        const sampleFoot=steps=>{
+          path.sample(a.progress+steps*a.stride/a.rate,a.side,foot);
+          foot.x+=scale*(foot.c*x-foot.s*z);
+          foot.z+=scale*(foot.s*x+foot.c*z);
+        };
+        if(pad.x===undefined){
+          sampleFoot((a.stance*.5-q)*m.walk);
+          pad.x=foot.x;pad.z=foot.z;
+        }
         const swing=max(0,(q-a.stance)/(1-a.stance));
-        const advance=(a.stance*.5-q+smooth(swing,0,1))*a.stride*m.walk;
-        path.sample(a.progress+advance/a.rate,a.side,foot);
-        const X=foot.x+scale*(foot.c*x-foot.s*z),Z=foot.z+scale*(foot.s*x+foot.c*z);
-        point.set(X-p.x,surface(X,Z)-p.y,Z-p.z).applyQuaternion(inv).divideScalar(scale);
-        return {dx:point.x-x,dz:point.z-z,dy:point.y+.105*site.stride*m.walk*sin(PI*swing)**2};
+        if(swing>0&&m.walk>0){
+          // Interpolate the remaining arc instead of restarting it when a
+          // companion stops in mid-swing. Limit reach on the outside of a bend.
+          sampleFoot((1-q+a.stance*.5)*(.55+.45*m.walk));
+          const u=smooth(swing,0,1);
+          const previous=pad.blend??0;
+          const mix=max(0,u-previous)/max(.00001,1-previous);
+          const dx=foot.x-pad.x,dz=foot.z-pad.z;
+          const travel=hypot(dx,dz);
+          const rate=min(mix,max((m.dt??1)*site.speed*5.2,(m.travel??0)*4.7)/max(.0001,travel));
+          pad.x+=dx*rate;
+          pad.z+=dz*rate;
+          pad.blend=u;
+        }else if(!swing)pad.blend=0;
+        const Y=surface(pad.x,pad.z);
+        point.set(pad.x-p.x,Y-p.y,pad.z-p.z).applyQuaternion(inv).divideScalar(scale);
+        const lift=sin(PI*swing)**2*(1+.29*cos(PI*swing));
+        const load=smooth(q,0,.075)*(1-smooth(q,a.stance-.12,a.stance));
+        pad.dx=point.x-x;pad.dz=point.z-z;
+        pad.dy=point.y+(four?.094:site.reach?.087:.118)*site.stride*m.walk*lift;
+        pad.load=load*m.walk;
+        pad.roll=lift*m.walk*sin(PI*(swing-.5));
+        return pad;
       };
       a.contact=new T.Vector4();
       body.userData.gait={};
@@ -104,11 +135,19 @@ export function ridgeHerds(T,habitat,materials,surface){
       p.y=surface(p.x,p.z);
       const distance=lastX===undefined?0:hypot(p.x-lastX,p.z-lastZ);
       a.rate=a.progress-old>.00001?max(.38,distance/(a.progress-old)):1;
+      m.dt=lastX===undefined?1:dt;
       if(dt>0){
         const speed=distance/dt;
-        m.walk=smooth(speed,.02,site.speed*.57);
-        m.phase=(m.phase+distance/a.stride)%1;
+        m.walk=smooth(speed,.014,site.speed*.42);
+
+        // Small companions on the inside of a tight bend take extra
+        // steps to follow the turning shoulder even at low path velocity.
+        const turnRate=abs(atan2(p.s*a.prevC-p.c*a.prevS,p.c*a.prevC+p.s*a.prevS));
+        const arc=max(distance,.39*distance+.20*a.length*turnRate);
+        m.travel=arc;
+        m.phase=(m.phase+arc/a.stride)%1;
       }else if(lastX===undefined)m.walk=1;
+      a.prevC=p.c;a.prevS=p.s;
       path.sample(a.progress+a.length*.21,0,ahead);
       path.sample(a.progress-a.length*.21,0,behind);
       m.curve=clamp(1.36*atan2(behind.c*ahead.s-behind.s*ahead.c,behind.c*ahead.c+behind.s*ahead.s));
@@ -145,7 +184,18 @@ export function ridgeHerds(T,habitat,materials,surface){
       attention=max(attention,check);
       m.look=attention*clamp(side*2.4);
     }
-    const bite=.92+.08*sin(3.23*time+a.seed);
+    // Eyes lead the neck, the tail and the chest respond with different
+    // time constants. Use a deterministic clock for reduced-motion mode.
+    const t=time+a.seed,beat=2*PI*m.phase;
+    const blink=(t+.17*sin(1.14*t))%(3.91+.37*sin(a.seed));
+    m.blink=smooth(blink,0,.078)*(1-smooth(blink,.099,.227));
+    const size=sqrt(10/a.length);
+    const air=t*size*(1.06+.11*cos(a.seed))+.39*sin(.56*t);
+    m.breath=sin(air)-.24*sin(2*air+.4);
+    m.weight=m.walk*(sin(beat-.22)+.23*sin(3*beat-.66));
+    m.impact=m.walk*max(0,cos(beat*2-.67))**4;
+    m.survey=(1-alert)*(.54*sin(.42*t+.91*sin(1.16*t))+.31*sin(.76*t+.31));
+    const bite=.933+.067*sin(3.23*time+a.seed+.37*sin(.87*t));
     const stretch=a.id==="brachiosaurus"?1.95:1.05;
     const browse=f.arrived===null?0:smooth(rest,0,stretch)*smooth(f.depart-time,0,stretch);
     m.feed=browse*bite*(1-max(alert,answer,.48*attention));

@@ -8,10 +8,10 @@ export function ridgeBiped(T,materials,kind){
   const {sin,cos,abs,min,max,PI}=Math;
   const ease=(x,lo,hi)=>T.MathUtils.smoothstep(x,lo,hi);
   const color=hex=>new T.Color(hex);
-  const [flank,back,belly,accent]=(rex?[0x84654c,0x372e27,0xd2ac7c,0x774635]:
-    duck?[0x768564,0x343e38,0xd6bd85,0xad683d]:
-    feather?[0x596364,0x192126,0xb5a98c,0x9e5034]:[0xa0774d,0x42362e,0xe1c394,0x96412d]).map(color);
-  const horn=color(0x3c352b),tip=color(0x231d18),mouth=color(0x50252a),ridge=color(0xe4ad56);
+  const [flank,back,belly,accent]=(rex?[0x756653,0x302c27,0xb4a082,0x664939]:
+    duck?[0x717658,0x414336,0xbba382,0x80583e]:
+    feather?[0x514f49,0x232328,0xbaac93,0x86482a]:[0x866948,0x42362e,0xc3a47c,0x804432]).map(color);
+  const horn=color(0x3c352b),tip=color(0x231d18),mouth=color(0x50252a),ridge=color(0xaf8048);
   const root=new T.Group();
   root.name=kind;
   root.userData.decorative=true;
@@ -29,6 +29,11 @@ export function ridgeBiped(T,materials,kind){
   const body=surface(),legs=[];
   let mesh=body;
   const [tail,raise,scan,gape,breath,graze,turn,swing]=body.targets;
+  // Tail inertia, eyelid closure and the scapular slide are separate
+  // from the cranial yaw, jaw and ribcage. Legs retain only their 8 channels.
+  const whip=[],closeEye=[],loading=[];
+  body.targets.push(whip,closeEye,loading);
+  let iris=false;
   const hx=rex?3.285:duck?3.68:feather?3.18:3.54;
   const hy=rex?3.82:duck?4.16:feather?3.97:3.77;
   let region="body",toe=false;
@@ -55,7 +60,9 @@ export function ridgeBiped(T,materials,kind){
       mesh.targets[6].push(0,0,scale*(toe?1:1-ease(y,.32,2.78)));
       // Flex the working calf without moving the planted toes.
       const calf=scale*.052*ease(y,.91,1.31)*(1-ease(y,1.37,1.91));
-      mesh.targets[7].push(-calf,0,calf*mesh.side*.25);
+      const femur=toe?0:scale*ease(y,1.74,2.2)*(1-ease(y,2.84,3.49));
+      mesh.targets[7].push(-calf+.084*femur,.025*femur,
+        calf*mesh.side*.25+.125*(z-mesh.offset)*femur);
       return vertices.length/3-1;
     }
     // Blend the neck across the shoulder. Head and jaw share the same
@@ -87,16 +94,25 @@ export function ridgeBiped(T,materials,kind){
     const c=cos(angle),s=sin(angle),a=x-hx,b=y-(hy-.13);
     gape.push(((c-1)*a+s*b)*scale,((c-1)*b-s*a)*scale,0);
     const f=trunk?ease(-x,.9,7.25):0;
-    tail.push(f*f*.15*scale,f*.23*scale,f*1.12*scale);
+    tail.push(f*f*.15*scale,f*.16*scale,f*1.07*scale);
+    // The distal tail bends after the base. A second, phase-shifted
+    // target lets the tip catch up instead of swinging like a rigid rod.
+    const end=trunk?ease(-x,3.5,7.61)*scale:0;
+    whip.push(.045*end,.206*end,.714*end);
+    closeEye.push(0,iris?(hy+(rex?.186:.117)-y)*scale*.96:0,
+      iris?-.031*Math.sign(z)*scale:0);
+    const load=trunk?scale*(1-ease(abs(x-1.51),.09,1.17))*ease(abs(z),.24,.59):0;
+    loading.push(.124*load*Math.sign(z),-.047*load*Math.sign(z),.047*load);
+
     const rib=trunk?scale*ease(x,-1.4,.48)*(1-ease(x,1.1,2.6)):0;
     breath.push(0,(y-3.0)*.032*rib,z*.047*rib);
     return vertices.length/3-1;
   }
   function paint(x,y,z,up){
-    const wave=3.96*x+.95*sin(2.5*x+.9*y)+2.3*up+.44*sin(9*y+x);
+    const wave=3.61*x+1.28*sin(2.5*x+.91*y)+1.8*up+.68*sin(7*y+x)+.27*sin(13*z);
     const bars=ease(sin(wave)+.31*sin(8*x-3*y),.05,.96);
-    const mottle=.19*cos(x*13+z*3)*sin(11*y+z);
-    return flank.clone().lerp(back,ease(up+.72*bars+mottle,.21,1.48))
+    const mottle=.26*cos(x*12+z*3)*sin(9*y+z)+.12*sin(31*y-9*x+2*z);
+    return flank.clone().lerp(back,ease(up+.56*bars+mottle,.09,1.49))
       .lerp(belly,ease(-up+mottle*.4,.42,1.02)).multiplyScalar(.89+.17*rand());
   }
   // Rings progress along +X for the torso and down the leg for the limbs.
@@ -294,8 +310,13 @@ export function ridgeBiped(T,materials,kind){
 
   region="head";
   const skull=(rows,shade,n=14,z=0)=>profile(rows.map(([x,y,h,w])=>[x+hx,y+hy,h,w]),shade,n,z);
-  const crown=(x,y,z,u)=>flank.clone().lerp(back,.38+.24*sin(x*13+6*z)+.19*u)
-    .lerp(accent,ease(y-hy,.11,.43)).multiplyScalar(.86+rand()*.25);
+  const crown=(x,y,z,u)=>{
+    const eye=1-ease(Math.hypot((x-hx-.182)*2.47,(y-hy-.159)*4.9),.3,1.2);
+    const cheek=.16*cos(8*y+3*x)+.14*sin(x*13+6*z)+.09*sin(23*x-14*y);
+    return flank.clone().lerp(back,.33+cheek+.12*u)
+      .lerp(accent,ease(y-hy,.11,.43)*.64).lerp(back,eye*.67)
+      .multiplyScalar(.82+rand()*.31);
+  };
   const length=rex?1.692:duck?1.23:feather?1.506:1.364;
   const jawWidth=rex?.434:duck?.246:feather?.214:.206;
   const a=jawWidth;
@@ -332,10 +353,13 @@ export function ridgeBiped(T,materials,kind){
     }
     const eyeX=hx+.182,eyeY=hy+(rex?.192:.123),eyeZ=z*1.024;
     bead(eyeX-.021,eyeY+.009,z*.949,.161,.121,.064,back);
-    bead(eyeX,eyeY,eyeZ,.088,.077,.061,horn);
-    bead(eyeX+.006,eyeY,eyeZ+.048*side,.063,.054,.023,ridge);
-    bead(eyeX+.022,eyeY+.002,eyeZ+.064*side,.036,.041,.014,tip);
-    bead(eyeX+.041,eyeY+.016,eyeZ+.077*side,.009,.009,.006,belly,5);
+    iris=true;
+    bead(eyeX,eyeY,eyeZ,.083,.072,.061,horn);
+    bead(eyeX+.006,eyeY,eyeZ+.048*side,.057,.046,.023,ridge);
+    bead(eyeX+.016,eyeY+.002,eyeZ+.064*side,.034,.035,.014,color(0x100f0b));
+    bead(eyeX+.029,eyeY+.019,eyeZ+.077*side,.009,.008,.006,color(0xebefe8),6);
+    iris=false;
+    bead(eyeX+.009,eyeY-.065,eyeZ+.022*side,.101,.027,.039,flank);
     bead(eyeX+.024,eyeY+.087,z*.953,.182,.067,.078,crown);
     if(rex){
       // Orbital ridge and the arch of the jugal below the eye.
@@ -349,7 +373,15 @@ export function ridgeBiped(T,materials,kind){
           flank.clone().lerp(belly,.11+.04*cos(j)),6);
       }
     }
-    if(rex)bead(hx+.29,hy+.487,z*.513,.231,.127,.127,accent);
+    if(rex)bead(hx+.29,hy+.451,z*.513,.208,.095,.115,crown);
+    if(!duck){
+      // Tapered upper labial fold over the gum, broken up by small
+      // sensory scales. Allow the tips of the longest teeth to show.
+      const end=rex?1.558:length*.9;
+      skull([[.254,-.058,.036,.027],[.491,-.106,.097,.068],[.804,-.126,.082,.055],
+        [end*.871,-.136,.07,.044],[end,-.142,.038,.029],[end+.05,-.143,.009,.004]],
+        (x,y,z,up)=>flank.clone().lerp(back,.58-.19*up),9,z*.658);
+    }
     bead(hx+length*.848,hy+(duck?-.16:rex?.16:twin?.118:.04),z*(duck?.634:rex?.623:twin?.531:.68),.051,.029,.032,tip);
   }
 
@@ -374,7 +406,7 @@ export function ridgeBiped(T,materials,kind){
       const f=i/11,x=hx+.442+f*(length*.905-.442);
       const y=hy+(lower?(rex?-.288:-.263):-.065);
       const z=side*a*(.701-.161*f)*(lower?.875:1);
-      const h=(rex?.174:.134)*(.75+.37*rand())*(lower?.922:1),d=lower?-1:1;
+      const h=(rex?.154:.108)*(.67+.42*rand())*(lower?.922:1),d=lower?-1:1;
       const section=[[x,y,z,.038,.024],[x-.002,y-d*h*.53,z,.024,.016],[x-.032,y-d*h,z,.001,.001]];
       loft(lower?section.reverse():section,belly,5,true,1);
     }
@@ -441,10 +473,15 @@ export function ridgeBiped(T,materials,kind){
     const x=(target?.dx??0)/scale,y=(target?.dy??0)/scale;
     const [thigh,shin,heel]=links;
     const weights=part.morphTargetInfluences;
-    const tilt=.166*x+.31*max(0,y);
+    const tilt=.166*x+.31*max(0,y)+.28*(target?.roll??0);
     const heelX=heel.dx*cos(tilt)-heel.dy*sin(tilt);
     const heelY=heel.dy*cos(tilt)+heel.dx*sin(tilt);
-    const hx=foot+x-heelX-thigh.x,hy=.138+y-bob-heelY-thigh.y;
+    // Tail inertia, eyelid closure and the scapular slide are separate
+  // from the cranial yaw, jaw and ribcage. Legs retain only their 8 channels.
+  const whip=[],closeEye=[],loading=[];
+  body.targets.push(whip,closeEye,loading);
+  let iris=false;
+  const hx=foot+x-heelX-thigh.x,hy=.138+y-bob-heelY-thigh.y;
     // Circle intersection for the forward-facing knee. Project a very
     // long stride onto a straight leg without unlocking the planted toes.
     const d2=max(.001,hx*hx+hy*hy);
@@ -455,7 +492,7 @@ export function ridgeBiped(T,materials,kind){
     orient(weights,2,shin,hx-kx,hy-ky);
     orient(weights,4,heel,heelX,heelY);
     weights[6]=(target?.dz??0)/scale-sway;
-    weights[7]=ease(y,0,.43);
+    weights[7]=.93*(target?.load??0)+.54*ease(y,0,.43);
     part.position.set(0,bob*scale,sway*scale);
   }
   function pose(seconds,reaction=0,motion={},instance=root){
@@ -465,23 +502,27 @@ export function ridgeBiped(T,materials,kind){
     const feed=(motion.feed??0)*(1-r);
     const curve=motion.curve??0;
     const wave=sin(cycle-.29)*walk;
-    const sway=-.13*wave+.072*curve*walk;
-    const bob=walk*(-.048-.043*cos(2*cycle-.58))-.073*feed;
+    const transfer=motion.weight??wave;
+    const sway=-.163*transfer+.115*curve*walk;
+    const bob=walk*(-.055-.041*cos(2*cycle-.58))-.062*(motion.impact??0)-.081*feed;
     const animal=instance.children[0],weights=animal.morphTargetInfluences;
     animal.position.set(0,bob*scale,sway*scale);
     weights[0]=.44*sin(.594*t)+.23*sin(.83*t+.29)+.10*r
-      +.28*wave-.61*curve;
-    const sniff=.084*cos(3.95*t)+.05*sin(2.41*t);
+      +.31*wave-.55*curve;
+    const sniff=.10*cos(3.95*t+.31*sin(t))+.04*sin(2.41*t);
     weights[1]=(.19*sin(.79*t+.42)+.068*cos(1.81*t))*(1-feed)+.838*r
-      +feed*sniff-.071*walk*sin(2*cycle);
+      +feed*sniff-.085*walk*sin(2*cycle)+.125*(motion.impact??0);
     const yaw=(.132*sin(.612*t-.17)+.069*sin(.948*t+.368))*(1-.62*walk)
-      +(.54*(motion.look??0)+.20*curve)*(1-.59*feed)-.048*wave;
+      +(.54*(motion.look??0)+.20*curve)*(1-.59*feed)-.067*wave+.12*(motion.survey??0);
     weights[2]=sin(yaw);weights[6]=cos(yaw)-1;
     weights[3]=.018+.04*max(0,sin(t*1.73))+.88*r
       +feed*(duck?.225:.086)*(.5+.5*cos(5.54*t));
-    weights[4]=sin(t*1.83+.1)+.17*r;
+    weights[4]=motion.breath??sin(t*1.83+.1);
     weights[5]=feed;
-    weights[7]=wave;
+    weights[7]=.92*wave+.22*walk*cos(2*cycle);
+    weights[8]=.38*sin(.67*t-1.71)+.24*walk*sin(cycle-1.21)-.49*curve+.156*r;
+    weights[9]=motion.blink??0;
+    weights[10]=transfer;
     plant(legs[0],instance.children[1],motion,bob,sway);
     plant(legs[1],instance.children[2],motion,bob,sway);
   }

@@ -73,8 +73,8 @@ export function makePteranodon(T,materials){
   ],16);
   loft([
     [-.102,.822,0,.004,.002,dark],[.032,.785,0,.043,.012,keratin],
-    [.205,.693,0,.073,.019,0x99482b],[.445,.547,0,.099,.029,0xb9592e],
-    [.644,.435,0,.115,.062,0xb46636],[.746,.407,0,.118,.091,0x935337,keel],
+    [.205,.693,0,.073,.019,0x714435],[.445,.547,0,.099,.029,0x92533a],
+    [.644,.435,0,.115,.062,0x976347],[.746,.407,0,.118,.091,0x935337,keel],
     [.824,.391,0,.098,.078,0xb67a42,keel],[.892,.374,0,.076,.067,0x9b6539],
     [1.07,.346,0,.056,.051,keratin],[1.38,.318,0,.033,.031,0x704830],
     [1.74,.326,0,.016,.009,0x835639],[1.91,.353,0,.002,.001,dark]
@@ -85,7 +85,7 @@ export function makePteranodon(T,materials){
     [1.48,.269,0,.011,.024,keratin],[1.82,.322,0,.001,.001,dark]
   ]);
   for(const side of [-1,1]){
-    for(const [x,y,z,h,w,col] of [[.776,.419,.084,.033,.009,dark],[.78,.42,.092,.021,.006,0xd79b49],
+    for(const [x,y,z,h,w,col] of [[.776,.419,.084,.033,.009,dark],[.78,.42,.092,.021,.006,0xa27840],
       [.785,.422,.097,.015,.004,0x1a1610],[.88,.389,.066,.023,.005,dark]]){
       loft([-.999,-.72,0,.72,.999].map(f=>{
         const r=Math.sqrt(1-f*f);
@@ -106,7 +106,23 @@ export function makePteranodon(T,materials){
       e=point(-.63,.026,.394*side,hide);
     index.push(a,b,c,a,c,d,a,d,e);
   }
-  build("pteranodon-body");
+  // Bank the torso without pinning the gaze to the bank. Keep the bill,
+  // crest and eye sockets on the same pivot as the flexible upper neck.
+  const body=build("pteranodon-body");
+  const points=body.attributes.position;
+  const aim=[0,1,2].map(()=>new T.BufferAttribute(new Float32Array(points.count*3),3));
+  for(let i=0;i<points.count;i++){
+    const x=points.getX(i),y=points.getY(i),z=points.getZ(i);
+    const neck=T.MathUtils.smoothstep(x, .36, .72);
+    const w=Math.max(neck,T.MathUtils.smoothstep(y,.18,.46));
+    aim[0].setXYZ(i,-z*w,0,(x-.53)*w);
+    aim[1].setXYZ(i,-(y-.22)*w,(x-.53)*w,0);
+    aim[2].setXYZ(i,0,-z*w,(y-.31)*w);
+  }
+  body.morphTargetsRelative=true;body.morphAttributes.position=aim;
+  const torso=root.children[0];
+  torso.updateMorphTargets();
+  const gaze=torso.morphTargetInfluences;
 
   // The leading edge runs aft to the elbow and forward again to the wrist.
   // Thin cambered membrane joins the long fourth digit to the ankle.
@@ -169,7 +185,15 @@ export function makePteranodon(T,materials){
   geometry.boundingSphere=new T.Sphere(new T.Vector3(),4.65);
   function pose(t,effort=0){
     const beat=2*PI*.73*t+.13*sin(t*.9),power=min(1,max(0,effort));
-    const roll=.021*sin(t*1.38);
+    const roll=.029*sin(t*1.38)+.019*sin(1.91*t+.62);
+    const upstroke=max(0,cos(beat-.41))*power;
+    const glide=1-power;
+    gaze[0]=.135*sin(.71*t+.41*sin(t*1.49))*glide;
+    gaze[1]=-.094+.054*cos(1.38*t)+.029*sin(beat-.35)*power;
+    gaze[2]=-.59*root.rotation.x;
+    // Reaction to the downstroke is carried by the chest and wing roots.
+    torso.position.y=-.086*power*sin(beat-.07);
+    root.children[1].position.y=torso.position.y;
     for(const {start,end,z,front,side} of ranges){
       const arm=max(0,min(.48,z-.13)),fore=max(0,min(.83,z-.61)),finger=max(0,z-1.44);
       // A shallower recovery stroke folds the hand slightly. The membrane
@@ -180,11 +204,15 @@ export function makePteranodon(T,materials){
       const lift=arm*sin(a)+fore*sin(b)+finger*sin(c);
       const reach=arm*(cos(a)-1)+fore*(cos(b)-1)+finger*(cos(c)-1);
       const twist=(.018*sin(t*1.47)+.212*power*cos(beat-.62))*z*.25;
-      const sweep=.095*power*max(0,cos(beat-.41))*finger;
+      const sweep=.14*upstroke*finger;
+      const pressure=.042*glide*sin(t*2.2-.91*z)+.116*power*sin(beat-.79-.24*z);
+      const camber=.037*sin(3.41*z-3.35*t)*glide+.14*upstroke;
       for(let i=start;i<end;i++){
         const x=rest[i*3],y=rest[i*3+1];
         const w=z<.61?T.MathUtils.smoothstep(x,-.88,-.38):1;
-        pos.setXYZ(i,x-sweep,y+lift*w+twist*(x-front),rest[i*3+2]+side*reach*w);
+        const trailing=max(0,front-x);
+        const bow=pressure*trailing*min(z,1.15)+camber*trailing*(1-trailing);
+        pos.setXYZ(i,x-sweep,y+(lift+bow)*w+twist*(x-front),rest[i*3+2]+side*reach*w);
       }
     }
     pos.needsUpdate=true;

@@ -1,7 +1,7 @@
 // Blender material relief, refined sika surfaces and short-range occlusion.
 // The scene starts with its existing, fully animated procedural rigs.
 const kits=new WeakMap();
-const asset=name=>new URL("./materials/fauna-"+name+"?v=blend135",import.meta.url).href;
+const asset=name=>new URL("./materials/fauna-"+name+"?v=alive137",import.meta.url).href;
 
 // The header names rigs and records vertex and index counts in traversal
 // order. Only sika head, neck and torso surfaces change topology.
@@ -31,6 +31,51 @@ function unpack(bytes){
   }
   if(offset!==bytes.byteLength)throw Error("Incomplete wildlife asset");
   return header;
+}
+
+// Each guard hair is a single opaque tapered triangle. Append the locks
+// to the original mesh so their shadows follow it without extra draw calls.
+function coatTips(T,geometry,bytes,stag,neck){
+  const saddle=3*4180,nape=3*1370,total=saddle+nape;
+  if(bytes.byteLength!==2*total*14)return;
+  const start=14*((stag?0:total)+(neck?saddle:0)),n=neck?nape:saddle;
+  const count=geometry.attributes.position.count;
+  const join=(field,size,src,decode)=>{
+    const data=new Float32Array((count+n)*size);
+    data.set(geometry.attributes[field].array);
+    for(let i=0;i<src.length;i++)data[count*size+i]=decode(src[i]);
+    geometry.setAttribute(field,new T.BufferAttribute(data,size));
+  };
+  join("position",3,new Int16Array(bytes,start,n*3),x=>x*.0001);
+  join("normal",3,new Int8Array(bytes,start+n*6,n*3),x=>x/127);
+  join("color",3,new Uint8Array(bytes,start+n*9,n*3),x=>(x/255)**2);
+  if(!neck)join("uv",2,new Uint8Array(bytes,start+n*12,n*2),x=>x/255);
+  const old=geometry.index.array,index=new Uint16Array(old.length+n);
+  index.set(old);
+  for(let j=0;j<n;j++)index[old.length+j]=count+j;
+  geometry.setIndex(new T.BufferAttribute(index,1));
+}
+
+// Shape keys act in head space. The soft ear tips swivel about their
+// roots independently. Keep the muzzle and both antlers stationary.
+function expressions(T,mesh){
+  const g=mesh.geometry,p=g.attributes.position;
+  const motions=Array.from({length:3},()=>new Float32Array(p.count*3));
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i),side=Math.abs(z);
+    if(x<-.034 && y>.072 && y<.208 && side>.069){
+      const amount=T.MathUtils.smoothstep(y,.072,.19);
+      const ear=motions[z<0?0:1];
+      ear[i*3]=-.032*amount;
+      ear[i*3+1]=-.052*amount;
+      ear[i*3+2]=Math.sign(z)*.019*amount;
+    }
+    if(x>.051 && x<.108 && side>.074 && y>.005 && y<.044)
+      motions[2][3*i+1]=(.025-y)*.93*T.MathUtils.smoothstep(side,.074,.082);
+  }
+  g.morphTargetsRelative=true;
+  g.morphAttributes.position=motions.map(a=>new T.BufferAttribute(a,3));
+
 }
 
 export function animalFinish(T,textures,invalidate){
@@ -69,10 +114,13 @@ export function animalFinish(T,textures,invalidate){
   const baked=fetch(asset("surfaces.bin"),{signal:controller.signal})
     .then(r=>r.ok?r.arrayBuffer():Promise.reject(Error("Wildlife surfaces unavailable")))
     .then(unpack).catch(()=>null);
+  const hairs=fetch(asset("sika.bin"),{signal:controller.signal})
+    .then(r=>r.ok?r.arrayBuffer():null).catch(()=>null);
   function sculpt(root){
     const meshes=[];
     root.traverse(o=>{if(o.isMesh)meshes.push(o);});
-    baked.then(pack=>{
+    const deer=root.name.startsWith("sika-");
+    Promise.all([baked,deer?hairs:null]).then(([pack,locks])=>{
       const parts=pack?.[root.name];
       if(disposed || !parts || parts.length!==meshes.length)return;
       for(const [i,part] of parts.entries()){
@@ -96,6 +144,8 @@ export function animalFinish(T,textures,invalidate){
           else geometry.deleteAttribute("uv");
           geometry.deleteAttribute("normal");
           geometry.computeVertexNormals();
+          if(deer && i<2 && locks)coatTips(T,geometry,locks,root.name==="sika-stag",i===1);
+          if(deer && i===2)expressions(T,meshes[i]);
           geometry.computeBoundingSphere();
         }
         meshes[i].userData.blenderSurface=true;

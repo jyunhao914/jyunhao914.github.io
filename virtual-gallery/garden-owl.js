@@ -94,11 +94,12 @@ export function makeOwl(T,{materials,textures}){
       const u=.2+.71*random();
       const v=base.clone().lerp(tip,u);
       const dir=base.sub(tip).normalize().multiplyScalar(.36+random()*.52);
-      const w=.028+.088*random();
+      const w=.058+.124*random();
       const color=paint(v,cos(a)).multiplyScalar(.4+.73*random());
       const i=vertex(v.x-w*cos(a),v.y,v.z+w*sin(a),color);
       vertex(v.x+w*cos(a),v.y,v.z-w*sin(a),color);
-      vertex(v.x+dir.x+.37*sin(a),v.y+dir.y,v.z+dir.z+.37*cos(a),color);
+      const lift=.31+.31*random();
+      vertex(v.x+dir.x+lift*sin(a),v.y+dir.y*1.23,v.z+dir.z+lift*cos(a),color.clone().multiplyScalar(1.44));
       idx.push(i,i+1,i+2);
     }
   }
@@ -144,7 +145,7 @@ export function makeOwl(T,{materials,textures}){
       const mottled=smooth((v.y-12)*.185)*(.26+.13*cos(1.61*v.y+.42*v.x));
       return mix(bark,cream,bib*(.96-.49*collar-mottled)+spots)
         .multiplyScalar((1-.61*smooth((v.y-18.3)*.37))*(.63+.37*smooth((v.y-4)*.26)));
-    },4.64,1634);
+    },4.64,2390);
   for(const s of [-1,1]){
     for(let j=0;j<5;j++){
       const x=s*(5.82+j*.51);
@@ -156,7 +157,7 @@ export function makeOwl(T,{materials,textures}){
       [14,2.37,5.3,-2,7.45*s],[16,2.49,5.55,-1.16,7.43*s],[18,2.4,5.35,-.6,7.29*s],
       [20,2.13,4.74,-.1,6.88*s],[21,1.9,4.2,.24,6.55*s],[23,1,2.8,.56,5.82*s],[24,0,0,.38,5.7*s]],18,
       (v,f)=>mix(dark,cream,.19+.7*smooth((f-.55)*3)*smooth((v.y-9)*.24)
-        +.23*pow(max(0,sin(v.y*2.5+v.z*.66)),6)+.135*sin(v.z*1.36)),2.6,352);
+        +.23*pow(max(0,sin(v.y*2.5+v.z*.66)),6)+.135*sin(v.z*1.36)),2.6,786);
     const x=3.12*s;
     plumage([[.45,1.18,1.15,0,x],[1.45,1.87,1.82,-.18,x],[4,2.54,3.51,-.63,x],
       [7.2,2.78,3.6,-.2,x],[10,2.1,2.1,-.8,x]],14,v=>mix(bark,cream,.19+v.y*.073).multiplyScalar(.48+.41*smooth((4-v.y)*.46)),1.7,214);
@@ -175,7 +176,7 @@ export function makeOwl(T,{materials,textures}){
         const t=row/3;
         for(let j=-2;j<=2;j++){
           const f=j*.5,angle=a+f*w*(1-.45*t*t)+lean*t;
-          const depth=-.21+.43*sin(t*2.1)+.084*cos(f*3.1)-1.17*(1-t)**3;
+          const depth=-.14+.55*sin(t*2.1)+.143*cos(f*3.1)-1.17*(1-t)**3;
           const tint=mix(palette[0],palette[1],.29+.52*abs(f)+.17*t);
           const i=vertex((rx+depth)*sin(angle),base-l*t*(1-.3*f*f),mid+(rz+depth)*cos(angle),
             tint.multiplyScalar(tone*(.71+.29*t)),u0+f*.038,v0-.16*t);
@@ -190,6 +191,11 @@ export function makeOwl(T,{materials,textures}){
   fringe(27,7.67,8.66,-.39,17.51,1.9,[0xb69678,cream],1.61);
   fringe(29,7.58,8.75,-.82,15.86,1.87,[0xa68260,cream],1.6);
   fringe(29,7.52,8.72,-1.17,13.98,1.94,[0xb39575,cream],1.64);
+  // Pale tips to the overlapping breast coverts. The wing fringe
+  // follows a narrower arc than the scalloped underside.
+  fringe(25,7.32,8.37,-1.66,11.93,2.1,[0x82604b,cream],1.88);
+  fringe(23,6.92,8.16,-2,10.21,2.45,[0x6e4c33,cream],1.98);
+  fringe(24,6.61,7.84,-2.22,8.62,2,[0x76543e,ash],1.88);
   const bird=finish(rig);
   // Two toes curl each way around a branch of radius 4.2 cm.
   for(const side of [-1,1])for(const direction of [-1,1])for(const split of [-1,1]){
@@ -207,7 +213,7 @@ export function makeOwl(T,{materials,textures}){
   plumage([[-4.4,0,0,.2],[-3.6,4.6,4.9,.36],[-2,7.1,6.27,.56],
     [.6,7.97,6.61,.11],[3,8.36,6.83,0],[5,7.9,6.74,-.19],
     [6.82,6.48,5.22,-.45],[7.86,4.7,3.7,-.6],[8.3,0,0,-.77]],32,
-    (v,f)=>mix(bark,cream,.11+.73*clamp((-v.y-.31)*.48)*max(f,0)),4.5,702);
+    (v,f)=>mix(bark,cream,.11+.73*clamp((-v.y-.31)*.48)*max(f,0)),4.5,1160);
   for(const s of [-1,1]){
     for(let k=0;k<4;k++){
       const y=9.86-.57*k+.19*s*sin(k*3.87), x=8.27+.12*k, z=1.7-k*1.12;
@@ -274,13 +280,13 @@ export function makeOwl(T,{materials,textures}){
         const shaft=.51+.32*cos(28*a+1.7*r)+.17*sin(37*a+.91*r);
         const fleck=smooth((r-.49)*10)*(.62*shaft+.25*sin(29*r)+.34);
         const rim=smooth((r-.80)*6.3);
-        const pupil=smooth((.64-r+.013*sin(a*5))*19);
-        const iris=mix(0xb96829,0xffca68,fleck)
-          .multiplyScalar(1.07-.78*smooth(y+.31))
+        const pupil=smooth((.555-r+.013*sin(a*5))*19);
+        const iris=mix(0xe58338,0xffdb77,fleck)
+          .multiplyScalar(1.44-.86*smooth(y+.31))
           .lerp(C(0x291a15),rim)
           .lerp(C(0x090908),pupil);
         const sky=smooth((y-.14+.11*sin(29*x)+.032*sin(67*x))*7)*smooth((.86-r)*4);
-        iris.lerp(C(0x9eafbd),.14*sky);
+        iris.lerp(C(0x9eafbd),.21*sky);
         const i=vertex(2.66*s+1.49*x,1.46*y,.18+.75*(1-r*r)-s*x*.15,iris);
         if(j&&k)strip(i,65);
       }
@@ -288,7 +294,7 @@ export function makeOwl(T,{materials,textures}){
   }
   const eyes=finish(head,horn,0,2.35,7.18);
   for(const s of [-1,1]){
-    oval(2.66*s-.37,.37,.855+.034*s,.142,.115,.071,0xffffff,10);
+    oval(2.66*s-.37,.37,.855+.034*s,.181,.154,.085,0xffffff,10);
     oval(2.66*s-.12,.44,.88,.067,.07,.052,0xffffff,8);
   }
   finish(eyes,light);
@@ -299,14 +305,17 @@ export function makeOwl(T,{materials,textures}){
     const tilt=glance(5.8,7.63);
     const settle=glance(1.1,2.1)-.53*glance(6.34,7.41);
     const breathe=sin(t*2.08+.31*sin(t*.73));
+    // Small lateral parallax checks between long, stationary watches.
+    const peer=glance(3.53,4.33)-glance(10.88,11.95);
     const yaw=still?0:interest+.066*sin(t*1.32)+scan*(1-abs(interest)*.78);
     const dip=still?0:-lookUp-.057*vocal+.033*sin(1.56*t)-.11*tilt;
     head.rotation.set(dip,yaw,.22*tilt+.04*sin(.9*t),"YXZ");
-    head.position.x=.32*settle+.22*sin(yaw);
-    head.position.z=1.25+.32*settle+.08*breathe;
+    head.position.x=.32*settle+.22*sin(yaw)+.91*peer;
+    head.position.z=1.25+.32*settle+.08*breathe+.63*abs(peer);
     head.position.y=24.08+.106*breathe-.41*tilt+.18*settle;
     bird.scale.x=1+.006*breathe;
     bird.rotation.y=.037*sin(yaw);
+    bird.rotation.z=-.027*peer;
     bird.scale.z=1+.012*breathe+.024*vocal;
     const blink=min(abs(t%5.37-2.27),abs(t%8.16-5.35));
     eyes.scale.y=.035+.965*smooth(blink*8.4);

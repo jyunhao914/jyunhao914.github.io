@@ -65,8 +65,28 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
   const sunView=new T.OrthographicCamera(-52,52,52,-52,1,161);
   sunView.name="garden-sun";
   const matrix=new T.Matrix4(),lastDirection=new T.Vector3();
+  // Centre the shadow frustum in the visitor's district. Bind the
+  // horizontal axes to world-space texels, so panning doesn't shift a
+  // stationary leaf's shadow across the paving.
+  const anchor=new T.Vector3(),lastFocus=new T.Vector3(Infinity,0,0);
+  const lightOrigin=new T.Vector3();
+  const pitch={value:104/size};
+  function frameSun(anchor,ray,span){
+    sunView.left=sunView.bottom=-span/2;
+    sunView.right=sunView.top=span/2;
+    sunView.updateProjectionMatrix();
+    sunView.position.copy(anchor).addScaledVector(ray,81);
+    sunView.lookAt(anchor);
+    sunView.updateMatrixWorld();
+    lightOrigin.set(0,0,0).applyMatrix4(sunView.matrixWorldInverse);
+    const step=pitch.value=span/size;
+    sunView.translateX(lightOrigin.x-Math.round(lightOrigin.x/step)*step);
+    sunView.translateY(lightOrigin.y-Math.round(lightOrigin.y/step)*step);
+    sunView.updateMatrixWorld();
+    matrix.multiplyMatrices(sunView.projectionMatrix,sunView.matrixWorldInverse);
+  }
   const {parkWind,gardenRay,gardenSunPower}=daylight.uniforms;
-  const cells={estateSun:{value:matrix},estateDepth:{value:depth},estateAO:{value:atlas.texture},
+  const cells={estatePitch:pitch,estateRay:gardenRay,estateSun:{value:matrix},estateDepth:{value:depth},estateAO:{value:atlas.texture},
     estateStrength:{value:0},estateCentre:{value:centre}};
   const surfaces=new Set(),depths=new Map(),beds=[];
   const sharedDepth=new T.MeshDepthMaterial({side:T.DoubleSide,colorWrite:false});
@@ -85,7 +105,7 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
     depths.set(m,material);return material;
   }
   const uniforms=`
-    uniform mat4 estateSun;
+    uniform mat4 estateSun;uniform vec3 estateRay;uniform float estatePitch;
     uniform highp sampler2DShadow estateDepth;
     uniform sampler2D estateAO;
     uniform vec3 estateCentre;
@@ -97,10 +117,14 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
     }
     float estateShade(vec3 p,vec3 n){
       if(estateStrength<=0.)return 0.;
-      vec3 q=.5+.5*(estateSun*vec4(p+n*${(104/size*1.25).toFixed(5)},1.)).xyz;
-      float edge=1.-smoothstep(.466,.5,max(abs(q.x-.5),abs(q.y-.5)));
-      q.z-=.00022;
-      vec2 o=vec2(.61,.27)/${size}.;
+      float facing=clamp(dot(n,estateRay),0.,1.);
+      // Slope bias in metres. A fixed bias at the old 104 m scale was
+      // enough to lift feet and roots several centimetres off the floor.
+      vec3 q=.5+.5*(estateSun*vec4(p+n*estatePitch*(.31+1.36*(1.-facing)),1.)).xyz;
+      float edge=1.-smoothstep(.345,.498,max(abs(q.x-.5),abs(q.y-.5)));
+      if(edge<=0. || q.z<.0 || q.z>1.)return 0.;
+      q.z-=(.0012+estatePitch*(.11+.52*(1.-facing)))/160.;
+      vec2 o=vec2(.65,.29)/${size}.;
       float sun=${mobile?"texture(estateDepth,q)":
         `.25*(texture(estateDepth,q+vec3(o,0.))+texture(estateDepth,q-vec3(o,0.))
               +texture(estateDepth,q+vec3(o.y,-o.x,0.))+texture(estateDepth,q-vec3(o.y,-o.x,0.)))`};
@@ -137,10 +161,16 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
         // Strong direct sun and cool hemispherical fill. Retain the
         // underlying albedo in penumbra and on overcast days.
         float clearSun=estateStrength*(1.-directLoss);
-        reflectedLight.directDiffuse*=(1.-.95*directLoss)*(1.+.87*clearSun);
-        reflectedLight.directSpecular*=1.-.96*directLoss;
-        reflectedLight.indirectDiffuse*=(1.-.44*skyLoss-.07*directLoss)*
-          mix(vec3(1.),vec3(.76,.88,1.075),directLoss);
+        reflectedLight.directDiffuse*=(1.-.98*directLoss)*(1.+1.34*clearSun);
+        reflectedLight.directSpecular*=(1.-.98*directLoss)*(1.+.53*clearSun);
+        vec3 facingSky=inverseTransformDirection(normal,viewMatrix);
+        float upward=max(facingSky.y,0.);
+        // A sunlit lawn supplies a low warm secondary source to the lower
+        // faces of rails, eaves and animals. In open shade the sky dominates.
+        float fieldBounce=(1.-upward)*estateStrength*(1.-skyLoss)*exp(-abs(estatePoint.y)*.22);
+        reflectedLight.indirectDiffuse=reflectedLight.indirectDiffuse*
+          (1.-.49*skyLoss-.04*directLoss)*mix(vec3(1.),vec3(.73,.87,1.14),directLoss)
+          +diffuseColor.rgb*vec3(.117,.103,.057)*fieldBounce;
         reflectedLight.indirectSpecular*=1.-.30*skyLoss;`);
     };
   }
@@ -211,7 +241,15 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
       const throughGlass=Math.abs(position.x)<5.5&&Math.abs(position.z)<root.position.z;
       const interval=north?(mobile?185:85):(mobile?260:115)*(throughGlass||position.y>8?3:1);
       const moving=!still&&(parkWind.value.z>.01||movingGroups.some(({group,ridge})=>group.visible && (!ridge||north)))&&now-last>=interval;
-      const refresh=sun&&(previousCentre!==target||last===-Infinity||lastDirection.distanceToSquared(ray)>.000001||moving);
+      // Aerial views need the full site. At eye height use the same
+      // depth allocation for the nearby 34 m, including the far orchard.
+      const elevation=Math.max(0,position.y-(north?6:0));
+      const span=elevation>34?146:elevation>16?102:elevation>7?65:north?51:34;
+      anchor.copy(position);
+      anchor.y=north?6:0;
+      if(elevation>16)anchor.lerp(target,.35);
+      const shifted=lastFocus.distanceToSquared(anchor)>1 || Math.abs(pitch.value*size-span)>.5;
+      const refresh=sun&&(shifted||previousCentre!==target||last===-Infinity||lastDirection.distanceToSquared(ray)>.000001||moving);
       if(baked&&!refresh)return false;
       const previous=renderer.getRenderTarget();
       try{
@@ -226,9 +264,8 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
         if(refresh){
           updateCasters(false,north);
           previousCentre=target;
-          sunView.position.copy(target).addScaledVector(ray,81);sunView.lookAt(target);
-          sunView.updateMatrixWorld();
-          matrix.multiplyMatrices(sunView.projectionMatrix,sunView.matrixWorldInverse);
+          frameSun(anchor,ray,span);
+          lastFocus.copy(anchor);
           renderer.setRenderTarget(sunMap);renderer.clear();renderer.render(casters,sunView);
           last=now;lastDirection.copy(ray);
         }

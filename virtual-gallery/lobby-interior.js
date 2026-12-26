@@ -1,6 +1,6 @@
-import {lobbyLightField} from "./lobby-light-field.js?v=glide123";
+import {lobbyLightField} from "./lobby-light-field.js?v=alive137";
 import {lowerStairs,buildLowerStairs} from "./lower-stairs.js?v=walk120";
-import {indoorPlan,planter} from "./interior-planting.js?v=blend135";
+import {indoorPlan,planter} from "./interior-planting.js?v=alive137";
 import {upperDisplays,installDisplays} from "./upper-displays.js?v=estate119";
 import {atriumLight,cutTravertine} from "./atrium-finish.js?v=glide123";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
@@ -281,8 +281,11 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
           // Vary the mineral content between slabs without changing the
           // scale of the stone. Thin joints have finite pixel coverage.
           float flecks=texture2D(map,paving*.43+polish*.36).g;
-          diffuseColor.rgb*=.91+.19*polish+.35*smoothstep(.01,.12,flecks);
-          diffuseColor.rgb+=vec3(.004,.005,.007)*(1.-joint);`);
+          // The broad cut and the fine inclusions break up together at grazing angles.
+          float cloud=texture2D(map,paving*.237+slabId*.137).r;
+          float mineral=smoothstep(.018,.20,flecks*.37+cloud*.63);
+          diffuseColor.rgb*=1.08+.37*polish+.47*mineral;
+          diffuseColor.rgb+=vec3(.018,.021,.025)*(.56+.50*mineral+.22*polish)*(1.-joint);`);
         shader.fragmentShader=shader.fragmentShader.replace("#include <roughnessmap_fragment>",`
           #include <roughnessmap_fragment>
           vec2 axis=vec2(.767,.642);
@@ -290,7 +293,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
           float brush=texture2D(roughnessMap,traffic*vec2(.92,16.)).g-textureLod(roughnessMap,traffic*vec2(.92,16.),5.).g;
           float scuff=brush*(1.-smoothstep(.001,.008,length(fwidth(paving))));
           float wear=(1.-smoothstep(.63,2.16,abs(paving.x-.2)))*.032;
-          roughnessFactor=clamp(roughnessFactor*(.84+.28*polish)+joint*.32+.35*scuff-wear,.19,.84);`);
+          roughnessFactor=clamp(roughnessFactor*(.92+.32*polish)+joint*.42+.35*scuff+.075*mineral-wear,.245,.84);`);
       }else if(mat===oak || mat===timberVeneer || mat===ribOak || mat===darkVeneer){
         shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`#include <map_fragment>
           vec3 axes=abs(inverseTransformDirection(normalize(vNormal),viewMatrix));
@@ -316,11 +319,12 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         vec2 hi=p.xz+sunTilt*(${rim.y.toFixed(4)}-p.y);
         vec2 lo=p.xz+sunTilt*(${H.toFixed(4)}-p.y);
         vec2 freeRay=min(upperHalf-abs(hi-upperCenter),lowerHalf-abs(lo-lowerCenter));
-        float pn=.046+.024*max(0.,${rim.y.toFixed(4)}-p.y);
+        float pn=.009+.00465*max(0.,${rim.y.toFixed(4)}-p.y)/max(.15,gardenRay.y)
+          +.5*fwidth(min(freeRay.x,freeRay.y));
         float beam=smoothstep(-pn,pn,min(freeRay.x,freeRay.y))*step(p.y,${H.toFixed(4)}+.002);
         // Soft branch shadows from the measured park canopy, projected along the same ray as the roof.
         float leaves=texture2D(treeShadow,(hi-upperCenter-movingShade(hi))*vec2(.116,.139)+vec2(.37,.64)).r;
-        float dapple=mix(.55,1.,smoothstep(.14,.83,leaves));
+        float dapple=mix(.39,1.,smoothstep(.14,.83,leaves));
         float sunFacing=max(0.,dot(nWorld,normalize(vec3(sunTilt.x,1.,sunTilt.y))));
         vec3 toSky=vec3(upperCenter.x,${rim.y.toFixed(4)},upperCenter.y)-p;
         float sky2=max(.05,dot(toSky,toSky));vec3 skyDir=toSky*inversesqrt(sky2);
@@ -377,7 +381,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         float wallEdge=min(${w.toFixed(4)}-abs(p.x),min(p.z-(${wallNorth.toFixed(3)}),${d.toFixed(4)}-p.z));
         float actualHead=${H.toFixed(4)}+2.32*clamp((${pitchStart.toFixed(3)}-p.z)/${(pitchStart-wallNorth).toFixed(3)},0.,1.);
         float contact=abs(nWorld.y)>.55 ? wallEdge : min(p.y,actualHead-p.y);
-        float ao=mix(.58,1.,smoothstep(-.015,.46,contact));
+        float ao=mix(.46,1.,smoothstep(-.015,.46,contact));
         vec4 exposureMap=${patch?"shellExposure(p)":"vec4(1.,0.,0.,0.)"};
         // Integrate the visible solid angle of the apertures. The atlas contains
         // no fixed time of day or directional shadows. Preserve the analytic
@@ -396,9 +400,10 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         // must not shine through the ceiling of either enclosed gallery.
         reflectedLight.directSpecular*=p.z<${doorZ.toFixed(3)} ? .0 :
           .15+.85*clamp(windowLight+beam*dapple,0.,1.);
-        reflectedLight.indirectDiffuse*=mix(ao*(.67+.19*skyVisible),.42+.24*openArea,exposureMap.a);
-        reflectedLight.indirectDiffuse+=diffuseColor.rgb*(gardenWindow*gardenAmbient*vec3(.83,.95,1.13)*(reflectedSky+sky*3.20)+
-          gardenWindow*gardenAmbient*bounce*.54*openSky+gardenSun*gardenSunPower*sunFacing*(4.10*windowLight+6.9*beam*dapple));
+        reflectedLight.indirectDiffuse*=mix(ao*(.55+.17*skyVisible),.31+.23*openArea,exposureMap.a);
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*(gardenWindow*gardenAmbient*vec3(.76,.91,1.18)*(reflectedSky+sky*3.56)+
+          gardenWindow*vec3(1.,.82,.64)*gardenAmbient*bounce*.56*openSky+
+          gardenSun*gardenSunPower*sunFacing*(5.42*windowLight+8.23*beam*dapple));
         // The bright limestone apron is a broad, cool secondary source.
         // Its projected solid angle diminishes inside the entrance.
         float setback=${d.toFixed(3)}-p.z;
@@ -408,7 +413,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         vec3 daylightFill=gardenWindow*vec3(.69,.90,1.23)*gardenAmbient*entryFill;
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*daylightFill*(1.36+.29*frontOpening);
         float shelter=(1.-smoothstep(0.,.8,throughRoof))*(1.-gardenNight)*gardenAmbient;
-        reflectedLight.indirectDiffuse*=mix(vec3(1.),vec3(.78,.82,.89),shelter);
+        reflectedLight.indirectDiffuse*=mix(vec3(1.),vec3(.65,.72,.83),shelter);
         // Low warm light from the reading bay and its concealed cove takes over after dusk.
         float bayFalloff=1./(1.+.21*dot(p.xz-vec2(-2.3,-3.),p.xz-vec2(-2.3,-3.)));
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.74,.52)*gardenNight*(.18+.62*bayFalloff);

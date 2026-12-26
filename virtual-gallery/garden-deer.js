@@ -1,9 +1,9 @@
-import {animalFinish} from "./fauna-finish.js?v=blend135";
+import {animalFinish} from "./fauna-finish.js?v=alive137";
 // Sika deer, in metres. The coat map follows each flank from the white
 // rump to the shoulder. Keep stationary hoof tips on the meadow plane.
 const {sin,cos,PI,max,min,hypot,atan2,abs}=Math,tau=2*PI;
 function coat(T,textures){
-  const w=256,h=128,bytes=new Uint8Array(w*h*4);
+  const w=512,h=256,bytes=new Uint8Array(w*h*4);
   let seed=421;
   const rand=()=>(seed=seed*16807%2147483647)/2147483647;
   const spots=[];
@@ -16,13 +16,24 @@ function coat(T,textures){
     const x=(i%w)/w,y=Math.floor(i/w)/h;
     let fill=0;
     for(const [u,v,r] of spots){
-      const d=((x-u)**2+(.42*(y-v))**2)/(r*r);
-      fill=max(fill,min(1,1.51-d));
+      const d=((x-u)**2+(.42*(y-v))**2)/(r*r) + .16*sin(238*x+61*y) + .18*rand();
+      fill=max(fill,min(1,1.45-d));
     }
-    const grain=(.88+.12*rand())*(.89+.11*sin(y*PI)+.055*sin(42*y+.9*sin(x*12)));
+    const grain=(.85+.15*rand())*(.89+.11*sin(y*PI)+.055*sin(42*y+.9*sin(x*12))+.051*cos(y*7+x*10));
     // Pale ventral surface and irregular saddle transition.
     fill=max(fill,.9*T.MathUtils.smoothstep(.31+.042*sin(7*x)-y,.02,.3));
     bytes.set([grain*(186+69*fill),grain*(103+132*fill),grain*(52+159*fill),255],i*4);
+  }
+  // Brush the boundary of the pale spots back in the coat direction.
+  for (let j=0;j<32000;j++){
+    const x=12+Math.floor((w-13)*rand()),y=7+Math.floor((h-14)*rand());
+    const dl=4+rand()*8, slope=(y/h-.84)*.39+.12*sin(.031*x)+.18*rand();
+    const gain=.74+.47*rand();
+    for(let k=1;k<dl;k++){
+      const t=(1-k/dl)*.66;
+      const idx=4*(x-k+Math.round(y+slope*k)*w);
+      for(let c=0;c<3;c++)bytes[idx+c]=min(255,(1-t)*bytes[idx+c]+t*gain*bytes[4*(x+w*y)+c]);
+    }
   }
   const map=new T.DataTexture(bytes,w,h);textures.push(map);
   map.colorSpace=T.SRGBColorSpace;map.generateMipmaps=true;
@@ -92,7 +103,11 @@ function sika(T,stag,fur,hide){
       [-.091,.316,.025],[-.072,.277,.022],[-.033,.115,.016],[-.032,.082,.023],[-.005,.043,.018]];
     const offset=s*(fore?.036:-.049);
     const X=x+offset+(fore?.036:0);
-    loft(rows.map(([dx,y,r])=>[x+dx+offset*(1-y),y,z,r,r*.819]),(u,v,j)=>j>7?0x885031:chestnut,10,V(0,-1,0));
+    // Tuck the shoulder blade and haunch into the rib cage. The distal
+    // leg retains its own stance during the weight transfer.
+    loft(rows.map(([dx,y,r])=>[x+dx+offset*(1-y),y,
+      z-s*.043*T.MathUtils.smoothstep(y,.52,.77),r,r*.819]),
+      (u,v,j)=>j>7?0x885031:j<4?(stag?0x905033:0xaf6134):chestnut,10,V(0,-1,0));
     for(const k of [-1,1])loft([[X,.075,z+.01*k,.007],[X,.052,z+.011*k,.024,.013],
       [X+.019,.009,z+.013*k,.041,.015],[X+.019,.001,z+.013*k,.038,.014],[X+.019,0,z+.013*k,0]],0x3e302b,8,V(0,-1,0));
     segments.push({first,end:count(),fore,offset:(s<0?.5:0)+(fore?.75:0)});
@@ -115,7 +130,7 @@ function sika(T,stag,fur,hide){
   g.morphAttributes.position=moves.map(v=>new T.BufferAttribute(v,3));legs.updateMorphTargets();
   loft([[-.115,-.004,0,.026],[0,0,0,.167,.128],[.12,.122,0,.139,.11],[.19,.219,0,.113,.089],
     [.276,.327,0,.084,.077],[.35,.409,0,.071,.067],[.4,.418,0,0]],(u,v)=>u>.72?deep:u<-.76?pale:chestnut,16);
-  const neck=finish(body,"neck");neck.position.set(.399,.781,0);
+  const neck=finish(body,"neck");neck.position.set(.377,.76,0);
   loft([[-.097,0,0,0],[-.061,.003,0,.075,.076],[.004,.013,0,.105,.084],
     [.064,0,0,.093,.083],[.124,-.022,0,.067,.057],[.205,-.058,0,.049,.046],[.256,-.073,0,.042,.042],[.284,-.08,0,0]],
     (u,v,j)=>u<-.44?pale:j>5?0x5b382a:chestnut,16,V(1,0,0));
@@ -131,10 +146,10 @@ function sika(T,stag,fur,hide){
   }
   for(const s of [-1,1]){
     oval(.076,.025,s*.069,.034,.025,.015,pale);
-    oval(.079,.027,s*.074,.026,.019,.014,0x503225);
-    oval(.082,.025,s*.077,.021,.015,.013,0x201919);
-    oval(.083,.025,s*.086,.016,.007,.005,0x100e0c);
-    oval(.09,.031,s*.09,.0045,.004,.0036,0xf1efe8);
+    oval(.079,.027,s*.074,.026,.019,.014,0x53361e);
+    oval(.082,.025,s*.077,.021,.015,.013,0x341e10);
+    oval(.083,.025,s*.086,.017,.009,.005,0x090a0a);
+    oval(.09,.031,s*.09,.005,.0045,.004,0xfffdf6);
     oval(.083,.032,s*.091,.002,.002,.002,0xcfd7de);
     loft([[-.03,.059,s*.056,.011],[-.072,.101,s*.106,.04,.024],[-.122,.141,s*.145,.039,.022],
       [-.162,.178,s*.171,.021,.01],[-.182,.19,s*.182,0]],(u,v)=>u<-.35?pale:deep,12);
@@ -148,6 +163,9 @@ function sika(T,stag,fur,hide){
     tine([[-.15,.366,.19,.014],[-.111,.429,.212,.008],[-.087,.496,.215,0]]);
   }
   const head=finish(neck,"head");head.position.set(.35,.409,0);
+  // castMoving shares this array with the shadow pass. Create it before
+  // the asynchronous Blender subdivision and keep its identity stable.
+  head.morphTargetInfluences=[0,0,0];
   animal.traverse(o=>{o.raycast=()=>{};o.userData.decorative=true;});
   function pose(t,phase,walking,grazing,look){
     let k=0;
@@ -157,9 +175,17 @@ function sika(T,stag,fur,hide){
       weights[k++]=walking*(.32-u+r*r*(3-2*r));
       weights[k++]=walking*.098*sin(PI*r)**2;
     }
+    // Unsynchronised ear flicks and brief eyelid closure, on the
+    // subdivided head. The original head remains usable during loading.
+    if(head.morphTargetInfluences){
+      const [left,right,blink]=[t%5.49,(t+1.91)%6.21,(t+.47+.29*sin(t*.8))%4.57];
+      head.morphTargetInfluences[0]=T.MathUtils.smoothstep(1-abs(left-.6)/.3,0,1);
+      head.morphTargetInfluences[1]=T.MathUtils.smoothstep(1-abs(right-.6)/.28,0,1);
+      head.morphTargetInfluences[2]=T.MathUtils.smoothstep(1-abs(blink-.32)/.116,0,1);
+    }
     body.position.y=.012*walking*sin(tau*2*phase)+.004*sin(t*2);
     neck.rotation.set(0,-look*.32,.031*sin(1.94*t)-1.824*grazing,"YXZ");
-    head.rotation.set(.053*sin(1.29*t),-look*.53,.91*grazing+.034*cos(t*5.1)+.055*sin(.87*t)*(1-grazing),"YXZ");
+    head.rotation.set(.053*sin(1.29*t),-look*.53,.91*grazing+(.016+.041*grazing)*cos(t*5.1)+.055*sin(.87*t)*(1-grazing),"YXZ");
   }
   return {animal,pose};
 }

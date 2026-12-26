@@ -1,4 +1,4 @@
-import {planterAtlas} from "./flora-atlas.js?v=blend135";
+import {planterAtlas} from "./flora-atlas.js?v=alive137";
 // A fine-branched ficus and an understorey of cast-iron plants. Every blade
 // curves away from a real petiole. The ribs and veins share a single draw.
 export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){

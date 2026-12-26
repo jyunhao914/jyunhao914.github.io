@@ -1,4 +1,5 @@
-import {paintFlora} from "./flora-atlas.js?v=blend135";
+import {vergeFlowers} from "./flora-understory.js?v=alive137";
+import {paintFlora} from "./flora-atlas.js?v=alive137";
 import {districtPath,lakeRadius} from "./garden-districts.js?v=herds133";
 // The cut lawn, wooded banks and stream bed share one surface. Vary the
 // undergrowth at plot, patch and blade scales to avoid repeating sod squares.
@@ -17,7 +18,7 @@ export function groundCover(shader,woodland,depth,footing){
     vec3 cut=texture2D(map,patchUV*.96).rgb;
     float grain=clamp(1.+5.8*(dot(cut,weights)-.106)+1.8*(dot(leaves,weights)-.204),.41,1.87);
     float fertility=clamp(.49+.46*variation.x+.30*variation.y+.15*(grain-1.),0.,1.);
-    vec3 turf=mix(vec3(.142,.146,.049),vec3(.041,.084,.025),fertility);
+    vec3 turf=mix(vec3(.136,.147,.048),vec3(.039,.091,.029),fertility);
     vec3 leafTint=gardenLeaf/max(.02,dot(gardenLeaf,weights));
     turf=mix(turf,dot(turf,weights)*leafTint,.28);
     float along=max(abs(bed.x)-20.,max(-bed.y-57.,bed.y-22.));
@@ -36,7 +37,12 @@ export function groundCover(shader,woodland,depth,footing){
     float worn=step(.0,bed.y)*(1.-smoothstep(.04,.30,foot+.14*(grain-1.)));
     turf=mix(turf,vec3(.114,.092,.047)*(.75+.22*grain),.72*worn);
     float macro=texture2D(woodland,bed*.81+turn*variation*.016).g;
-    turf*=clamp(.57+1.38*macro+4.2*fibre+.17*variation.y,.44,1.47);
+    // Fescue swirls at the border of each mowing pass. The tightest fibres
+    // fade into a bed of cool green as their footprint falls below a pixel.
+    float close=1.-smoothstep(.003,.041,length(fwidth(bed)));
+    vec2 shear=bed+variation*.017+vec2(.063*fibre,.024*(grain-1.));
+    float strand=dot(texture2D(map,turn*shear*vec2(4.8,1.05)).rgb,weights)-.102;
+    turf*=clamp(.68+1.14*macro+2.19*fibre+.13*variation.y+close*(2.75*strand),.50,1.48);
     float bank=1.-smoothstep(-.36,-.096,groundPoint.y);
     turf=mix(turf,vec3(.114,.083,.049)*grain,bank);
     // A shallow gravel bed raked around the two stone groups. Follow the
@@ -107,7 +113,7 @@ function bladeMap(T) {
 }
 
 function grassMaterial(T,atlas,daylight,parkShadows,canopy,reach){
-  const m=new T.MeshStandardMaterial({map:atlas,roughness:1,side:T.DoubleSide,alphaTest:.34});
+  const m=new T.MeshStandardMaterial({map:atlas,roughness:1,side:T.DoubleSide,alphaTest:.216});
   m.onBeforeCompile=s=>{
     Object.assign(s.uniforms,daylight.uniforms,{parkShadows,leafLight:{value:canopy}});
     s.vertexShader=`
@@ -130,22 +136,22 @@ function grassMaterial(T,atlas,daylight,parkShadows,canopy,reach){
         float sway=sin(dot(parkWind.xy,base.xz)*1.65-parkWind.w*2.63);
         vec2 breeze=(.056+.112*sway)*parkWind.xy*parkWind.z;
         float blade=position.y;
-        float scale=clump.w*factor*mix(.56,.83,smoothstep(2.1,5.85,distance(cameraPosition,centre)));
+        float scale=clump.w*factor*mix(.49,.71,smoothstep(2.1,5.85,distance(cameraPosition,centre)));
         vec2 tip=scale*(blade*breeze+vec2(-axis.y,axis.x)*
           (straw.z*position.z+blade*(straw.z*.63+position.x*.55)));
         vec3 transformed=base;
-        transformed.xz+=axis*(position.x*scale*2.34)+tip;
-        transformed.y+=blade*scale-.005;
+        transformed.xz+=axis*(position.x*scale*2.69)+tip;
+        transformed.y+=blade*scale-.006;
         vec3 field=texture2D(parkShadows,.5+(base.xz+vec2(0.,19.))/128.).rgb;
         vec2 sun=base.xz+gardenRay.xz/max(.15,gardenRay.y)*6.8;
         float through=texture2D(leafLight,vec2(.067*sun.x+.031*sun.y+.39,.082*sun.y-.021*sun.x+.17)).r;
         plotShade=vec3(field.r,field.g*(1.-.30*through)*gardenSunPower,field.b);
-        vec3 green=mix(vec3(.034,.079,.024),vec3(.168,.174,.048),straw.w);
+        vec3 green=mix(vec3(.039,.089,.037),vec3(.155,.177,.052),straw.w);
         // Keep root thatch dark and let sun pick up thin blade tips.
         float sheen=.26*max(.0,dot(gardenRay.xz,axis))*gardenSunPower;
         green+=vec3(.12,.065,.015)*smoothstep(.83,.99,fract(straw.x*9.2))*blade;
         bladeTint=mix(green,green*gardenLeaf/max(.025,dot(gardenLeaf,vec3(.21,.72,.07))),.26)
-          *mix(.72,1.87+sheen,blade)*(.85+.31*fract(straw.x*4.2));
+          *mix(.88,1.55+sheen,blade)*(.85+.31*fract(straw.x*4.2));
       `);
     s.fragmentShader="varying vec3 bladeTint,plotShade;uniform vec4 gardenWeather;uniform float gardenNight;\n"+s.fragmentShader
       .replace("#include <map_fragment>",`#include <map_fragment>
@@ -245,9 +251,9 @@ function nearTurf(T,daylight,lightField,phone,materials){
   const n=phone?11:17;
   for(let i=0;i<n;i++){
     const a=rand()*6.283,dx=Math.cos(a),dz=Math.sin(a);
-    const length=.35+rand()*.55,reach=.23+.58*rand(),arc=.1+.33*rand();
-    const rx=(rand()-.5)*1.30,rz=(rand()-.5)*1.30;
-    const half=.016+.018*rand(),tint=rand();
+    const length=.29+rand()*.51,reach=.19+.41*rand(),arc=.1+.33*rand();
+    const rx=(rand()-.5)*1.86,rz=(rand()-.5)*1.86;
+    const half=.013+.016*rand(),tint=rand();
     const first=pos.length/3;
     for(const t of [0,.54,1]){
       const bend=reach*t*(.42+.58*t);
@@ -298,7 +304,7 @@ function nearTurf(T,daylight,lightField,phone,materials){
       float back=pow(max(0.,dot(eye,-gardenRay)),3.);
       float light=max(0.,dot(gardenRay,normalize(vec3(dir.x,.2+.8*t,dir.y))));
       float rim=.45+.55*dot(dir,gardenRay.xz);
-      float overlap=mix(.53,1.26,t)*(.78+.29*tone);
+      float overlap=mix(.50,1.16,t)*(.78+.29*tone);
       vec3 sun=gardenSun*gardenSunPower*(.66+.73*light+back*rim*t*1.3);
       vec3 sky=gardenWindow*gardenAmbient*vec3(.75,.81,.84);
       vColor.rgb=mix(green,vec3(.62,.65,.62),gardenWeather.z*.74)*
@@ -325,7 +331,7 @@ function nearTurf(T,daylight,lightField,phone,materials){
 
 export function meadow(T,root,{materials,textures,daylight,parkShadows,canopy,pathCenter,pathWidth,barriers,turf,slabs,lightField,invalidate}){
   const phone=matchMedia("(pointer:coarse)").matches;
-  const size=phone?5:6,reach=size*2,density=phone?7:10,rows=size*density;
+  const size=phone?5:6,reach=size*2,density=phone?8:11,rows=size*density;
   const atlas=bladeMap(T),m=grassMaterial(T,atlas,daylight,parkShadows,canopy,reach);
   paintFlora(atlas,"grass",invalidate);
   materials.push(m);textures.push(atlas);
@@ -333,6 +339,7 @@ export function meadow(T,root,{materials,textures,daylight,parkShadows,canopy,pa
   lightField?.receive(m);
   const createBlades=nearTurf(T,daylight,lightField,phone,materials);
   const stoneGap=slabClearance(slabs),sample=lawnSurface(turf),plots=[],group=new T.Group();
+  vergeFlowers(T,root,materials,daylight,sample,stoneGap,pathCenter,pathWidth,phone);
   group.name="nearby-grasses";root.add(group);
   function plot(){
     const g=new T.InstancedBufferGeometry();
@@ -377,7 +384,7 @@ export function meadow(T,root,{materials,textures,daylight,parkShadows,canopy,pa
       if(rand()<.02+.35*forest+.08*(1-clumps))continue;
       const cut=T.MathUtils.smoothstep(border,0,.74);
       const fringe=1-T.MathUtils.smoothstep(lip,1.03,1.17);
-      const height=(.069+.045*clumps+.055*forest+.013*fringe)*(.61+rand()*.94)*(.64+.36*cut);
+      const height=(.056+.027*clumps+.062*forest+.012*fringe)*(.73+rand()*.67)*(.64+.36*cut);
       const length=Math.min(height,.018+gap*.43);
       const type=rand()<.037?1:2+Math.floor(rand()*2);
       clump.setXYZW(count,x,h,z,length);

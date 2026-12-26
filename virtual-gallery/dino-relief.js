@@ -7,7 +7,7 @@ export function dinoRelief(T,surfaces,textures,invalidate){
   let disposed=false,started=false;
   neutral.addEventListener("dispose",()=>{disposed=true;});
   const maps={hide:{value:neutral},membrane:{value:neutral},plumage:{value:neutral}};
-  const url=name=>new URL("./materials/dino-"+name+"?v=blend135",import.meta.url);
+  const url=name=>new URL("./materials/dino-"+name+"?v=alive137",import.meta.url);
   function load(){
     if(started||disposed)return;
     started=true;
@@ -71,7 +71,13 @@ export function dinoRelief(T,surfaces,textures,invalidate){
       vec3 sY=texture2D(dinoMap,posD.xz).rgb;
       vec3 sZ=texture2D(dinoMap,posD.xy).rgb;
       float cavityD=dot(vec3(sX.b,sY.b,sZ.b),blendD);
-      diffuseColor.rgb*=clamp(.88+1.44*(cavityD-.70),.29,1.25);
+      // A broad, low contrast wash breaks the repeat of the fine scales.
+      // Keep its larger pigment patches aligned to the underlying muscles.
+      vec2 pigmentUV=posD.xy+vec2(.73,-.6)*posD.z;
+      float patchD=texture2D(dinoMap,pigmentUV*.19).b-.69;
+      float toneD=dot(diffuseColor.rgb,vec3(.3,.58,.12));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(toneD),.155);
+      diffuseColor.rgb*=clamp(.91+1.31*(cavityD-.70)+.59*patchD,.32,1.29);
       roughnessFactor=clamp(roughnessFactor-.115+.34*(.70-cavityD),.5,.96);
       // Pull the bind-space slope through the live pose's screen derivatives.
       vec3 slopeD=blendD.x*vec3(0.,sX.g-.5,sX.r-.5)

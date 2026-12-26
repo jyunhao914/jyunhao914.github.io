@@ -79,7 +79,7 @@ export function makeBrachiosaurus(T,materials){
       m.name=name;m.raycast=()=>{};m.userData.decorative=true;
       parent.add(m);return m;
     }
-    return {surface,oval,mesh};
+    return {surface,oval,mesh,get count(){return positions.length/3;}};
   }
   // Bake the relative positions and matching normal changes only once.
   // Three shares these buffers across the herd but clones each set of weights.
@@ -198,17 +198,24 @@ export function makeBrachiosaurus(T,materials){
     [1.129,-.196,0,.055,.173],[1.162,-.204,0,0,0]
   ],21,16,(x,y,z,v)=>buff.clone().lerp(earth,ease(v+.84))
     .lerp(colour(0x291e18),ease((v-.53)*2.34)),3,null,0);
+  const iris=[];
   for(const s of [-1,1]){
     skull.oval(.313,.137,s*.313,.122,.094,.054,0x3a332a);
+    const first=skull.count;
     skull.oval(.328,.144,s*.364,.055,.053,.027,0x875021);
     skull.oval(.338,.148,s*.38,.041,.042,.018,0x151716);
     skull.oval(.354,.166,s*.395,.011,.011,.006,0xd2c7a7,8);
+    iris.push({first,end:skull.count,s});
     skull.surface([[.11,.179,s*.301,0,0],[.247,.221,s*.322,.031,.037],
       [.342,.216,s*.34,.032,.037],[.481,.16,s*.317,0,0]],12,8,0x5f5642);
     skull.oval(1.141,-.026,s*.271,.072,.041,.022,0x29261f);
     skull.oval(.033,-.043,s*.316,.032,.051,.018,0x453e34,8);
   }
-  skull.mesh("brachiosaurus-head",head);
+  const face=skull.mesh("brachiosaurus-head",head);
+  morphs(face,1,(x,y,z,i)=>{
+    const globe=iris.find(r=>i>=r.first&&i<r.end);
+    return [globe?[0,.92*(.138-y),-.042*globe.s]:[0,0,0]];
+  });
   lower.mesh("brachiosaurus-jaw",jaw);
 
   // Integrate the neck tangent along the spine so lowering the head
@@ -238,7 +245,10 @@ export function makeBrachiosaurus(T,materials){
       [0,0,.045*length**2],
       [.00135*length**3,0,0],
       [0,(y-4.4)*ribs*.021,z*ribs*.032],
-      bend(mid[i]),bend(low[i])
+      bend(mid[i]),bend(low[i]),
+      [.13*tail**2,.36*tail**3,1.23*tail**3],
+      [.052*ribs*z,.049*ribs*z*x,.037*ribs*(y-4)],
+      [.04*sin(PI*neck),.13*sin(PI*neck),.49*sin(PI*neck)]
     ];
   }
   const atlas=[9.052,14.169,0];
@@ -279,8 +289,9 @@ export function makeBrachiosaurus(T,materials){
     const {trunk,skull,mandible,legs}=rig;
     const alert=ease(reaction),feed=(motion.feed??0)*(1-.34*alert),walk=motion.walk??0;
     const phase=tau*(motion.phase??0),curve=motion.curve??0,look=motion.look??0;
-    const sway=walk*sin(phase),bob=walk*sin(2*phase-.4);
-    trunk.position.set(.046*bob+.11*feed,.044*bob-.085*walk-.042*feed,.115*sway);
+    const sway=motion.weight??walk*sin(phase),bob=walk*sin(2*phase-.4);
+    skull.children[1].morphTargetInfluences[0]=motion.blink??0;
+    trunk.position.set(.046*bob+.11*feed,.065*bob-.081*walk-.042*feed-.037*(motion.impact??0),.151*sway);
     trunk.rotation.set(.016*sway,-.023*walk*cos(phase),.01*bob-.006*feed);
     for(let i=0;i<feet.length;i++){
       const f=feet[i];
@@ -296,7 +307,10 @@ export function makeBrachiosaurus(T,materials){
     weight[2]=sin(t*.56+.31*sin(.43*t))-.46*sway;
     weight[3]=curve;
     weight[4]=curve*curve;
-    weight[5]=sin(t*1.16);
+    weight[5]=motion.breath??sin(t*1.16);
+    weight[8]=.44*sin(.66*t-1.3)-.38*walk*sin(phase-1.36);
+    weight[9]=sway;
+    weight[10]=.46*sin(.43*t-.57)+.28*walk*sin(phase-1.09)+.54*look;
     weight[6]=4*feed*(1-feed);
     weight[7]=feed*(2*feed-1);
     const p=skull.position.set(...atlas);
@@ -305,7 +319,7 @@ export function makeBrachiosaurus(T,materials){
       p.x+=a[0]*weight[i];p.y+=a[1]*weight[i];p.z+=a[2]*weight[i];
     }
     p.applyQuaternion(trunk.quaternion).add(trunk.position);
-    const yaw=-.27*weight[1]-(.22*sin(t*.71)+.29*look)*(1-feed)-.52*alert;
+    const yaw=-.27*weight[1]-(.22*sin(t*.71)+.29*look)*(1-feed)-.52*alert+.13*(motion.survey??0);
     const pitch=(.084-.25*browse+.063*sin(.84*t))*(1-feed)-(.48+.035*bite)*feed-.095*alert;
     skull.rotation.set(.044*sin(.964*t),yaw,pitch,"YXZ");
     skull.quaternion.premultiply(trunk.quaternion);

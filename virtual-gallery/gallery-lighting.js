@@ -10,7 +10,10 @@ function ambientVisibility(T,size,fixtures,compact){
   const density=Math.min(compact?36:55,(compact?1024:1792)/Math.max(span,total));
   const width=Math.ceil(span*density),height=Math.ceil(total*density);
   const data=new Uint8Array(width*height);
-  const map=new T.DataTexture(data,width,height,T.RedFormat);
+  // One texture lookup for visibility (A) and reflected track light (RGB).
+  // Both change with the hanging, but never with the viewer's position.
+  const pixels=new Uint8Array(data.length*4);
+  const map=new T.DataTexture(pixels,width,height,T.RGBAFormat);
   map.name="gallery-ambient-visibility";
   map.magFilter=map.minFilter=T.LinearFilter;
   map.unpackAlignment=1;
@@ -36,8 +39,50 @@ function ambientVisibility(T,size,fixtures,compact){
       }
     }
   }
+  // Approximate a lit picture and its surrounding plaster by a diffuse
+  // rectangular emitter. Integrate the projected solid angle over the floor
+  // in the local wall basis. Clamp the footprint to bound work in long rooms.
+  function bounce(a,spec,light,c,s){
+    if(!light || !(light.intensity>0))return;
+    const wall=a.wall||0,side=wall%2,sign=wall<2?1:-1;
+    const p=light.position, range=Math.max(.3,p.length());
+    const incidence=Math.max(0,p.z/range);
+    const radius=Math.min(2.6,range*Math.tan(Math.min(1.3,light.angle))*.54);
+    const power=Math.min(6,light.intensity*incidence/(range*range));
+    const face=Math.max(.24,a.y);
+    const wide=Math.abs(c)*spec.width+Math.abs(s)*spec.height;
+    const half=Math.min(radius,wide*.5),r2=radius*radius;
+    const depth=side?w:l;
+    const reach=Math.min(5,1.5+radius*2),along=reach+half;
+    const centerX=side?-sign*(depth-reach/2):sign*a.x;
+    const centerZ=side?-sign*a.x:-sign*(depth-reach/2);
+    const X=side?reach/2:along,Z=side?along:reach/2;
+    const dx=span/width,dz=total/height;
+    const left=Math.max(0,Math.floor((centerX-X+span/2)/dx));
+    const right=Math.min(width,Math.ceil((centerX+X+span/2)/dx));
+    const bottom=Math.max(0,Math.floor((centerZ-Z+l)/dz));
+    const top=Math.min(Math.floor(2*l/dz),Math.ceil((centerZ+Z+l)/dz));
+    const color=light.color;
+    for(let j=bottom;j<top;j++){
+      const z=(j+.5)*dz-l;
+      for(let i=left;i<right;i++){
+        const x=(i+.5)*dx-span/2;
+        const v=depth+sign*(side?x:z);
+        const u=Math.max(0,Math.abs(sign*(side?-z:x)-a.x)-half);
+        const d2=u*u+v*v;
+        if(v<=0 || d2>=reach*reach)continue;
+        const den=d2+face*face+.45*r2;
+        const energy=power*face*v*r2/(den*den)*(1-d2/(reach*reach))**2;
+        const k=4*(j*width+i);
+        pixels[k]=Math.min(255,pixels[k]+energy*color.r*184);
+        pixels[k+1]=Math.min(255,pixels[k+1]+energy*color.g*180);
+        pixels[k+2]=Math.min(255,pixels[k+2]+energy*color.b*173);
+      }
+    }
+  }
   function bake(entries){
     data.fill(255);
+    pixels.fill(0);
     for(const f of fixtures.flatMap(segments)){
       const tall=f.h||.68;
       stamp(-1,f.x,f.z+l,f.w,f.d,-f.r,Math.min(.88,.13+tall*.35),.44);
@@ -49,15 +94,17 @@ function ambientVisibility(T,size,fixtures,compact){
         if(gap<1.4)stamp(i,u,tall/2,a*f.w+b*f.d,tall,0,.24+gap*.48,.47/(1+4*gap*gap));
       }
     }
-    for(const {a,mount} of entries){
+    for(const {a,mount,light} of entries){
       const spec=mount.userData.spec,angle=(a.rotate||0)*Math.PI/180;
       const c=Math.cos(angle),s=Math.sin(angle);
+      bounce(a,spec,light,c,s);
       const dx=(spec.left+spec.right)/2,dy=(spec.top+spec.bottom)/2;
       const gap=Math.max(.03,.07+(a.z||0)+spec.frontZ);
       const scale=Math.min(.65,.105+gap*.91);
       stamp(a.wall||0,a.x+c*dx-s*dy,a.y+s*dx+c*dy,spec.width,spec.height,
         angle,scale,.44/(1+gap*2.8));
     }
+    for(let i=0;i<data.length;i++)pixels[i*4+3]=data[i];
     map.needsUpdate=true;
   }
   const f=n=>n.toFixed(5);
@@ -71,10 +118,14 @@ function ambientVisibility(T,size,fixtures,compact){
       float u=abs(roomAxis.z)>.5 ? ambientPoint.x*sign(roomAxis.z) : -ambientPoint.z*sign(roomAxis.x);
       aoStrip=vec2(u,${f(2*l)}+wallNo*${f(h)}+clamp(ambientPoint.y,.06,${f(h-.06)}));
     }
-    float vis=texture2D(ambientVisibility,aoStrip/vec2(${f(span)},${f(total)})+vec2(.5,0.)).r;
+    vec4 localTransfer=texture2D(ambientVisibility,aoStrip/vec2(${f(span)},${f(total)})+vec2(.5,0.));
+    float vis=localTransfer.a;
+    reflectedLight.indirectDiffuse+=localTransfer.rgb*diffuseColor.rgb*max(0.,roomAxis.y)*1.38;
     float facingKey=max(0.,dot(roomAxis,gallerySun));
-    float galleryDarkening=(1.-galleryShadow)*(.34*facingKey);
-    reflectedLight.indirectDiffuse*=vis*(1.-galleryDarkening);
+    float galleryDarkening=(1.-galleryShadow)*(.27*facingKey);
+    // Fill falls off below the track and toward the floor-wall junction.
+    float skirting=(1.-abs(roomAxis.y))*exp(-max(0.,ambientPoint.y)*2.25);
+    reflectedLight.indirectDiffuse*=vis*(1.-galleryDarkening)*(1.-.28*skirting);
     reflectedLight.indirectSpecular*=mix(1.,vis,.66);
     reflectedLight.directDiffuse*=mix(1.,vis,.32);
   `};
@@ -168,6 +219,7 @@ export function galleryLighting(T,scene,renderer,building,size,fixtures,compact,
     frames=entries.map(({a,mount})=>{
       const parts=[];
       mount.traverse(mesh=>{
+        if(mesh.isMesh)building.illuminate?.(mesh.material);
         if(mesh.isMesh && (mesh.castShadow||supports.has(mesh))){
           supports.add(mesh);parts.push(mesh);
         }

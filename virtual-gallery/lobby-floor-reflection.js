@@ -7,6 +7,12 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
   const mirror=new T.PerspectiveCamera(),target=new T.WebGLRenderTarget(1,1,{
     depthBuffer:true,stencilBuffer:false,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter,magFilter:T.LinearFilter
   });
+  // Reuse the mirror pass' depth attachment. WebGL2 can sample it without
+  // rendering a second depth pass or keeping a separate depth renderbuffer.
+  const depth=new T.DepthTexture(1,1,T.UnsignedIntType);
+  depth.name=name+"-depth";
+  depth.minFilter=depth.magFilter=T.NearestFilter;
+  target.depthTexture=depth;
   target.texture.name=name;
   mirror.name=name+"-camera";
   const textureMatrix=new T.Matrix4(),size=new T.Vector2(),pixel=new T.Vector2(),look=new T.Vector3(),up=new T.Vector3();
@@ -14,31 +20,59 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
   const clip=new T.Vector4(),q=new T.Vector4(),enabled={value:0},level={value:0};
   const bounds=new T.Box3().setFromObject(floor);
   const edgeBounds=new T.Vector4(bounds.min.x,bounds.min.z,bounds.max.x,bounds.max.z);
-  const material=floor.material,compile=material.onBeforeCompile,originalKey=material.customProgramCacheKey.bind(material);
-  const key=originalKey();
-  material.customProgramCacheKey=()=>key+"-polished-stone41";
+  const material=floor.material,compile=material.onBeforeCompile,originalKey=material.customProgramCacheKey;
+  const focal={value:1},key=originalKey.call(material);
+  material.customProgramCacheKey=()=>key+"-polished-stone-depth42";
   material.onBeforeCompile=function(shader,r){
     compile.call(this,shader,r);
     Object.assign(shader.uniforms,{floorMirror:{value:target.texture},floorProjection:{value:textureMatrix},
-      reflectionPixel:{value:pixel},mirrorLevel:level,reflectionEnabled:enabled,reflectionStrength:{value:strength},
+      floorMirrorDepth:{value:depth},floorInverseProjection:{value:mirror.projectionMatrixInverse},
+      floorFocalPixels:focal,reflectionPixel:{value:pixel},mirrorLevel:level,reflectionEnabled:enabled,reflectionStrength:{value:strength},
       floorEdgeBounds:{value:edgeBounds},floorEdgeFade:{value:edgeFade}});
     shader.vertexShader="uniform mat4 floorProjection; varying vec4 floorImage; varying vec3 floorPoint;\n"+shader.vertexShader.replace("#include <project_vertex>",
       "#include <project_vertex>\nvec4 reflectiveWorldPoint=modelMatrix*vec4(transformed,1.);\nfloorImage=floorProjection*reflectiveWorldPoint;\nfloorPoint=reflectiveWorldPoint.xyz;");
-    shader.fragmentShader="uniform sampler2D floorMirror; uniform vec2 reflectionPixel; uniform float mirrorLevel,reflectionEnabled,reflectionStrength,floorEdgeFade; uniform vec4 floorEdgeBounds; varying vec4 floorImage; varying vec3 floorPoint;\n"+
+    shader.fragmentShader=`
+      uniform highp sampler2D floorMirrorDepth;
+      uniform highp mat4 floorInverseProjection;
+      uniform float floorFocalPixels;
+      uniform sampler2D floorMirror;
+      uniform vec2 reflectionPixel;
+      uniform float mirrorLevel,reflectionEnabled,reflectionStrength,floorEdgeFade;
+      uniform vec4 floorEdgeBounds;
+      varying vec4 floorImage;
+      varying vec3 floorPoint;
+    `+
       shader.fragmentShader.replace("#include <opaque_fragment>",`
         vec2 projected=floorImage.xy/max(.0001,floorImage.w);
         if(reflectionEnabled>.5 && abs(floorPoint.y-mirrorLevel)<.05 && floorImage.w>0. && all(greaterThan(projected,vec2(0.))) && all(lessThan(projected,vec2(1.)))){
           float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
-          // Combine prefiltered reflection levels instead of ghosting five
-          // sharp duplicates of the directory, lettering and spotlights.
-          float lod=clamp(.05+roughnessFactor*4.85+facing*.26+min(.69,floorImage.w*.044),.75,4.3);
+          // Ray cone starts on the stone, not at the mirror camera. Contact
+          // points remain sharp. Penumbra grows with the reflected path
+          // length and is projected back to texture pixels at the hit depth.
+          vec2 depthUV=(floor(projected/reflectionPixel)+.5)*reflectionPixel;
+          float zMirror=textureLod(floorMirrorDepth,depthUV,0.).r;
+          #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
+            // The long gallery stores log2(1 + clip.w) instead of NDC z.
+            float zHit=exp2(2.*zMirror/logDepthBufFC)-1.;
+          #else
+            // In the lobby the near plane is oblique. Use the texel centre
+            // and the actual inverse, not a perspective near/far shortcut.
+            vec4 hit=floorInverseProjection*vec4(depthUV*2.-1.,2.*zMirror-1.,1.);
+            float zHit=-hit.z/max(hit.w,1.e-6);
+          #endif
+          float pathFraction=zMirror>=1. ? 1. : clamp(1.-floorImage.w/max(zHit,.001),0.,1.);
+          float cone=roughnessFactor*roughnessFactor*(.58+.32*facing);
+          float radius=floorFocalPixels*cone*pathFraction;
+          float lod=clamp(.5*log2(1.+radius*radius),0.,4.65);
           vec2 blur=reflectionPixel*exp2(lod)*vec2(.52,.93);
           vec3 nWorldFloor=inverseTransformDirection(normal,viewMatrix);
           projected+=clamp(nWorldFloor.xz,vec2(-.16),vec2(.16))*blur*3.6;
           vec3 field=textureLod(floorMirror,projected,lod).rgb*.5;
           field+=(textureLod(floorMirror,projected+blur*vec2(.32,1.),lod).rgb+
                   textureLod(floorMirror,projected-blur*vec2(.32,1.),lod).rgb)*.25;
+          // Slightly stronger grazing response at the foot of furniture.
           float fresnel=(.05+.49*pow(1.-facing,4.))*(1.-.78*roughnessFactor)*reflectionStrength;
+          fresnel*=1.+.48*(1.-smoothstep(.0,.16,pathFraction));
           vec2 edge=min(floorPoint.xz-floorEdgeBounds.xy,floorEdgeBounds.zw-floorPoint.xz);
           float contact=floorEdgeFade>0. ? smoothstep(.035,floorEdgeFade,min(edge.x,edge.y)) : 1.;
           outgoingLight=mix(outgoingLight,field,min(.76,fresnel*contact));
@@ -46,8 +80,9 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
         #include <opaque_fragment>`);
   };
   material.needsUpdate=true;
-  let last=-Infinity,pending=0,forceNext=false;
+  let last=-Infinity,pending=0,forceNext=false,disposed=false;
   function render(camera,inside,now,height=0){
+    if(disposed)return false;
     enabled.value=Number(inside);
     if(!inside){clearTimeout(pending);pending=0;forceNext=false;return false;}
     // Texture loads, the last step of a walk and the final card transition may
@@ -77,11 +112,29 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
     q.set((Math.sign(clip.x)+m[8])/m[0],(Math.sign(clip.y)+m[9])/m[5],-1,(1+m[10])/m[14]);
     clip.multiplyScalar(2/clip.dot(q));m[2]=clip.x;m[6]=clip.y;m[10]=clip.z+1-.001;m[14]=clip.w;
     mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
-    const original=renderer.getRenderTarget(),visible=floor.visible;
+    focal.value=.5*h*Math.abs(m[5]);
+    // Other landings may share the polished material. Hide all its users
+    // while the bound colour and depth attachments are being written.
+    const original=renderer.getRenderTarget(),visible=floor.visible,materialVisible=material.visible;
+    material.visible=false;
     floor.visible=false;
     try{renderer.setRenderTarget(target);renderer.clear();renderer.render(scene,mirror);}
-    finally{renderer.setRenderTarget(original);floor.visible=visible;}
+    finally{renderer.setRenderTarget(original);floor.visible=visible;material.visible=materialVisible;}
     return true;
   }
-  return {render,dispose(){clearTimeout(pending);target.dispose();}};
+  return {render,dispose(){
+    if(disposed)return;
+    disposed=true;clearTimeout(pending);
+    enabled.value=0;
+    // Three releases the depth texture owned by this target on resize and
+    // disposal. Release the material's references as well if it is reused.
+    target.dispose();
+    material.onBeforeCompile=compile;
+    material.customProgramCacheKey=originalKey;
+    // The renderer caches onBeforeCompile uniforms by material AND shader
+    // key. Clear that cache before the same floor receives a new mirror,
+    // otherwise it can re-upload the previous target's depth attachment.
+    material.dispose();
+    material.needsUpdate=true;
+  }};
 }
