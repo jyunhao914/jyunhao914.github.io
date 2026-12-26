@@ -29,9 +29,9 @@ try{
     await p.waitForFunction(()=>window.samples?.length>3&&!document.querySelector(".garden-opening"));
     await p.waitForTimeout(460);
   };
-  await open("?entry=grounds&v=stride152");
+  await open("?entry=grounds&v=step152b");
   const measurements=await p.evaluate(async base=>{
-    const {walkingRhythm,floorSeconds,floorProgress}=await import(new URL("walking-rhythm.js?v=stride152",base));
+    const {walkingRhythm,floorSeconds,floorProgress}=await import(new URL("walking-rhythm.js?v=step152b",base));
     for(const distance of [.1,1,3.5,6.9,43]){
       let previous=Infinity;
       for(const pace of [.5,1,2.5,4,12]){
@@ -92,11 +92,11 @@ try{
   }
   await walk(true);
   await p.locator("#walkMotion").evaluate(el=>{el.value="steady";el.dispatchEvent(new Event("change"));});
-  await open("?entry=lobby&v=stride152");
+  await open("?entry=lobby&v=step152b");
   assert.equal(await p.locator("#walkMotion").inputValue(),"steady");
   await walk(false);
   await p.locator("#walkMotion").evaluate(el=>{el.value="natural";el.dispatchEvent(new Event("change"));});
-  await open("?v=stride152#calligraphy");
+  await open("?v=step152b#calligraphy");
   await walk(true);
   await p.emulateMedia({reducedMotion:"reduce"});
   await p.waitForFunction(()=>document.querySelector("#walkMotion").disabled);

@@ -8,12 +8,28 @@ const browser=mobile?await webkit.launch():await chromium.launch({channel:"chrom
 try{
   const page=await browser.newPage(mobile?{...devices["iPhone 13"],deviceScaleFactor:1}:{viewport:{width:1160,height:730}});
   const errors=[];
+  const delay=process.argv.includes("--delay");
   page.on("pageerror",e=>errors.push(e.message));
   page.setDefaultTimeout(40000);
-  await page.addInitScript(()=>{
+  await page.addInitScript(delay=>{
     localStorage.setItem("virtual-gallery.visitor-controls",JSON.stringify({welcomed:true,landmarks:false,controlsDelay:0,pace:2}));
     localStorage.setItem("museum.music.paused","1");
     const trace=window.trace={steps:[],notes:[],distance:0,frames:0,lastMove:0,firstMove:0};
+    // Drop two clusters of display frames on demand, without blocking
+    // the audio clock or changing the positions supplied by the gallery.
+    trace.stalls=0;trace.longest=0;trace.movingFrame=0;
+    if(delay&&location.hash==="#calligraphy"){
+      const raf=window.requestAnimationFrame.bind(window);
+      let resume=0;
+      window.requestAnimationFrame=cb=>raf(function draw(now){
+        if(now<resume)return raf(draw);
+        if(trace.distance>.06 && trace.stalls<2 && now>resume+65){
+          resume=now+410;trace.stalls++;
+          return raf(draw);
+        }
+        cb(now);
+      });
+    }
     const graph=new WeakMap(),pans=new WeakMap();
     let serial=0;
     const connect=AudioNode.prototype.connect;
@@ -43,7 +59,7 @@ try{
         return result;
       };
     }
-  });
+  },delay);
   await page.route("**/walking-rhythm.js*",async route=>{
     const response=await route.fetch();
     const body=(await response.text()).replace("export function walkingRhythm(","function build(")+`
@@ -52,7 +68,7 @@ try{
         return {...rhythm,travel(dx,dz,dy){
           const d=Math.hypot(dx,dz);
           trace.distance+=d;
-          if(d>.00001){trace.lastMove=performance.now();trace.firstMove ||= trace.lastMove;}
+          if(d>.00001){trace.longest=Math.max(trace.longest,d);trace.movingFrame=trace.frames;trace.lastMove=performance.now();trace.firstMove ||= trace.lastMove;}
           return rhythm.travel(dx,dz,dy);
         },frame(...args){
           const s=rhythm.frame(...args);
@@ -65,7 +81,7 @@ try{
   });
   const read=()=>page.evaluate(()=>window.trace);
   async function open(route){
-    await page.goto(base+route,{waitUntil:"domcontentloaded"});
+    await page.goto(base+(route.startsWith("#")?"?v=step152b"+route:route+"&v=step152b"),{waitUntil:"domcontentloaded"});
     await page.waitForFunction(()=>window.trace?.frames>=4&&!document.querySelector(".garden-opening"));
     await page.waitForTimeout(450);
   }
@@ -128,10 +144,15 @@ try{
       const canvas=page.locator("#stage canvas").first(),rect=await canvas.boundingBox();
       const x=rect.x+rect.width*.39,y=rect.y+rect.height*.90;
       if(mobile)await page.touchscreen.tap(x,y);else await page.mouse.click(x,y);
-      await page.waitForFunction(()=>trace.distance>1&&performance.now()-trace.lastMove>350);
+      await page.waitForFunction(()=>trace.distance>1&&trace.frames-trace.movingFrame>4&&performance.now()-trace.lastMove>350);
       await pause("floor");
       const floor=await read();
       console.log("Floor route",(floor.lastMove-floor.firstMove).toFixed(0),"ms");
+      if(delay){
+        console.log("Missed frame clusters",floor.stalls,"largest increment",floor.longest);
+        assert.equal(floor.stalls,2);
+        assert.ok(floor.longest<.34,"A skipped frame jumped ahead on a straight floor route");
+      }
       assert.ok(floor.distance>1&&floor.steps.length>=2,"Missing contacts on the floor route");
     }
     const before=await read();
@@ -141,7 +162,7 @@ try{
     assert.ok(released.steps.length>before.steps.length,"No keyboard footfall");
     if(route.startsWith("#")){
       await page.keyboard.down("a");
-      await page.waitForFunction(d=>trace.distance>d+.4&&performance.now()-trace.lastMove>350,
+      await page.waitForFunction(d=>trace.distance>d+.4&&trace.frames-trace.movingFrame>4&&performance.now()-trace.lastMove>350,
         released.distance,{timeout:15000});
       await pause("wall");
       await page.keyboard.up("a");

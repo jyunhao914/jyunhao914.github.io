@@ -20,7 +20,7 @@ async function show(value,provider) {
     const link=document.createElement("link");
     link.id="studio-preload";
     link.rel="modulepreload";
-    link.href="./studio.js?v=stride152";
+    link.href="./studio.js?v=step152b";
     document.head.append(link);
   }
   if(access.owner){
@@ -30,7 +30,7 @@ async function show(value,provider) {
   $("key").value = "";
   opening=true;
   progress("正在讀取作品清單…");
-  studio=await import("./studio.js?v=stride152");
+  studio=await import("./studio.js?v=step152b");
   $("login").hidden = true;
   if(access.owner){
     $("team").hidden=false;

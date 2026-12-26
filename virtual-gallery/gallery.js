@@ -1,4 +1,4 @@
-import {walkingRhythm,floorSeconds,floorProgress} from "./walking-rhythm.js?v=stride152";
+import {walkingRhythm,floorSeconds,floorProgress} from "./walking-rhythm.js?v=step152b";
 import {galleryMirror} from "./gallery-glass.js?v=light142";
 import {contactLight} from "./contact-light.js?v=light138";
 import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=light138";
@@ -1531,10 +1531,10 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     if (travel && tour?.state!=="paused") {
       if(!travel.look){
         walked=true;
-        // A delayed first frame (e.g. compiling a new wall finish) can
-        // otherwise skip the entire turn around a partition. Only slow
-        // multi-leg floor walks, leaving direct and reduced-motion hops intact.
-        if(travel.curve.curves.length>1 && travel.duration>1){
+        // Limit the ground covered after a missed frame, on straight
+        // routes as well as bends. Compiling a new finish may otherwise
+        // skip a full stride. Reduced-motion hops stay instantaneous.
+        if(travel.duration>1){
           const gap=Math.min(ms,now-travel.started);
           travel.started+=Math.max(0,gap-110);
         }

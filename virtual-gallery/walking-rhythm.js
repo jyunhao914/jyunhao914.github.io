@@ -33,7 +33,10 @@ export function walkingRhythm(){
     const moving=run>1e-6;
     const hadOffset=state.active;
     state.beat=null;
-    if(!walking || !Number.isFinite(dt) || dt>.25 || run>2.4){
+    // Input and route solvers limit their own travel on slow frames.
+    // A long frame with real movement still counts towards the next
+    // footfall. Never replay missed audio in a burst on resuming a tab.
+    if(!walking || !Number.isFinite(dt) || (!moving && dt>.25) || run>2.4){
       reset();state.changed=hadOffset;return state;
     }
     // Do not turn a fast preset into a high frequency head shake.
