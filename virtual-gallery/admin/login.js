@@ -20,7 +20,7 @@ async function show(value,provider) {
     const link=document.createElement("link");
     link.id="studio-preload";
     link.rel="modulepreload";
-    link.href="./studio.js?v=blend135";
+    link.href="./studio.js?v=transfer136";
     document.head.append(link);
   }
   if(access.owner){
@@ -30,7 +30,7 @@ async function show(value,provider) {
   $("key").value = "";
   opening=true;
   progress("正在讀取作品清單…");
-  studio=await import("./studio.js?v=blend135");
+  studio=await import("./studio.js?v=transfer136");
   $("login").hidden = true;
   if(access.owner){
     $("team").hidden=false;

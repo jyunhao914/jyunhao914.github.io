@@ -47,6 +47,15 @@ export function artworkDetails(host,renderer,invalidate,signal) {
     const prev=current;current=null;release(prev);state(prev,"idle");
   }
   signal.addEventListener("abort",clear,{once:true});
+  // WebKit cancels preview images at beforeunload. While waiting for
+  // the next document, the 1800 ms fallback could still start the entire
+  // original. Stop both stages before releasing this document.
+  function stopTransfer(){
+    prepare(null);
+    if(current?.state==="loading")clear();
+  }
+  window.addEventListener("beforeunload",stopTransfer,{signal});
+  window.addEventListener("pagehide",stopTransfer,{signal});
   function fail(item){
     if(current!==item||item.state==="error")return;
     releaseOriginal(item);state(item,"error");

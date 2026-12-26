@@ -617,12 +617,25 @@ function inLobby(){
   return !privatePreview && !document.hidden && !$("hallEntrance").hidden &&
     !incomingDoor && !roomRequest && !museumTrip && !$("hallEntrance").matches(".portal-approach,.portal-walking,.portal-outgoing");
 }
+// Cancel the catalogue and its full-file fallback together, including
+// the interval before pagehide while WebKit waits for another document.
+async function readDirectory(refresh=false){
+  const transfer=new AbortController();
+  const cancel=()=>transfer.abort();
+  window.addEventListener("beforeunload",cancel);
+  window.addEventListener("pagehide",cancel);
+  try{return await fetchDirectory(transfer.signal,refresh);}
+  finally{
+    window.removeEventListener("beforeunload",cancel);
+    window.removeEventListener("pagehide",cancel);
+  }
+}
 async function syncLobby(force=false){
   if(!publicDirectory || checkingLobby || !inLobby() || (!force && Date.now()-lastLobbyCheck<10000))return;
   checkingLobby=true;
   const previous=publicDirectory;
   try{
-    const next=await fetchDirectory(undefined,true);
+    const next=await readDirectory(true);
     if(!inLobby() || previous!==publicDirectory)return;
     lastLobbyCheck=Date.now();
     if(!next.etag || next.etag!==previous.etag)installDirectory(next);
@@ -636,7 +649,7 @@ let collectionReady=false;
 const doors=[];
 let incomingDoor;
 function loadRoomRenderer(show) {
-  return show?.id==="cinema"?import("./cinema.js?v=flora117"):import("./gallery.js?v=blend135");
+  return show?.id==="cinema"?import("./cinema.js?v=flora117"):import("./gallery.js?v=transfer136");
 }
 // Reuse a small public wall response only for its own directory revision.
 // A directory refresh creates new row objects, so stale arrivals cannot replace new shows.
@@ -938,7 +951,12 @@ function installDirectory(catalogue) {
 function refreshDates() {
   if(publicDirectory && today()!==directoryDate)applyRoute();
 }
-window.addEventListener("pageshow",refreshDates);
+window.addEventListener("pageshow",event=>{
+  // A page restored from the back/forward cache may have left before
+  // receiving its first catalogue. Reopen it without reloading the scene.
+  if(event.persisted && !privatePreview && !publicDirectory)openCollection();
+  else refreshDates();
+});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshDates();});
 
 async function openCollection() {
@@ -970,7 +988,7 @@ async function openCollection() {
       bindShowControls();
       displayShow(shows[0],null,previewWork || new URLSearchParams(location.search).get("work"),false);
     }else{
-      installDirectory(await fetchDirectory());
+      installDirectory(await readDirectory());
       applyRoute();
     }
   } catch {
