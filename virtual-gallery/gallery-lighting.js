@@ -75,14 +75,19 @@ function ambientVisibility(T,size,fixtures,compact){
   function bounce(a,spec,light,c,s,image){
     if(!light || !(light.intensity>0))return;
     const wall=a.wall||0,side=wall%2,sign=wall<2?1:-1;
-    const p=light.position,z=p.z-spec.faceZ;
+    const at=light.userData.bay||0,p=light.position.clone();
+    p.x-=at;
+    const z=p.z-spec.faceZ;
     if(z<=0)return;
     const range=Math.hypot(p.x,p.y,z),depth=side?w:l;
     const outer=Math.cos(light.angle),inner=Math.cos(light.angle*(1-light.penumbra));
     const radius=Math.min(2.75,range*Math.tan(Math.min(1.3,light.angle)));
     const pigments=reflectance(image);
-    const halfX=Math.min(radius,spec.width*.5),halfY=Math.min(radius,spec.height*.5);
-    const wide=halfX*Math.abs(c)+halfY*Math.abs(s);
+    // Integrate each section once. Neighbouring cones already overlap in
+    // the direct lighting, so repeating the full width here adds energy.
+    const halfX=Math.min(radius,(light.userData.panelWidth||spec.width)*.5);
+    const halfY=Math.min(radius,spec.height*.5);
+    const wide=(Math.abs(at)+halfX)*Math.abs(c)+halfY*Math.abs(s);
     const reach=Math.min(5,2+radius*1.45),along=reach+wide;
     const centerX=side?-sign*(depth-reach/2):sign*a.x;
     const centerZ=side?-sign*a.x:-sign*(depth-reach/2);
@@ -97,7 +102,7 @@ function ambientVisibility(T,size,fixtures,compact){
     const paper=Math.min(1,spec.w*spec.h/(spec.width*spec.height));
     for(let k=0;k<4;k++){
       const u=(k%2-.5)*halfX,v=(k<2 ? .5:-.5)*halfY;
-      const x0=a.x+c*u-s*v,y0=Math.max(.09,a.y+s*u+c*v);
+      const x0=a.x+c*(at+u)-s*v,y0=Math.max(.09,a.y+s*(at+u)+c*v);
       const dist=Math.hypot(p.x-u,p.y-v,z);
       const facing=(range*range-p.x*u-p.y*v)/(range*dist);
       const t=Math.min(1,Math.max(0,(facing-outer)/Math.max(.0001,inner-outer)));
@@ -163,10 +168,10 @@ function ambientVisibility(T,size,fixtures,compact){
         if(gap<1.4)stamp(i,u,tall/2,a*f.w+b*f.d,tall,0,.24+gap*.48,.47/(1+4*gap*gap));
       }
     }
-    for(const {a,mount,light,previewTexture} of entries){
+    for(const {a,mount,light,lamps,previewTexture} of entries){
       const spec=mount.userData.spec,angle=(a.rotate||0)*Math.PI/180;
       const c=Math.cos(angle),s=Math.sin(angle);
-      bounce(a,spec,light,c,s,previewTexture?.image);
+      for(const lamp of lamps||[light])bounce(a,spec,lamp,c,s,previewTexture?.image);
       const dx=(spec.left+spec.right)/2,dy=(spec.top+spec.bottom)/2;
       const gap=Math.max(.03,.07+(a.z||0)+spec.frontZ);
       const scale=Math.min(.54,.060+gap*.75);

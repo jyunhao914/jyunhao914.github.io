@@ -1,6 +1,6 @@
 import {animalFinish} from "./fauna-finish.js?v=grain139";
 import {wildlifeLevel} from "./soundscape.js?v=ridge132";
-import {makeCat} from "./garden-cat.js?v=court144";
+import {makeCat} from "./garden-cat.js?v=studio145";
 import {makeOwl} from "./garden-owl.js?v=alive137";
 
 // Walk each side of a path and round the ends, using the distance along
@@ -88,9 +88,12 @@ function companion(T,root,route,origin,canWalk,heightAt){
       state.mode="patrol";
       const pace=.48+.09*cos(.71*t);
       const go=smoothstep(sin(.59*t)+.24*sin(.86*t),-.33,.19);
-      speed+=(pace*go-speed)*(1-Math.exp(-5*dt));
+      // Rejoining the patrol from a visit can leave the cat facing the
+      // opposite direction. Turn in place before taking the first stride.
+      const align=steer(route(root,patrolAt),dt);
+      speed+=(pace*go*smoothstep(align,.64,.96)-speed)*(1-Math.exp(-5*dt));
       patrolAt+=speed*dt;
-      steer(route(root,patrolAt),dt);
+      route(root,patrolAt);
       return speed;
     }
     if(!onFoot || range>8.5 || gap(visitor,home)>92 || blocked>2 || trail.length>96){

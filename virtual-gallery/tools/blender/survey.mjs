@@ -39,7 +39,7 @@ try{
     const data=await page.evaluate(async campus=>{
       const {T,s,c}=window.survey;
       const save=(name,data)=>fetch("./__survey__/"+name,{method:"POST",body:data});
-      const nodes=[],geometries={},materials={},maps={},parts=[];
+      const nodes=[],optics=[],geometries={},materials={},maps={},parts=[];
       let offset=0;
       function pack(a){
         if(!a)return null;
@@ -50,13 +50,19 @@ try{
       }
       s.updateMatrixWorld(true);
       s.traverse(o=>{
+        if(o.isSpotLight && o.name==="gallery-optic"){
+          const origin=o.getWorldPosition(new T.Vector3());
+          const aim=o.target.getWorldPosition(new T.Vector3());
+          optics.push({origin:origin.toArray(),aim:aim.toArray(),color:o.color.toArray(),
+            power:o.intensity,halfAngle:o.angle,penumbra:o.penumbra});
+        }
         const g=o.geometry,m=Array.isArray(o.material)?o.material[0]:o.material;
         if(!o.isMesh||!g?.attributes.position||!m?.visible||m.opacity<.025)return;
         const group=[];
         for(let p=o;p;p=p.parent)if(p.name)group.unshift(p.name);
         const name=group.join("/");
         if(o.name==="entry-letter-shadow")return; // Cycles casts this from the raised letters.
-        if(/park-sky|celestial|panorama|park-cloud|shadow|contact|on-ground|park-star|motes|hit$|waypoint|park-haze|outline|reflection-back/i.test(name))return;
+        if(/park-sky|celestial|panorama|park-cloud|shadow|contact|on-ground|park-star|motes|hit$|waypoint|mount-cast|picture-wire-penumbra|park-haze|outline|reflection-back/i.test(name))return;
         if(m.transparent && !m.depthWrite && m.blending===T.AdditiveBlending)return;
         if(!geometries[g.id]){
           const {position,normal,color,uv}=g.attributes;
@@ -89,7 +95,7 @@ try{
       const raw=new Blob(parts);
       for(let i=0;i<raw.size;i+=4194304)await save("chunk"+i,raw.slice(i,i+4194304));
       for(const [id,canvas] of Object.entries(maps))await save(id+".png",await new Promise(done=>canvas.toBlob(done)));
-      return {nodes,geometries,materials,bytes:raw.size,camera:c.matrixWorld.toArray(),fov:c.fov};
+      return {nodes,optics,geometries,materials,bytes:raw.size,camera:c.matrixWorld.toArray(),fov:c.fov};
     },campus);
     writeFileSync(resolve(path,"scene.json"),JSON.stringify(data));
     await page.unroute("**/__survey__/*");

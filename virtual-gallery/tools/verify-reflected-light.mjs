@@ -8,8 +8,8 @@ try{
   await page.goto(new URL("exhibitions.json",base).href);
   const info=await page.evaluate(async()=>{
     const T=await import("./vendor/three.module.js");
-    const {galleryLighting}=await import("./gallery-lighting.js?v=grain139");
-    const {mountRenderer}=await import("./mount-render.js?v=light142");
+    const {galleryLighting}=await import("./gallery-lighting.js?v=studio145");
+    const {mountRenderer}=await import("./mount-render.js?v=studio145");
     const renderer=new T.WebGLRenderer(),factory=mountRenderer(renderer,()=>{});
     const wall=new T.MeshStandardMaterial(),stop=new AbortController();
     const scene=new T.Scene(),size={width:3,depth:4,height:4,theme:"calligraphy"};

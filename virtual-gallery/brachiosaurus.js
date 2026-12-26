@@ -307,13 +307,21 @@ export function makeBrachiosaurus(T,materials){
     weight[0]+=(.6-weight[0])*alert;
     weight[1]=(.72*sin(.324*t+.47)+.26*cos(.776*t)+1.36*look+.46*curve)*(1-.91*feed);
     weight[1]+=(.86-weight[1])*alert;
+    // The animal looks over one shoulder before the neck catches up.
+    // Keep the state on the individual, since the young share this rig.
+    const aim=weight[1];
+    if(motion.dt!==undefined){
+      motion.neckAim??=aim;
+      motion.neckAim+=(aim-motion.neckAim)*(1-Math.exp(-motion.dt*(2.8+1.6*alert)));
+      weight[1]=motion.neckAim;
+    }
     weight[2]=sin(t*.56+.31*sin(.43*t))-.46*sway;
     weight[3]=curve;
     weight[4]=curve*curve;
     weight[5]=motion.breath??sin(t*1.16);
     weight[8]=.44*sin(.66*t-1.3)-.38*walk*sin(phase-1.36);
     weight[9]=sway;
-    weight[10]=.46*sin(.43*t-.57)+.28*walk*sin(phase-1.09)+.54*look;
+    weight[10]=.46*sin(.43*t-.57)+.28*walk*sin(phase-1.09)+.54*look-.48*sway+.27*(weight[1]-aim);
     weight[6]=4*feed*(1-feed);
     weight[7]=feed*(2*feed-1);
     const p=skull.position.set(...atlas);
@@ -322,7 +330,7 @@ export function makeBrachiosaurus(T,materials){
       p.x+=a[0]*weight[i];p.y+=a[1]*weight[i];p.z+=a[2]*weight[i];
     }
     p.applyQuaternion(trunk.quaternion).add(trunk.position);
-    const yaw=-.27*weight[1]-(.22*sin(t*.71)+.29*look)*(1-feed)-.52*alert+.13*(motion.survey??0);
+    const yaw=-.27*aim-(.22*sin(t*.71)+.29*look)*(1-feed)-.52*alert+.13*(motion.survey??0);
     const pitch=(.084-.25*browse+.063*sin(.84*t))*(1-feed)-(.48+.035*bite)*feed-.095*alert;
     skull.rotation.set(.044*sin(.964*t),yaw,pitch,"YXZ");
     skull.quaternion.premultiply(trunk.quaternion);

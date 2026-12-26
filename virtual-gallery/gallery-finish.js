@@ -166,7 +166,9 @@ export function roomFinish({study,w,l,height,wall,ceiling,apertureX,halfPaneX,ha
       reflectedLight.indirectDiffuse+=diffuseColor.rgb*warmLED*halo*.69;
       ${study?`
         vec4 toRail=abs(vec4(roomPoint.zx,-roomPoint.zx)+vec2(${f(l-2.13)},${f(w-2.13)}).xyxy);
-        float shade=min(1.,dot(activeTracks,exp(-toRail*10.7)));
+        vec4 trackAx=vec4(roomPoint.x,-roomPoint.z,-roomPoint.x,roomPoint.z);
+        vec4 excess=max(vec4(0.),max(trackStart-trackAx,trackAx-trackEnd));
+        float shade=min(1.,dot(step(trackStart,trackEnd),exp(-sqrt(toRail*toRail+excess*excess)*10.7)));
         float bayCenter=mod(roomPoint.z+${f(l)},${f(bayPitch)})-${f(bayPitch/2)};
         float fromGlass=max(0.,roomPoint.x+${f(w)});
         float bounceMask=exp(-fromGlass*.91)*(1.-smoothstep(.5,1.82,abs(bayCenter))*.58);

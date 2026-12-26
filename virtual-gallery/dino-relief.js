@@ -89,6 +89,22 @@ export function dinoRelief(T,surfaces,textures,invalidate){
       vec3 slopeD=blendD.x*vec3(0.,sX.g-.5,sX.r-.5)
                  +blendD.y*vec3(sY.r-.5,0.,sY.g-.5)
                  +blendD.z*vec3(sZ.r-.5,sZ.g-.5,0.);
+      // Coarser overlapping scutes and skin folds on leathery hides.
+      // Pull both scales through the same bind-space projection, so
+      // neither shifts as the shoulder moves. No extra texture or draw.
+      if(dinoScale>1.5&&dinoScale<2.6){
+        vec3 coarseD=posD*vec3(.185,.251,.207)+.026*bandD;
+        vec3 gX=texture2D(dinoMap,coarseD.zy).rgb;
+        vec3 gY=texture2D(dinoMap,coarseD.xz).rgb;
+        vec3 gZ=texture2D(dinoMap,coarseD.xy).rgb;
+        float foldD=dot(vec3(gX.b,gY.b,gZ.b),blendD)-.71;
+        float wearD=smoothstep(.04,.23,foldD+patchD*.61);
+        diffuseColor.rgb*=clamp(.953+1.13*foldD+.27*bandD,.52,1.29);
+        diffuseColor.rgb+=vec3(.026,.022,.015)*wearD*smoothstep(.015,.09,toneD);
+        slopeD+=.54*(blendD.x*vec3(0.,gX.g-.5,gX.r-.5)
+                    +blendD.y*vec3(gY.r-.5,0.,gY.g-.5)
+                    +blendD.z*vec3(gZ.r-.5,gZ.g-.5,0.));
+      }
       vec3 dxD=dFdx(-vViewPosition),dyD=dFdy(-vViewPosition);
       vec3 duD=cross(dyD,normal),dvD=cross(normal,dxD);
       float detD=dot(dxD,duD);

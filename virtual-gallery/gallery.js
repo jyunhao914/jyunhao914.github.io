@@ -1,7 +1,7 @@
 import {galleryMirror} from "./gallery-glass.js?v=light142";
 import {contactLight} from "./contact-light.js?v=light138";
 import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=light138";
-import {galleryLighting} from "./gallery-lighting.js?v=grain139";
+import {galleryLighting} from "./gallery-lighting.js?v=studio145";
 import {galleryPassage,passageLength,passageWidth,passageHeight} from "./gallery-passage.js?v=walk120";
 import {drawingRatio} from "./rendering.js?v=estate119";
 import {roomPlanting} from "./interior-planting.js?v=alive137";
@@ -9,7 +9,7 @@ import {footsteps} from "./soundscape.js?v=ridge132";
 import {circulation} from "./space-model.js?v=museum98";
 import {furnishing} from "./space-scene.js?v=museum98";
 import {rollSurface,artworkSource,paperFinish} from "./art-surface.js?v=estate119";
-import {hangingSystem} from "./gallery-hanging.js?v=estate119";
+import {hangingSystem} from "./gallery-hanging.js?v=studio145";
 import {makeLabel,refreshLabel,placeLabels} from "./wall-label.js?v=estate119";
 import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-camera.js?v=estate119";
 import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
@@ -20,8 +20,8 @@ import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-contr
 import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
-import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=light142";
-import { architecture } from "./architecture.js?v=light142";
+import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=studio145";
+import { architecture } from "./architecture.js?v=studio145";
 import { createFloorReflection } from "./lobby-floor-reflection.js?v=alive137";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
@@ -453,7 +453,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       if(reorder && no!==plaque.userData.number)refreshLabel(plaque,a,no,canvasFont,drawLines);
     });
     rigging.update();
-    building.updateTracks?.(entries);
+    building.updateTracks?.(rigging.ranges);
     lighting.layout(entries);
   }
   syncHanging();
@@ -1209,6 +1209,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       depthWrite: false,
     }),
   );
+  marker.name="gallery-floor-waypoint";
   marker.rotation.x = -Math.PI / 2;
   marker.visible = false;
   scene.add(marker);

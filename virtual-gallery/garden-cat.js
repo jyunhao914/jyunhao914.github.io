@@ -1,4 +1,4 @@
-import {catGait} from "./cat-gait.js?v=court144";
+import {catGait} from "./cat-gait.js?v=studio145";
 // Measurements in mm inside the rig. +Z follows the spine from rump to nose.
 export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
   const { sin, cos, abs, PI, max, min } = Math;
@@ -469,6 +469,13 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
       out[i]=pelvis*(142+z)*.12;
       out[i+2]=pelvis*x*.16;
     },
+    // Arc length along the back stays nearly constant. Inside ribs
+    // compress and the outside flank stretches as the head leads a turn.
+    (out,i,x,y,z)=>{
+      const v=Math.max(-1,Math.min(1,(z-4)/178));
+      out[i]=22*v*v-6;
+      out[i+2]=-x*v*.247;
+    },
   );
 
   // Sculpt the mask from crown to chin. Both the cornea and the coat
@@ -918,7 +925,8 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
         const c=cos(yaw),s=sin(yaw);
         const contact=foot.planted?1:1-ramp(foot.swing*3);
         const gradeX=contact*foot.across,gradeZ=contact*foot.along;
-        const balance=(fore ? spine[0]*6 : spine[1]*7)+lean;
+        const balance=(fore ? spine[0]*6 : spine[1]*7)+lean
+          +gait.arc*(fore?7:4)+gait.bank*9;
         // The elbow folds backwards, while the hind hock retracts and
         // the stifle passes forward. Roll the toes only in the air.
         const flex=min(1,foot.lift/.043);
@@ -927,7 +935,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
         // rolls forward under load and folds back as the toes lift.
         const pushOff=ramp((-reach-19)/109)*(1-.45*flex);
         const shoulderZ=(fore?-9:-2)+(fore?.30:.11)*reach-5*roll;
-        const shoulderY=top+bob-sin(gait.pitch)*m.position.z-4*roll-(fore?11:8)*ramp((abs(reach)-43)/100);
+        const shoulderY=top+bob-sin(gait.pitch-.051*gait.transfer)*m.position.z-4*roll-(fore?11:8)*ramp((abs(reach)-43)/100);
         // Unfold the rear ankle as the planted foot trails the hips. Keeping
         // it vertical would drag the whole thigh away from the pelvis.
         const hockZ=fore?reach+2:max(reach*.82-22-11*flex+25*pushOff,reach+47-foot.clearance);
@@ -1055,7 +1063,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     const curl=.23*sin(.84*wave)+.16*cos(1.35*wave);
     const lift=.35+.4*attention-.32*walking-.12*trot+curl;
     const flick=ramp(1-abs(wave%6.4-2.8)/.81);
-    tail.position.x=spine[1]*6-3.24*spine[7];
+    tail.position.x=spine[1]*6-3.24*spine[7]+15*gait.arc;
     let x=0,y=0,z=0;
     for(let i=0;i<=segments;i++){
       const t=i/segments;
@@ -1104,7 +1112,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     const t = still ? 0 : time;
     const {walking,trot,phase}=gait.step(time,still,floor);
     const step=phase*tau;
-    const bob=gait.bob+.85*sin(2.7*t);
+    const bob=gait.bob+.85*sin(2.7*t)-3.3*abs(gait.transfer);
     const attention = clamp(abs(interest) + abs(lookUp) * 2);
     const voice = still ? 0 : clamp(vocal);
     const greeting = still ? 0 : clamp(affection);
@@ -1135,16 +1143,18 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     spine[2] = sin(t * 2.8);
     spine[6] = gait.blade;
     spine[7] = gait.pelvis;
+    spine[8] = gait.arc;
     jaw[0] = voice;
     vocalMouth.visible = voice > 0.016;
     mouthPosition[0] = voice;
     // Pivot around the spine rather than swinging the chest around a paw.
-    body.position.set(lean*.55+1.6*(spine[0]+spine[1]),bob+210*(1-cos(gait.pitch)),-210*sin(gait.pitch));
-    body.rotation.x=gait.pitch+.012*(spine[1]-spine[0]);
-    body.rotation.z = .016 * sin(t * 1.2) + .011 * spine[0] - lean * .002;
+    const pitch=gait.pitch-.051*gait.transfer;
+    body.position.set(lean*.55+1.6*(spine[0]+spine[1])-4*gait.bank,bob+210*(1-cos(pitch)),-210*sin(pitch));
+    body.rotation.x=pitch+.012*(spine[1]-spine[0]);
+    body.rotation.z = .016 * sin(t * 1.2) + .011 * spine[0] - lean * .002-.058*gait.bank;
     face.position.set(
-      2.6*walking*sin(step)+side*(rub*23+6*settle)+14*sin(interest),
-      310-15*walking-bob*.76+3.2*sin(t*1.83)+31*focusUp+5*settle-13*shoulder-33*sniffDown-12*inspect,
+      2.6*walking*sin(step)+side*(rub*23+6*settle)+14*sin(interest)+20*gait.arc,
+      310-15*walking-bob*.76-6*gait.transfer+3.2*sin(t*1.83)+31*focusUp+5*settle-13*shoulder-33*sniffDown-12*inspect,
       214+reach+rub*11-shoulder*7-11*(1-cos(interest)),
     );
     // Brief paired sniffs while the cat is standing beside a visitor.
@@ -1154,12 +1164,12 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     const scan=.38*sin(1.5*t)+.32*Math.tanh(6*sin(2.28*t));
     whiskerMotion[0]=.42*snuffle+.13*sin(t*3.6)+.31*attention+.52*voice-.94*rub;
     face.rotation.set(
-      -.005-.79*gait.pitch+.038*sin(t*1.88)-lift-voice*.035+.15*shoulder+.055*snuffle,
-      interest*(.83+.16*settle-.28*walking)+.125*sin(t*1.03)*(1-attention*.75)-.42*side*rub,
-      .029 * sin(t * 1.54) - .061 * interest + .064 * ramp(1-abs((t%11)-6.9)/.91) - side * (.39 * rub + .092 * settle),
+      -.005-.79*pitch+.038*sin(t*1.88)-lift-voice*.035+.15*shoulder+.055*snuffle,
+      interest*(.83+.16*settle-.28*walking)+.205*gait.arc*(1-attention)+.125*sin(t*1.03)*(1-attention*.75)-.42*side*rub,
+      .044*gait.bank+.029 * sin(t * 1.54) - .061 * interest + .064 * ramp(1-abs((t%11)-6.9)/.91) - side * (.39 * rub + .092 * settle),
       "YXZ",
     );
-    spine[3]=face.position.x-12*sin(face.rotation.y);
+    spine[3]=face.position.x-16*gait.arc-12*sin(face.rotation.y);
     spine[4]=face.position.y-309+13*sin(face.rotation.x);
     spine[5]=face.position.z-214+12*(1-cos(face.rotation.y));
     // The visitor draws the gaze before the head has fully turned.

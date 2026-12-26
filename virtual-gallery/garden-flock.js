@@ -100,44 +100,55 @@ function dovecote(T,materials,textures){
 // overlap and feather grain throughout the transition to a fully spread fan.
 // The foot offsets are independent, so an advancing bird can plant one foot
 // in world space while swinging the other through.
-const OPEN=0,STROKE=1,FOLD=2,WRIST=3,PECK=4,LOOK=5,REACH=6,PADS=7,SQUAT=13;
+const OPEN=0,STROKE=1,FOLD=2,WRIST=3,PECK=4,LOOK=5,REACH=6,PADS=7,SQUAT=13,TUCK=14,DIP=15,BLINK=16,TOES=17,WRIST_WIDTH=21;
 function birdShape(T,kind){
   const brown=kind==="sparrow",raptor=kind==="eagle";
-  const colors=[],positions=[],uv=[],indices=[],plume=[],change=Array.from({length:14},()=>[]);
+  const colors=[],positions=[],uv=[],indices=[],plume=[],vane=[],change=Array.from({length:WRIST_WIDTH+1},()=>[]);
   const dark=raptor?0x2b211d:brown?0x3b281f:0x28303b;
   const breast=raptor?0x765137:brown?0xe1c9a6:0xa6adba;
   const head=raptor?0xb48a54:brown?0x874a2e:0x4f5667;
   const wing=raptor?0x624533:brown?0xa16d42:0x828b9d;
   const foot=raptor?0xc3914b:brown?0x996a4d:0xa95450;
   const {smoothstep}=T.MathUtils,paint=new T.Color();
-  function vertex(x,y,z,c,part,shade=1,open){
+  function vertex(x,y,z,c,part,shade=1,open,barbs){
     const id=positions.length/3;
     const leg=part==="leg",side=Math.sign(x);
     const v=open||[x,y,z],feather=part==="wing"||part==="tail";
     const neck=part==="neck"||part==="body";
-    const face=part==="face",tilt=face?1:neck?smoothstep(y,.12,.178):0;
+    const eye=part==="eye",face=part==="face"||eye,tilt=face?1:neck?smoothstep(y,.12,.178):0;
     const reach=face?1:neck?smoothstep(y,.123,.19):0;
     const gloss=part==="neck"&&!brown&&!raptor?1:0;
     const wingSide=part==="wing"?side:0;
-    plume.push(wingSide,tilt,gloss);
+    plume.push(wingSide*(1+abs(v[0])),tilt,gloss);
+    if(barbs)vane.push(...barbs);
+    else vane.push(0,0,neck?-1:0);
     positions.push(x,y,z);
     paint.set(c).multiplyScalar(shade);colors.push(paint.r,paint.g,paint.b);
     if(feather)uv.push((v[2]+.21*abs(v[0]))*3.2,abs(v[0])*6.2);
-    else if(neck)uv.push((x+.7*z)*8.7,y*9.8);
+    else if(neck)uv.push((x+.7*z)*19.4+sin(78*y)*.06,(y-.27*z)*18.6);
     else uv.push(0,0);
     const pad=leg?1-smoothstep(y,.018,.089):0;
     const flightPitch=neck||face?reach:0;
-    change[OPEN].push(v[0]-x,v[1]-y+.063*pad-.036*flightPitch,v[2]-z-.084*pad+.049*flightPitch);
+    change[OPEN].push(v[0]-x,v[1]-y-.036*flightPitch,v[2]-z+.049*flightPitch);
+    // Feet stay flat through the launch crouch and extend before the wings
+    // fold. Bend the toes back with the legs only while aloft.
+    change[TUCK].push(0,(.063-.24*z)*pad,-.084*pad);
     const span=wingSide?max(0,abs(v[0])-.04):0;
     const wrist=max(span-.121,0);
     change[STROKE].push(0,span,-.054*span);
     change[FOLD].push(-side*span,0,-span*.075);
-    change[WRIST].push(-side*.23*wrist,-wrist,-wrist*.22);
+    change[WRIST].push(0,-wrist,.054*wrist);
+    change[WRIST_WIDTH].push(-side*wrist,0,-.075*wrist);
     // Keep a curved breast when the bill dips. Its tip is at floor height
     // at full extension. The tail tips counterbalance the neck.
     const a=1.58*tilt,h=y-.115,d=z-.031;
     const counter=feather?max(0,-z)*.155:0;
     change[PECK].push(0,h*(cos(a)-1)-d*sin(a)+counter,d*(cos(a)-1)+h*sin(a)+.031*reach);
+    // A linear interpolation cuts through the throat halfway down.
+    // The half-angle correction carries the skull through a circular arc.
+    const dy=cos(.5*a)-.5*(1+cos(a)),dz=sin(.5*a)-.5*sin(a);
+    change[DIP].push(0,h*dy-d*dz,d*dy+h*dz);
+    change[BLINK].push(eye?-side*.002:0,eye?(.204-y)*.93:0,0);
     change[LOOK].push((z-.053)*reach,0,-x*reach);
     change[REACH].push(0,0,reach*.023);
     for(const s of [-1,1]){
@@ -145,6 +156,11 @@ function birdShape(T,kind){
       change[k].push(w,0,0);
       change[k+1].push(0,w,0);
       change[k+2].push(0,0,w);
+      // Two coefficients per foot keep the toes oriented in world
+      // space during a pivot while the hip turns above the planted leg.
+      const j=TOES+(s===1?2:0),dx=x-.020*s;
+      change[j].push(z*w,0,-dx*w);
+      change[j+1].push(dx*w,0,z*w);
     }
     change[SQUAT].push(0,(pad-1)*.023,(1-pad)*.007);
     return id;
@@ -167,7 +183,7 @@ function birdShape(T,kind){
     [.227,.071,.016,.019,head],[.230,.070,.001,.001,head]
   ];
   for(const [j,[y,z,w,d,tint]] of profile.entries()){
-    const n=22;
+    const n=32;
     for(let i=0;i<n;i++){
       const a=tau*i/n,u=cos(a),front=sin(a);
       let color=tint;
@@ -177,13 +193,15 @@ function birdShape(T,kind){
         if(j>7&&j<14&&front>.64)color=dark;
         if(j>=13&&j<=14&&front>-.28)color=dark;
       }else if(j>7&&j<12)color=front<-.53?0x485260:tint;
-      const val=(.76+.24*smoothstep(y,.048,.127))*(1+.047*sin(j*5+i*9));
-      const k=vertex(w*u,y,z+d*front,color,j>7&&j<12?"neck":"body",val);
+      const val=(.74+.26*smoothstep(y,.048,.127))*(1+.027*sin(j*5+i*9));
+      // Taper the rump under the tail and fill out the crop.
+      const taper=smoothstep(-front,.1,1)*(1-smoothstep(y,.069,.124));
+      const k=vertex(w*u,y+.019*taper,z+d*front+.013*taper+.011*max(0,front)*(1-smoothstep(y,.106,.16)),color,j>7&&j<12?"neck":"body",val);
       if(j)ring(k,i,n);
     }
   }
   // Ellipsoids, oriented tapered toes and articulated tarsi.
-  function oval(x,y,z,w,h,d,c,part="face",n=9){
+  function oval(x,y,z,w,h,d,c,part="eye",n=12){
     for(let j=0;j<=6;j++)for(let i=0;i<n;i++){
       const b=PI*j/6,a=tau*i/n;
       const k=vertex(x+w*cos(a)*sin(b),y+h*sin(a)*sin(b),z-d*cos(b),c,part,.93+.07*sin(a));
@@ -219,12 +237,12 @@ function birdShape(T,kind){
     }
   }
   for(const s of [-1,1]){
-    if(!brown&&!raptor)oval(.0046*s,.200,.113,.006,.0045,.010,0xede3d1);
-    if(brown)oval(.032*s,.191,.066,.0018,.007,.008,dark);
-    oval(.029*s,.204,.087,.0038,.0078,.0079,brown?0x927453:0x795844);
-    oval(.031*s,.204,.087,.0035,.006,.006,brown?0x271d18:0xd49950);
-    oval(.033*s,.204,.087,.0027,.0043,.0043,0x100e0f);
-    oval(.0352*s,.2059,.088,.0011,.00122,.00122,0xffffff);
+    if(!brown&&!raptor)oval(.0039*s,.200,.113,.005,.0038,.009,0xe3dacc,"face");
+    if(brown)oval(.032*s,.191,.066,.0018,.007,.008,dark,"face");
+    oval(.028*s,.204,.087,.004,.0073,.0074,brown?0x927453:0x795844);
+    oval(.030*s,.204,.087,.0031,.0056,.0056,brown?0x271d18:0xd49950);
+    oval(.0317*s,.204,.087,.0023,.0038,.0038,0x100e0f);
+    oval(.0336*s,.2055,.088,.00076,.00085,.00085,0xffffff);
     limb(s,[[.020,.089,.005,.013,breast],[.020,.057,-.017,.010,breast],
       [.020,.043,-.016,.0046],[.020,.036,-.013,.0035],[.020,.007,.002,.0033],
       [.020,.003,.004,.0041]]);
@@ -249,23 +267,24 @@ function birdShape(T,kind){
           const v=length*q,curve=sin(PI*q);
           const cap=max(0,(q-(finger?.78:.88))/(finger?.22:.12));
           const width=Math.sqrt(max(.004,1-cap*cap));
-          const band=!brown&&!raptor&&row>0&&q>.75&&i>1;
+          const band=!brown&&!raptor&&row>0&&q>.83&&i>2;
           const shade=(.98+.076*sin(i*15+row)+.052*cos(i*9))*(q>.98?.90:1);
           const col=brown?(q>.94?(row===1?0xe1c9a5:0xb5865f):row===0?0x573c2c:i%3===0?0x835c3e:wing):
-            row===0?(v>.28?dark:wing):band?0x424957:wing;
+            row===0?(v>.53?(raptor?0x382619:0x38404d):wing):band?0x394150:wing;
           const pair=[];
           for(const side of [-1,1]){
             // Both vane edges lie on the same convex flank, not on flat
             // strips. Taper the outline separately from the rounded tips.
             const m=u+side*.644*width/(count-1);
             const profile=sin(PI*m);
-            const x=.044+.021*profile-.026*v*v-.025*(1-v)**13+.0021*row+.00042*i;
-            const y=.121+(.5-m)*(.067-.046*v)+.011*v+.008*curve+.0022*row;
-            const z=.064-.07*(m-.5)**2-v*(.233-.103*u*u-.037*(1-u)**10)+.002*side*width;
-            const sep=(finger?.022:.026)*width*side;
-            const open=[s*(.031+v*span-sep*u),.136+.022*curve+.005*row-.013*u+.0013*i,
+            const x=.044+.022*profile-.042*v*v-.024*(1-v)**13+.0021*row+.00042*i;
+            const y=.118+(.5-m)*(.078-.045*v)-.026*v*v+.034*v*v*u*u+.008*curve-.0032*side*width+.0022*row;
+            const z=.064-.07*(m-.5)**2-v*(.239-.123*u*u-.027*(1-u)**10)+.001*side*width;
+            const sep=(finger?.022*(1-.68*smoothstep(q,.69,1)):.026)*width*side;
+            const open=[s*(.031+v*span-sep*u),.136+.022*curve+.005*row-.013*u+.0013*i+
+              (finger?.017*q**4*(1-.11*i):0),
               .059+v*(tipZ-.059)-sep*(1-u*.69)+.009*curve];
-            pair.push(vertex(s*x,y,z,col,"wing",shade*(.91+.079*side),open));
+            pair.push(vertex(s*x,y,z,col,"wing",shade*(.94+.054*side),open,[side,q,1+i+row*19]));
           }
           if(last)indices.push(last[0],last[1],pair[0],pair[0],last[1],pair[1]);
           last=pair;
@@ -275,14 +294,14 @@ function birdShape(T,kind){
     for(let i=0;i<5;i++){
       const u=i*.25,b=positions.length/3;
       for(const q of [0,.38,.75,.94,1])for(const e of [-1,1]){
-        const x=(u*.028*q+e*.008)*s,z=-.065-q*(.143-.017*u);
-        vertex(x,.113+.019*q-.006*u,z,q>.8?dark:wing,"tail",1,[x*(1+q*1.68),.104-.019*q,z]);
+        const x=(u*.027*q+e*.009*(1-.43*q**11))*s,z=-.065-q*(.143-.017*u);
+        vertex(x,.119-.030*q-.005*u-.0013*e,z,q>.8?dark:wing,"tail",1,[x*(1+q*1.68),.104-.019*q,z],[e,q,1+i]);
       }
       for(let j=b;j<b+8;j+=2)indices.push(j,j+1,j+2,j+2,j+1,j+3);
     }
   }
   const g=new T.BufferGeometry();
-  for(const [key,data,size] of [["position",positions,3],["uv",uv,2],["color",colors,3],["plume",plume,3]])
+  for(const [key,data,size] of [["position",positions,3],["uv",uv,2],["color",colors,3],["plume",plume,3],["vane",vane,3]])
     g.setAttribute(key,new T.Float32BufferAttribute(data,size));
   g.setIndex(indices);g.computeVertexNormals();g.morphTargetsRelative=true;
   g.morphAttributes.position=change.map(a=>new T.Float32BufferAttribute(a,3));
@@ -294,24 +313,38 @@ function birdShape(T,kind){
 // the feather normals towards their new span and rotate the neck sheen.
 function featherFinish(material){
   material.onBeforeCompile=s=>{
-    s.vertexShader="attribute vec3 plume;\nvarying float gorget;\n"+s.vertexShader.replace(
+    s.vertexShader="attribute vec3 plume,vane;\nvarying vec3 pennon;\nvarying float gorget;\n"+s.vertexShader.replace(
       "#include <beginnormal_vertex>",`#include <beginnormal_vertex>
-       gorget=plume.z;
+       gorget=plume.z;pennon=vane;
        float arc=morphTargetInfluences[4]*plume.y*1.58;
        objectNormal.yz=mat2(cos(arc),sin(arc),-sin(arc),cos(arc))*objectNormal.yz;
        if(abs(plume.x)>.5){
-         float wave=morphTargetInfluences[1]-.44*morphTargetInfluences[3];
-         vec3 extended=normalize(vec3(-wave*plume.x,1.-morphTargetInfluences[2],.12))*plume.x;
+         float distal=smoothstep(.117,.217,abs(plume.x)-1.);
+         float wave=morphTargetInfluences[1]-distal*morphTargetInfluences[3];
+         vec3 extended=normalize(vec3(-wave*sign(plume.x),1.-morphTargetInfluences[2]-distal*morphTargetInfluences[21],.12))*sign(plume.x);
          objectNormal=mix(objectNormal,extended,morphTargetInfluences[0]);
        }`);
-    s.fragmentShader="varying float gorget;\n"+s.fragmentShader.replace(
+    s.fragmentShader="varying vec3 pennon;\nvarying float gorget;\n"+s.fragmentShader.replace(
       "#include <normal_fragment_maps>",`#include <normal_fragment_maps>
        #ifdef USE_BUMPMAP
          float barb=texture2D(bumpMap,vBumpMapUv).r;
-         diffuseColor.rgb*=.65+.65*barb;
+         diffuseColor.rgb*=.82+.35*barb;
        #endif
+       // A pale shaft, fine inclined barbs and a narrow shaded overlap.
+       // Derivatives suppress the high frequencies in distant views.
+       float across=abs(pennon.x-.08),along=pennon.y;
+       float filament=along*91.-across*3.5+pennon.z*.67;
+       float fine=1.-smoothstep(.24,.62,fwidth(filament));
+       float detail=1.-smoothstep(.025,.37,fwidth(across));
+       if(pennon.z>.5){
+         float shaft=1.-smoothstep(.008,.062,across);
+         float rim=smoothstep(.76,.99,across);
+         float overlap=smoothstep(.84,.99,along);
+         diffuseColor.rgb*=1.+detail*(.28*shaft-.24*rim+.14*overlap-.09*across)
+                              +fine*.083*sin(6.283*filament);
+       }
        float sheen=abs(dot(normal,normalize(vViewPosition)));
-       diffuseColor.rgb+=gorget*mix(vec3(.069,.005,.072),vec3(.005,.066,.056),smoothstep(.28,.89,sheen));`);
+       diffuseColor.rgb+=gorget*mix(vec3(.094,.009,.097),vec3(.008,.092,.073),smoothstep(.28,.89,sheen));`);
   };
 }
 // The same acceleration and flare drive both the visible flight and the
@@ -360,6 +393,17 @@ function departureSlot(curve,duration,bird,start,routes,point){
   return wait;
 }
 
+// The arm lifts first. Primaries trail during recovery, then catch
+// up on the power stroke. Resolve both segments in angles to preserve
+// the actual length of the hand through the direction change.
+function flap(w,stroke,lag,weight){
+  const alpha=Math.asin(stroke),tip=alpha-lag;
+  w[STROKE]=stroke*weight;
+  w[FOLD]=(1-cos(alpha))*weight;
+  w[WRIST]=(stroke-sin(tip))*weight;
+  w[WRIST_WIDTH]=(cos(alpha)-cos(tip))*weight;
+}
+
 export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight,lightField,invalidate}){
   const V=(...v)=>new T.Vector3(...v);
   const {smoothstep,clamp}=T.MathUtils;
@@ -406,7 +450,7 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
     lightField?.castMoving(mesh);
     const contacts=shade.allocate();
     const feet=[{s:-1},{s:1}];
-    let stepping=0,pause=.32+.46*sin(3*offset);
+    let stepping=0,hopHeading=0,pause=.32+.46*sin(3*offset);
     function target(f,ahead=0){
       const lateral=f.s*.020*size;
       f.goalX=p.x+cos(rot.y)*lateral+sin(rot.y)*ahead;
@@ -414,7 +458,7 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
     }
     function resetFeet(){
       for(const f of feet){
-        target(f);f.x=f.goalX;f.z=f.goalZ;
+        target(f);f.x=f.goalX;f.z=f.goalZ;f.yaw=rot.y;
       }
     }
     resetFeet();
@@ -449,7 +493,7 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
       travel=new T.CatmullRomCurve3(path);
       travel.arcLengthDivisions=96;
       duration=travel.getLength()/(sparrow?4.66:4.02)+(sparrow?.028:.055)*i;
-      const preload=.20+.052*sin(wave);
+      const preload=.224+.032*sin(wave);
       progress=-preload-departureSlot(travel,duration,mesh,localTime+preload-dt,routes,next);
       mesh.userData.behavior="flight";
     }
@@ -477,11 +521,11 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
         const moving=pending?0:smoothstep(cos(1.74*at+sin(.68*at)),.08,.73);
         if(sparrow){
           pause-=dt;
-          if(pause<0 && !stepping){
+          if(pause<0 && !stepping && !pending){
             let a=radius>.146?atan2(x-p.x,z-p.z):rot.y+.88*cos(2.2*at);
             if(!clearStep(a,.118))a=atan2(x-p.x,z-p.z);
             if(clearStep(a,.118)){
-              stepping=.001;
+              stepping=.001;hopHeading=a;
               phase=atan2(sin(a-rot.y),cos(a-rot.y));
             }
             pause=.226+(cos(2.61*at)>.01?.14:1.25+.42*sin(at));
@@ -491,8 +535,10 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
             hop=4*u*(1-u);
             rot.y+=phase*change;
             const dist=.088*change;
-            p.x+=sin(rot.y)*dist;p.z+=cos(rot.y)*dist;
+            // Body can yaw in the air, but takeoff determines momentum.
+            p.x+=sin(hopHeading)*dist;p.z+=cos(hopHeading)*dist;
             p.y=feeding.y+.033*hop;
+            if(u===1)settle=1;
             stepping=u===1?0:u;
             resetFeet();
           }
@@ -512,19 +558,26 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
       // Stagger isolated pecks, press the neck forward and pause to look
       // up between pecks. A short recoil follows the landing.
       settle=max(0,settle-dt*4.35);
-      w[SQUAT]=.67*sin(PI*settle)+.21*lean*(1-cos(phase));
+      const gather=sparrow&&!perched&&!stepping&&!pending?1-smoothstep(pause,0,.093):0;
+      w[SQUAT]=.58*sin(PI*settle)+.51*gather+(sparrow?0:.17*lean*(1-cos(2*phase)));
+      w[TUCK]=sparrow?.21*hop:0;
       w[LOOK]=(.34*sin(1.74*at)+.16*sin(4.17*at))*smoothstep(cos(at*1.27),-.94,.51);
       const peck=smoothstep(cos((sparrow?12.4:8.3)*at+.51*sin(at)),.16,.96);
       w[PECK]=perched?.035+.023*sin(at*2):min(1,.065+.038*sin(3.14*at)+.954*peck*
-        (1-lean)*smoothstep(cos(at*1.29),-.61,.19))*(1-settle);
-      w[REACH]=.34*sin(2*phase)*moving+.14*sin(2.3*at);
+        (1-lean)*smoothstep(cos(at*1.29),-.61,.19))*(1-settle)*(1-gather);
+      // Pigeons hold their gaze while the body catches up, then
+      // thrust the head forward. Match the hold to metres per stride.
+      const stepCycle=phase/PI-Math.floor(phase/PI);
+      const nod=.198*PI/10.7*(.29-stepCycle+smoothstep(stepCycle,.58,1));
+      w[REACH]=sparrow?.14*sin(2.3*at):nod/.023*moving+.14*sin(2.3*at)*(1-moving);
+      w[LOOK]*=1-.81*w[PECK];
       if(sparrow&&!perched)return;
       for(const [i,f] of feet.entries()){
         target(f);
         const reach=hypot(f.goalX-f.x,f.goalZ-f.z);
-        if(!pending && !stepping && reach>(speed>.02?.014:.008)*size){
+        if(!pending && !stepping && reach>(speed>.02?.019:.008)*size){
           stepping=i+1;
-          f.u=0;f.startX=f.x;f.startZ=f.z;
+          f.u=0;f.startX=f.x;f.startZ=f.z;f.startYaw=f.yaw;
         }
         if(stepping===i+1){
           f.u=min(1,f.u+dt/(rotating?.114:.144));
@@ -532,8 +585,11 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
           target(f,speed*.116);
           f.x=f.startX+(f.goalX-f.startX)*u;
           f.z=f.startZ+(f.goalZ-f.startZ)*u;
+          f.yaw=f.startYaw+(rot.y-f.startYaw)*u;
           if(f.u===1)stepping=0;
         }
+        const twist=f.yaw-rot.y;
+        w[TOES+2*i]=sin(twist);w[TOES+2*i+1]=cos(twist)-1;
         const dx=(f.x-p.x)/size,dz=(f.z-p.z)/size,k=PADS+i*3;
         w[k]=cos(rot.y)*dx-sin(rot.y)*dz-f.s*.020;
         w[k+1]=stepping===i+1?.017*sin(PI*f.u):0;
@@ -559,10 +615,13 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
         if(progress<0){
           // The preload and turn precede the first strong downstroke.
           const weight=smoothstep(progress,-.22,0);
-          travel.getTangentAt(0,tangent);
-          turn(atan2(tangent.x,tangent.z),dt*11*smoothstep(weight,0,.28));
-          if(dt>0){w[LOOK]*=1-weight;w[PECK]*=1-weight;}
-          w[SQUAT]=.85*weight;w[OPEN]=.25*weight;w[STROKE]=.23*weight;
+          // Keep the last two footholds until push-off. Aiming into the
+          // departure lane is an airborne turn, not a pivot on both feet.
+          if(dt>0){
+            const lift=Math.exp(-dt*weight*45);
+            w[REACH]*=lift;w[LOOK]*=lift;w[PECK]*=lift;
+          }
+          w[SQUAT]=.86*weight;w[OPEN]=.25*weight;w[STROKE]=.23*weight;
         }else{
           const u=progress/duration,toGo=duration-progress;
           // Only brake at the ends. A long smoothstep over the entire
@@ -586,12 +645,17 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
           const wave=sin(cycle)*power;
           const stroke=wave*(wave<0?.72*reach:.89)+.09;
           w[OPEN]=extend;
-          w[STROKE]=stroke*air+.23*(1-opening);
-          w[FOLD]=(1-Math.sqrt(max(.03,1-stroke*stroke)))*air;
-          w[WRIST]=max(0,cos(cycle))*air*power*.66*reach;
-          w[SQUAT]=.85*(1-opening);
+          const flex=cos(cycle);
+          flap(w,stroke,flex*(flex>0?.99:.19)*power*reach,air);
+          w[STROKE]+=.23*(1-opening);
+          w[SQUAT]=.86*(1-smoothstep(progress,0,.08));
+          w[TUCK]=smoothstep(progress,.027,.23)*smoothstep(toGo,.086,.35);
           w[REACH]=w[PECK]=w[LOOK]=0;
-          w.fill(0,PADS,SQUAT);
+          if(dt>0){
+            const release=1-smoothstep(progress,0,.12);
+            for(let j=PADS;j<SQUAT;j++)w[j]*=release;
+            for(let j=TOES;j<TOES+4;j++)w[j]*=release;
+          }
           if(u===1){
             routes.delete(mesh);
             perched=!perched;travel=null;rest=(perched?7:10)+i*1.4+2.21*sin(t);
@@ -599,6 +663,11 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
           }
         }
       }
+      // Limit the dip during a low stance so the bill stays above paving.
+      w[PECK]=min(w[PECK],1-.23*w[SQUAT]-.33*w[OPEN]);
+      w[DIP]=4*w[PECK]*(1-w[PECK]);
+      const lid=(t+offset)%(2.7+.49*cos(offset));
+      w[BLINK]=1-smoothstep(abs(lid-.73),.012,.079);
       const floor=travel&&progress>duration*.5?!perched:perched;
       contacts(p,rot.y,floor?landing.y:feeding.y,size,w);
     });
@@ -630,8 +699,9 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
     const lift=smoothstep(cos(.67*time),.54,.94);
     const beat=.12+.78*sin(13*time)*lift;
     const w=eagle.morphTargetInfluences;
-    w[OPEN]=1;w[STROKE]=beat;w[FOLD]=1-Math.sqrt(1-beat*beat);
-    w[WRIST]=max(0,cos(13*time))*lift*.48;w[LOOK]=.21*cos(time*.86);
+    w[OPEN]=w[TUCK]=1;
+    flap(w,beat,max(0,cos(13*time))*lift*.61,1);
+    w[LOOK]=.21*cos(time*.86);
     return !reduced && (!night || !far);
   };
 }
@@ -667,7 +737,7 @@ function contactShadows(T,parent,materials,textures){
       const c=cos(yaw),s=sin(yaw);
       for(let j=0;j<3;j++){
         const k=PADS+(j-1)*3;
-        const h=max(0,p.y-y)+(j?w[k+1]+w[OPEN]*.06:0);
+        const h=max(0,p.y-y)+(j?(w[k+1]+w[TUCK]*.063)*size:0);
         const opacity=(j?.62:.36)*(1-T.MathUtils.smoothstep(h,0,(j?.029:.19)*size));
         for(let i=0;i<4;i++){
           const id=first+j*4+i;

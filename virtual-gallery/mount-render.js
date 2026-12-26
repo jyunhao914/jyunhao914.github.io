@@ -881,6 +881,10 @@ export function mountRenderer(renderer,onTextureLoad,westWindow,room) {
       uniform vec3 fromLamp,axis;
       uniform vec2 cone,roll;
       uniform float magnification;
+      #ifdef MULTI_LENS
+        uniform vec4 offsetPower[MULTI_LENS];
+        uniform vec3 lensRay[MULTI_LENS];
+      #endif
       `:""}
       float boxEdge(vec2 q){
         return length(max(q,0.))+min(max(q.x,q.y),0.);
@@ -894,6 +898,25 @@ export function mountRenderer(renderer,onTextureLoad,westWindow,room) {
         // into the same shadow, so their overlap cannot double-darken it.
         if(roll.y>0.)d=min(d,boxEdge(abs(at+vec2(0.,size.y*.5))-vec2(size.x*.5+roll.x,roll.y)));
         vec3 ray=fromLamp+vec3(at*magnification,0.);
+        #ifdef MULTI_LENS
+        // The same bit of wall can be in shadow for one light and
+        // directly illuminated by the next. Sum irradiance, then blend once.
+        float sum=0.,shade=0.;
+        for(int i=0;i<MULTI_LENS;i++){
+          vec4 lens=offsetPower[i];
+          vec3 r=ray-lens.xyz;
+          float d2=max(.01,dot(r,r));
+          vec3 dir=r*inversesqrt(d2);
+          float lux=smoothstep(cone.x,cone.y,dot(lensRay[i],dir))*max(0.,-dir.z)*lens.w/d2;
+          vec2 q=at+lens.xy*((magnification-1.)/magnification);
+          float edge=boxEdge(abs(q)-size*.5);
+          if(roll.y>0.)edge=min(edge,boxEdge(abs(q+vec2(0.,size.y*.5))-vec2(size.x*.5+roll.x,roll.y)));
+          float blur=spread*min(3.,1./max(.16,-dir.z))+.52*fwidth(edge);
+          shade+=lux*(1.-smoothstep(-blur,blur,edge));
+          sum+=lux;
+        }
+        float a=.69*shade/(1.36+sum);
+        #else
         float dist2=max(.01,dot(ray,ray));
         vec3 dir=ray*inversesqrt(dist2);
         float beam=smoothstep(cone.x,cone.y,dot(axis,dir));
@@ -901,6 +924,7 @@ export function mountRenderer(renderer,onTextureLoad,westWindow,room) {
         float blur=spread*min(3.,1./max(.16,-dir.z))+.52*fwidth(d);
         float blocked=1.-smoothstep(-blur,blur,d);
         float a=blocked*.69*lux/(1.36+lux);
+        #endif
         gl_FragColor=vec4(.003,.004,.006,a);
         `:`
         float a=strength*(1.-smoothstep(-spread,spread*2.,d));gl_FragColor=vec4(.004,.003,.002,a);

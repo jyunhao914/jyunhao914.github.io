@@ -93,11 +93,14 @@ function extend(T,body,part,joints,giant){
   for(const joint of joints){
     const {rim,sides,pitch,side,base,cut,phase=0,radius}=joint;
     const n=rim.length,ring=base+pitch*cut;
-    const bottom=i=>ring+wrap(side*i-round(phase*sides),sides);
+    // Both legs were lofted downwards, with the same winding. Mirroring
+    // the bottom loop again on the left made a half-twist in the armpit
+    // and exposed the landscape between the shoulder and the elbow.
+    const bottom=i=>ring+wrap(i-round(phase*sides),sides);
     const top=(i,r)=>joint.start+wrap(i,n)+n*r;
     for(let i=0;i<n;i++){
       const b=rim[i],s=i*sides/n,j=Math.floor(s),v=s-j,l=bottom(j),h=bottom(j+1);
-      const u=tau*i/n,lift=max(0,sin(u)),belly=max(0,-sin(u));
+      const u=side*tau*i/n,lift=max(0,sin(u)),belly=max(0,-sin(u));
       for(let row=0;row<rows;row++){
         const f=row/rows,k=top(i,row),a=1-f*f*(3-2*f);
         const arc=sin(PI*f);

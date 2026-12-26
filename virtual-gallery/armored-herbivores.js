@@ -308,7 +308,7 @@ export function armoredHerbivore(T,materials,kind){
   legs.userData.skinJoints=feet.map(({first,z},i)=>({base:first,sides,pitch:sides+1,
     cut:phone?7:9,side:Math.sign(z),x:i<2?1.12:steg?-.97:-1.12,radius:i<2?.591:.707}));
   const mask=face.mesh("head",head);
-  chin.mesh("jaw",jaw);
+  const muzzle=chin.mesh("jaw",jaw);
   rig(mask,1,(points,[close])=>{
     for(const {first,end,y,r,s} of lids)for(let i=first;i<end;i++){
       close[3*i+1]=.96*(y-.066*r-points.getY(i));
@@ -356,8 +356,8 @@ export function armoredHerbivore(T,materials,kind){
   });
   const drop=tri?.081:steg?.254:.109;
   const turn=tri?.121:steg?.296:.158;
-  rig(trunkMesh,7,(points,channels)=>{
-    const [swing,flick,breath,graze,gaze,shoulder,tip]=channels;
+  rig(trunkMesh,8,(points,channels)=>{
+    const [swing,flick,breath,graze,gaze,shoulder,tip,raise]=channels;
     for(let i=0;i<points.count;i++){
       const x=points.getX(i),y=points.getY(i),z=points.getZ(i),k=3*i;
       const tail=ease((-x-1.73)/(club?2.39:steg?3.27:2.43));
@@ -372,12 +372,59 @@ export function armoredHerbivore(T,materials,kind){
       swing[k]=.202*z*tail;swing[k+2]=tail*(club?.807:steg?.525:.62);
       flick[k+1]=tail*(club?.061:.156);
       breath[k+1]=ribs*.017*(y-(club?1.22:1.652));breath[k+2]=ribs*.024*z;
+      raise[k+1]=neck;
       graze[k+1]=-neck*drop;
       graze[k]=neck*((y-pivot.y)*.177-.037);
       gaze[k+2]=neck*turn;
       gaze[k]=-.219*z*neck;
     }
   });
+
+  // A long snout reaches a different terrain triangle from the feet.
+  // Keep a small lower envelope of the actual beak and moving mandible.
+  // The same bind-space samples work on every juvenile and adult.
+  function envelope(mesh){
+    const p=mesh.geometry.attributes.position,cells=new Map();
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+      if(x<0||y>.1)continue;
+      const key=Math.round(8*x)*32+Math.round(8*z);
+      if(!cells.has(key)||y<cells.get(key).y)cells.set(key,V(x,y,z));
+    }
+    return [...cells.values()];
+  }
+  const teeth=envelope(muzzle),beak=envelope(mask),sample=V();
+  function followTerrain(neck,lower,weight,motion,grass){
+    weight[7]=0;
+    if(!motion.clearance)return;
+    function separation(){
+      let gap=Infinity;
+      for(const rim of [teeth,beak])for(const v of rim){
+        sample.copy(v);
+        if(rim===teeth)sample.applyQuaternion(lower.quaternion).add(lower.position);
+        sample.applyQuaternion(neck.quaternion).add(neck.position);
+        gap=min(gap,motion.clearance(sample));
+      }
+      return gap;
+    }
+    // Lower into the crop, then release it between bites. On an uphill
+    // turn, turn the muzzle first, extending the neck only as needed.
+    const gap=separation(),limit=.085+.072*(1-grass);
+    const change=max(limit-gap,(.132-gap)*ease((grass-.58)/.36));
+    if(!change)return;
+    neck.rotation.z+=max(-.28,min(.51,change/(tri?1.42:steg?.91:1.12)));
+    const residual=separation();
+    const reach=max(limit-residual,min(0,.111-residual)*ease((grass-.65)/.31));
+    weight[7]=max(-.17,reach*1.12);
+    neck.position.y+=weight[7];
+    // Lifting along a tilted spine shifts the beak horizontally too.
+    // Recheck on the new terrain triangle when crossing a steep bank.
+    for(let i=0;i<3&&weight[7]>.04;i++){
+      const rise=limit-separation();
+      if(rise<.009)break;
+      weight[7]+=rise;neck.position.y+=rise;
+    }
+  }
 
   // Solve a two-link chain in the local sagittal plane. Smooth the
   // transition through full extension so knees don't snap at toe-off.
@@ -413,7 +460,7 @@ export function armoredHerbivore(T,materials,kind){
     // shift forward as the neck lowers, without translating a planted foot.
     const x=.036*grass+.022*walk*cos(2*stride+.52);
     const y=-.046*grass+walk*(1-.87*grass)*(.037*sin(2*stride-.28)-.036)-.029*(motion.impact??0);
-    const z=walk*(.071*sin(stride+.52)+.072*curve);
+    const z=.092*(motion.weight??walk*sin(stride+.52))+.072*walk*curve;
     neck.children[1].morphTargetInfluences[0]=motion.blink??0;
     torso.position.set(x,y,z);limbs.position.set(x,y,z);
     plant(limbs.morphTargetInfluences,motion,x,y,z);
@@ -434,6 +481,7 @@ export function armoredHerbivore(T,materials,kind){
     lower.rotation.y=grass*.031*sin(t*3.23);
     lower.rotation.z=-.003-(.013+.036*forage+.057*grass)*nibble
       -attention*(.151+.041*sin(6.62*t));
+    followTerrain(neck,lower,weight,motion,grass);
   }
   pose(0);
   return {root,pose};

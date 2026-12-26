@@ -2,7 +2,7 @@ import {roomGlass} from "./gallery-glass.js?v=light142";
 import {endWallRuns,passageHeight} from "./gallery-passage.js?v=walk120";
 import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=light142";
 import {roomClimate} from "./room-climate.js?v=estate119";
-import {aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=grain139";
+import {aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=studio145";
 import {roomBounce} from "./gallery-bounce.js?v=lighting121";
 import * as T from "./vendor/three.module.js";
 
@@ -47,7 +47,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     if(!aperture)return;
     const installed=new WeakSet();
     const header=uniformHeader+"varying vec3 hangingPoint;\n"+
-      (extra.activeTracks?"uniform vec4 activeTracks;\n":"")+
+      (extra.trackStart?"uniform vec4 trackStart,trackEnd;\n":"")+
       (extra.studyLeafMask?"uniform sampler2D studyLeafMask; uniform vec4 outdoorWind;\n":"");
     return function illuminate(mat,paper=false){
       if(!mat?.isMeshStandardMaterial || mat.transparent || installed.has(mat))return;
@@ -266,10 +266,13 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     if(diffuseField)textures.push(diffuseField.map);
     // A track only exists if something is hung on that wall. Keep its
     // projected shade in sync with moves and removals in the studio.
-    const tracks=new T.Vector4(0,0,0,0);
-    function updateTracks(entries){
-      tracks.set(0,0,0,0);
-      for(const {a} of entries)tracks.setComponent(Number(a.wall)||0,1);
+    const trackStart={value:new T.Vector4()},trackEnd={value:new T.Vector4()};
+    function updateTracks(ranges){
+      trackStart.value.setScalar(1);trackEnd.value.setScalar(-1);
+      for(const [wall,{lo,hi}] of ranges){
+        trackStart.value.setComponent(wall,lo);
+        trackEnd.value.setComponent(wall,hi);
+      }
     }
     const leafMask=study ? texture("canopy-light.webp") : null;
     const aperture=study ? `
@@ -290,32 +293,39 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       vec2 roofHit=roomPoint.xz+sunDir.xz*(${(height+.10).toFixed(3)}-roomPoint.y)/max(.09,sunDir.y);
       vec2 localPane=roofHit-vec2(${apertureX.toFixed(3)},${apertureZ.toFixed(3)});
       vec2 inside=vec2(${halfPaneX.toFixed(3)},${halfPaneZ.toFixed(3)})-abs(localPane);
-      float penumbra=.009+.005*max(0.,${height.toFixed(3)}-roomPoint.y)/max(.1,sunDir.y)
-        +.5*fwidth(min(inside.x,inside.y));
-      float opening=smoothstep(-penumbra,penumbra,min(inside.x,inside.y));
+      // A translucent interlayer scatters the sun over an increasing
+      // footprint with distance. Integrate the two edges independently
+      // so narrow panes lose energy as the projected penumbra broadens.
+      float throwLength=max(.01,${height.toFixed(3)}+.10-roomPoint.y)/max(.1,sunDir.y);
+      float penumbra=.009+.008*throwLength+.5*fwidth(min(inside.x,inside.y));
+      float blur=penumbra+.087*throwLength;
+      vec2 soft=smoothstep(vec2(-blur),vec2(blur),inside)
+        -smoothstep(vec2(-blur),vec2(blur),-inside-2.*abs(localPane));
+      float opening=mix(soft.x*soft.y,smoothstep(-penumbra,penumbra,min(inside.x,inside.y)),.21);
       float panePitch=${(2*halfPaneZ/Math.ceil(2*halfPaneZ/1.6)).toFixed(4)};
       float rail=abs(mod(localPane.y+${halfPaneZ.toFixed(3)}+panePitch*.5,panePitch)-panePitch*.5);
-      opening*=1.-min(1.,.018/penumbra)*(1.-smoothstep(.012,penumbra+.02,rail));
+      opening*=1.-min(1.,.018/blur)*(1.-smoothstep(.012,penumbra+.02,rail));
       ${roofGallery?`
         vec2 atTrack=roomPoint.xz+sunDir.xz*(3.79-roomPoint.y)/max(.09,sunDir.y);
         vec4 railDelta=abs(vec4(atTrack.yx,-atTrack.yx)+vec2(${(l-2.13).toFixed(4)},${(w-2.13).toFixed(4)}).xyxy);
-        vec4 ends=step(abs(atTrack.xyxy),vec2(${(w-.232).toFixed(4)},${(l-.232).toFixed(4)}).xyxy);
-        float trackShade=min(1.,dot(activeTracks*ends,1.-smoothstep(.014,.115,railDelta)));
+        vec4 trackU=vec4(atTrack.x,-atTrack.y,-atTrack.x,atTrack.y);
+        vec4 ends=step(trackStart,trackU)*step(trackU,trackEnd);
+        float trackShade=min(1.,dot(ends,1.-smoothstep(.014,.115,railDelta)));
         opening*=1.-.37*trackShade*(1.-smoothstep(3.72,3.81,roomPoint.y));`:""}
-      vec3 daylightTerm=sunRGB*sunLevel*opening*max(0.,dot(worldNormal,sunDir))*${roofGallery?"3.38":"3.94"};
+      vec3 daylightTerm=sunRGB*sunLevel*opening*max(0.,dot(worldNormal,sunDir))*${roofGallery?"2.61":"3.94"};
     `;
-    const illuminate=mountLight(aperture,{activeTracks:{value:tracks},
+    const illuminate=mountLight(aperture,{trackStart,trackEnd,
       ...(study?{studyLeafMask:{value:leafMask}}:{})});
     // Broad reflected window light and occlusion at perpendicular surface joins.
     for (const mesh of [floor, ...ceilings, ...walls]) {
       const horizontal=mesh===floor || ceilings.includes(mesh);
       mesh.material.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms,daylight);
-        shader.uniforms.activeTracks={value:tracks};
+        Object.assign(shader.uniforms,{trackStart,trackEnd});
         if(study)shader.uniforms.studyLeafMask={value:leafMask};
         shader.vertexShader = "varying vec3 roomPoint;\n" + shader.vertexShader.replace(
           "#include <worldpos_vertex>", "#include <worldpos_vertex>\nroomPoint=(modelMatrix*vec4(transformed,1.)).xyz;");
-        shader.fragmentShader = uniformHeader + (study ? "uniform sampler2D studyLeafMask; uniform vec4 outdoorWind;\n" : "")+"uniform vec4 activeTracks; varying vec3 roomPoint;\n"+shader.fragmentShader.replace(
+        shader.fragmentShader = uniformHeader + (study ? "uniform sampler2D studyLeafMask; uniform vec4 outdoorWind;\n" : "")+"uniform vec4 trackStart,trackEnd; varying vec3 roomPoint;\n"+shader.fragmentShader.replace(
           "#include <lights_fragment_end>", `#include <lights_fragment_end>
           vec2 edge=max(vec2(0.),vec2(${w.toFixed(3)},${l.toFixed(3)})-abs(roomPoint.xz));
           vec3 worldNormal=inverseTransformDirection(normal,viewMatrix);

@@ -1,7 +1,7 @@
-import {connectSkin} from "./dino-skin.js?v=field141";
-import {makeBrachiosaurus} from "./brachiosaurus.js?v=field141";
+import {connectSkin} from "./dino-skin.js?v=studio145";
+import {makeBrachiosaurus} from "./brachiosaurus.js?v=studio145";
 import {ridgeBiped} from "./ridge-bipeds.js?v=field141";
-import {armoredHerbivore} from "./armored-herbivores.js?v=field141";
+import {armoredHerbivore} from "./armored-herbivores.js?v=studio145";
 import {ridge,herd} from "./ridge-habitat.js?v=light138";
 
 const {abs,sin,cos,atan2,hypot,min,max,exp,sqrt,PI}=Math;
@@ -110,6 +110,10 @@ export function ridgeHerds(T,habitat,materials,surface){
       for(const [bias,sole] of soles){
         pads.set(bias,{sole,weights:body.getObjectByName(sole.name).morphTargetInfluences});
       }
+      if(four)a.motion.clearance=v=>{
+        point.copy(v).applyMatrix4(basis).multiplyScalar(scale);
+        return (a.loc.y+point.y-surface(a.loc.x+point.x,a.loc.z+point.z))/scale;
+      };
       a.motion.step=(x,z,bias)=>{
         const m=a.motion,p=a.loc,q=(m.phase+bias)%1;
         // Hold one world-space contact per foot. Sampling the path at each
@@ -117,7 +121,9 @@ export function ridgeHerds(T,habitat,materials,surface){
         const pad=pads.get(bias);
         // Browsing changes the upper body only. Reuse the contact while
         // its root remains stationary on this fixed patch of ground.
-        if(!m.walk&&pad.rest&&p.x===pad.restX&&p.z===pad.restZ)return pad;
+        if(!m.walk&&pad.rest&&p.x===pad.restX&&p.z===pad.restZ
+            &&pad.tilt===m.tilt&&pad.bank===m.bank)return pad;
+        pad.tilt=m.tilt;pad.bank=m.bank;
         pad.rest=!m.walk;pad.restX=p.x;pad.restZ=p.z;
         const sampleFoot=steps=>{
           path.sample(a.progress+steps*a.stride/a.rate,a.side,foot);
@@ -162,7 +168,10 @@ export function ridgeHerds(T,habitat,materials,surface){
           return surface(X,Z)-Y-(e[1]*x+e[5]*y+e[9]*z)*scale;
         };
         const flex=1-.79*sin(PI*swing)**2*m.walk;
-        const pitch=.69*clamp((gap(rx,0,0)-gap(-rx,0,0))/(2*rx*scale*.69))*flex;
+        // Heel clears first, then the toes lift just before contact.
+        // Include this rotation in the sole solve, so it cannot bury a claw.
+        const rock=(four||site===ridge?.21:.13)*sin(PI*swing)**2*sin(PI*(swing-.56))*m.walk;
+        const pitch=rock+.69*clamp((gap(rx,0,0)-gap(-rx,0,0))/(2*rx*scale*.69))*flex;
         const roll=.69*clamp((gap(0,0,rz)-gap(0,0,-rz))/(2*rz*scale*.69))*flex;
         pad.weights[channel]=pitch;pad.weights[channel+1]=roll;
         let rise=-Infinity;
@@ -248,7 +257,23 @@ export function ridgeHerds(T,habitat,materials,surface){
       path.sample(a.progress-a.length*.21,0,behind);
       m.curve=clamp(1.36*atan2(behind.c*ahead.s-behind.s*ahead.c,behind.c*ahead.c+behind.s*ahead.s));
       const slope=(c,s,r)=>Math.atan((surface(p.x+c*r,p.z+s*r)-surface(p.x-c*r,p.z-s*r))/(2*r));
-      const tilt=slope(p.c,p.s,a.length*.14),bank=slope(-p.s,p.c,a.length*.085);
+      let tilt=slope(p.c,p.s,a.length*.14),bank=slope(-p.s,p.c,a.length*.085);
+      if(site===ridge||m.clearance){
+        // A broad animal bridges creases. Average both tracks of the
+        // trail instead of pitching down as the centre crosses a bank.
+        const half=(site===ridge?2.35:1.11)*scale,width=(site===ridge?.9:.57)*scale;
+        const ground=(u,v)=>surface(p.x+p.c*u-p.s*v,p.z+p.s*u+p.c*v);
+        const left=ground(half,-width),right=ground(half,width);
+        const backL=ground(-half,-width),backR=ground(-half,width);
+        tilt=Math.atan((left+right-backL-backR)/(4*half));
+        bank=Math.atan((right+backR-left-backL)/(4*width));
+        // Shoulders respond to a change in grade with some inertia.
+        const settle=1-exp(-m.dt*10*sqrt(9/a.length));
+        m.tilt??=tilt;m.bank??=bank;
+        m.tilt=abs(tilt-m.tilt)<.0001?tilt:m.tilt+(tilt-m.tilt)*settle;
+        m.bank=abs(bank-m.bank)<.0001?bank:m.bank+(bank-m.bank)*settle;
+        tilt=m.tilt;bank=m.bank;
+      }
       a.turn=-atan2(p.s,p.c);
       root.position.set(p.x-ridge.x,p.y-ridge.y,p.z-ridge.z);
       root.rotation.set(-bank,a.turn,tilt,"YZX");
@@ -328,6 +353,24 @@ export function ridgeHerds(T,habitat,materials,surface){
     m.impact=m.walk*max(0,cos(beat*2-.67))**4;
     m.survey=(1-alert)*(.54*sin(.42*t+.91*sin(1.16*t))+.31*sin(.76*t+.31));
     const giant=a.id==="brachiosaurus";
+    if(giant||m.clearance){
+      // Each fore and hind pair carries weight only while its pads are
+      // planted. The two rigs start on opposite hind legs. Anticipate the
+      // next support, then let the thorax settle behind the transfer.
+      let lateral=0,landing=0;
+      for(let i=0;i<4;i++){
+        const q=(m.phase+.25*i)%1;
+        const side=i%2===1?(i===3?1:-1):(i===0?1:-1)*(giant?-1:1);
+        const load=smooth(q,0,.18)*(1-smooth(q,a.stance-.2,a.stance));
+        lateral+=side*load;
+        landing+=smooth(q,0,.057)*(1-smooth(q,.057,.226));
+      }
+      const wish=clamp(lateral*.88)*m.walk;
+      m.support??=wish;
+      m.support+=(wish-m.support)*(1-exp(-m.dt*8*size));
+      m.weight=m.support;
+      m.impact=landing*m.walk;
+    }
     const cadence=t*(3.21+.62*sin(a.seed))+.62*sin(.79*t);
     const nibble=.5+.5*cos(cadence);
     const up=f.depart-time;

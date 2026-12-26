@@ -11,8 +11,8 @@ export function catGait(root){
     feet.push({fore,side,hipX:side*(fore?.033:.039),hipZ:fore?.143:-.121,
       tip:0,swing:0,lift:0,planted:true,heading:0});
   }
-  const gait={feet,walking:0,trot:0,phase:0,step,front:0,back:0,blade:0,pelvis:0,bob:0,pitch:0};
-  let last=null,stopped=0,pace=0,travel=0;
+  const gait={feet,walking:0,trot:0,phase:0,step,front:0,back:0,blade:0,pelvis:0,bob:0,pitch:0,arc:0,bank:0,transfer:0};
+  let last=null,stopped=0,pace=0,travel=0,forward=0;
   // Sample the sole, including the outside toes. The centre can already
   // be over the grass while a toe is still over the stone riser.
   function sole(x,z,yaw,floor){
@@ -203,6 +203,21 @@ export function catGait(root){
           f.lift=f.y-shore;
         }
       }
+    }
+    // Project movement onto the bisector of this step. Rotation alone
+    // bends the spine but has no forward impulse or centripetal lean.
+    // Keep the load transfer continuous across a short stop or reversal.
+    if(reset)forward=gait.arc=gait.bank=gait.transfer=0;
+    else if(dt>0){
+      const mid=yaw-turn*.5;
+      const velocity=(dx*sin(mid)+dz*cos(mid))/dt;
+      const rate=turn/dt,amount=1-Math.exp(-dt*10);
+      const change=(velocity-forward)*amount;
+      forward+=change;
+      const curve=rate/(.52+abs(forward));
+      gait.arc+=(Math.tanh(curve*.62)-gait.arc)*amount;
+      gait.bank+=(Math.tanh(rate*forward*.94)-gait.bank)*amount;
+      gait.transfer+=(Math.tanh(change/(3.5*dt))-gait.transfer)*(1-Math.exp(-dt*15));
     }
     const c=cos(yaw),s=sin(yaw);
     // Transfer load between shoulder and pelvis independently. Never

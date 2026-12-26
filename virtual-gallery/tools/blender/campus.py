@@ -199,12 +199,25 @@ def build(folder,title,scene):
             pane.shape='RECTANGLE'
             pane.size_y=4.14
     else:
-        for d in (-4,0,4):
+        for d in ((-8,-4,0,4,8) if folder=='calligraphy' else (-4,0,4)):
             light('展廳漫射光','AREA',152,(0,d,3.4),(0,0,-1),3.6,(1,.84,.68))
             if folder=='calligraphy':
                 light('光庭天光','AREA',235,(-4.92,d,5.48),(0,0,-1),2.85,(1.,.97,.91))
+        if folder=='calligraphy':
+            light('門廊洗牆燈','AREA',74,(0,10.2,3.07),(0,1,-1),1.48,(1,.8,.56))
     cache={}
     meshes={}
+    info=json.loads((record.root/'scene.json').read_text())
+    for lamp in info.get('optics',[]):
+        origin=up.to_3x3()@Vector(lamp['origin'])
+        ray=up.to_3x3()@Vector(lamp['aim'])-origin
+        # Place the source just beyond the modelled baffle. The surveyed
+        # hinge sits inside the black housing and cannot emit through it.
+        spot=light('展牆軌道燈','SPOT',lamp['power']*21,origin+ray.normalized()*.113,
+                   ray,0,lamp['color'])
+        spot.shadow_soft_size=.019
+        spot.spot_size=min(math.pi,2*lamp['halfAngle'])
+        spot.spot_blend=lamp['penumbra']
     for n in record.nodes:
         if not n['instances']:continue
         # Cycles already shades the floor under each plant. The anonymous
@@ -227,7 +240,7 @@ def build(folder,title,scene):
             obj=bpy.data.objects.new(name,meshes[key])
             place(obj,group)
             obj.matrix_world=world(instance)
-            if name.endswith('artwork-face'):
+            if name.endswith('artwork-face') and not info.get('optics'):
                 axis=obj.matrix_world.to_3x3().col[2].normalized()
                 aim=axis*1.25+Vector((0,0,1.16))
                 light('作品柔光','AREA',96,obj.matrix_world.translation+aim,-aim,.71,(1,.81,.61))
@@ -241,7 +254,7 @@ def build(folder,title,scene):
         place(obj,'鏡位')
         obj.matrix_world=matrix
         return obj
-    scene.camera=camera(title,world(record.camera),json.loads((record.root/'scene.json').read_text())['fov'])
+    scene.camera=camera(title,world(record.camera),info['fov'])
     if scene==initial:
         vista=Matrix.Translation((22,-38,31)) @ Vector((-22,47,-30)).to_track_quat('-Z','Y').to_matrix().to_4x4()
         scene.camera=camera('綠廊與前庭',vista,44)
@@ -258,6 +271,9 @@ def build(folder,title,scene):
         eye=up.to_3x3()@Vector((-1.8,1.64,3.8))
         axis=up.to_3x3()@Vector((-3.5,1.78,2.3))-eye
         camera('西窗與光庭',Matrix.Translation(eye)@axis.to_track_quat('-Z','Y').to_matrix().to_4x4(),58)
+        eye=up.to_3x3()@Vector((-.60,1.63,6.98))
+        axis=up.to_3x3()@Vector((2.67,1.86,3.44))-eye
+        camera('書法展牆',Matrix.Translation(eye)@axis.to_track_quat('-Z','Y').to_matrix().to_4x4(),57)
     print(title,len(scene.objects),len(meshes),len(cache),flush=True)
 
 for i,(folder,name) in enumerate([('campus','01 園區與大廳'),('calligraphy','02 書法展廳'),('permanent','03 光的形跡')]):

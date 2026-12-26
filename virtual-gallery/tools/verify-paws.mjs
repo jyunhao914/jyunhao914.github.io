@@ -9,7 +9,7 @@ try{
   await page.goto(base+"paw-test");
   const checks=await page.evaluate(async base=>{
     const T=await import(base+"vendor/three.module.js");
-    const {makeCat}=await import(base+"garden-cat.js?v=court144");
+    const {makeCat}=await import(base+"garden-cat.js?v=studio145");
     const results=[];
     for(const [fps,peak] of [[15,1.62],[30,1.62],[60,1.62],[15,2.15],[60,2.15]]){
       const floor=(x,z)=>.018*Math.sin(1.6*x+z*.71);
@@ -23,6 +23,7 @@ try{
         pads.push({o,vertex,attr});
       });
       let drift=0,bob=0,grounded=0,reach=0,swing=0,travel=0,unsupported=0;
+      let bend=0,lean=0,accelerate=0,brake=0;
       const dt=1/fps;
       for(let frame=0;frame<=fps*11;frame++){
         const time=frame*dt;
@@ -34,6 +35,12 @@ try{
         p.y=floor(p.x,p.z);
         travel+=speed*dt;
         pose(time,travel,speed,0,false);
+        if(time>2.3&&time<2.9){
+          lean=Math.max(lean,gait.bank);
+          bend=Math.max(bend,gait.arc);
+        }
+        if(time>6&&time<7)accelerate=Math.max(accelerate,gait.transfer);
+        if(time>=9)brake=Math.min(brake,gait.transfer);
         root.updateMatrixWorld(true);
         for(const side of [0,2])if(!gait.feet[side].planted&&!gait.feet[side+1].planted)unsupported++;
         for(const [i,pad] of pads.entries()){
@@ -50,7 +57,9 @@ try{
           pad.last=f.planted?pt:null;
         }
       }
-      results.push({fps,peak,grounded,drift,bob,swing,reach,unsupported,rest:gait.feet.every(f=>f.planted)});
+      results.push({fps,peak,grounded,drift,bob,swing,reach,unsupported,lean,bend,accelerate,brake,
+        settled:Math.max(Math.abs(gait.bank),Math.abs(gait.arc),Math.abs(gait.transfer)),
+        rest:gait.feet.every(f=>f.planted)});
     }
     // Traverse the forecourt lip in both directions and on a diagonal.
     // Scan the actual toe meshes: a centre-point height test misses a
@@ -100,7 +109,9 @@ try{
   for(const result of checks.results){
     assert.ok(result.grounded>result.fps*13 && result.swing>result.fps*2);
     assert.ok(result.drift<.1 && result.bob<1.8 && result.reach<185);
-    assert.ok(result.rest);
+    assert.ok(result.rest && result.settled<.001);
+    assert.ok(result.bend>.4 && result.lean>.27,"bend and lean into moving turn");
+    assert.ok(result.accelerate>.32 && result.brake<-.35,"weight shifts at start and stop");
     assert.equal(result.unsupported,0);
   }
   for(const test of checks.steps){
