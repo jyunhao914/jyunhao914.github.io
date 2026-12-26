@@ -13,14 +13,18 @@ try{
   await q("#welcomeBar #welcomeHint").waitFor();
   assert.equal(await q(".guide-steps, #visitorGuide #guideSettings").count(),0);
   assert.equal(await q("dialog[open]").count(),0);
-  assert.equal(await q("#welcomeHint").innerText(),"點廳名入場");
+  // The welcome hint describes the on-foot corridor. Check the independent
+  // tap shortcut on the directory itself, where it is actually offered.
+  assert.equal(await q("#welcomeHint").innerText(),"沿走廊左轉下樓");
   assert.equal(await q("#welcomeBar button, #lobbyDirectoryPanel [data-visitor-guide], #lobbyGuide").count(),0);
   assert.equal(await q("#welcomeBar").evaluate(el=>getComputedStyle(el).pointerEvents),"none");
   assert.deepEqual(await q(".museum-office a").allTextContents(),Array(3).fill("進入策展後臺"));
   await q("#lobbyStage .walk-stick").waitFor();
   await q("#lobbyDirectory").tap();
   assert(await q("#welcomeBar").isHidden());
-  await q('[data-show="calligraphy"]').waitFor();
+  const room=q('#hallList [data-show="calligraphy"]');
+  await room.waitFor();
+  assert.match(await room.innerText(),/書法/);
   await page.evaluate(()=>{
     const wait=document.getElementById("portalWait"),v=document.getElementById("visit");
     const timings=window.timings={};
@@ -36,7 +40,7 @@ try{
     });
     watch.observe(document.body,{attributes:true,childList:true,subtree:true});
   });
-  await q('[data-show="calligraphy"]').tap();
+  await room.tap();
   await q("#visit:not([inert]) #stage .walk-stick").waitFor();
   const {start,message,label,ready}=await page.evaluate(()=>window.timings);
   assert.match(label,/載入中/);

@@ -11,7 +11,7 @@ try{
     const T=await import(base+"vendor/three.module.js");
     const {makeCat}=await import(base+"garden-cat.js?v=light138");
     const results=[];
-    for(const fps of [15,30,60]){
+    for(const [fps,peak] of [[15,1.62],[30,1.62],[60,1.62],[15,2.15],[60,2.15]]){
       const floor=(x,z)=>.018*Math.sin(1.6*x+z*.71);
       const {root,gait,pose}=makeCat(T,{materials:[],textures:[],coat:fps===30?"silver":"ginger",floor});
       const pads=[];
@@ -26,7 +26,7 @@ try{
       const dt=1/fps;
       for(let frame=0;frame<=fps*11;frame++){
         const time=frame*dt;
-        const speed=time<1?time*.46:time<3?.46:time<4?0:time<6?.18:time<7?1.62*(time-6):time<9?1.62:0;
+        const speed=time<1?time*.46:time<3?.46:time<4?0:time<6?.18:time<7?peak*(time-6):time<9?peak:0;
         root.rotation.y+=dt*(time<2?0:time<3?.85:time<4?3.5:time<7?-.36:0);
         const p=root.position;
         p.x+=dt*speed*Math.sin(root.rotation.y);
@@ -50,7 +50,7 @@ try{
           pad.last=f.planted?pt:null;
         }
       }
-      results.push({fps,grounded,drift,bob,swing,reach,unsupported,rest:gait.feet.every(f=>f.planted)});
+      results.push({fps,peak,grounded,drift,bob,swing,reach,unsupported,rest:gait.feet.every(f=>f.planted)});
     }
     return results;
   },base);
