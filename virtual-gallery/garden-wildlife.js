@@ -1,6 +1,6 @@
 import {animalFinish} from "./fauna-finish.js?v=grain139";
 import {wildlifeLevel} from "./soundscape.js?v=ridge132";
-import {makeCat} from "./garden-cat.js?v=grain139";
+import {makeCat} from "./garden-cat.js?v=field141";
 import {makeOwl} from "./garden-owl.js?v=alive137";
 
 // Walk each side of a path and round the ends, using the distance along
@@ -39,9 +39,20 @@ function companion(T,root,route,origin,canWalk,heightAt){
     }
     return true;
   }
+  let yawRate=0;
+  state.lookAhead=0;
   function steer(angle,dt){
-    const delta=angle-root.rotation.y;
-    root.rotation.y+=clamp(atan2(sin(delta),cos(delta)),-3.7*dt,3.7*dt);
+    // The eyes pick up a turn before the shoulders load. Allow the
+    // hindquarters to catch up without snapping to the final heading.
+    const accel=18;
+    for(let left=dt;left>0;left-=1/90){
+      const step=min(left,1/90),d=angle-root.rotation.y;
+      const delta=atan2(sin(d),cos(d));
+      const desired=clamp(delta*8.4,-3.7,3.7);
+      yawRate+=clamp(desired-yawRate,-accel*step,accel*step);
+      root.rotation.y+=yawRate*step;
+      state.lookAhead+=(clamp(delta,-.72,.72)-state.lookAhead)*(1-Math.exp(-15*step));
+    }
     return cos(angle-root.rotation.y);
   }
   let patrolAt=0,speed=0,hold=0,waiting=false,side=1,walking=0,blocked=0;
@@ -62,7 +73,7 @@ function companion(T,root,route,origin,canWalk,heightAt){
     }
     hold=max(0,hold-dt);
     if(!waiting && (!onFoot || gap(visitor,stop)>.12))hold=0;
-    if(hold>0){state.mode="observe";return 0;}
+    if(hold>0){state.mode="observe";yawRate=state.lookAhead=0;return 0;}
 
     // Freeze the patrol coordinate while away. Retain a sparse, reversible
     // trail of safe segments so the bridge rails and ponds also apply on
@@ -200,17 +211,17 @@ function addContact(T,{root,paws},materials,floor){
   root.add(patch);
   const pos=patch.geometry.attributes.position;
   pos.setUsage(T.DynamicDrawUsage);
-  let x0=Infinity,z0=Infinity,a0=Infinity;
+  let x0=Infinity,y0=Infinity,z0=Infinity,a0=Infinity;
   return ()=>{
     const {x,y,z}=root.position,a=root.rotation.y;
-    if(x===x0&&z===z0&&a===a0)return;
+    if(x===x0&&Math.abs(y-y0)<.00005&&z===z0&&a===a0)return;
     const c=Math.cos(a),s=Math.sin(a);
     for(let i=0;i<pos.count;i++){
       const u=pos.getX(i),v=-pos.getY(i);
       pos.setZ(i,floor(x+u*c+v*s,z-u*s+v*c)-y);
     }
     pos.needsUpdate=true;
-    x0=x;z0=z;a0=a;
+    x0=x;y0=y;z0=z;a0=a;
   };
 }
 
@@ -276,8 +287,8 @@ export function gardenWildlife(T,garden,{materials,textures,invalidate,pathCente
     root.add(hit);hits.push(hit);
     lightField?.castMoving(root);
     const cat=route && companion(T,root,route,garden.position.z,canWalk,heightAt);
-    if(cat){root.position.y=pawFloor(root.position.x,root.position.z);groundContact();}
     pose(offset,0,0,0,true);
+    if(cat)groundContact();
     let time=offset,distance=0,interest=0,speed=0,lastPose=-1;
     let lookUp=0;
     function frame(eye,dt,still,visitorYaw,onFoot,chosen){
@@ -285,8 +296,9 @@ export function gardenWildlife(T,garden,{materials,textures,invalidate,pathCente
       if(!still && active){
         time+=dt;
         if(cat){
+          const height=root.position.y;
           speed=cat.step(eye,visitorYaw,onFoot,chosen===id,dt,time);
-          root.position.y=pawFloor(root.position.x,root.position.z);
+          root.position.y=height;
           distance+=speed*dt;
         }
       }
@@ -305,12 +317,13 @@ export function gardenWildlife(T,garden,{materials,textures,invalidate,pathCente
       const follow=1-Math.exp(-4*dt);
       const height=root.position.y+(route ? .30 : .262);
       const elevation=T.MathUtils.clamp(Math.atan2(eye.y-height,range),-.25,cat ? .60 : .42);
-      interest+=(T.MathUtils.clamp(bearing,-1,1)*watch-interest)*follow;
+      const anticipate=cat ? cat.state.lookAhead*(1-.82*watch) : 0;
+      interest+=(T.MathUtils.clamp(bearing,-1,1)*watch+anticipate-interest)*follow;
       lookUp+=(elevation*watch-lookUp)*follow;
       // Pose distant animals less frequently, without slowing their paths.
       if((cat && (speed>.001 || view<12)) || time-lastPose>=(view>19 ? .12 : view>9 ? .049 : 0)){
-        if(cat)groundContact();
         pose(time,distance,speed,interest,false,lookUp,wildlifeLevel(id),cat?.state.affection);
+        if(cat)groundContact();
         lastPose=time;
       }
     }

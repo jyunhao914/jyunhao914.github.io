@@ -21,21 +21,30 @@ function foliage(T,rand){
   for(let row=0;row<2;row++)for(let slot=0;slot<4;slot++){
     c.save();c.translate(256*slot,256*row);c.beginPath();c.rect(2,2,252,252);c.clip();
     if(row===0){
-      c.fillStyle="#e2daae";c.beginPath();c.moveTo(0,120);c.lineTo(254,128);c.lineTo(0,136);c.fill();
-      const count=[27,36,16,11][slot];
+      // The lowest third of each pinna sits in shade under adjacent
+      // leaflets. Taper the pairs at both ends and leave some gaps in
+      // the mature fronds. Curved rachises are built by the mesh.
+      const count=[18,27,13,9][slot];
       for(let i=0;i<count;i++)for(const hand of [-1,1]){
-        const t=(i+.17*(hand+1))/count,x=t*237;
-        const span=sin(PI*(.086+.91*t))**.58*(.84+.22*rand());
-        const dx=min(251-x,span*(23+rand()*24)+8);
-        const dy=hand*span*(87+27*rand()),width=205/count;
-        leaf(x,128,dx,dy,width,138+floor(rand()*100));
-        leaf(x,128,dx*.98,dy*.97,width*.22,224);
+        const t=(i+.19*(hand+1)+.28*rand())/count,x=17+t*216;
+        const span=sin(PI*(.042+.94*t))**.64*(.87+.21*rand());
+        const dx=min(250-x,span*(16+rand()*24)+9);
+        const dy=hand*span*(86+24*rand())*(rand()<.063?.64:1);
+        const width=(slot===3?281:166)/count*(.76+.45*rand());
+        const value=126+floor(rand()*100)+hand*15;
+        leaf(x,128,dx,dy,width,value);
+        leaf(x,128,dx*.88,dy*.88,width*.19,228);
+        leaf(x,128,dx*.4,dy*.37,width*.38,114);
       }
+      c.fillStyle="#bbaf7b";c.beginPath();c.moveTo(2,123);c.lineTo(252,128);c.lineTo(2,133);c.fill();
+      leaf(215,128,36,0,6,226);
     }else{
-      for(let j=0;j<[90,53,44,30][slot];j++){
+      for(let j=0;j<[60,35,32,27][slot];j++){
         const y=rand()*2-1,h=104+rand()*131-42*abs(y),x=y*(81+rand()*49);
-        const width=[3.6,5,6,9][slot];
-        leaf(0,128+56*y,h,x-50*y,width*(.61+.74*rand()),114+floor(rand()*134));
+        const width=[3.3,4,5,7.5][slot];
+        const value=112+floor(rand()*137),start=128+(22+19*rand())*y;
+        leaf(0,start,h,x-38*y,width*(.61+.74*rand()),value);
+        if(slot>1)leaf(0,start,h*.97,(x-38*y)*.95,width*.23,211);
       }
       if(slot===1)for(let i=0;i<13;i++){
         const y=(rand()*2-1)*81,h=177+rand()*67;
@@ -46,6 +55,7 @@ function foliage(T,rand){
     c.restore();
   }
   const atlas=new T.CanvasTexture(image);
+  atlas.premultiplyAlpha=true;
   return atlas;
 }
 
@@ -102,19 +112,24 @@ export function ridgeWetland(T,garden,daylight,lightField,materials,textures,sur
         vec4 fieldD=texture2D(oxbow,meadowUV);
         float groundD=clamp(.46*variation.x+.24*variation.y+.49*(grain-1.),-.95,.95);
         float growthD=smoothstep(.03,.97,fieldD.a+.41*groundD);
-        float wearD=smoothstep(.09,.82,fieldD.r+.21*groundD-.11*growthD);
+        float wearD=smoothstep(.09,.91,fieldD.r+.42*groundD-.19*growthD);
         float bankD=smoothstep(.34,.86,fieldD.b+.14*groundD);
         float mossD=smoothstep(.36,.69,fieldD.b+.14*(grain-1.))*(1.-bankD);
-        vec3 grassD=mix(vec3(.061,.066,.028),vec3(.024,.052,.022),growthD);
+        vec3 grassD=mix(vec3(.065,.077,.028),vec3(.031,.063,.026),growthD);
         grassD=mix(grassD,vec3(.051,.078,.022),mossD);
         vec3 loamD=mix(vec3(.053,.034,.023),vec3(.094,.071,.045),clamp(.51+groundD,0.,1.));
-        vec3 soilD=mix(grassD,loamD,.68*wearD);
+        float fringeD=smoothstep(.53,.99,wearD+.24*groundD-.23*growthD);
+        vec3 soilD=mix(grassD,loamD,.29*wearD+.49*fringeD);
+        soilD=mix(soilD,vec3(.057,.092,.028),.46*growthD*(1.-wearD));
         vec3 gravelD=mix(vec3(.109,.084,.053),vec3(.037,.034,.021),smoothstep(.62,.81,fieldD.b));
         soilD=mix(soilD,gravelD,.91*bankD);
         float debrisD=texture2D(woodland,turn*bed*.18+variation*.047).g-.216;
         float mottlingD=dot(texture2D(map,bed*.79).rgb,weights)-.1;
         soilD*=clamp(.55+.43*grain+.63*(macro-.2)+2.05*fibre+1.22*debrisD+1.96*mottlingD,.38,1.69);
-        soilD*=1.-.81*fieldD.g;
+        soilD*=1.-.71*fieldD.g;
+        // The scrub at the forest edge casts a cool, uneven penumbra.
+        float edgeD=smoothstep(0.,6.4,max(abs(bed.x)-35.,-bed.y-104.)+variation.y*2.);
+        soilD*=mix(vec3(1.),vec3(.39,.53,.55),edgeD);
         float falloffD=smoothstep(0.,.125,min(min(meadowUV.x,1.-meadowUV.x),min(meadowUV.y,1.-meadowUV.y)));
         diffuseColor.rgb=mix(diffuseColor.rgb,soilD,falloffD*(1.-.82*gardenWeather.z));
       }
@@ -129,43 +144,73 @@ export function ridgeWetland(T,garden,daylight,lightField,materials,textures,sur
     g.c.push(tint.r*light,tint.g*light,tint.b*light);return i;
   }
   const colour=hex=>new T.Color(hex);
-  const fronds=[0x657e46,0x58804c,0x849d4d,0x526c38,0x889d51,0x4b693e,0x70994d].map(colour);
-  const grasses=[0x909548,0x768545,0x597239,0x6e854a,0xa39056,0x637742,0x43683d].map(colour);
+  // A second stream keeps bark, light and foliage variation independent
+  // of the seeded paths and exposed stone along the banks.
+  let leafSeed=90872;
+  const vary=()=>{leafSeed=(Math.imul(leafSeed,1664525)+1013904223)>>>0;return leafSeed/4294967296;};
+  const fronds=[0x64864a,0x537c49,0x7d9647,0x4e6c39,0x768f40,0x486a46,0x68894a].map(colour);
+  const grasses=[0x85904c,0x77834a,0x5f793c,0x6e8446,0x989654,0x627342,0x476536].map(colour);
   const pick=arr=>arr[floor(rand()*arr.length)];
-  function fan(x,y,z,r,h,phase,slot,paint,fern){
-    const dx=cos(phase),dz=sin(phase),tilt=.47*rand()-.235,steps=fern?4:1;
-    const width=r*(fern?.21+.14*rand():1.13);
-    const arch=fern?(.29+rand()*.21)*r:0;
+  const litter=colour(0x845632),wetGreen=colour(0x435b36),flush=colour(0x97a652);
+  function fan(x,y,z,r,h,phase,slot,paint,fern,crown=false,arching=1){
+    const dx=cos(phase),dz=sin(phase),tilt=.67*rand()-.335,steps=fern?4:1;
+    const width=r*(fern?.15+.136*rand():1.04);
+    const arch=fern?(.17+rand()*.24)*r*arching:0;
+    const hook=fern?r*(vary()-.5)*.36:0;
+    const twist=fern?vary()*.94-.47:0;
+    const illumination=fern?.96+vary()*.41:1.17+vary()*.46;
     for(let j=0;j<=steps;j++){
-      const u=j/steps,reach=fern?r*u:r*.27*u*rand();
+      const u=j/steps,reach=fern?r*(u+.077*sin(PI*u)):r*.46*u*rand();
       const X=x+dx*reach,Z=z+dz*reach,Y=y+h*u+4*arch*u*(1-u);
-      for(const k of [-1,1]){
-        const side=k*width;
-        const edge=vertex(herbs,X-dz*side,Y+tilt*side,Z+dx*side,
-          .54*dx+.19*k*dz,.75,.54*dz-.19*k*dx,
-          (slot+.01+.98*u)*.25,(fern?.75:.25)+.244*k,paint,(.45+u*.76)*(.93+.15*rand()));
-        if(k>0&&j>0)herbs.idx.push(edge-3,edge-2,edge-1,edge-1,edge-2,edge);
+      const roll=tilt+twist*(2*u-1);
+      const slope=fern?h/r+4*arch/r*(1-2*u):-.52;
+      for(let k=-1;k<=1;k+=crown?1:2){
+        const side=k*width,offset=side+hook*u*u;
+        const dome=crown?(1-k*k)*width*.32*sin(PI*u):0;
+        const lit=illumination*((fern?.34:.56)+1.04*u)*(.91+.19*rand())*(crown?.86+.36*(1-k*k):1);
+        const bank=crown?k*.49-roll:.19*k-roll;
+        const edge=vertex(herbs,X-dz*offset,Y+roll*side+dome,Z+dx*offset,
+          -slope*dx-bank*dz,.86,-slope*dz+bank*dx,
+          (slot+.01+.98*u)*.25,(fern?.75:.25)+.244*k,paint,lit);
+        if(k>-1&&j>0){
+          const n=edge-(crown?3:2);
+          herbs.idx.push(n-1,n,edge-1,edge-1,n,edge);
+        }
       }
     }
   }
   function sedge(x,z,size,lush=false){
-    const y=surface(x,z)-.063;
+    const y=surface(x,z)-.05;
     const phi=rand()*tau,slot=lush?2+(rand()<.4):rand()<.32?1:0;
     const pigment=pick(grasses);
-    for(let i=0;i<2;i++)fan(x,y,z,size*(.83+.36*rand()),size*(.79+.42*rand()),phi+1.57*i,slot,pigment,false);
-    stamp(x,z,size*1.23,1,139);
-  }
-  function fern(x,z,r,trunk=0){
-    const base=surface(x,z),h=base+trunk-.044;
-    const count=floor((trunk?16:7)+rand()*(trunk?8:4)),phi=rand()*tau;
-    const slot=trunk?(rand()>.44?1:0):floor(rand()*3),pigment=pick(fronds);
-    for(let i=0;i<count;i++){
-      const k=i/count,a=phi+2.4*i,l=r*(1.13-.41*k)*(.77+.39*rand());
-      const dy=r*((trunk?-.71:-.14)+1.16*k+.28*rand());
-      fan(x,h,z,l,dy,a,slot,pigment,true);
+    const wet=at(x,z,2),patch=at(x,z,3);
+    const paint=pigment.clone().lerp(wetGreen,.42*wet+.17*patch);
+    const span=size*(.97+.63*patch);
+    for(let i=0;i<2;i++){
+      fan(x,y,z,span*(.76+.48*rand()),size*(.65+.67*rand()),phi+1.53*i,slot,paint,false);
     }
-    stamp(x,z,r*1.25,1,trunk?157:217);
-    if(trunk)stamp(x-.29*trunk,z-.33*trunk,r*1.39,1,147);
+    stamp(x,z,span*1.14,1,77);
+  }
+  function fern(x,z,r,trunk=0,axis=0){
+    const h=surface(x,z)+trunk-.04;
+    const count=floor((trunk?13:6)+rand()*(trunk?7:4)),phi=rand()*tau;
+    const slot=trunk?(rand()>.51?1:0):floor(rand()*4),pigment=pick(fronds);
+    const age=vary(),sweep=.48*age+.48+vary()*.52;
+    const X=x+trunk*.116*cos(axis),Z=z+trunk*.116*sin(axis);
+    const size=r*(.76+.48*vary());
+    const shade=.14+.48*at(x,z,2);
+    for(let i=0;i<count;i++){
+      const k=(i+vary()*.45)/count,a=phi+2.4*i+(vary()-.5)*.61;
+      const light=cos(a-phi)*.22,old=trunk&&k<.16+.13*age;
+      const reach=old?.32+.61*vary():1.16-.42*k*k+light;
+      const len=size*reach*(.76+.36*rand());
+      const dy=size*((trunk?-.67:-.09)+1.11*k+.34*rand()-.16*age);
+      const paint=pigment.clone().lerp(wetGreen,shade).lerp(flush,.55*k*k);
+      if(old)paint.lerp(litter,.42+.54*vary());
+      fan(X,h,Z,len,dy,a,slot,paint,true,trunk>1.13,old?.38:sweep);
+    }
+    stamp(x,z,size*1.39,1,trunk?153:121);
+    if(trunk)stamp(X-.29*trunk,Z-.33*trunk,size*1.57,1,162);
   }
 
   // Clustered, split stone ledges. Vary the bedding angle and expose
@@ -176,16 +221,17 @@ export function ridgeWetland(T,garden,daylight,lightField,materials,textures,sur
     const count=tree?7:r>.47?10:6,axis=cos(angle),tangent=sin(angle);
     const y=surface(x,z),breadth=tree?1:.41+.43*rand(),paint=tree?bark:pick(rocks);
     const seed=tau*rand(),slope=h*(rand()-.5)*.39;
-    const rings=tree?[[-.16,1.48],[.15,1],[.7,.74],[1,.98],[1.02,.02]]:[[-.42,.84],[.18,1],[.75,.75],[1,.32],[1.05,0]];
+    const rings=tree?[[-.19,1.86],[.08,1.07],[.54,.81],[.89,.73],[.97,1.14],[1.01,.22]]:[[-.42,.84],[.18,1],[.75,.75],[1,.32],[1.05,0]];
     for(let j=0;j<rings.length;j++)for(let i=0;i<count;i++){
       const t=tau*i/count,a=cos(t),b=sin(t);
       const radius=r*rings[j][1]*(.92+.13*sin(3*t+.76*j)+.14*cos(5*t+seed));
       const u=radius*a,v=radius*b*breadth;
-      const X=x+u*axis-v*tangent,Z=z+v*axis+u*tangent;
+      const f=rings[j][0],lean=tree?h*.116*f*(1.8-.8*f):0;
+      const X=x+(u+lean)*axis-v*tangent,Z=z+v*axis+(u+lean)*tangent;
       const Y=y+h*rings[j][0]+(tree?0:slope*a*(1-.29*j)+h*.07*sin(seed+4*t));
       const cover=tree?paint:paint.clone().lerp(moss,(j>=2?.22:.05)*rand());
       const k=vertex(rock,X,Y,Z,0,1,0,X+Y*.49,Z+Y*.59,cover,
-        (.36+.212*j)*(.66+rand()*.51));
+        (tree?.38+.48*sin(PI*f):.36+.212*j)*(.66+rand()*.51));
       if(j){
         const e=i+1===count?k+1-count:k+1;
         rock.idx.push(k-count,k,e-count,e-count,k,e);
@@ -202,7 +248,7 @@ export function ridgeWetland(T,garden,daylight,lightField,materials,textures,sur
     const channel=nearest(z),wet=riverBank(channel,x,z);
     const vigour=at(x,z,3),track=at(x,z,0);
     if(wet<-.22||track>.61||rand()>.63+.72*vigour)continue;
-    const size=(.216+.42*rand())*(.68+vigour*.59)*(1-.63*track);
+    const size=(.215+.43*rand())*(.71+vigour*.66)*(1-.63*track);
     sedge(x,z,size*(wet<.99?1.35:1),wet<1.3);
   }
   for(let j=0;j<(compact?190:390);j++){
@@ -248,9 +294,9 @@ export function ridgeWetland(T,garden,daylight,lightField,materials,textures,sur
         // Leave an opening along the main southern sightline at both
         // ends of the lower pool, directly beneath the animal camera.
         const scale=cz< -96?1:cz> -84&&abs(cx)>14?.17:.47;
-        const height=(1.84+rand()*3.01)*scale;
-        slab(x,z,.136+.144*rand(),height,a,true);
-        fern(x,z,(scale<.23?.47:1.07)+height*.35,height);
+        const height=(1.36+rand()*3.24)*scale*(j===0?1.19:.75);
+        slab(x,z,.088+.12*rand(),height,a,true);
+        fern(x,z,(scale<.23?.47:.91)+height*.32,height,a);
       }else if(rand()<.54){
         const width=r*rand()*.65+.27;
         slab(x,z,width,width*(.37+.52*rand()),theta+rand()*.41);
@@ -284,6 +330,15 @@ export function ridgeWetland(T,garden,daylight,lightField,materials,textures,sur
       sedge(X,Z,size*(1.22-.47*r),k<2);
     }
   }
+  // The disturbed upper bank gives way to sheltered colonies of
+  // shade-loving ferns before it meets the continuous canopy.
+  for(let j=0;j<(compact?44:79);j++){
+    const x=84*rand()-42,z=-107.4-4.8*rand()+1.37*cos(x*.64);
+    if(riverBank(backwater[0],x,z)<.08)continue;
+    const r=(1.03+rand())*(.85+.29*sin(x*.58));
+    fern(x,z,r);
+    for(let i=0;i<3;i++)sedge(x+(rand()-.5)*r*2,z+r*rand(),r*.56,true);
+  }
   const atlas=foliage(T,rand);
   textures.push(atlas);
   function finish(g,label,mat){
@@ -301,7 +356,7 @@ export function ridgeWetland(T,garden,daylight,lightField,materials,textures,sur
     lightField?.receive(mat,g===herbs);
     return mesh;
   }
-  const mat=new T.MeshStandardMaterial({map:atlas,roughness:.91,side:T.DoubleSide,vertexColors:true,alphaTest:.32});
+  const mat=new T.MeshStandardMaterial({map:atlas,roughness:.91,side:T.DoubleSide,vertexColors:true,alphaTest:.29});
   mat.onBeforeCompile=s=>{
     Object.assign(s.uniforms,daylight.uniforms);
     s.vertexShader="uniform vec4 parkWind;\n"+s.vertexShader.replace("#include <begin_vertex>",`
@@ -312,12 +367,14 @@ export function ridgeWetland(T,garden,daylight,lightField,materials,textures,sur
     `);
     s.fragmentShader="uniform float gardenAmbient,gardenNight;\n"+s.fragmentShader
       .replace("#include <map_fragment>",`#include <map_fragment>
-          diffuseColor.rgb/=max(.54,sampledDiffuseColor.a);`)
+          diffuseColor.rgb/=max(.45,sampledDiffuseColor.a);`)
       .replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
           normal*=faceDirection;
         `)
       .replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
-          reflectedLight.indirectDiffuse+=diffuseColor.rgb*(.21*gardenAmbient+vec3(.08,.15,.24)*gardenNight);
+          reflectedLight.directSpecular*=.16;
+          reflectedLight.indirectSpecular*=.12;
+          reflectedLight.indirectDiffuse+=diffuseColor.rgb*(.16*gardenAmbient+vec3(.08,.15,.24)*gardenNight);
         `);
   };
   finish(herbs,"ridge-cycads-ferns-and-rushes",mat);
@@ -334,7 +391,11 @@ export function ridgeWetland(T,garden,daylight,lightField,materials,textures,sur
       vec2 rockUV=fract(facetD*vec2(.083,.123));
       float seamD=texture2D(oxbow,rockUV).a-.5;
       float gritD=texture2D(oxbow,fract(facetD*vec2(.44,.61)+seamD*.012)).a-.5;
-      diffuseColor.rgb*=.81+.38*seamD+.36*gritD;`);
+      diffuseColor.rgb*=.81+.38*seamD+.36*gritD;
+      if(vColor.r>1.93*vColor.b && vColor.g<.74*vColor.r){
+        float scarD=sin(45.*pD.y+1.67*sin(26.*pD.z+18.*pD.x)+2.*gritD);
+        diffuseColor.rgb*=.79+.55*smoothstep(.2,.87,scarD)+.32*gritD;
+      }`);
   };
   const cliffs=finish(rock,"ridge-basalt-and-tree-ferns",stone);
   lightField?.castMoving(cliffs,true);

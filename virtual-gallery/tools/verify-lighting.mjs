@@ -76,7 +76,7 @@ try{
     return light;
   };
   await at(12);
-  await page.goto(base+"?entry=lobby&v=hills140",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=lobby&v=field141",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.light?.enabled && window.sunMatrix && !document.querySelector(".garden-opening"));
   const noon=await capture("noon");
   assert(noon.sun>.5 && noon.casters>5 && noon.depth===(mobile?768:1536));
@@ -100,7 +100,7 @@ try{
   // The next page starts in the morning. A visibility event on the outgoing
   // document would trigger a catalogue check immediately before unload.
   await page.clock.setFixedTime(new Date(Date.UTC(2026,5,6,2,20)));
-  await page.goto(base+"?entry=grounds&v=hills140",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=grounds&v=field141",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.windPasses>3 && !document.querySelector(".garden-opening"));
   if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+engine+"-park.jpg",quality:94,scale:"css"});
   const garden=await page.evaluate(()=>[window.bakes,window.gardenSize,

@@ -22,6 +22,7 @@ OUT = ROOT / "materials"
 DEST = Path(sys.argv[sys.argv.index('--') + 1]).resolve()
 CAPTURE = r'''
 import * as T from "./three.module.mjs";
+import {connectSkin} from "./dino-skin.mjs";
 import {makeBrachiosaurus} from "./brachiosaurus.mjs";
 import {makePteranodon} from "./pteranodon.mjs";
 import {ridgeBiped} from "./ridge-bipeds.mjs";
@@ -30,7 +31,8 @@ globalThis.matchMedia=()=>({matches:process.argv.includes("--mobile")});
 const zoo=[];
 for(const [build,group] of [[makeBrachiosaurus,["brachiosaurus"]],[ridgeBiped,["tyrannosaurus","dilophosaurus","parasaurolophus","deinonychus"]],[armoredHerbivore,["stegosaurus","ankylosaurus","triceratops"]],[makePteranodon,["pteranodon"]]]){
   for(const kind of group){
-    const {root}=build(T,[],kind);
+    const {root,pose}=build(T,[],kind);
+    connectSkin(T,root,pose);
     root.updateMatrixWorld(true);
     const meshes=[];
     root.traverse(o=>{
@@ -53,7 +55,7 @@ def subjects(compact):
     # Isolate ESM modules from any parent CommonJS project.
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        for name in ("brachiosaurus", "pteranodon", "ridge-bipeds", "armored-herbivores",
+        for name in ("dino-skin", "brachiosaurus", "pteranodon", "ridge-bipeds", "armored-herbivores",
                      "vendor/three.core", "vendor/three.module"):
             js = (ROOT / (name + ".js")).read_text().replace("three.core.js", "three.core.mjs")
             (folder / (Path(name).name + ".mjs")).write_text(js)
@@ -146,8 +148,17 @@ def bake(compact):
             mat=material(species)
             collection=bpy.data.collections.new(species)
             bpy.context.scene.collection.children.link(collection)
+        # The web splits the continuous skin at rig boundaries. Vertices
+        # on those cuts must receive the same light from both sides.
+        occ_all=np.concatenate([occlusion(mesh,tree,scale) for mesh,_ in parts])
+        _,weld=np.unique(np.round(verts,5),axis=0,return_inverse=True)
+        weld=weld.ravel()
+        shared=np.bincount(weld,weights=occ_all)/np.bincount(weld)
+        cursor=0
         for mesh,data in parts:
-            occ=occlusion(mesh,tree,scale)
+            size=len(mesh.vertices)
+            occ=shared[weld[cursor:cursor+size]]
+            cursor+=size
             entries[data["name"]]=[len(pixels),len(occ)]
             pixels.extend((255*occ+.5).astype('uint8').tobytes())
             if compact:

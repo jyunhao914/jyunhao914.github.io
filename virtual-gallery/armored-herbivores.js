@@ -304,6 +304,9 @@ export function armoredHerbivore(T,materials,kind){
   }
 
   const legs=limbs.mesh("legs",root);
+  const sides=phone?12:16;
+  legs.userData.skinJoints=feet.map(({first,z},i)=>({base:first,sides,pitch:sides+1,
+    cut:phone?7:9,side:Math.sign(z),x:i<2?1.12:steg?-.97:-1.12,radius:i<2?.591:.707}));
   const mask=face.mesh("head",head);
   chin.mesh("jaw",jaw);
   rig(mask,1,(points,[close])=>{
@@ -313,6 +316,7 @@ export function armoredHerbivore(T,materials,kind){
     }
   });
   const trunkMesh=body.mesh("hide",root);
+  trunkMesh.userData.spineGrid={rows:phone?54:72,sides:phone?21:28,pitch:phone?22:29};
   const pivot=head.position.clone();
   // Bake local joint weights into morph targets once. Each clone has
   // its own coefficients, including in the separate moving shadow pass.

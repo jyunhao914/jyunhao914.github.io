@@ -1,6 +1,7 @@
-import {makeBrachiosaurus} from "./brachiosaurus.js?v=alive137";
-import {ridgeBiped} from "./ridge-bipeds.js?v=grain139";
-import {armoredHerbivore} from "./armored-herbivores.js?v=grain139";
+import {connectSkin} from "./dino-skin.js?v=field141";
+import {makeBrachiosaurus} from "./brachiosaurus.js?v=field141";
+import {ridgeBiped} from "./ridge-bipeds.js?v=field141";
+import {armoredHerbivore} from "./armored-herbivores.js?v=field141";
 import {ridge,herd} from "./ridge-habitat.js?v=light138";
 
 const {abs,sin,cos,atan2,hypot,min,max,exp,sqrt,PI}=Math;
@@ -85,7 +86,8 @@ export function ridgeHerds(T,habitat,materials,surface){
   for(const [i,site] of [ridge,...herd].entries()){
     const four=["triceratops","ankylosaurus","stegosaurus"].includes(site.id);
     const build=site===ridge?makeBrachiosaurus:four?armoredHerbivore:ridgeBiped;
-    const {root,pose}=build(T,materials,site.id);
+    const {root,pose:rig}=build(T,materials,site.id);
+    const pose=connectSkin(T,root,rig);
     const soles=bindSoles(T,root,pose,site.stride);
     const path=meadowTrail(T,site.trail);
     const family={site,path,animals:[],progress:site.start,pace:site.speed,next:0,arrived:null,index:i,stop:0,alarmAt:-20,alarmUntil:-20};

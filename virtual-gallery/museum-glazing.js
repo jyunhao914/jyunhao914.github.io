@@ -99,16 +99,23 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
   // One reflection sample per window fragment. Schlick reflectance changes with the viewing
   // angle. The close soffit and paving intercept reflected rays before the distant tree line.
   const windowMaterial=new T.ShaderMaterial({
-    transparent:true,depthWrite:false,side:T.DoubleSide,
-    uniforms:{...daylight.uniforms,environs:{value:panorama},halfWidth:{value:w}},
+    transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
+    uniforms:{...daylight.uniforms,environs:{value:panorama},halfWidth:{value:w},
+      porticoView:{value:null},porticoWeight:{value:0},porticoEye:{value:new T.Vector3()},
+      porticoSize:{value:new T.Vector4(w+.18,4,depth+.20,.16)}},
     vertexShader:`attribute vec4 lip; varying vec4 trim; varying vec3 localPoint;varying vec3 worldPoint;varying vec3 paneNormal;
-      void main(){trim=lip;localPoint=position;paneNormal=normalize(mat3(modelMatrix)*normal);vec4 p=modelMatrix*vec4(position,1.);worldPoint=p.xyz;
+      void main(){trim=lip;paneNormal=normalize(mat3(modelMatrix)*normal);vec4 p=modelMatrix*vec4(position,1.);worldPoint=p.xyz;
+      localPoint=worldPoint-vec3(0.,0.,${depth.toFixed(4)});
       gl_Position=projectionMatrix*viewMatrix*p;}`,
     fragmentShader:gardenShader+profiles+`uniform sampler2D environs;uniform float halfWidth;
       varying vec3 localPoint;varying vec3 worldPoint;varying vec3 paneNormal;
+      uniform sampler2D porticoView;
+      uniform vec3 porticoEye;
+      uniform float porticoWeight;
+      uniform vec4 porticoSize;
       void main(){
         vec3 sight=normalize(cameraPosition-worldPoint);
-        float incidence=abs(dot(sight,normalize(paneNormal)));
+        float incidence=clamp(abs(dot(sight,normalize(paneNormal))),0.,1.);
         float fresnel=.045+.955*pow(1.-incidence,5.);
         // Small deviations in large laminated panes disturb reflections while keeping the interior legible.
         vec3 n=normalize(paneNormal+vec3(.0021*sin(localPoint.x*3.4+localPoint.y),.0017*cos(localPoint.y*3.2),0.));
@@ -135,11 +142,48 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
         float alpha=clamp(.14+.87*fresnel+(1.-incidence)*.18,.10,.93);
         reflected*=.62+.38*shade;
         reflected+=vec3(.006,.013,.011)*(1.-incidence);
+        bool entrance=abs(worldPoint.z-porticoSize.z)<.13;
+        bool movingLeaf=entrance && localPoint.z<.18;
+        if(entrance && sight.z>0.){
+          // Find the reflected ray's position on the last mirror plane.
+          // Correct between captures using the paving, soffit or tree line
+          // as a depth estimate. The two sliding tracks are 56 mm apart.
+          float t=13.;
+          if(r.y<-.02)t=min(t,worldPoint.y/-r.y);
+          if(r.y>.02 && localPoint.z+r.z*(3.62-worldPoint.y)/r.y<3.64)
+            t=min(t,(3.62-worldPoint.y)/r.y);
+          vec3 hit=worldPoint+max(t,.01)*r;
+          vec3 ray=hit-porticoEye;
+          vec2 clip=porticoEye.xy+ray.xy*(porticoSize.z-porticoEye.z)/max(.01,ray.z);
+          vec2 uvR=vec2(.5-.5*clip.x/porticoSize.x,(clip.y+porticoSize.w)/porticoSize.y);
+          vec2 fade=smoothstep(vec2(.0),vec2(.028),min(uvR,1.-uvR));
+          vec2 bend=trim.xy/max(vec2(.01),trim.xy+trim.zw)-.5;
+          uvR+=bend*(1.-4.*bend.yx*bend.yx)*vec2(.0014,.004);
+          // A weaker secondary image is displaced by refraction through
+          // the pane. Suppress it at grazing incidence.
+          vec2 shift=vec2(-sight.x,sight.y)*vec2(.0014,.0037);
+          vec3 live=mix(texture2D(porticoView,uvR).rgb,texture2D(porticoView,uvR+shift).rgb,.19*incidence);
+          reflected=mix(reflected,live*vec3(.93,1.,1.03),fade.x*fade.y*porticoWeight);
+          alpha=clamp(.143+fresnel*.86+.096*(1.-incidence),.12,.91);
+          alpha*=1.-gardenNight*.31;
+          if(movingLeaf && abs(worldPoint.x)>2.4)alpha*=.44;
+        }
         if(dot(sight,paneNormal)<0.){
           reflected=mix(vec3(.16,.125,.089),vec3(.67,.72,.71),smoothstep(-.1,.70,r.y));
           alpha=.036+.67*fresnel;
         }
-        gl_FragColor=sealProfile(reflected*mix(vec3(1.),vec3(.47,.47,.48),gardenNight),alpha,incidence,gardenSky);
+        vec3 finish=reflected*mix(vec3(1.),vec3(.47,.47,.48),gardenNight);
+        if(movingLeaf){
+          // Etch the safety bands into the glass. Narrow beads and seals
+          // travel with the leaf, without extra transparent box faces.
+          float d=min(min(trim.x,trim.z),min(trim.y,trim.w));
+          float edge=rimLine(d,.008);
+          float rail=rimLine(abs(d-.011),.0016);
+          float etch=rimLine(abs(abs(worldPoint.y-1.145)-.025),.0055);
+          finish=mix(finish,vec3(.014,.016,.014),edge)+rail*vec3(.16,.152,.137);
+          finish=mix(finish,vec3(.51,.49,.41)*(.95-.60*gardenNight),.78*etch);
+          gl_FragColor=vec4(finish,mix(alpha,.97,max(edge,.59*etch)));
+        }else gl_FragColor=sealProfile(finish,alpha,incidence,gardenSky);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -450,10 +494,56 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
   return group;
 }
 
+// One off-axis view covers the two tracks and both fixed lights. The eye is
+// reflected behind the threshold, with its near clip just beyond the glass.
+function porticoMirror(T,renderer,scene,facade,compact){
+  const windows=facade.getObjectByName("museum-reflective-glazing");
+  const doors=facade.parent.getObjectByName("portico-sliding-doors");
+  const u=windows.material.uniforms,span=u.porticoSize.value;
+  const bounds=new T.Box3(new T.Vector3(-span.x,0,span.z-.14),new T.Vector3(span.x,3.66,span.z+.01));
+  const cam=new T.PerspectiveCamera();
+  cam.name="entrance-glass-camera";cam.rotation.y=Math.PI;
+  const lastEye=new T.Vector3();
+  const width=compact?448:896;
+  let target,last=-Infinity;
+  function render(eye,frustum,now,defer){
+    const gap=eye.z-span.z;
+    u.porticoWeight.value=frustum && frustum.intersectsBox(bounds) && doors
+      ? T.MathUtils.smoothstep(gap,.14,.64)*(1-T.MathUtils.smoothstep(gap,19,31))
+        *(1-T.MathUtils.smoothstep(eye.y,6.8,11)) : 0;
+    if(!u.porticoWeight.value || (defer && target))return false;
+    const moving=lastEye.distanceToSquared(eye)>.000256;
+    if(now-last<(moving?(compact?75:34):265))return false;
+    if(!target){
+      target=new T.WebGLRenderTarget(width,Math.round(width*span.y/(2*span.x)),{stencilBuffer:false});
+      target.texture.name="portico-courtyard-view";
+      target.texture.colorSpace=T.SRGBColorSpace;
+    }
+    cam.position.set(eye.x,eye.y,span.z-gap);
+    cam.updateMatrixWorld();
+    cam.near=gap;cam.far=460;
+    cam.projectionMatrix.makePerspective(eye.x-span.x,eye.x+span.x,span.y-span.w-eye.y,-span.w-eye.y,gap,460);
+    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    const prior=renderer.getRenderTarget(),a=windows.visible,b=doors.visible;
+    doors.visible=windows.visible=false;
+    try{
+      renderer.setRenderTarget(target);renderer.clear();renderer.render(scene,cam);
+      u.porticoView.value=target.texture;
+      u.porticoEye.value.copy(cam.position);
+      lastEye.copy(eye);last=now;
+    }finally{
+      renderer.setRenderTarget(prior);windows.visible=a;doors.visible=b;
+    }
+    return true;
+  }
+  return {render,dispose(){target?.dispose();u.porticoView.value=null;}};
+}
+
 // A cropped, off-axis view of the actual sky, moving crowns and garden.
 // The camera looks out from behind the glass, clipped at the front skin.
 // Only eye translation or changes in the garden require another capture.
 export function canopyReflection(T,renderer,scene,facade,compact){
+  const lower=porticoMirror(T,renderer,scene,facade,compact);
   const band=facade.getObjectByName("museum-lifted-glass-gallery");
   const u=band.material.uniforms;
   const centre=facade.getWorldPosition(new T.Vector3());
@@ -470,15 +560,21 @@ export function canopyReflection(T,renderer,scene,facade,compact){
   // Use the actual built extent for the off-axis capture. Looking down from
   // the gardens should reflect the forecourt and roof rather than sky foliage.
   const left=limits.min.x-centre.x,right=limits.max.x-centre.x;
-  let target,last=-Infinity;
+  let target,last=-Infinity,oweUpper=false;
   function render(eye,view,now){
     offset.subVectors(eye,centre);
     const gap=offset.dot(normal);
     u.frontWeight.value=view && view.intersectsBox(limits)
       ? T.MathUtils.smoothstep(gap,.65,1.6)*(1-T.MathUtils.smoothstep(eye.y,22.,32.)) : 0;
+    // Stagger the two captures while approaching the building. Each panel
+    // keeps its last valid view, including during a slow mobile frame.
+    const priority=oweUpper && u.frontWeight.value;
+    const refreshed=lower.render(eye,view,now,priority);
+    oweUpper=false;
     if(!u.frontWeight.value)return;
     const moving=lastEye.distanceToSquared(eye)>.0004;
     if(now-last<(moving?(compact?90:48):440))return;
+    if(refreshed && target){oweUpper=true;return;}
     if(!target){
       target=new T.WebGLRenderTarget(width,Math.round(width*3.94/((right-left)*scale)),{stencilBuffer:false});
       target.texture.name="south-glass-view";
@@ -497,5 +593,5 @@ export function canopyReflection(T,renderer,scene,facade,compact){
       lastEye.copy(eye);last=now;
     }finally{renderer.setRenderTarget(prior);band.visible=visible;}
   }
-  return {render,dispose(){target?.dispose();}};
+  return {render,dispose(){target?.dispose();lower.dispose();}};
 }

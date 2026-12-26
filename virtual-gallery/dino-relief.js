@@ -7,7 +7,7 @@ export function dinoRelief(T,surfaces,textures,invalidate){
   let disposed=false,started=false;
   neutral.addEventListener("dispose",()=>{disposed=true;});
   const maps={hide:{value:neutral},membrane:{value:neutral},plumage:{value:neutral}};
-  const url=name=>new URL("./materials/dino-"+name+"?v=grain139",import.meta.url);
+  const url=name=>new URL("./materials/dino-"+name+"?v=field141",import.meta.url);
   function load(){
     if(started||disposed)return;
     started=true;

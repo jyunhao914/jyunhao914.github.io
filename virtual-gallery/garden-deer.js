@@ -75,10 +75,10 @@ const poll=[
   [.695,1.233,.695,1.233,.001]
 ];
 const lowered=[
-  [.36,.988,.453,.495],[.446,.944,.509,.486],
-  [.547,.851,.559,.479],[.642,.739,.595,.452],
-  [.73,.599,.636,.40],[.806,.485,.675,.342],
-  [.842,.367,.711,.286],[.821,.311,.758,.272],
+  [.36,.984,.45,.497],[.446,.949,.503,.475],
+  [.547,.874,.552,.442],[.65,.767,.597,.398],
+  [.728,.65,.632,.357],[.793,.516,.664,.319],
+  [.832,.407,.703,.277],[.834,.338,.75,.253],
   [.792,.29,.792,.29]
 ];
 const reaching=[
@@ -95,6 +95,12 @@ const reaching=[
 function bendNeck(T,g){
   const {position:p,uv,normal:n}=g.attributes;
   const offsets=[],normals=[];
+  // The last triangles are freestanding baked locks. Turn their tips
+  // around each hair root when the neck folds, not around the withers.
+  const index=g.index.array;
+  let start=index.length;
+  while(start>=3&&index[start-1]===index[start-2]+1&&index[start-2]===index[start-3]+1)start-=3;
+  const firstHair=start===index.length?p.count:index[start];
   for(const shape of [reaching,lowered,null]){
     const xyz=new Float32Array(p.count*3),norm=new Float32Array(p.count*3);
     for(let i=0;i<p.count;i++){
@@ -111,6 +117,12 @@ function bendNeck(T,g){
         xyz[idx+axis]=weight*(delta(a)*(1-f+a)+delta(b)*(f-a));
       }
       const angle=(shape===lowered?-1.81:-.92)*ramp((t+.8)/5);
+      if(i>=firstHair){
+        const root=i-(i-firstHair)%3;
+        const x=p.getX(i)-p.getX(root),y=p.getY(i)-p.getY(root);
+        xyz[idx]+=(cos(angle)-1)*x-sin(angle)*y;
+        xyz[idx+1]+=sin(angle)*x+(cos(angle)-1)*y;
+      }
       norm[idx]=(cos(angle)-1)*n.getX(i)-sin(angle)*n.getY(i);
       norm[idx+1]=sin(angle)*n.getX(i)+(cos(angle)-1)*n.getY(i);
     }
@@ -120,7 +132,7 @@ function bendNeck(T,g){
   g.morphAttributes.position=offsets;g.morphAttributes.normal=normals;
 }
 
-function sika(T,stag,fur,hide,ground){
+function sika(T,stag,fur,hide,ground,stocking){
   const V=(...a)=>new T.Vector3(...a),c=new T.Color(),C=x=>new T.Color(x);
   const animal=new T.Group();
   animal.name=stag?"sika-stag":"sika-doe";
@@ -194,9 +206,9 @@ function sika(T,stag,fur,hide,ground){
   skin.updateMorphTargets();
   const tailBase=new T.Group();
   tailBase.position.set(-.55,.886,0);body.add(tailBase);
-  loft([[.007,.016,0,.017],[-.044,.009,0,.044,.072],[-.074,-.035,0,.048,.067],
-    [-.098,-.089,0,.034,.052],[-.104,-.124,0,.021,.036],[-.102,-.141,0,.003]],
-    (u,v)=>u<-.77?0xdfc69f:abs(v)>.83?0x67422e:0x462a1b,16);
+  loft([[.019,-.004,0,.018],[-.031,-.005,0,.036,.058],[-.063,-.042,0,.04,.066],
+    [-.091,-.104,0,.031,.052],[-.096,-.149,0,.021,.033],[-.091,-.174,0,.003]],
+    (u,v,j)=>u>.53||j>=5?0xdfc69f:abs(v)>.83?0x9a6c4a:0x512a19,16);
   finish(tailBase,"tail");
   const segments=[];
   for(const fore of [true,false])for(const s of [-1,1]){
@@ -207,15 +219,15 @@ function sika(T,stag,fur,hide,ground){
     const leg=fore?[
       [.265,.917,.022,.015],[.296,.839,.104,.071],[.319,.745,.132,.091],
       [.31,.648,.116,.087],[.297,.564,.079,.063],[.312,.5,.060,.05],
-      [.335,.42,.044,.035],[.351,.347,.032,.031],[.356,.32,.039,.035],
-      [.355,.288,.035,.033],[.352,.27,.027,.025],[.35,.166,.022,.021],
+      [.335,.42,.044,.035],[.351,.361,.032,.029],[.356,.32,.036,.034],
+      [.355,.289,.032,.030],[.352,.252,.027,.025],[.35,.166,.022,.021],
       [.348,.122,.024,.023],[.347,.105,.033,.027],[.35,.086,.027,.024],
       [.359,.066,.024,.023],[.373,.044,.024,.023]
     ]:[
       [-.448,.937,.018,.021],[-.425,.888,.122,.081],[-.413,.803,.163,.105],
       [-.408,.694,.161,.105],[-.393,.59,.122,.089],[-.364,.513,.088,.066],
-      [-.37,.472,.071,.06],[-.424,.416,.051,.047],[-.492,.35,.034,.036],
-      [-.502,.331,.039,.035],[-.496,.307,.035,.035],[-.501,.286,.028,.027],
+      [-.37,.472,.071,.06],[-.424,.416,.051,.047],[-.484,.364,.036,.035],
+      [-.502,.331,.039,.034],[-.503,.300,.034,.030],[-.497,.266,.029,.026],
       [-.48,.214,.025,.022],[-.469,.144,.024,.022],[-.466,.112,.029,.025],
       [-.467,.101,.034,.028],[-.458,.078,.028,.025],[-.442,.046,.026,.024]
     ];
@@ -252,6 +264,7 @@ function sika(T,stag,fur,hide,ground){
   const g=legs.geometry,attr=g.attributes.position,raw=attr.array.slice();
   attr.setUsage(T.DynamicDrawUsage);
   g.boundingSphere=new T.Sphere(V(0,.5,0),1.2);
+  const brush=typeof document==="undefined"?null:legCoat(T,animal,legs,segments,stocking,stag);
   const jointWeights=new Float32Array(raw.length);
   for(const {first,end,joint} of segments)for(let i=first;i<end;i++){
     const y=raw[i*3+1],k=i*3;
@@ -341,7 +354,7 @@ function sika(T,stag,fur,hide,ground){
     f.gradeX=(ground(f.x+r,f.z)-ground(f.x-r,f.z))/(2*r);
     f.gradeZ=(ground(f.x,f.z+r)-ground(f.x,f.z-r))/(2*r);
   }
-  function pose(t,grazing,look){
+  function pose(t,grazing,look,range=0){
     const size=animal.scale.x,yaw=animal.rotation.y,c=cos(yaw),d=sin(yaw);
     const dx=p.x-previous.x,dz=p.z-previous.z,turn=angle(yaw-priorAngle);
     const elapsed=t-priorTime;
@@ -474,12 +487,16 @@ function sika(T,stag,fur,hide,ground){
           (turnCos*toeZ-turnSin*(toeX+curl))*foot+f.s*lift*.075;
       }
     }
-    attr.needsUpdate=true;g.computeVertexNormals();
+    attr.needsUpdate=true;g.computeVertexNormals();brush?.(m,range);
     const [left,right,blink]=[t%5.49,(t+1.91)%6.21,(t+.47+.29*sin(t*.8))%4.57];
     head.morphTargetInfluences[0]=ramp(1-abs(left-.6)/.3);
     head.morphTargetInfluences[1]=ramp(1-abs(right-.6)/.28);
     head.morphTargetInfluences[2]=ramp(1-abs(blink-.32)/.116);
     const bite=.48+.52*sin(5.3*t+.4*sin(2*t));
+    if(head.userData.blenderSurface){
+      if(head.morphTargetInfluences.length===3)groom(T,head);
+      head.morphTargetInfluences[3]=grazing*bite;
+    }
     const f=grazing*(1-.015*bite);
     const down=f*f,mid=2*f*(1-f),rest=(1-f)*(1-f);
     skin.morphTargetInfluences[0]=mid;skin.morphTargetInfluences[1]=down;
@@ -499,12 +516,33 @@ export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightFi
   materials.push(fur,hide);lightField?.receive(fur,false);lightField?.receive(hide,false);
   const finish=animalFinish(T,textures,invalidate);
   finish?.surface(fur,"flank",.042);
+  finish?.surface(hide,"fur",.013);
+  // The upper leg shares the saddle pattern. Shorter hairs turn
+  // towards the ankle, using separate material coordinates so they
+  // do not stretch with the hide over a flexed knee.
+  const stocking=hide.clone();
+  materials.push(stocking);
+  stocking.onBeforeCompile=s=>{
+    s.uniforms.sikaMantle={value:fur.map};
+    s.vertexShader="attribute vec3 saddleUV;varying vec3 mantle;\n"+s.vertexShader.replace(
+      "#include <begin_vertex>","#include <begin_vertex>\nmantle=saddleUV;");
+    s.fragmentShader="uniform sampler2D sikaMantle;varying vec3 mantle;\n"+
+      s.fragmentShader.replace("#include <map_fragment>",`
+        vec3 coat=texture2D(sikaMantle,mantle.xy).rgb;
+        vec3 leg=texture2D(map,vMapUv).rgb*vec3(.38,.108,.027);
+        diffuseColor.rgb*=mix(leg,coat,mantle.z);
+      `);
+  };
+  lightField?.receive(stocking,false);
   const herd=[];
   const {clamp,smoothstep}=T.MathUtils;
   function add(x,z,size,angle,stag=false){
-    const {animal,pose}=sika(T,stag,fur,hide,ground);
+    const {animal,pose}=sika(T,stag,fur,hide,ground,stocking);
     group.add(animal);
-    finish?.sculpt(animal,g=>bendNeck(T,g));
+    // A static pose still needs its new baked keys and close-range coat
+    // if reduced motion is enabled or the visitor approaches a resting deer.
+    let refresh=false,near=false;
+    finish?.sculpt(animal,g=>{bendNeck(T,g);refresh=true;});
     const p=animal.position;
     p.set(x,ground(x,z),z);
     animal.scale.setScalar(size);
@@ -535,8 +573,9 @@ export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightFi
       const aim=atan2(dz,dx)-heading,glance=(1-smoothstep(range,3,7))*(1-feed);
       look+=(clamp(sin(aim)*glance+.19*sin(.85*a),-1,1)-look)*(1-Math.exp(-3*dt));
       animal.rotation.y=-heading;
-      if(lastPose<0 || (dt>0 && t-lastPose>=(range>17?.10:range>9?.05:0))){
-        pose(a,feed,look);
+      if(refresh || near!==(range<9) || lastPose<0 || (dt>0 && t-lastPose>=(range>17?.10:range>9?.05:0))){
+        refresh=false;near=range<9;
+        pose(a,feed,look,range);
         lastPose=t;
       }
     };
@@ -556,4 +595,310 @@ export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightFi
     for(const deer of herd)deer.tick(position,time,dt);
     return !reduced;
   };
+}
+
+// Interpolate the moving leg rings in pose space so the hock keeps its
+// bend even in a long stride. The original rings carry the baked shade
+// and the IK controls. Hooves and dewclaws remain on the original mesh.
+function legCoat(T,animal,legs,segments,stocking,stag){
+  const src=legs.geometry,p=src.attributes.position.array;
+  const sourceColor=src.attributes.color;
+  const indices=[],hooves=[],rows=[],strands=[];
+  let seed=17545;
+  const random=()=>(seed=seed*16807%2147483647)/2147483647;
+  let length=0;
+  const div=3,n=14;
+  for(const f of segments){
+    const count=f.fore?17:18;
+    for(let j=0;j<=(count-1)*div;j++){
+      const h=min(count-2,Math.floor(j/div)),a=h*n+f.first;
+      const u=j/div-h,v=1-u;
+      const row={
+        a:max(f.first,a-n),b:a,c:a+n,d:min(f.first+(count-1)*n,a+2*n),
+        w:-.5*u*v*v,x:1-2.5*u*u+1.5*u*u*u,y:.5*u+2*u*u-1.5*u*u*u,z:-.5*u*u*v,
+        u,fore:f.fore,t:j/div
+      };
+      rows.push(row);
+      const start=length;
+      for(let k=0;k<n;k++,length++){
+        if(j===0)continue;
+        const next=start+(k+1)%n;
+        indices.push(length-n,next-n,length,next-n,next,length);
+        if(h<1 || h>count-6)continue;
+        for(let q=0;q<(h<7?3:1);q++){
+          const a=random(),b=random();
+          const from=a+b<1;
+          const len=(.009+.018*random())*(h<7?1:.68);
+          strands.push([from?length-n:next,next-n,length,from?1-a-b:a+b-1,
+            from?a:1-b,from?b:1-a,len,(random()-.5)*len*.47,
+            len*(.13+.16*random()),(.0005+.0014*random()),.71+.59*random()]);
+        }
+      }
+    }
+    const lo=f.first+count*n;
+    for(let j=0;j<src.index.count;j+=3){
+      const i=src.index.array[j];
+      if(i>=lo&&i<f.end)hooves.push(i,src.index.array[j+1],src.index.array[j+2]);
+    }
+  }
+  src.setIndex(hooves);
+  const g=new T.BufferGeometry(),np=length+strands.length*3;
+  const attr=size=>new T.BufferAttribute(new Float32Array(np*size),size).setUsage(T.DynamicDrawUsage);
+  const xyz=attr(3),nn=attr(3),colour=attr(3),uv=attr(2),mantle=attr(3);
+  g.setAttribute("saddleUV",mantle);
+  g.setAttribute("position",xyz);g.setAttribute("normal",nn);
+  g.setAttribute("color",colour);g.setAttribute("uv",uv);
+  const base=indices.length;
+  for(let i=length;i<np;i++)indices.push(i);
+  g.setIndex(indices);
+  const mesh=new T.Mesh(g,stocking);
+  mesh.userData.overcoat=true;mesh.name="sika-leg-coat";animal.add(mesh);
+  g.boundingSphere=src.boundingSphere;
+  const blend=new Float32Array(length*4);
+  const P=xyz.array;
+  const a=new T.Vector3(),b=new T.Vector3(),v=new T.Vector3(),temp=new T.Vector3();
+  let version=-1,painted=false;
+  return function update(m,range){
+    const tint=version!==sourceColor.version;
+    let i=0;
+    for(const row of rows){
+      // A ring stays perpendicular to the long bone. Horizontal rings
+      // would pinch the tendon when the animal lifts a bent leg.
+      const ca=row.a*3,cc=row.c*3;
+      const vx=(p[cc]+p[cc+21]-p[ca]-p[ca+21])*.5;
+      const vy=(p[ca+1]+p[ca+22]-p[cc+1]-p[cc+22])*.5;
+      const slope=.79*atan2(vx,max(.013,vy))*ramp((row.t-4)/3)*ramp((15-row.t)/3);
+      const cy=sin(slope),cx=cos(slope)-1;
+      const centre=(p[row.b*3]+p[row.b*3+21])*.5*(1-row.u)+(p[cc]+p[cc+21])*.5*row.u;
+      for(let k=0;k<n;k++,i++){
+        for(let j=0;j<3;j++){
+          P[3*i+j]=p[3*(row.a+k)+j]*row.w+p[3*(row.b+k)+j]*row.x+
+            p[3*(row.c+k)+j]*row.y+p[3*(row.d+k)+j]*row.z;
+        }
+        const radial=P[3*i]-centre;
+        P[3*i]+=radial*cx;P[3*i+1]+=radial*cy;
+        const j=i*4;
+        blend[j+3]=0;
+        if(row.t<7){
+          // Evaluate the local tangent plane of the rib cage or pelvis.
+          // Ease the outer skin away from their intersection, fading back
+          // below the torso where the proximal rings are buried.
+          const x=P[3*i]-m[12],y=P[3*i+1]-m[13],z=P[3*i+2]-m[14];
+          const X=x*m[0]+y*m[1]+z*m[2],Y=x*m[4]+y*m[5]+z*m[6],Z=x*m[8]+y*m[9]+z*m[10];
+          const h=row.fore?X-.254:X+.392;
+          const u=h/(row.fore?(h>0?.28:.57):(h>0?.42:.222));
+          const dy=(Y-(row.fore?.728:.757))/(row.fore?.238:.201);
+          const dz=Z/(row.fore?.183:.195);
+          const radius=hypot(u,dy,dz);
+          const dist=.202*(radius-1);
+          if(dist<.067){
+            const tx=u*(row.fore?.61:.83),ty=dy,tz=dz;
+            const scale=1/(hypot(tx,ty,tz)||1);
+            const nx=(tx*m[0]+ty*m[4]+tz*m[8])*scale;
+            const ny=(tx*m[1]+ty*m[5]+tz*m[9])*scale;
+            const nz=(tx*m[2]+ty*m[6]+tz*m[10])*scale;
+            const amount=ramp((.067-dist)/.103)*ramp((Y-.414)/.105);
+            const extend=amount*(.019-.52*dist)*ramp((.792-Y)/.172);
+            P[3*i]+=nx*extend;P[3*i+1]+=ny*extend;P[3*i+2]+=nz*extend;
+            blend[j]=nx;blend[j+1]=ny;blend[j+2]=nz;blend[j+3]=amount;
+          }
+        }
+        if(tint || row.t<7){
+          const u=row.u;
+          const bright=.90+.26*ramp((7-row.t)/4);
+          const C=sourceColor.array;
+          // Continue the saddle atlas down onto the thighs. Interpolate
+          // between the lower landmarks moving towards the withers. The
+          // unworn portion below the first row of spots carries leg pigment.
+          const X=P[3*i]-m[12],Y=P[3*i+1]-m[13],Z=P[3*i+2]-m[14];
+          const h=X*m[0]+Y*m[1]+Z*m[2],v=X*m[4]+Y*m[5]+Z*m[6];
+          const level=row.fore?(v-.496)/.483:(v-.55)/.399;
+          const lateral=row.fore?h-.274+.058*level:h+.42+.043*level;
+          const U=row.fore?.49+.56*lateral:.15+.51*lateral;
+          const t=k*tau/n;
+          mantle.setXYZ(i,U,level,ramp((level+.055)/.235));
+          uv.setXY(i,.29*row.t+.076*sin(t),.55*cos(t)+.17*sin(t));
+          const match=ramp((v-(row.fore?.42:.455))/.16);
+          const pigmentBase=stag?.825:1.064;
+          const pale=ramp((.21-level)*5.55)*ramp((v-.419)*6.2)*ramp(1+(.078-abs(Z))/.19);
+          const warm=pigmentBase+.078*pale;
+          for(let j=0;j<3;j++){
+            const pigment=((1-u)*C[(row.b+k)*3+j]+u*C[(row.c+k)*3+j])*bright;
+            const base=pigment/(j===0?.349:j===1?.096:.024);
+            const tint=warm+(j===0?0:j===1?1.14:2.61)*pale;
+            colour.array[3*i+j]=base+(tint-base)*match;
+          }
+        }
+      }
+    }
+    // Smooth along the contour across the knee, retaining the tendon
+    // profile without the circular ridge of an isolated joint ring.
+    for(let j=0;j<rows.length;j++){
+      const row=rows[j];
+      const w=.244*ramp(1-abs(row.t-(row.fore?8:9))*.23);
+      if(!w)continue;
+      const span=3*n*div;
+      for(let k=j*3*n;k<(j+1)*3*n;k++)P[k]+=w*(P[k-span]+P[k+span]-2*P[k]);
+    }
+    nn.array.fill(0,0,length*3);
+    for(let k=0;k<base;k+=3){
+      const ia=indices[k],ib=indices[k+1],ic=indices[k+2];
+      temp.fromBufferAttribute(xyz,ia);
+      a.fromBufferAttribute(xyz,ib).sub(temp);
+      b.fromBufferAttribute(xyz,ic).sub(temp);
+      v.crossVectors(a,b);
+      for(let j=k;j<k+3;j++){
+        const h=3*indices[j];
+        nn.array[h]+=v.x;nn.array[h+1]+=v.y;nn.array[h+2]+=v.z;
+      }
+    }
+    for(let k=0;k<length;k++){
+      v.fromBufferAttribute(nn,k).normalize();
+      if(blend[k*4+3])v.lerp(temp.fromArray(blend,k*4),.88*blend[k*4+3]).normalize();
+      nn.setXYZ(k,v.x,v.y,v.z);
+    }
+    const close=range<9;
+    g.setDrawRange(0,close?indices.length:base);
+    i=length;
+    if(close)for(const strand of strands){
+      const j=strand[0],k=strand[1],l=strand[2],w=strand[3],x=strand[4],y=strand[5];
+      const len=strand[6],bias=strand[7],up=strand[8],width=strand[9],gain=strand[10];
+      a.fromBufferAttribute(xyz,j).multiplyScalar(w).addScaledVector(temp.fromBufferAttribute(xyz,k),x).addScaledVector(temp.fromBufferAttribute(xyz,l),y);
+      b.fromBufferAttribute(nn,j).multiplyScalar(w).addScaledVector(temp.fromBufferAttribute(nn,k),x).addScaledVector(temp.fromBufferAttribute(nn,l),y).normalize();
+      v.set(-.27,-1,.04*b.z).addScaledVector(b,.27*b.x+b.y).normalize();
+      temp.crossVectors(v,b);
+      a.addScaledVector(b,-.00025).addScaledVector(temp,-width);
+      xyz.setXYZ(i,a.x,a.y,a.z);
+      a.addScaledVector(temp,2*width);xyz.setXYZ(i+1,a.x,a.y,a.z);
+      a.addScaledVector(temp,bias-width).addScaledVector(v,len).addScaledVector(b,up);
+      xyz.setXYZ(i+2,a.x,a.y,a.z);
+      for(let q=0;q<3;q++)nn.setXYZ(i+q,b.x,b.y,b.z);
+      temp.fromBufferAttribute(colour,j).multiplyScalar(w)
+        .addScaledVector(v.fromBufferAttribute(colour,k),x)
+        .addScaledVector(v.fromBufferAttribute(colour,l),y);
+      for(let q=0;q<3;q++){
+        const value=gain*(q===2?1.42:.81);
+        colour.setXYZ(i+q,temp.x*value,temp.y*value,temp.z*value);
+        if(!painted)uv.copyAt(i+q,uv,j);
+        mantle.copyAt(i+q,mantle,j);
+      }
+      i+=3;
+    }
+    version=sourceColor.version;
+    for(const field of [xyz,nn,colour,mantle,uv]){
+      if(field===uv&&!tint&&(!close||painted))continue;
+      field.clearUpdateRanges();
+      field.addUpdateRange(0,i*field.itemSize);
+      field.needsUpdate=true;
+    }
+    painted||=close;
+  };
+}
+
+// Dress the subdivided head in its own coordinates. Classify independent
+// parts by their bounds so the same grooming works with and without antlers.
+function groom(T,head){
+  const g=head.geometry,idx=g.index.array;
+  const p=g.attributes.position.clone(),c=g.attributes.color.clone();
+  const roots=Uint16Array.from({length:p.count},(_,i)=>i);
+  const find=i=>{while(roots[i]!==i)i=roots[i]=roots[roots[i]];return i;};
+  for(let j=0;j<idx.length;j+=3){
+    const root=find(idx[j]);
+    roots[find(idx[j+1])]=root;roots[find(idx[j+2])]=root;
+  }
+  const parts=[];
+  for(let i=0;i<p.count;i++){
+    roots[i]=find(i);
+    const part=parts[roots[i]]??={x:1,y:1,top:-1};
+    part.x=min(part.x,p.getX(i));part.y=min(part.y,p.getY(i));part.top=max(part.top,p.getY(i));
+  }
+  const chew=new T.BufferAttribute(new Float32Array(p.count*3),3);
+  const flick=g.morphAttributes.position;
+  const growth=new Uint8Array(p.count);
+  const ochre=new T.Color(0x97603a),bone=new T.Color(0xe6c398);
+  const dark=new T.Color(0x3c271b),v=new T.Color();
+  for(let i=0;i<p.count;i++){
+    const b=parts[roots[i]],x=p.getX(i),y=p.getY(i),z=p.getZ(i),s=Math.sign(z),a=abs(z);
+    v.fromBufferAttribute(c,i);
+    if(b.top>.21){
+      // Surface ridges along the beam, dark at the burr.
+      v.multiplyScalar((.94+.095*sin(613*z+49*y+cos(91*x))+.045*cos(914*x-33*y))*(.77+.23*ramp((y-.082)/.17)));
+    }else if(b.top>.14){
+      const lining=b.y>.061;
+      v.lerp(lining?ochre:dark,.45).lerp(dark,.65*ramp((a-.153)/.061));
+      if(lining)p.setX(i,x-.002);
+      growth[i]=lining?3:2;
+    }else if(b.x<0){
+      const mask=Math.exp(-(((x-.083)/.037)**2+((y-.024)/.032)**2));
+      const brow=Math.exp(-(((x-.083)/.039)**2+((y-.055)/.016)**2));
+      const cheek=Math.exp(-(((x-.095)/.044)**2+((y+.008)/.017)**2));
+      const ruff=ramp((.027-x)/.114)*ramp((.084-y)/.1);
+      p.setZ(i,z+s*(.003*brow+.007*ruff-.001*mask));
+      v.lerp(bone,(.35*brow+.29*cheek)*ramp((a-.044)/.035)).lerp(dark,.68*mask).lerp(ochre,.6*ruff);
+      growth[i]=1;
+    }else if(b.y>0){
+      // Align the eyelids and glints to the sloping orbital surface.
+      p.setXYZ(i,x,.024+(y-.024)*.89,s*(a-.0052-.32*(x-.076)));
+    }else if(b.x>.21){
+      const side=a/.044;
+      const nostril=b.x>.25&&b.top<-.045;
+      const rise=.002*(1-side)+.003*ramp((x-.243)/.028)*side;
+      p.setXYZ(i,x-(.007-.004*side)*ramp((x-.248)/.03),y+rise,z*.875);
+      if(nostril)p.setY(i,y+rise+.46*(a-.031));
+      v.multiplyScalar(.88+.12*cos(775*a+204*y));
+    }else{
+      const w=ramp((x-.086)/.15);
+      chew.setXYZ(i,-.002*w,-.0065*w,.003*w);
+      if(b.x<.11){growth[i]=1;v.lerp(bone,.23);}
+    }
+    c.setXYZ(i,v.r,v.g,v.b);
+  }
+  // Guard hairs are part of the same surface and carry all four shape keys.
+  // Copy the local ear twitch or jaw motion onto each root and tip together.
+  const pos=Array.from(p.array),shade=Array.from(c.array),uv=Array.from(g.attributes.uv.array);
+  const motions=[...flick,chew].map(a=>Array.from(a.array));
+  const index=Array.from(idx);
+  g.dispose();g.setAttribute("position",p);g.computeVertexNormals();
+  const normals=Array.from(g.attributes.normal.array);
+  const at=new T.Vector3(),normal=at.clone(),direction=at.clone(),across=at.clone(),temp=at.clone();
+  let seed=546;
+  const rand=()=>(seed=seed*16807%2147483647)/2147483647;
+  for(let j=0;j<idx.length;j+=3){
+    const i=idx[j],type=growth[i];
+    if(!type)continue;
+    const ear=type>1;
+    for(let k=0;k<(ear?2:1);k++){
+      const a=rand(),b=(1-a)*rand();
+      at.fromBufferAttribute(p,i).multiplyScalar(a)
+        .addScaledVector(temp.fromBufferAttribute(p,idx[j+1]),b)
+        .addScaledVector(temp.fromBufferAttribute(p,idx[j+2]),1-a-b);
+      const {x,y,z}=at;
+      if(!ear&&(x>.233||hypot(x-.077,y-.025)<.027))continue;
+      const ruff=ramp((.052-x)/.11);
+      normal.fromBufferAttribute(g.attributes.normal,i);
+      const len=(.46+.54*rand())*(ear?.016:.007+.026*ruff);
+      direction.set(-1,ear?.6:-.36+.31*rand(),ear?Math.sign(z)*1.28:rand()-.5)
+        .projectOnPlane(normal).normalize();
+      across.crossVectors(direction,normal).multiplyScalar((.42+.58*rand())*len*(ear?.069:.093));
+      direction.addScaledVector(normal,.19+.24*rand()).multiplyScalar(len);
+      at.addScaledVector(normal,-.00038);
+      v.fromBufferAttribute(c,i);
+      if(type===3)v.lerp(bone,.52*rand()+.15);
+      v.multiplyScalar(.66+.64*rand());
+      for(let q=0;q<3;q++){
+        const t=q===2?1:0,w=t?0:q*2-1;
+        temp.copy(at).addScaledVector(across,w).addScaledVector(direction,t);
+        index.push(pos.length/3);temp.toArray(pos,pos.length);normal.toArray(normals,normals.length);
+        shade.push(v.r*(.8+.52*t),v.g*(.8+.52*t),v.b*(.8+.52*t));
+        uv.push(uv[i*2],uv[i*2+1]);
+        for(const m of motions)m.push(m[3*i],m[3*i+1],m[3*i+2]);
+      }
+    }
+  }
+  g.setIndex(index);
+  for(const [name,data] of Object.entries({position:pos,normal:normals,color:shade,uv}))
+    g.setAttribute(name,new T.Float32BufferAttribute(data,name==="uv"?2:3));
+  g.morphAttributes.position=motions.map(a=>new T.Float32BufferAttribute(a,3));
+  head.morphTargetInfluences.push(0);
+  g.computeBoundingSphere();
 }

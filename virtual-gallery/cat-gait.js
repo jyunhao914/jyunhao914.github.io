@@ -11,10 +11,84 @@ export function catGait(root){
     feet.push({fore,side,hipX:side*(fore?.033:.039),hipZ:fore?.143:-.121,
       tip:0,swing:0,lift:0,planted:true,heading:0});
   }
-  const gait={feet,walking:0,trot:0,phase:0,step,front:0,back:0,bob:0};
+  const gait={feet,walking:0,trot:0,phase:0,step,front:0,back:0,bob:0,pitch:0};
   let last=null,stopped=0,pace=0,travel=0;
+  // Sample the sole, including the outside toes. The centre can already
+  // be over the grass while a toe is still over the stone riser.
+  function sole(x,z,yaw,floor){
+    const c=cos(yaw),s=sin(yaw);
+    let high=max(floor(x,z),floor(x-.034*s,z-.034*c)-.008);
+    for(const offset of [-.018,.018]){
+      const a=x+offset*c,b=z-offset*s;
+      high=max(high,floor(a,b),floor(a+.024*s,b+.024*c),floor(a-.020*s,b-.020*c));
+    }
+    return high;
+  }
+  // A foot balanced on the lip by just one claw has no useful purchase.
+  // When a kerb cuts across the intended footprint, shorten or lengthen
+  // this step before planting. Only evaluate alternatives on a steep edge.
+  function purchase(f,x,z,yaw,floor){
+    const here=floor(x,z),c=cos(yaw),s=sin(yaw);
+    let best=here+.018;
+    f.goalX=x;f.goalZ=z;
+    for(const along of [-.054,.026]){
+      for(const across of [-.018,.018]){
+        const a=x+c*across+s*along,b=z-s*across+c*along;
+        const h=floor(a,b);
+        if(h>best){
+          best=h;
+          f.goalX=a;f.goalZ=b;
+        }
+      }
+    }
+  }
+  // The bent metatarsus trails the support point. Probe the strip it
+  // sweeps, then let the leg solve bring the ankle over the toes while
+  // the hind pad stays locked. Units returned to the rig are mm.
+  function heelRoom(f,c,s,floor){
+    let space=125;
+    for(let i=1;i<=8;i++){
+      const d=i*.015;
+      const x=f.x-s*d,z=f.z-c*d;
+      const lip=max(floor(x,z),floor(x+c*.016,z-s*.016),floor(x-c*.016,z+s*.016));
+      if(lip>f.y+.012){
+        space=min(space,119+(d*1000-133)*ease((lip-f.y-.012)/.024));
+        if(space<d*1000)break;
+      }
+    }
+    return space;
+  }
   function support(f,x,z,yaw,floor){
-    f.x=x;f.z=z;f.y=floor(x,z);f.heading=yaw;
+    f.x=x;f.z=z;f.heading=yaw;
+    // Fit the slope in the pad's own frame once, at touchdown. A turn of
+    // the pelvis must not change the support plane of this planted paw.
+    const c=cos(yaw),s=sin(yaw),r=.018;
+    const left=floor(x-r*c,z+r*s),right=floor(x+r*c,z-r*s);
+    const toe=floor(x+.024*s,z+.024*c),heel=floor(x-.020*s,z-.020*c);
+    const centre=floor(x,z);
+    const lateral=(right-left)/(2*r),forward=(toe-heel)/.044;
+    let base=centre,flat=true;
+    for(const u of [-r,0,r])for(const v of [-.020,0,.024]){
+      const h=floor(x+u*c+v*s,z-u*s+v*c);
+      const residual=h-lateral*u-forward*v;
+      base=max(base,residual);
+      if(abs(h-centre)>.015 || abs(residual-centre)>.005)flat=false;
+    }
+    f.across=flat?lateral:0;
+    f.along=flat?forward:0;
+    f.y=flat?base:sole(x,z,yaw,floor);
+    // On a bevel the highest corner of the rectangular footprint may
+    // be outside the curved pad. Resolve the actual contact once per
+    // footfall, retaining a fraction of a millimetre of pad compression.
+    if(f.sole && (!flat || abs(lateral)+abs(forward)>.005 || base-centre>.0002)){
+      let level=f.y-.012;
+      for(let i=0;i<f.sole.length;i+=3){
+        const u=f.sole[i],v=f.sole[i+2];
+        const h=floor(x+c*u+s*v,z-s*u+c*v);
+        level=max(level,h-f.sole[i+1]-u*f.across-v*f.along-.00025);
+      }
+      f.y=level;
+    }
     f.planted=true;f.lift=f.swing=0;f.due=false;
   }
   function release(f,height,settle=false){
@@ -63,7 +137,11 @@ export function catGait(root){
         const hx=f.hipX-f.side*gait.walking*(f.fore?.006:.005);
         const hz=f.hipZ+f.side*(f.fore?.013:-.015)*(1-gait.walking);
         const restX=x+hx*c+hz*s,restZ=z-hx*s+hz*c;
-        if(reset){support(f,restX,restZ,a,floor);continue;}
+        if(reset){
+          purchase(f,restX,restZ,a,floor);
+          support(f,f.goalX,f.goalZ,a,floor);
+          continue;
+        }
         const error=hypot(restX-f.x,restZ-f.z);
         const offset=(f.side>0?.5:0)+(f.fore?.79-.29*gait.trot:0);
         const previous=(phase0+offset)%1,q=(gait.phase+offset)%1;
@@ -95,8 +173,9 @@ export function catGait(root){
         const az=angle(a+max(-.31,min(.31,headingVelocity*reach*.65))-f.fromYaw);
         const padX=hx+lateral*reach,padZ=hz+ahead*reach;
         const targetYaw=f.fromYaw+az;
-        const targetX=x+padX*cos(targetYaw)+padZ*sin(targetYaw);
-        const targetZ=z-padX*sin(targetYaw)+padZ*cos(targetYaw);
+        purchase(f,x+padX*cos(targetYaw)+padZ*sin(targetYaw),
+          z-padX*sin(targetYaw)+padZ*cos(targetYaw),targetYaw,floor);
+        const targetX=f.goalX,targetZ=f.goalZ;
         if(u===1){
           support(f,targetX,targetZ,targetYaw,floor);
         }else{
@@ -104,15 +183,52 @@ export function catGait(root){
           f.z=f.fromZ+(targetZ-f.fromZ)*smooth;
           f.heading=f.fromYaw+az*smooth;
           f.lift=f.height*lift;
-          f.y=max(floor(f.x,f.z),f.fromY+(floor(targetX,targetZ)-f.fromY)*smooth)+f.lift;
+          const landing=sole(targetX,targetZ,targetYaw,floor);
+          const level=f.fromY+(landing-f.fromY)*smooth;
+          // Probe ahead and behind the toes so a discontinuity is
+          // cleared before crossing and the heel descends afterwards.
+          const vx=targetX-f.fromX,vz=targetZ-f.fromZ;
+          const shore=max(sole(f.x,f.z,f.heading,floor),
+            floor(f.x-.048*sin(f.heading),f.z-.048*cos(f.heading))-.014);
+          let bridge=max(shore,level);
+          const len=hypot(vx,vz);
+          if(len>.01){
+            for(const side of [-1,1]){
+              const t=min(side>0?1-smooth:smooth,.058/len);
+              const at=sole(f.x+side*t*vx,f.z+side*t*vz,f.heading,floor);
+              bridge=max(bridge,level+(at-level)*ease(1-t*len/.105));
+            }
+          }
+          f.y=bridge+f.lift;
+          f.lift=f.y-shore;
         }
       }
     }
     const c=cos(yaw),s=sin(yaw);
+    // Transfer load between shoulder and pelvis independently. Never
+    // drive the whole skeleton from the single point under the belly:
+    // an 89 mm kerb can lie between the fore and hind paws for a full step.
+    function groundUnder(i){
+      const a=feet[i],b=feet[i+1],z=a.hipZ;
+      const contact=(a.y-a.lift+b.y-b.lift)*.5;
+      const ahead=min(.095,pace*.078);
+      const x0=p.x+s*(z+ahead),z0=p.z+c*(z+ahead);
+      const grade=(floor(x0+.075*s,z0+.075*c)+floor(x0-.075*s,z0-.075*c)
+        +floor(x0+.037*c,z0-.037*s)+floor(x0-.037*c,z0+.037*s))*.25;
+      return contact*.60+grade*.40;
+    }
+    const frontY=groundUnder(0),backY=groundUnder(2);
+    const targetY=(frontY+backY)*.5;
+    const targetPitch=max(-.235,min(.235,atan2(backY-frontY,.264)*.83));
+    const alpha=reset?1:1-Math.exp(-dt*(13+6*gait.trot));
+    const limit=min(.024,dt*(.38+.27*gait.trot));
+    p.y=reset?targetY:last.y+max(-limit,min(limit,(targetY-last.y)*alpha));
+    gait.pitch+=(targetPitch-gait.pitch)*alpha;
     for(const f of feet){
       f.sideShift=1000*((f.x-p.x)*c-(f.z-p.z)*s-f.hipX);
       f.reach=1000*((f.x-p.x)*s+(f.z-p.z)*c-f.hipZ);
       f.rise=1000*(f.y-p.y);
+      if(!f.fore)f.clearance=heelRoom(f,c,s,floor);
       f.yaw=angle(f.heading-yaw);
       f.tip=f.planted?0:(f.fore?1:.6)*sin(PI*f.swing)**2*(.22+.43*cos(PI*f.swing));
     }
@@ -124,7 +240,7 @@ export function catGait(root){
     const beat=2*PI*gait.phase;
     gait.bob+=(gait.walking*((4+5*gait.trot)*sin(2*beat-gait.trot*1.35)-2.8)-gait.bob)*response;
     last??={};
-    last.x=p.x;last.z=p.z;last.yaw=yaw;last.time=now;
+    last.x=p.x;last.y=p.y;last.z=p.z;last.yaw=yaw;last.time=now;
     return gait;
   }
   return gait;

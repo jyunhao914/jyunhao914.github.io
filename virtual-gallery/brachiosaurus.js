@@ -131,6 +131,7 @@ export function makeBrachiosaurus(T,materials){
       +.032*ease(-v)*alongNeck*sin(s*6.4)+.032*ease((v-.89)*10);
   },null,spine);
   const body=trunk.mesh("brachiosaurus-hide",root);
+  body.userData.spineGrid={rows:spine.length-1,pitch:spine[0].sides,sides:spine[0].sides};
 
   // Forelimbs carry the higher shoulder girdle. The hind knee bends
   // forward, with a narrower ankle behind it. Stagger resting footfalls.
@@ -158,6 +159,8 @@ export function makeBrachiosaurus(T,materials){
     }
 
     const leg=limbs.mesh("brachiosaurus-leg-"+feet.length,root);
+    leg.userData.skinJoints=[{base:0,sides:sections[0].sides,pitch:sections[0].sides,
+      cut:Math.round((sections.length-1)*.432),x:fore?2.14:-2.22,side:sign,radius:fore?1.13:1.35}];
     const [hx,hy,hz]=rows[fore?3:2],[kx,ky]=rows[fore?5:4],[ax,ay]=rows[9];
     const hip=new T.Vector3(hx,hy,sign*hz);
     const kneeX=kx+stride*ease(1-ky/4)-hx,kneeY=ky-hy;

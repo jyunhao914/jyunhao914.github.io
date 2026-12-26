@@ -9,7 +9,7 @@ try{
   await page.goto(base+"paw-test");
   const checks=await page.evaluate(async base=>{
     const T=await import(base+"vendor/three.module.js");
-    const {makeCat}=await import(base+"garden-cat.js?v=grain139");
+    const {makeCat}=await import(base+"garden-cat.js?v=field141");
     const results=[];
     for(const [fps,peak] of [[15,1.62],[30,1.62],[60,1.62],[15,2.15],[60,2.15]]){
       const floor=(x,z)=>.018*Math.sin(1.6*x+z*.71);
@@ -52,13 +52,60 @@ try{
       }
       results.push({fps,peak,grounded,drift,bob,swing,reach,unsupported,rest:gait.feet.every(f=>f.planted)});
     }
-    return results;
+    // Traverse the forecourt lip in both directions and on a diagonal.
+    // Scan the actual toe meshes: a centre-point height test misses a
+    // dangling heel or a leading claw that clips the edge of the paving.
+    const steps=[],rise=.089;
+    let slope=0;
+    const floor=(x,z)=>Math.abs(z+x*slope)<.54?0:-rise;
+    const {root,pose,gait}=makeCat(T,{materials:[],textures:[],coat:"ginger",floor});
+    const feet=[],v=new T.Vector3();
+    root.traverse(o=>{if(o.name.endsWith(" paw"))feet.push(o);});
+    const routes=[[15,.39,0],[30,.69,.74],[60,1.31,-.40],[30,1.84,.17]];
+    for(let i=0;i<24;i++)routes.push([[15,30,60][i%3],.38+.36*(i%5),-.91+i*.081]);
+    for(const [fps,speed,angle] of routes){
+      slope=angle;
+      root.position.set(0,-rise,-1.06);
+      pose(0,0,0,0,true);
+      let depth=0,hover=0,jump=0,pitch=0,slip=0;
+      const anchors=[];
+      for(let j=1;j<=Math.ceil(2.22*fps/speed);j++){
+        const t=j/fps,last=root.position.y;
+        root.position.z=-1.06+t*speed;
+        pose(t,t*speed,speed,0,false);
+        root.updateMatrixWorld(true);
+        jump=Math.max(jump,Math.abs(root.position.y-last));
+        pitch=Math.max(pitch,Math.abs(gait.pitch));
+        for(const [i,o] of feet.entries()){
+          const attr=o.geometry.attributes.position;
+          let low=Infinity;
+          for(let k=0;k<attr.count;k++){
+            v.fromBufferAttribute(attr,k).applyMatrix4(o.matrixWorld);
+            if(v.y<.12)low=Math.min(low,v.y-floor(v.x,v.z));
+          }
+          depth=Math.max(depth,-low);
+          if(gait.feet[i].planted){
+            hover=Math.max(hover,low);
+            v.fromBufferAttribute(attr,attr.count-5).applyMatrix4(o.matrixWorld);
+            if(anchors[i])slip=Math.max(slip,anchors[i].distanceTo(v));
+            anchors[i]=v.clone();
+          }else anchors[i]=null;
+        }
+      }
+      steps.push({fps,speed,angle,depth,hover,jump,pitch,slip});
+    }
+    return {results,steps};
   },base);
   console.log(engine,checks);
-  for(const result of checks){
+  for(const result of checks.results){
     assert.ok(result.grounded>result.fps*13 && result.swing>result.fps*2);
     assert.ok(result.drift<.1 && result.bob<1.8 && result.reach<185);
     assert.ok(result.rest);
     assert.equal(result.unsupported,0);
+  }
+  for(const test of checks.steps){
+    assert(test.jump<.026 && test.pitch>.035 && test.pitch<.25,"weight transfer on an 89 mm step");
+    assert(test.slip<.0001,"planted paws stay fixed on either side of the step");
+    assert(test.depth<.003 && test.hover<.003,"sole clears the vertical edge");
   }
 }finally{await browser.close();}

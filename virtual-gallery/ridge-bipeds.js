@@ -494,6 +494,10 @@ export function ridgeBiped(T,materials,kind){
   }
   finish(body,"hide");
   finish(legs[0],"left-leg");finish(legs[1],"right-leg");
+  root.children[0].userData.spineGrid={sides:28,pitch:29,rows:(torso.length-1)*7,phase:.5};
+  for(const [i,leg] of legs.entries())root.children[i+1].userData.skinJoints=[{
+    sides:14,pitch:15,base:0,phase:.5,side:leg.side,cut:9,x:.071*scale,radius:(rex?1.09:duck?.994:.873)*scale
+  }];
 
   // Coefficients of a planar rotation minus identity. The two components
   // transform both the link vector and the surrounding skin. At the toes

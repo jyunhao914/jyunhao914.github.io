@@ -1,28 +1,28 @@
 import {gardenOrchard} from "./garden-orchard.js?v=light138";
 import {gardenFlock} from "./garden-flock.js?v=grain139";
-import {gardenDeer} from "./garden-deer.js?v=grain139";
+import {gardenDeer} from "./garden-deer.js?v=field141";
 import {gardenInsects} from "./garden-insects.js?v=herds133";
 import {blossomTrees} from "./garden-blossom.js?v=herds133";
 import {openPark,lakeRadius} from "./garden-districts.js?v=herds133";
 import {buildWings} from "./garden-wings.js?v=alive137";
-import {ridgeLife,ridgeShade} from "./ridge-life.js?v=grain139";
-import {gardenWildlife} from "./garden-wildlife.js?v=grain139";
+import {ridgeLife,ridgeShade} from "./ridge-life.js?v=field141";
+import {gardenWildlife} from "./garden-wildlife.js?v=field141";
 import {waterResponse} from "./water-response.js?v=pace122";
 import {gardenOcclusion} from "./garden-occlusion.js?v=light138";
-import {buildEnvelope} from "./pavilion-envelope.js?v=lighting121";
+import {buildEnvelope} from "./pavilion-envelope.js?v=field141";
 import {gardenCourts} from "./garden-courts.js?v=grain139";
 import {runningWater} from "./water-features.js?v=pace122";
 import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=light138";
-import {buildGrove} from "./grove.js?v=hills140";
+import {buildGrove} from "./grove.js?v=field141";
 import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=grain139";
 import {buildSculptures} from "./sculpture-garden.js?v=light138";
-import {gardenDoors} from "./entrance-doors.js?v=threshold130";
-import {parkTrees,parkBirds} from "./park-life.js?v=hills140";
+import {gardenDoors} from "./entrance-doors.js?v=field141";
+import {parkTrees,parkBirds} from "./park-life.js?v=field141";
 import {plantBanks} from "./forecourt.js?v=grain139";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
 import {waterMaterial} from "./museum-water.js?v=pace122";
-import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=light138";
+import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=field141";
 
 // Exterior and foyer share metres, the same sun and the same eye height.
 // +z runs from the open south door out to the garden walk.
@@ -101,7 +101,14 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
         const cross=upright?horizontal:ny?(rail?X:Z):Y;
         b.uv.push(cross/1.72+across,forward/(2.42+.21*along)+along);
       }
-      else if(m===ashlar||m===concrete||m===exposed)b.uv.push(horizontal/2.05+across,vertical/1.54+along);
+      else if(m===ashlar){
+        // The veining turns the exposed corners of a slab without a jump
+        // in scale or phase. Put the single UV cut on the back return.
+        const run=nx ? nx*(width*.5+depth*.5-p.getZ(i)) :
+          nz<0 ? width+depth-p.getX(i) : p.getX(i);
+        b.uv.push(run/(1.87+.25*along)+across,vertical/(1.08+.10*across)+along);
+      }
+      else if(m===concrete||m===exposed)b.uv.push(horizontal/2.05+across,vertical/1.54+along);
       else b.uv.push(horizontal/2.1,vertical/2.1);
     }
     for(const i of g.index.array)b.idx.push(base+i);
@@ -162,6 +169,22 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
           diffuseColor.rgb*=1.-baseWet*(.14+.10*(1.-pore));`);
         s.fragmentShader=s.fragmentShader.replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
           roughnessFactor=clamp(roughnessFactor+.12-.25*pore-.1*baseWet,.42,.99);`);
+      }
+      if(m===ashlar){
+        // A finer mineral bed under the main pattern. Reuse the scanned
+        // tangent normal so that shallow pits catch light at low angles.
+        s.fragmentShader=s.fragmentShader.replace("#include <normal_fragment_maps>",`
+          #include <normal_fragment_maps>
+          vec2 detailUV=vMapUv*vec2(5.31,4.44)+vec2(.23,.48);
+          float fine=dot(texture2D(map,detailUV).rgb,vec3(.2126,.7152,.0722));
+          vec2 dents=texture2D(normalMap,detailUV).rg*2.-1.;
+          float cavity=1.-smoothstep(.14,.53,fine);
+          normal=normalize(normal+tbn*vec3(dents*(.21+.26*cavity),0.));
+          float joint=min(min(cutRun.x,cutRun.z),min(cutRun.y,cutRun.w));
+          float dust=exp(-joint*78.);
+          diffuseColor.rgb*=mix(.79,1.055,smoothstep(.02,.68,fine))*(1.-dust*.072);
+          roughnessFactor=clamp(roughnessFactor+.12*cavity-.058*(1.-dust),.45,1.);
+        `);
       }
       if(m===exposed) {
         s.fragmentShader=s.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
@@ -419,14 +442,13 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
     block(bronze,side*4.958,3.476,3.31,.153,.046,.31);
     block(lampLens,side*4.978,.022,3.34,.106,.012,.152);
   }
-  const entrance=gardenDoors(T,root,materials,surroundings);
   // Paired slab walls frame the recess. The porch and threshold are level.
   for(const side of [-1,1]){
     const x=side*5.29;
     // Recess the core behind both faces of the stone and its open joints.
-    block(dark,x,1.81,1.68,.50,3.62,3.15);
+    block(concrete,x,1.81,1.68,.526,3.62,3.19,.64);
     for(let i=0;i<5;i++)for(let j=0;j<2;j++){
-      block(ashlar,x,.36+i*.72,.881+j*1.61,.54,.71,1.602,.97+.055*rand());
+      block(ashlar,x,.36+i*.72,.881+j*1.61,.54,.714,1.604,.97+.055*rand());
     }
     barrier(x,1.68,.54,3.22,3.62);
     for(let i=0;i<9;i++){
@@ -452,6 +474,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   barrier(w+2.47,-2.61,4.80,3.90);
   barrier(bar.right-1.40,bar.face(bar.right-1.40)-4.19,2.64,2.88);
   const facade=buildFacade(T,root,{width:w,depth:d,panorama:surroundings,timberTexture:grain,materials,daylight});
+  const entrance=gardenDoors(T,root,materials,facade.getObjectByName("museum-reflective-glazing").material,daylight);
   const poolX=-7.27,poolZ=8.62,poolW=3.54,poolD=10.55;
   barrier(poolX,poolZ,poolW+.12,poolD+.12);
   // Capped basin with a continuous dark overflow slot inside the coping.
@@ -488,7 +511,8 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
     block,batch,barrier,ground,lamps,ashlar,bronze,timber,dark,pale,lampLens});
   floors.push(courts.deck);
   runningWater(T,root,{daylight,materials});
-  const perch=buildGrove(T,root,{materials,textures,invalidate,daylight,parkShadows,barrier,ground,trees});
+  const meadowY=lawnSurface(turf);
+  const perch=buildGrove(T,root,{materials,textures,invalidate,daylight,parkShadows,barrier,ground,trees,soil:meadowY});
   const gardenLife=buildSculptures(T,root,{materials,textures,daylight,barrier,ground,trees});
   barrier(perch.x,perch.z,.46,.38);
   const kit={materials,textures,invalidate,ground,barriers,barrier,daylight};
@@ -527,7 +551,6 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   const lightField=gardenOcclusion(T,renderer,root,daylight,grass);
   const moveMeadow=meadow(T,root,{materials,textures,invalidate,daylight,parkShadows,canopy,
     pathCenter,pathWidth,barriers,turf,lightField,slabs:floors.find(o=>o.material===courts.slabs)?.geometry});
-  const meadowY=lawnSurface(turf);
   const prehistoric=ridgeLife(T,root,materials,daylight,lightField,meadowY,textures,invalidate);
   const insects=gardenInsects(T,root,kit);
   const flock=gardenFlock(T,root,{...kit,lightField});
@@ -616,7 +639,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
     lampLens.emissiveIntensity=.48+2.46*sample.night;
     precipitation.update(sample);
   },dispose(){
-    reflection?.dispose();lightField?.dispose();entrance.dispose();precipitation.dispose();
+    reflection?.dispose();lightField?.dispose();precipitation.dispose();
     disposed=true;root.removeFromParent();root.traverse(object=>object.geometry?.dispose());
     for(const m of materials)m.dispose();for(const t of textures)t.dispose();
   }};

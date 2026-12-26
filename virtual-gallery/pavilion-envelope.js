@@ -375,6 +375,18 @@ export function buildEnvelope(T,root,{w,d,block,turf,barrier,materials,daylight,
   for(const x of [-5.932,5.932]){
     face([x,4.37,front],[x,6.86,back],[x,4.05,back],[x,4.05,front]);
     block(exposed,x,2.06,(front+back)/2,.14,4.34,front-back+.01,.78);
+    // Return the folded zinc down both cheeks. The sloping flashing
+    // laps the vertical seams, terminating in a drip above the stone.
+    const side=Math.sign(x);
+    for(let k=0;k<9;k++){
+      const z=back+(k+.5)*(front-back)/9;
+      const top=4.33+rise*(front-z)/(front-back);
+      block(zinc,x+side*.015,(4.255+top)/2,z,.038,top-4.255,.023);
+    }
+    const cap=x+side*.142;
+    face([cap,4.395,front],[cap,6.885,back],[cap,6.744,back],[cap,4.254,front]);
+    face([cap,4.395,front],[cap,6.885,back],[x,6.885,back],[x,4.395,front]);
+    block(zinc,x,4.275,(front+back)/2,.193,.084,front-back+.03);
   }
   const shell=new T.BufferGeometry();
   shell.setAttribute("position",new T.Float32BufferAttribute(pos,3));shell.setIndex(idx);shell.computeVertexNormals();
