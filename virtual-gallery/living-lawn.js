@@ -1,4 +1,5 @@
-import {vergeFlowers} from "./flora-understory.js?v=land159";
+import {forestEdge} from "./forest-edge.js?v=leaf160";
+import {vergeFlowers} from "./flora-understory.js?v=leaf160";
 import {paintFlora} from "./flora-atlas.js?v=clear153";
 import {districtPath,lakeRadius} from "./garden-districts.js?v=herds133";
 // The underlayer is resolved at a fixed scale irrespective of how many
@@ -72,6 +73,22 @@ export function groundCover(shader,woodland,depth,footing){
     turf*=mix(1.,.79+.19*variation.x,wild);
     vec3 floorColor=leaves*vec3(.39,.52,.36)*mix(1.,.78,wild);
     turf=mix(turf*grain,floorColor,floorMix);
+    // Widen the hummocks under crown cover on both forest banks.
+    // Keep the soil variable at distance as the individual leaves resolve
+    // into a single texel, and cool the foot of a slope in the shade.
+    float edgeRange=max(bed.y-19.,-bed.y-56.5);
+    float copse=smoothstep(.05,3.1,edgeRange)*(1.-smoothstep(20.,26.,abs(bed.x)))
+      *(1.-smoothstep(9.,15.,edgeRange)*step(bed.y,0.));
+    if(copse>0.){
+      vec3 humus=texture2D(woodland,vec2(.19,.44)+turn*turn*bed*.078).rgb;
+      float dapple=clamp((dot(humus,weights)-.131)*4.6,-.3,.94);
+      float damp=clamp(.33+mulch*.76+.37*dapple-.28*variation.x+.22*variation.y,0.,1.);
+      float auburn=smoothstep(.0,.21,gardenLeaf.r-gardenLeaf.g);
+      vec3 stain=mix(vec3(.27,.43,.24),vec3(.54,.37,.16),auburn);
+      vec3 duff=mix(leaves,humus,.32)*stain*(.74+.51*dapple);
+      vec3 moss=turf*vec3(.85,1.09,.96)*(.72+.78*dapple);
+      turf=mix(turf,mix(moss,duff,damp),copse);
+    }
     // Fine thatch is most distinct in shallow light. Track the turf
     // direction and wear at the soil edge of the arrival walk.
     vec2 fibreUV=turn*bed*vec2(1.73,.95);
@@ -431,7 +448,7 @@ function nearTurf(T,daylight,lightField,phone,materials){
 }
 
 
-export function meadow(T,root,{materials,textures,daylight,parkShadows,canopy,pathCenter,pathWidth,barriers,turf,slabs,lightField,invalidate}){
+export function meadow(T,root,{trees,beds,materials,textures,daylight,parkShadows,canopy,pathCenter,pathWidth,barriers,turf,slabs,lightField,invalidate}){
   const phone=matchMedia("(pointer:coarse)").matches;
   const size=phone?5:6,reach=size*2,density=phone?8:11,rows=size*density;
   const atlas=bladeMap(T),m=grassMaterial(T,atlas,daylight,parkShadows,canopy,reach);
@@ -446,6 +463,7 @@ export function meadow(T,root,{materials,textures,daylight,parkShadows,canopy,pa
   const divisions=phone?2:3,span=rows/divisions;
   const createBlades=nearTurf(T,daylight,lightField,phone,materials);
   const stoneGap=slabClearance(slabs),sample=lawnSurface(turf),plots=[],group=new T.Group();
+  const edge=forestEdge(T,root,{materials,daylight,lightField,trees,beds,barriers,sample,pathCenter,pathWidth,phone});
   const sward=growthMap(T);
   textures.push(sward);swards.set(parkShadows,sward);
   vergeFlowers(T,root,materials,daylight,sample,stoneGap,pathCenter,pathWidth,phone,lightField);
@@ -524,6 +542,7 @@ export function meadow(T,root,{materials,textures,daylight,parkShadows,canopy,pa
   let px,pz;
   return camera=>{
     const x=camera.x,z=camera.z-root.position.z;
+    edge(x,camera.y,z);
     group.visible=camera.y<reach && !(z< -2 && Math.abs(x)<7);
     if(!group.visible)return;
     const cx=Math.floor(x/size),cz=Math.floor(z/size);

@@ -60,7 +60,7 @@ try{
     }
     // Ray depth on the actual terrain grid at texel centres. Check both
     // triangle orientations and the irregular boundary of each water body.
-    const {ground}=await import(new URL("perimeter-garden.js?v=land159",base));
+    const {ground}=await import(new URL("perimeter-garden.js?v=leaf160",base));
     const banks=[];
     for(const [surface,map,step] of [[pond,planes[0].bedMap.value,1],[brook,planes[1].channel.value,.25]]){
       const {width:w,height:d}=surface.geometry.parameters,{x,y,z}=surface.position;

@@ -1,4 +1,4 @@
-import {gardenStops} from "./garden-stops.js?v=land159";
+import {gardenStops} from "./garden-stops.js?v=leaf160";
 // The ground camera follows the centreline of the perimeter promenade.
 // Air and ground tours are deliberately separate from the gallery's walking rig.
 export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate,reset,locked,reduced,call,blocked,land,play,tapPath,sensitivity,resumeLook}){
@@ -33,7 +33,10 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   focus.setAttribute("aria-label","鳥瞰位置");
   focus.className="garden-focus";focus.hidden=true;
   for(const view of views)focus.add(new Option(view.label));
-  for(const [id,label,eye,target] of gardenStops){
+  for(const [id,label,eye,look] of gardenStops){
+    // Orbit the bird's breast, wherever the host tree was planted.
+    const perch=id==="scops" && grounds.root.getObjectByName("領角鴞");
+    const target=perch?[perch.position.x,perch.position.y+.174,perch.position.z]:look;
     const [x,y,z]=target,v=new T.Vector3(...eye).sub(new T.Vector3(...target));
     const range=v.length();
     const tabby=id==="tabby"||id==="silver";
@@ -180,7 +183,9 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
       // From a façade stop, sweep across the court without sending the
       // orbit through the wall. Keep the eye outside the overhanging eave.
       const court=view.id==="courtyard",west=view.id==="westcourt";
-      const orbit=court||west ? view.angle+(court?.89:.62)*Math.sin((angle-view.angle)*1.18)
+      // Keep the visitor on the open side of the tree trunk.
+      const orbit=view.id==="scops" ? view.angle+.87*Math.sin((angle-view.angle)*1.15)
+        : court||west ? view.angle+(court?.89:.62)*Math.sin((angle-view.angle)*1.18)
         : animal?.flying?angle+animal.root.rotation.y:angle;
       const sin=Math.sin(orbit),cos=Math.cos(orbit),tan=Math.tan(degToRad(lens/2));
       // A constant orbital radius prevents the building pulsing larger and
@@ -329,7 +334,8 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     go.textContent=view.tabby?"走到貓咪身邊":view.id==="sports"?"進入運動中心":"從這裡散步";
     if(view.id==="orchard")showCrop(view,0);
     if((view.id==="ridge"||view.id==="highlands"||view.animal||view.eye) && auto)setAuto(false);
-    message(view.id==="ridge"?"輕點動物，近看牠的反應":
+    message(["cherry","plum","gold"].includes(view.id)?"盛花景觀 · 切換季節可看當季樹景":
+      view.id==="ridge"?"輕點動物，近看牠的反應":
       view.id==="eagle"&&!view.subject.visible?"鷹在白天出沒":"");
     angle=portrait ? .42 : view.angle;pitch=portrait ? .87 : view.pitch;zoom=1;
   }
@@ -495,6 +501,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     return true;
   }
   return {start,stop,walk,walkable,place,keydown,observe,gather,refreshHarvest,get air(){return mode==="air";},get active(){return Boolean(mode);},
+    get focusId(){return mode==="air"?views[focus.selectedIndex]?.id??"":mode||null;},
     get onRidge(){const view=views[focus.selectedIndex];return mode==="air" && (view.id==="ridge"||!!view.animal);},
     get running(){return auto;},dispose(){clearTimeout(dismiss);clearTimeout(wake);clearTimeout(hintTimer);delete host.dataset.tour;host.removeAttribute("data-walkable");ui.remove();}};
 }

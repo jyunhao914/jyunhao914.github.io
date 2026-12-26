@@ -37,7 +37,7 @@ try{
       return {active,neutral,missing,lime,atlasWidth,gl:r.getContext().getError()};
     };
   },base);
-  await page.goto(base+"?entry=grounds&v=land159",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=grounds&v=leaf160",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.inspectBake?.().active>0);
   const state=await page.evaluate(()=>window.inspectBake());
   console.log(engine,state);
@@ -73,15 +73,15 @@ try{
   });
   console.log(engine,"Oak entrance",aperture);
   assert.ok(aperture.samples>300&&aperture.sky>24&&aperture.ground>24&&aperture.contrast>30);
-  for(const asset of ["flora-grass.webp","flora-canopy.webp","flora-fronds.webp","fauna-surfaces.bin","fauna-down.webp","fauna-fur.webp"]){
+  for(const asset of ["flora-grass.webp","flora-bough.webp","flora-fronds.webp","fauna-surfaces.bin","fauna-down.webp","fauna-fur.webp"]){
     for(let n=0;n<60&&!resources.has(asset);n++)await page.waitForTimeout(100);
     assert.ok(resources.has(asset),asset);
   }
-  await page.goto(base+"?v=land159#calligraphy",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?v=leaf160#calligraphy",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.inspectBake?.().lime>0);
   assert.equal((await page.evaluate(()=>window.inspectBake())).gl,0);
   await page.route("**/materials/pavilion-uv.json*",r=>r.abort());
-  await page.goto(base+"?entry=lobby&v=land159",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=lobby&v=leaf160",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.inspectBake?.().neutral>0);
   const fallback=await page.evaluate(()=>window.inspectBake());
   assert.equal(fallback.active,0);assert.equal(fallback.missing,0);

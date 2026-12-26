@@ -268,7 +268,7 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
   renderer.domElement.addEventListener("webglcontextrestored",reset);
   return {
     receive,castMoving,
-    frame(position,now,still,north=false){
+    frame(position,now,still,north=false,canopyChanged=false){
       const target=north?forest:centre;
       if(!root.visible||position.y<-.2)return false;
       const ray=gardenRay.value;
@@ -298,7 +298,10 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
       }
       if(elevation>16)anchor.lerp(target,.35);
       const shifted=lastFocus.distanceToSquared(anchor)>1 || Math.abs(pitch.value*size-span)>.5;
-      const refresh=sun&&(shifted||previousCentre!==target||last===-Infinity||lastDirection.distanceToSquared(ray)>.000001||moving);
+      const refresh=sun&&(canopyChanged||shifted||previousCentre!==target||last===-Infinity||lastDirection.distanceToSquared(ray)>.000001||moving);
+      // The reduction in canopy also exposes sky at the foot of the tree.
+      // Refresh the stationary sky once when a change has settled.
+      if(canopyChanged)baked=false;
       if(baked&&!refresh)return false;
       const previous=renderer.getRenderTarget();
       try{

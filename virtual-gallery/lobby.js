@@ -1,7 +1,7 @@
 import {walkingRhythm,floorSeconds,floorProgress} from "./walking-rhythm.js?v=step152b";
 import {parkFar} from "./highlands.js?v=air148";
 import {contactLight} from "./contact-light.js?v=light138";
-import {isGardenView} from "./garden-stops.js?v=land159";
+import {isGardenView} from "./garden-stops.js?v=leaf160";
 import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=walk156";
 import {vestibuleReflection} from "./vestibule-reflection.js?v=pace122";
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
@@ -20,8 +20,8 @@ import { mobileControls } from "./mobile-controls.js?v=touch157";
 import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=touch157";
 import {buildingAcoustics} from "./building-acoustics.js?v=threshold130";
 import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=stride152";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=land159";
-import {gardenTour} from "./garden-tour.js?v=land159";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=leaf160";
+import {gardenTour} from "./garden-tour.js?v=leaf160";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=room158";
 import { applyPavilionBake } from "./pavilion-bake.js?v=surface146";
 import { buildLobby } from "./lobby-interior.js?v=touch157";
@@ -849,7 +849,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
         (visibleSpace.intersectsBox(southGlazing) || visibleSpace.intersectsBox(westGlazing)));
     const basement=zone==="lobby" && below(eye);
     if(basement)grounds.root.visible=false;
-    if(grounds.frame(eye,now,still,visibleSpace,tour?.onRidge,camera.rotation.y,zone==="grounds"&&!options.editor&&!tour?.active,chosenAnimal))dirty=true;
+    if(grounds.frame(eye,now,still,visibleSpace,tour?.onRidge,camera.rotation.y,zone==="grounds"&&!options.editor&&!tour?.active,chosenAnimal,tour?.focusId))dirty=true;
     tour?.refreshHarvest();
     interior.frontOpening.value=grounds.opening;
     const flying=grounds.birds.frame(still);

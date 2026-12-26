@@ -22,7 +22,7 @@ try{
       window.survey={s,c,r,T};
     };
   },base);
-  await page.goto(new URL("?v=land159&entry=grounds&view=karesansui",base).href,{waitUntil:"domcontentloaded"});
+  await page.goto(new URL("?v=leaf160&entry=grounds&view=karesansui",base).href,{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.survey && !document.querySelector(".garden-opening"));
   assert.equal(await page.locator(".garden-focus").inputValue(),"枯山水石庭");
   const stats=await page.evaluate(()=>{

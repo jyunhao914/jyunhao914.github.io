@@ -1,7 +1,8 @@
 """Botanical spray studies and premultiplied-coverage material sources.
 
 Run Blender -b -t 4 -P tools/blender/flora.py -- /path/to/Flora.blend
-The camera renders three transparent Cycles plates. cwebp is used only for
+Append --bough to bake just the more open woodland branches.
+Without options the camera renders three transparent Cycles plates. cwebp is used only for
 asset encoding. The source meshes stay editable, without linked files.
 """
 from pathlib import Path
@@ -231,13 +232,66 @@ def tropical(i,origin):
         lamina(g,i==2)
     g.finish()
 
-for j in range(2):
-    for i in range(3):crown(4+j if i==2 else j*2+i,(i-1,.0-j,0))
-for j in range(4):
-    for i in range(4):grass(i+4*j,(5+i-1.5,1-j,0))
-for i in range(4):tropical(i,(10+i-1.5,0,0))
+def bough(tile,origin):
+    """Wind-pruned laterals with an open window between each year's flush."""
+    g=Plant(["Small leaved elm","Laurel","Willow oak"][tile],origin)
+    last=V((0,-.005,0))
+    drift=rnd(-.075,.075)
+    # Each twig spans about a metre at inspection distance. Place the
+    # leaves on alternate nodes and keep the axes visible through the gaps.
+    routes=([.09,.15,.22,.33,.42,.50,.54,.63,.69,.77,.84,.90],
+            [.07,.14,.23,.29,.37,.44,.49,.61,.67,.72,.79,.84,.9],
+            [.06,.17,.24,.33,.41,.47,.55,.62,.70,.73,.80,.86,.92])
+    for j,f in enumerate(routes[tile]):
+        p=V((drift*f+.021*sin(f*7.1+tile),f*.94,.037*sin(f*6)))
+        g.branch(last,p,.010-.007*f,.0085-.0062*f)
+        last=p
+        sign=(-1)**(j+tile)
+        width=(.11+.24*sin(pi*(f-.034))**.79)*rnd(.78,1.16)-sign*p.x*.75
+        lift=rnd(.042,.247)*(1-.52*f)
+        q=p+V((sign*width,lift,rnd(-.09,.11)))
+        bend=rnd(-.045,.058)
+        prev=p
+        count=round(4+8*width+rnd(-1,1))
+        # Uneven flush, broadest at the outer bud. Offset smaller
+        # shoots from the spine and give each its own sun exposure.
+        for k in range(count):
+            t=(k+rnd(.67,1))/count
+            base=p.lerp(q,t)+V((.009*sin(t*6),bend*sin(t*pi),.06*sin(t*pi)))
+            g.branch(prev,base,.0048-.0032*t,.0036-.0027*t)
+            prev=base
+            inclination=rnd(.52,1.51)*(-1)**k
+            angle=(0 if sign==1 else pi)+sign*(inclination+.43*sin(f*11+t*7)+.44)
+            end=base+d(angle,rnd(-.7,.7))*rnd(.023,.081)
+            end.x=max(-.363,min(.363,end.x))
+            end.y=max(.119,min(.87,end.y))
+            g.branch(base,end,.0025,.0013)
+            pigment=rnd(.245,.76)*(.72+.27*f+.15*t)
+            n=rng.randint(3,5)
+            for i in range(n):
+                start=base.lerp(end,(i+.92)/n)
+                a=angle+(-1)**i*rnd(.46,1.27)*(1-.58*i/n)
+                length=rnd(.74,1.21)*[.079,.091,.097][tile]
+                w=length*[.339,.246,.179][tile]
+                tip=.009 if tile==2 else 0
+                g.leaf(start,a,length,w,pigment*rnd(.72,1.26),8,.41,.079,.15,tip)
+    lim=max(abs(x[0]) for x in g.vertices)
+    top=max(x[1] for x in g.vertices)
+    g.vertices=[(x*.484/lim,.005+.97*y/top,z) for x,y,z in g.vertices]
+    g.finish()
 
-plates=[("canopy",(0,0,5),1536,1024,3),("grass",(5,0,5),768,768,4),("fronds",(10,1,5),1536,768,4)]
+if "--bough" in sys.argv:
+    for i in range(3):
+        bough(i,((i%2)-1,-(i//2),0))
+    plates=[("bough",(0,0,5),1536,1024,3)]
+else:
+    for j in range(2):
+        for i in range(3):crown(4+j if i==2 else j*2+i,(i-1,.0-j,0))
+    for j in range(4):
+        for i in range(4):grass(i+4*j,(5+i-1.5,1-j,0))
+    for i in range(4):tropical(i,(10+i-1.5,0,0))
+
+    plates=[("canopy",(0,0,5),1536,1024,3),("grass",(5,0,5),768,768,4),("fronds",(10,1,5),1536,768,4)]
 cameras=[]
 for name,position,w,h,width in plates:
     bpy.ops.object.camera_add(location=position)
@@ -246,7 +300,7 @@ for name,position,w,h,width in plates:
     cameras.append(cam)
 scene.camera=cameras[0]
 scene.render.resolution_x=1536;scene.render.resolution_y=1024
-scene.render.filepath="//flora-canopy.png"
+scene.render.filepath="//flora-"+plates[0][0]+".png"
 scene.render.image_settings.color_mode="RGBA"
 bpy.ops.wm.save_as_mainfile(filepath=str(out),compress=True)
 with TemporaryDirectory() as scratch:
