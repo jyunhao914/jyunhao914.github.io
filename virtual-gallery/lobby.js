@@ -8,22 +8,22 @@ import {buildAuditorium} from "./auditorium.js?v=walk120";
 import {connectWalk,below,lowerLevel} from "./lower-walk.js?v=walk120";
 import {lowerStairs as descent} from "./lower-stairs.js?v=walk120";
 import {drawingRatio,atriumDust} from "./rendering.js?v=estate119";
-import {hangLobby} from "./lobby-art.js?v=light142";
-import {wallPoint} from "./lobby-walls.js?v=owl127";
-import {corridor} from "./lobby-corridor.js?v=owl127";
-import {stairs,floorAt} from "./lobby-stairs.js?v=lighting121";
+import {hangLobby} from "./lobby-art.js?v=lantern143";
+import {wallPoint} from "./lobby-walls.js?v=lantern143";
+import {corridor} from "./lobby-corridor.js?v=lantern143";
+import {stairs,floorAt} from "./lobby-stairs.js?v=lantern143";
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=light138";
 import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=light138";
 import {buildingAcoustics} from "./building-acoustics.js?v=threshold130";
 import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=ridge132";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=light142";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=lantern143";
 import {gardenTour} from "./garden-tour.js?v=pick134";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=alive137";
-import { applyPavilionBake } from "./pavilion-bake.js?v=blend135";
-import { buildLobby } from "./lobby-interior.js?v=light142";
-import {westWindow} from "./pavilion-envelope.js?v=field141";
+import { applyPavilionBake } from "./pavilion-bake.js?v=lantern143";
+import { buildLobby } from "./lobby-interior.js?v=lantern143";
+import {westWindow} from "./pavilion-envelope.js?v=lantern143";
 
 import {gardenLighting} from "./garden-lighting.js?v=garden84";
 import {museumPassage,passageGaze,receptionView,outsidePath} from "./entrance-walk.js?v=orbit116";
@@ -110,7 +110,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     dust?.frame(now,renderer.getPixelRatio(),!reducedMotion.matches && zone==="lobby" && position.z> -6.8);
   }
   let daylight,tour,solarTick=-1,restoreDaylight,fireflyWalk;
-  let petHeight,chosenAnimal=-1;
+  let walkingEye,chosenAnimal=-1;
   const speaker=new T.Vector3();
   const sunFrom=new T.Vector3(),sunTo=new T.Vector3();
   let releaseBake, acoustics, interior, grounds, stick, observer, zone, artwork, editView, looking;
@@ -136,7 +136,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     setPointerHighlight(null);
     canvas.style.cursor = "grab";
   }
-  let centre,centreUrl="./sports-centre.js?v=pick134";
+  let centre,centreUrl="./sports-centre.js?v=lantern143";
   // The door opens on pointerup. Suppress the subsequent iOS tap on the
   // newly exposed sport button beneath the visitor's finger.
   canvas.addEventListener("touchend",event=>{
@@ -179,7 +179,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     load();
   }
   function land({eye,target}){
-    clearInput();cancelApproach();petHeight=undefined;
+    clearInput();cancelApproach();walkingEye=undefined;
     const [x,,z]=eye,depth=grounds.root.position.z;
     camera.position.set(x,eyeHeight+grounds.heightAt(x,z+depth),z+depth);
     camera.lookAt(target[0],target[1],target[2]+depth);camera.updateMatrixWorld();
@@ -299,7 +299,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     dirty = true;
   }
   function resetView(outdoors,gardenView) {
-    petHeight=undefined;
+    walkingEye=undefined;
     stereoBlend=0;
     if(outdoors && gardenView==="fireflies"){
       // Stand on the stream side of the tea pavilion, clear of its posts.
@@ -328,7 +328,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     pendingReturn=null;
     const door=from && lower.doors.find(d=>d.showId===from.id && d.room===from.room);
     tour?.stop(false);clearInput();cancelApproach();artwork?.clearFocus();
-    stereoBlend=0;
+    stereoBlend=0;walkingEye=undefined;
     const x=(lower.right+lower.left)/2, y=lower.y+eyeHeight;
     // At the rear of the auditorium face the open aisle back to the foyer.
     if(door?.cinema){
@@ -352,7 +352,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   function upperGallery(){
     if(disposed || options.editor)return;
     tour?.stop(false);clearInput();cancelApproach();artwork?.clearFocus();
-    stereoBlend=0;
+    stereoBlend=0;walkingEye=undefined;
     camera.position.set(stairs.centre,stairs.rise+eyeHeight,stairs.top-.67);
     camera.lookAt(.74,stairs.rise+1.46,-39.75);
     camera.updateMatrixWorld();syncZone();fitView();invalidate();
@@ -387,7 +387,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   function setEyeLevel(value) {
     if(!Number.isFinite(value) || disposed)return;
     cancelApproach();
-    petHeight=undefined;
+    walkingEye=undefined;
     camera.position.y=elevation(camera.position)+clamp(value,.18,eyeLimit(camera.position));
     invalidate();
   }
@@ -424,10 +424,14 @@ export function createLobby(host, doors, onEnter, options = {}) {
     const next=assistedStep(pos,dx,dz,resolveStep,forward>0 && Math.abs(side)<forward*.3);
     const low=zone==="lobby" && below(pos),travelX=next.x-pos.x;
     pos.y+=elevation(next)-elevation(pos);
-    if(petHeight!==undefined){
-      const rise=petHeight+elevation(next)-pos.y;
-      pos.y+=Math.min(rise,Math.hypot(dx,dz)*.86);
-      if(rise<.005)petHeight=undefined;
+    if(walkingEye!==undefined){
+      // Recover the visitor's chosen eye level over actual travel. Pushing
+      // into a wall should not raise the camera, even while a key is held.
+      const rise=walkingEye+elevation(next)-pos.y;
+      const travel=Math.hypot(next.x-pos.x,next.z-pos.z);
+      const correction=clamp(rise,-travel*.86,travel*.86);
+      pos.y+=correction;
+      if(Math.abs(rise-correction)<.001)walkingEye=undefined;
     }
     pos.x=next.x;pos.z=next.z;
     syncZone();
@@ -587,7 +591,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     // Lower the camera for a cat, leaving the visitor's normal eye
     // height intact for the next step or floor destination.
     const cat=subject && subject.y<1;
-    const targetEye=cat ? Math.min(.81,eye) : petHeight??eye;
+    const targetEye=cat ? Math.min(.81,eye) : walkingEye??eye;
     const end=new T.Vector3(x,targetEye+elevation({x,z}),z);
     // Clicks through the main entrance must use the actual opening. On
     // either side of the sill, use the same obstacle plan as manual walks.
@@ -615,7 +619,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     const route=viewRoute(end,via);
     if(!subject && route.getLength()<.025)return false;
     cancelApproach();clearInput();artwork?.clearFocus();
-    petHeight=cat ? petHeight??eye : undefined;
+    walkingEye=cat ? walkingEye??eye : undefined;
     if(!subject)destinationRing.position.set(x,(outdoor?hit.point.y:Math.max(hit.point.y,indoorFloor({x,z})))+.012,z);
     destinationRing.visible=!subject && !reducedMotion.matches;
     const target=camera.quaternion.clone();
@@ -630,6 +634,29 @@ export function createLobby(host, doors, onEnter, options = {}) {
       seconds:clamp(.25+.13*route.getLength(),.4,outdoor?5:1.55),instant:reducedMotion.matches};
     invalidate();
     return true;
+  }
+  // A sculpture can be approached from either side. Keep the same
+  // field of view as walking, fitting the volume to the narrower axis.
+  function approachDisplay(index){
+    const item=interior.sculptures[index];
+    if(!item||options.editor||zone!=="lobby"||entering)return false;
+    const {centre,height,width,depth,angle}=item;
+    const fill=compact?.69:.74;
+    const distance=Math.min(3.02,depth+Math.max(height,width/camera.aspect)/(2*fill*Math.tan(camera.fov*Math.PI/360)));
+    const side=camera.position.z<centre.z-.46?-1:1;
+    const destination=centre.clone();
+    destination.y+=.155;
+    destination.x+=side*distance*Math.sin(angle);
+    destination.z+=side*distance*Math.cos(angle);
+    const route=viewRoute(destination);
+    if(!route)return false;
+    const target=new T.Quaternion().setFromRotationMatrix(
+      new T.Matrix4().lookAt(destination,centre,camera.up));
+    cancelApproach();clearInput();artwork?.clearFocus();
+    walkingEye??=localEye();
+    looking={route,floor:true,start:camera.quaternion.clone(),target,time:0,
+      instant:reducedMotion.matches,seconds:clamp(.42+.12*route.getLength(),.5,1.58)};
+    invalidate();return true;
   }
   function approachArt(index,instant=false){
     const entry=artwork?.entries[index];
@@ -648,6 +675,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     const route=viewRoute(new T.Vector3(end.x,p.y,end.z));
     if(!route)return false;
     const target=new T.Quaternion().setFromEuler(new T.Euler(Math.atan2(mid+(w.floor||0)-p.y,distance),w.yaw,0,"YXZ"));
+    walkingEye??=localEye();
     looking={route,start:camera.quaternion.clone(),target,time:0,instant:instant||reducedMotion.matches,seconds:clamp(.36+route.getLength()*.085,.48,1.35)};
     artwork.detail(entry);
     invalidate();return true;
@@ -981,6 +1009,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       host.dispatchEvent(new CustomEvent("lobbystereo",{detail:{action:action.slice(7)}}));
       return true;
     }
+    if(action?.startsWith("sculpture:"))return approachDisplay(Number(action.slice(10)));
     if(action?.startsWith("work:"))return approachArt(Number(action.slice(5)));
     if(action==="entrance")return enterMuseum();
     if(action==="corridor")return crossCorridor();
@@ -1172,6 +1201,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     floorTargets=[interior.reflectionFloor,...grounds.floors];
     stairSigns=["stairs-up","stairs-down","lower-down","lower-up","lower-upper","lower-return","lower-foyer"]
       .map(name=>scene.getObjectByName(name)).filter(Boolean);
+    if(!options.editor)for(const {mesh,plate} of interior.sculptures)stairSigns.push(mesh,plate);
     for(const name of ["stair-tread","stair-riser","stair-edge","stair-inlay","lower-tread","lower-riser","lower-edge"])
       floorTargets.push(...scene.getObjectsByProperty("name",name));
     makeArcade(doors);

@@ -20,13 +20,14 @@ function coat(T,textures,plain=false){
   }
   for(let i=0;i<w*h;i++){
     const x=(i%w)/w,y=Math.floor(i/w)/h;
-    const grain=.897+.14*rand()+.018*cos(161*x+7*y)+.027*sin(9*x+12*y);
+    const grain=.892+.149*rand()+.025*cos(161*x+7*y)+.039*sin(9*x+12*y)
+      +.022*sin(39*x+1.7*cos(26*y))+.018*cos(83*y-32*x);
     const tint=255*grain;
     bytes.set([tint,tint,tint,255],i*4);
   }
   // Rasterise only the small patch occupied by each spot.
   for(const [x,y,rx,ry] of spots){
-    const tint=.54+.4*rand();
+    const tint=.63+.36*rand();
     for(let k=Math.floor((y-1.26*ry)*h);k<=min(h-1,(y+1.26*ry)*h);k++)
       for(let j=Math.floor((x-1.26*rx)*w);j<=(x+1.26*rx)*w;j++){
         const d=((j/w-x)/rx)**2+((k/h-y)/ry)**2;
@@ -38,7 +39,7 @@ function coat(T,textures,plain=false){
   // The ivory pattern modulates the base pigment of both halves of the hide.
   if(!plain)for(let i=0;i<w*h;i++){
     const n=i*4,g=bytes[n]/255,s=1-bytes[n+3]/255;
-    bytes.set([g*(171+57*s),g*(95+111*s),g*(50+123*s),255],n);
+    bytes.set([g*(150+75*s),g*(96+114*s),g*(60+119*s),255],n);
   }
   for(let j=0;j<w*h*.29;j++){
     const x=16+Math.floor((w-17)*rand()),y=8+Math.floor((h-16)*rand());
@@ -92,6 +93,34 @@ const reaching=[
 // Build three-dimensional key shapes on the final subdivided surface,
 // including every strand. Interpolate the guides with the same UV used
 // to plant the coat, so the hair roots never detach from the shoulder.
+// The rump mirror wraps over the buttock on both the torso and moving
+// thigh. Work in body coordinates so it never floats when the hips turn.
+function mirror(x,y,z){
+  return -x+.029*cos(17*z)-.47*abs(z)
+    -3.4*(y-.746)**2+.006*cos(95*y+24*z);
+}
+function coloration(g,stag,young){
+  // If the optional guard-hair pack is unavailable the baked does
+  // still share source arrays. Never tint a sibling's surface.
+  g.setAttribute("color",g.attributes.color.clone());
+  g.setAttribute("uv",g.attributes.uv.clone());
+  const {position:p,color:c,uv}=g.attributes;
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i),u=uv.getX(i),v=uv.getY(i);
+    const edge=mirror(x,y,z);
+    const white=ramp((edge-.424)/.049)*ramp((.882-y)/.052);
+    const black=ramp((edge-.372)/.053)*ramp((.918-y)/.066);
+    const neck=ramp((u-.47)/.23)*(1-.47*ramp((u-.796)/.122));
+    const crest=ramp((v-.927)/.055)*ramp((.043-abs(z))/.025);
+    const brisket=ramp((.23-v)*5.4)*ramp((u-.554)/.13);
+    const shank=ramp((.613-y)*10)*ramp((.3-x)*6);
+    const pale=.77*white+.092*brisket+.19*shank;
+    const shade=(1-.74*black)*(1-.49*crest)*(1-(stag?.36:.134)*neck);
+    c.setXYZ(i,c.getX(i)*shade+pale*1.95,c.getY(i)*shade+pale*4.78,c.getZ(i)*shade+pale*9.04);
+    // Individual spot rows in the same atlas, echoed by the leg hairs.
+    if(!stag)uv.setX(i,u+(young?.041:-.028)*ramp((.72-u)*8)*ramp(u*8));
+  }
+}
 function bendNeck(T,g){
   const {position:p,uv,normal:n}=g.attributes;
   const offsets=[],normals=[];
@@ -101,15 +130,16 @@ function bendNeck(T,g){
   let start=index.length;
   while(start>=3&&index[start-1]===index[start-2]+1&&index[start-2]===index[start-3]+1)start-=3;
   const firstHair=start===index.length?p.count:index[start];
-  for(const shape of [reaching,lowered,null]){
+  for(const shape of [reaching,lowered,null,"lift"]){
     const xyz=new Float32Array(p.count*3),norm=new Float32Array(p.count*3);
     for(let i=0;i<p.count;i++){
       const t=uv.getX(i)*(saddle.length+poll.length-1)-saddle.length;
       if(t<=-1)continue;
       const f=max(0,min(t,poll.length-1)),a=Math.floor(f),b=min(poll.length-1,a+1);
       const v=uv.getY(i),weight=min(t+1,1),idx=i*3;
-      if(!shape){
-        xyz[idx+2]=.132*ramp((t+1)/7);
+      if(!shape||shape==="lift"){
+        if(shape)xyz[idx+1]=ramp((t+1)/7);
+        else xyz[idx+2]=.132*ramp((t+1)/7);
         continue;
       }
       for(let axis=0;axis<2;axis++){
@@ -132,7 +162,7 @@ function bendNeck(T,g){
   g.morphAttributes.position=offsets;g.morphAttributes.normal=normals;
 }
 
-function sika(T,stag,fur,hide,ground,stocking){
+function sika(T,stag,fur,hide,ground,stocking,young){
   const V=(...a)=>new T.Vector3(...a),c=new T.Color(),C=x=>new T.Color(x);
   const animal=new T.Group();
   animal.name=stag?"sika-stag":"sika-doe";
@@ -203,6 +233,7 @@ function sika(T,stag,fur,hide,ground,stocking){
   // Shadow proxies share the initial array, including after the detailed
   // skin and its shape keys arrive from Blender.
   bendNeck(T,skin.geometry);
+  if(typeof document!=="undefined")coloration(skin.geometry,stag,young);
   skin.updateMorphTargets();
   const tailBase=new T.Group();
   tailBase.position.set(-.55,.886,0);body.add(tailBase);
@@ -264,7 +295,7 @@ function sika(T,stag,fur,hide,ground,stocking){
   const g=legs.geometry,attr=g.attributes.position,raw=attr.array.slice();
   attr.setUsage(T.DynamicDrawUsage);
   g.boundingSphere=new T.Sphere(V(0,.5,0),1.2);
-  const brush=typeof document==="undefined"?null:legCoat(T,animal,legs,segments,stocking,stag);
+  const brush=typeof document==="undefined"?null:legCoat(T,animal,legs,segments,stocking,stag,young);
   const jointWeights=new Float32Array(raw.length);
   for(const {first,end,joint} of segments)for(let i=first;i<end;i++){
     const y=raw[i*3+1],k=i*3;
@@ -335,6 +366,9 @@ function sika(T,stag,fur,hide,ground,stocking){
   }
   const head=finish(body,"head");
   head.position.set(.695,1.233,0);
+  // The youngster is not an adult scaled uniformly. A broader forehead,
+  // shorter snout and relatively taller ears distinguish the fawn.
+  if(young)head.scale.set(.94,1.085,1.09);
   // Cast shadows use the same weight arrays before and after the bake.
   head.morphTargetInfluences=[0,0,0];
   animal.traverse(o=>{o.raycast=()=>{};o.userData.decorative=true;});
@@ -342,7 +376,8 @@ function sika(T,stag,fur,hide,ground,stocking){
   // Hooves keep their position AND heading in garden space. A foot only
   // acquires a new anchor after completing a step, even when braking,
   // pivoting on the spot, or widening the stance to reach the grass.
-  const previous=V(),p=animal.position;
+  const previous=V(),p=animal.position,tip=V();
+  const muzzle=[[.253,-.089,0],[.271,-.079,0],[.218,-.117,0],[.266,-.081,-.017],[.266,-.081,.017]];
   let priorAngle=0,priorTime=-1,beat=0,effort=0,turning=0,progression=0;
   const angle=x=>atan2(sin(x),cos(x));
   function plant(f,size){
@@ -354,7 +389,7 @@ function sika(T,stag,fur,hide,ground,stocking){
     f.gradeX=(ground(f.x+r,f.z)-ground(f.x-r,f.z))/(2*r);
     f.gradeZ=(ground(f.x,f.z+r)-ground(f.x,f.z-r))/(2*r);
   }
-  function pose(t,grazing,look,range=0){
+  function pose(t,grazing,look,range=0,attention=0){
     const size=animal.scale.x,yaw=animal.rotation.y,c=cos(yaw),d=sin(yaw);
     const dx=p.x-previous.x,dz=p.z-previous.z,turn=angle(yaw-priorAngle);
     const elapsed=t-priorTime;
@@ -402,7 +437,6 @@ function sika(T,stag,fur,hide,ground,stocking){
         const r=f.progress,k=ramp(r);
         const advance=distance>1e-7?ramp(speed/.21)*stride*.279/distance:0;
         const yawLead=T.MathUtils.clamp(turn*advance,-.14,.14);
-        const az=angle(a+yawLead-f.startYaw);
         const cx=cos(a+yawLead),sx=sin(a+yawLead);
         // Smooth changes in predicted foot placement after a sudden
         // obstacle or change of direction, without moving a planted toe.
@@ -411,12 +445,30 @@ function sika(T,stag,fur,hide,ground,stocking){
         const blend=r<.19?1:1-Math.exp(-dt*16/steps);
         f.leadX=(f.leadX??0)*(1-blend)+blend*leadX;
         f.leadZ=(f.leadZ??0)*(1-blend)+blend*leadZ;
-        const tx=X+f.leadX,tz=Z+f.leadZ;
-        f.x=f.startX+k*(tx-f.startX);f.z=f.startZ+k*(tz-f.startZ);
-        f.yaw=f.startYaw+k*az;
+        // Keep the advancing hoof to the outside of the supporting one
+        // on the inside of a tight turn. The anchored foot stays fixed.
+        let tx=X+f.leadX,tz=Z+f.leadZ;
+        const clear=.134-f.s*((tx-pair.x)*sx+(tz-pair.z)*cx)/size;
+        if(clear>0){tx+=size*clear*f.s*sx;tz+=size*clear*f.s*cx;}
+        // Resolve the landing before the hoof comes down. Chasing a
+        // moving destination in the final few millimetres made the
+        // toes skate horizontally even with zero vertical velocity.
+        const predict=(1-r)*ramp((r-.24)/.39)/rate;
+        const landing=1-ramp((r-.59)/.19);
+        const targetX=tx+predict*(dx+turn*(tz-z));
+        const targetZ=tz+predict*(dz-turn*(tx-x));
+        const targetYaw=angle(a+yawLead+predict*turn-f.startYaw);
+        if(landing===1){
+          f.landX=targetX;f.landZ=targetZ;f.landYaw=targetYaw;
+        }else{
+          f.landX+=landing*(targetX-f.landX);f.landZ+=landing*(targetZ-f.landZ);
+          f.landYaw+=landing*angle(targetYaw-f.landYaw);
+        }
+        f.x=f.startX+k*(f.landX-f.startX);f.z=f.startZ+k*(f.landZ-f.startZ);
+        f.yaw=f.startYaw+k*f.landYaw;
         f.lift=f.height*sin(PI*r)**2;
         f.roll=sin(tau*r)*.46*ramp(f.lift/.03);
-        f.y=max(ground(f.x,f.z),f.startY+(ground(tx,tz)-f.startY)*k);
+        f.y=max(ground(f.x,f.z),f.startY+(ground(f.landX,f.landZ)-f.startY)*k);
         if(r===1)plant(f,size);
       }
     }
@@ -445,14 +497,17 @@ function sika(T,stag,fur,hide,ground,stocking){
     // Turn around the rib cage, not a point on the ground. Lower the
     // shoulders and shift the weight towards the supporting foreleg to feed.
     const bow=.012*grazing*grazing;
-    body.rotation.set(bank,0,pitch-bow);
+    // Stance legs are phase-shifted by a quarter cycle. The rib cage
+    // counter-rotates slightly as each shoulder passes over the carpus.
+    body.rotation.set(bank+.012*drive*cos(tau*phase),.031*drive*sin(tau*phase-.2),pitch-bow);
+    body.scale.z=1+.012*sin(t*2.19)+.008*drive*sin(tau*2*phase);
     const pivotY=.73;
     body.position.set(.032*grazing+pivotY*sin(pitch-bow),
       bob-.013*grazing+rise+pivotY*(1-cos(pitch-bow)*cos(bank)),
       sway+.014*pressure-pivotY*sin(bank)*cos(pitch-bow));
     body.updateMatrix();
     const m=body.matrix.elements;
-    tailBase.rotation.z=.049*sin(2*t)+.32*sin(19*t)*ramp(1-abs(t%7.1-.57)/.46);
+    tailBase.rotation.z=.049*sin(2*t)+.32*sin(19*t)*ramp(1-abs(t%7.1-.57)/.46)-.28*attention;
     tailBase.rotation.x=.11*sin(4*t)+.13*walking*sin(phase*tau);
     for(const f of segments){
       const {first,end,fore,rest,stance,lift,roll}=f;
@@ -488,23 +543,46 @@ function sika(T,stag,fur,hide,ground,stocking){
       }
     }
     attr.needsUpdate=true;g.computeVertexNormals();brush?.(m,range);
-    const [left,right,blink]=[t%5.49,(t+1.91)%6.21,(t+.47+.29*sin(t*.8))%4.57];
+    const left=(t+.45*sin(t*.48))%5.49,right=(t+1.91+.56*sin(t*.91))%6.21;
+    const blink=(t+.47+.34*sin(t*.8))%4.57;
     head.morphTargetInfluences[0]=ramp(1-abs(left-.6)/.3);
     head.morphTargetInfluences[1]=ramp(1-abs(right-.6)/.28);
     head.morphTargetInfluences[2]=ramp(1-abs(blink-.32)/.116);
-    const bite=.48+.52*sin(5.3*t+.4*sin(2*t));
+    const bite=.5+.5*sin(5.86*t+.65*sin(1.8*t));
+    const chew=ramp(1-abs(t%9.31-3.3)/2.09)*(1-progression);
     if(head.userData.blenderSurface){
-      if(head.morphTargetInfluences.length===3)groom(T,head);
-      head.morphTargetInfluences[3]=grazing*bite;
+      if(head.morphTargetInfluences.length===3)groom(T,head,stag);
+      const listen=.23+.49*attention+.08*sin(2.37*t);
+      head.morphTargetInfluences[4]=listen-.22*look+.076*cos(3.7*t);
+      head.morphTargetInfluences[5]=listen+.22*look-.048*sin(3.2*t);
+      head.morphTargetInfluences[3]=max(grazing,.78*chew)*bite;
     }
-    const f=grazing*(1-.015*bite);
+    const f=grazing;
     const down=f*f,mid=2*f*(1-f),rest=(1-f)*(1-f);
     skin.morphTargetInfluences[0]=mid;skin.morphTargetInfluences[1]=down;
-    look=T.MathUtils.clamp(look-.35*turning*(1-grazing),-1,1);
+    // Sweep the muzzle between bites. While walking the neck leads a
+    // bend, then recentres instead of sliding around a fixed eye line.
+    look=T.MathUtils.clamp(look-.42*turning*(1-grazing)+.28*f*sin(1.92*t+.57*cos(t)),-1,1);
     skin.morphTargetInfluences[2]=look;
     head.position.set(.695*rest+.957*mid+.792*down,1.233*rest+.917*mid+.29*down,.132*look);
-    head.rotation.set(.031*sin(1.29*t),-look*.66,-.084-.687*f+
-      .016*cos(3.1*t)+.029*sin(.87*t)*(1-grazing)+.03*drive*cos(tau*2*phase),"YXZ");
+    head.rotation.set(.031*sin(1.29*t)+.026*look,-look*.77,-.149-.631*f+.105*attention*(1-f)+
+      .016*cos(3.1*t)+.047*sin(.87*t)*(1-grazing)+.037*drive*cos(tau*2*phase),"YXZ");
+    // On a convex bank the four hooves and the grass below the nose
+    // lie on different planes. Probe both lips, then distribute the
+    // correction down the neck, matching the latest mouthful of grass.
+    let lift=0;
+    if(f>.77){
+      let gap=Infinity;
+      for(const [x,y,z] of muzzle){
+        tip.set(x,y,z).multiply(head.scale).applyQuaternion(head.quaternion).add(head.position).applyMatrix4(body.matrix);
+        const h=ground(p.x+size*(c*tip.x+d*tip.z),p.z+size*(c*tip.z-d*tip.x));
+        gap=min(gap,tip.y+(p.y-h)/size);
+      }
+      const target=.016+.018*bite+.015*(1+sin(t*1.8))+.81*(1-f);
+      lift=T.MathUtils.clamp((target-gap)/m[5],-.105,.15)*ramp((f-.77)/.20);
+    }
+    skin.morphTargetInfluences[3]=lift;
+    head.position.y+=lift;
   }
   return {animal,pose};
 }
@@ -537,49 +615,95 @@ export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightFi
   const herd=[];
   const {clamp,smoothstep}=T.MathUtils;
   function add(x,z,size,angle,stag=false){
-    const {animal,pose}=sika(T,stag,fur,hide,ground,stocking);
+    const young=size<.8;
+    const {animal,pose}=sika(T,stag,fur,hide,ground,stocking,young);
     group.add(animal);
     // A static pose still needs its new baked keys and close-range coat
     // if reduced motion is enabled or the visitor approaches a resting deer.
     let refresh=false,near=false;
-    finish?.sculpt(animal,g=>{bendNeck(T,g);refresh=true;});
-    const p=animal.position;
-    p.set(x,ground(x,z),z);
+    finish?.sculpt(animal,g=>{bendNeck(T,g);coloration(g,stag,young);refresh=true;});
+    // Simulate continuously even while distant. Commit root and leg
+    // geometry together so a throttled stride cannot drag planted feet.
+    const p=new T.Vector3(x,ground(x,z),z);
+    animal.position.copy(p);
     animal.scale.setScalar(size);
     const index=herd.length,delay=index*3.12;
     let heading=angle,speed=0,feed=index===1?1:0,look=0,lastPose=-1;
+    let turnRate=0,attention=0,lastRange=-1,retreat=0;
+    animal.rotation.y=-heading;
     const tick=(eye,t,dt)=>{
       const a=t+delay,dx=eye.x-p.x,dz=eye.z-root.position.z-p.z;
       const range=hypot(dx,dz,eye.y-1);
-      const alarm=1-smoothstep(range,1.44,3.56);
+      // Raise the ears first. A passing visitor gets a glance. A fast
+      // approach brings the head up earlier and prompts a longer retreat.
+      const closing=lastRange>0&&dt>0?clamp((lastRange-range)/dt,0,2):0;
+      lastRange=range;
+      const alarm=1-smoothstep(range-.43*closing,1.36,3.32);
+      const startled=max(alarm,(1-smoothstep(range,2.9,5.8))*(.38+.31*closing));
+      attention+=(startled-attention)*(1-Math.exp(-(startled>attention?9:1.55)*dt));
+      retreat+=(alarm-retreat)*(1-Math.exp(-(alarm>retreat?6:1.95)*dt));
       const walk=smoothstep(sin(.46*a)+.26*cos(.93*a),.31,.82);
-      const calm=1-smoothstep(walk,.03,.32);
-      const graze=calm*(1-alarm)*smoothstep(cos(.51*a+1),-.69,-.06);
-      feed+=(graze-feed)*(1-Math.exp(-2.62*dt));
-      const X=x+1.41*cos(.259*a+angle),Z=z+1.16*sin(.392*a+angle);
-      const desired=alarm>.2?atan2(-dz,-dx):atan2(Z-p.z,X-p.x);
-      const error=desired-heading;
-      heading+=clamp(atan2(sin(error),cos(error)),-1.75*dt,1.75*dt)*max(alarm,walk);
-      const pace=max(walk*.43*smoothstep(hypot(X-p.x,Z-p.z),.14,.77),alarm*1.26);
-      speed+=(pace-speed)*(1-Math.exp(-4.9*dt));
-      const move=dt*speed*smoothstep(cos(desired-heading),.22,.92)*(1-feed);
+      let X=x+1.48*cos(.259*a+angle),Z=z+1.3*sin(.392*a+angle);
+      let follow=0;
+      if(young){
+        // Rejoin the doe at her flank rather than walking to her centre.
+        const mother=herd[1].animal;
+        const alpha=-mother.rotation.y,side=.56*sin(.31*t);
+        follow=smoothstep(hypot(mother.position.x-p.x,mother.position.z-p.z),2.6,4.8);
+        X+=(mother.position.x-1.22*cos(alpha)+side*sin(alpha)-X)*follow;
+        Z+=(mother.position.z-1.22*sin(alpha)-side*cos(alpha)-Z)*follow;
+      }
+      const calm=1-smoothstep(max(walk,follow),.03,.32);
+      const graze=calm*(1-smoothstep(attention,.18,.62))*smoothstep(cos(.51*a+1),-.69,-.06);
+      feed+=(graze-feed)*(1-Math.exp(-(2.62+2.4*attention)*dt));
+      const away=smoothstep(retreat,.09,.38);
+      let vx=(X-p.x)*(1-away)-dx*away,vz=(Z-p.z)*(1-away)-dz*away;
+      // Steer before the shoulders meet. Keep extra room in front of
+      // a grazing head while still allowing the fawn to approach a flank.
+      let separate=0;
+      for(const other of herd){
+        if(other.p===p)continue;
+        const ex=p.x-other.p.x,ez=p.z-other.p.z,len=hypot(ex,ez);
+        if(len>2.9)continue;
+        const y=other.animal.rotation.y;
+        const facing=max(0,-(ex*cos(heading)+ez*sin(heading))/len);
+        const toward=max(0,(ex*cos(y)-ez*sin(y))/len);
+        const limit=1.31+.36*(facing**3+toward**3);
+        const pressure=1-smoothstep(len,limit-.08,limit+.56);
+        separate=max(separate,1-smoothstep(len,limit-.15,limit+.07));
+        vx+=pressure*ex*1.81;vz+=pressure*ez*1.81;
+      }
+      vx+=max(0,34.3-p.x)*2.9-max(0,p.x-43.64)*2.9;
+      vz+=max(0,-16.86-p.z)*2.9-max(0,p.z+12.02)*2.9;
+      const desired=atan2(vz,vx);
+      const error=atan2(sin(desired-heading),cos(desired-heading));
+      const moving=max(retreat,walk,follow,separate);
+      const turnLimit=1.19+.63*retreat;
+      const turn=clamp(error*2.44,-turnLimit,turnLimit)*moving*(1-feed);
+      turnRate+=(turn-turnRate)*(1-Math.exp(-7.1*dt));
+      heading+=turnRate*dt;
+      const pace=max(walk*.51*smoothstep(hypot(X-p.x,Z-p.z),.19,.94),retreat*1.22,follow*.81,separate*.34);
+      const intended=pace*(1-.89*smoothstep(abs(error),.92,2.59))*(1-feed);
+      speed+=(intended-speed)*(1-Math.exp(-(intended>speed?3.7:5.86)*dt));
+      const move=dt*speed;
       const u=p.x+move*cos(heading),v=p.z+move*sin(heading);
       const safe=u>32.8&&u<45.14&&v< -10.82&&v> -18.21 &&
         !barriers.some(b=>abs(u-b.x)<.37+b.width/2&&abs(v-b.z)<.37+b.depth/2) &&
         !herd.some(other=>other.p!==p&&hypot(other.p.x-u,other.p.z-v)<1.25);
-      if(safe){
-        p.set(u,ground(u,v),v);
-      }
-      const aim=atan2(dz,dx)-heading,glance=(1-smoothstep(range,3,7))*(1-feed);
-      look+=(clamp(sin(aim)*glance+.19*sin(.85*a),-1,1)-look)*(1-Math.exp(-3*dt));
-      animal.rotation.y=-heading;
+      if(safe)p.set(u,ground(u,v),v);
+      const aim=atan2(dz,dx)-heading;
+      const glance=(1-smoothstep(range,3,7))*(1-feed)*(1-.56*moving);
+      const focus=glance*sin(aim)+.19*sin(.85*a)-.12*sin(.28*a)+.28*sin(error)*moving;
+      look+=(clamp(focus,-1,1)-look)*(1-Math.exp(-3.9*dt));
       if(refresh || near!==(range<9) || lastPose<0 || (dt>0 && t-lastPose>=(range>17?.10:range>9?.05:0))){
         refresh=false;near=range<9;
-        pose(a,feed,look,range);
+        animal.rotation.y=-heading;
+        animal.position.copy(p);
+        pose(a,feed,look,range,attention);
         lastPose=t;
       }
     };
-    herd.push({p,tick});
+    herd.push({p,tick,animal});
   }
   add(36.74,-13.92,1.09,.44,true);
   add(39.44,-13.61,.93,2.75);
@@ -600,7 +724,7 @@ export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightFi
 // Interpolate the moving leg rings in pose space so the hock keeps its
 // bend even in a long stride. The original rings carry the baked shade
 // and the IK controls. Hooves and dewclaws remain on the original mesh.
-function legCoat(T,animal,legs,segments,stocking,stag){
+function legCoat(T,animal,legs,segments,stocking,stag,young){
   const src=legs.geometry,p=src.attributes.position.array;
   const sourceColor=src.attributes.color;
   const indices=[],hooves=[],rows=[],strands=[];
@@ -716,17 +840,20 @@ function legCoat(T,animal,legs,segments,stocking,stag){
           const lateral=row.fore?h-.274+.058*level:h+.42+.043*level;
           const U=row.fore?.49+.56*lateral:.15+.51*lateral;
           const t=k*tau/n;
-          mantle.setXYZ(i,U,level,ramp((level+.055)/.235));
+          mantle.setXYZ(i,U+(stag?0:young?.041:-.028)*ramp((.72-U)*8)*ramp(U*8),level,ramp((level+.055)/.235));
           uv.setXY(i,.29*row.t+.076*sin(t),.55*cos(t)+.17*sin(t));
           const match=ramp((v-(row.fore?.42:.455))/.16);
           const pigmentBase=stag?.825:1.064;
           const pale=ramp((.21-level)*5.55)*ramp((v-.419)*6.2)*ramp(1+(.078-abs(Z))/.19);
+          const edge=mirror(h,v,Z);
+          const white=.77*ramp((edge-.424)/.049)*ramp((.882-v)/.052);
+          const black=ramp((edge-.372)/.053)*ramp((.918-v)/.066);
           const warm=pigmentBase+.078*pale;
           for(let j=0;j<3;j++){
             const pigment=((1-u)*C[(row.b+k)*3+j]+u*C[(row.c+k)*3+j])*bright;
             const base=pigment/(j===0?.349:j===1?.096:.024);
             const tint=warm+(j===0?0:j===1?1.14:2.61)*pale;
-            colour.array[3*i+j]=base+(tint-base)*match;
+            colour.array[3*i+j]=(base+(tint-base)*match)*(1-.74*black)+white*(j===0?1.95:j===1?4.78:9.04);
           }
         }
       }
@@ -797,7 +924,7 @@ function legCoat(T,animal,legs,segments,stocking,stag){
 
 // Dress the subdivided head in its own coordinates. Classify independent
 // parts by their bounds so the same grooming works with and without antlers.
-function groom(T,head){
+function groom(T,head,stag){
   const g=head.geometry,idx=g.index.array;
   const p=g.attributes.position.clone(),c=g.attributes.color.clone();
   const roots=Uint16Array.from({length:p.count},(_,i)=>i);
@@ -814,6 +941,7 @@ function groom(T,head){
   }
   const chew=new T.BufferAttribute(new Float32Array(p.count*3),3);
   const flick=g.morphAttributes.position;
+  const listen=[chew.clone(),chew.clone()];
   const growth=new Uint8Array(p.count);
   const ochre=new T.Color(0x97603a),bone=new T.Color(0xe6c398);
   const dark=new T.Color(0x3c271b),v=new T.Color();
@@ -822,11 +950,27 @@ function groom(T,head){
     v.fromBufferAttribute(c,i);
     if(b.top>.21){
       // Surface ridges along the beam, dark at the burr.
-      v.multiplyScalar((.94+.095*sin(613*z+49*y+cos(91*x))+.045*cos(914*x-33*y))*(.77+.23*ramp((y-.082)/.17)));
+      // Blend branch roots into the swept main beam. Give the sides
+      // beads of darker velvet, graduating to burnished ivory tips.
+      const socket=1-ramp((y-b.y)/.054);
+      if(b.y>.10&&b.y<.16)p.setXYZ(i,x-.014*socket,y,z+s*.008*socket);
+      else if(b.y>.24)p.setXYZ(i,x-.008*socket,y-.011*socket,z-s*.004*socket);
+      v.multiplyScalar((.86+.14*sin(613*z+49*y+cos(91*x))+.094*cos(914*x-33*y))*(.64+.36*ramp((y-.082)/.17)));
+      v.lerp(bone,.61*ramp((y-b.top+.068)/.068));
     }else if(b.top>.14){
       const lining=b.y>.061;
       v.lerp(lining?ochre:dark,.45).lerp(dark,.65*ramp((a-.153)/.061));
-      if(lining)p.setX(i,x-.002);
+      if(lining){
+        p.setX(i,x-.003);
+        v.lerp(bone,.59*ramp((a-.078)/.04)*ramp((.184-a)/.024));
+      }
+      // Cup both surfaces around the same ear root, preserving the rim.
+      const roll=ramp((a-.057)/.154);
+      p.setY(i,y+.012*roll);
+      p.setZ(i,z+s*.01*roll);
+      const alpha=.62*ramp((a-.052)/.081);
+      const ex=p.getX(i)+.035,ez=abs(p.getZ(i))-.054;
+      listen[s<0?0:1].setXYZ(i,(cos(alpha)-1)*ex+sin(alpha)*ez,.029*roll,s*((cos(alpha)-1)*ez-sin(alpha)*ex));
       growth[i]=lining?3:2;
     }else if(b.x<0){
       const mask=Math.exp(-(((x-.083)/.037)**2+((y-.024)/.032)**2));
@@ -834,10 +978,24 @@ function groom(T,head){
       const cheek=Math.exp(-(((x-.095)/.044)**2+((y+.008)/.017)**2));
       const ruff=ramp((.027-x)/.114)*ramp((.084-y)/.1);
       p.setZ(i,z+s*(.003*brow+.007*ruff-.001*mask));
-      v.lerp(bone,(.35*brow+.29*cheek)*ramp((a-.044)/.035)).lerp(dark,.68*mask).lerp(ochre,.6*ruff);
+      v.lerp(bone,(.48*brow+.39*cheek)*ramp((a-.044)/.035)).lerp(dark,.76*mask).lerp(ochre,.36*ruff);
+      const tear=ramp(1-abs(x-.11)/.025)*ramp(1-abs(y-.008+1.13*(x-.11))/.012)*ramp((a-.041)/.015);
+      v.lerp(dark,.8*tear);
+      const lip=ramp((x-.14)/.055)*ramp((.012-y)/.05);
+      v.lerp(bone,.32*lip);
+      if(stag)v.lerp(dark,.36*ruff);
+      v.multiplyScalar(.88+.078*cos(31*x+17*y));
       growth[i]=1;
     }else if(b.y>0){
       // Align the eyelids and glints to the sloping orbital surface.
+      // The orbital strip is shaded towards its lower lid, with a
+      // diffuse skylight just above the dark horizontal pupil.
+      if(b.x>.063&&b.x<.083&&b.top<.037){
+        v.lerp(ochre,.19*ramp((.027-y)/.009));
+        v.lerp(bone,.11*ramp((y-.026)/.009));
+      }
+      if(b.x>.082)v.lerp(bone,.47);
+      if(b.x<.055&&b.top>.04)v.multiplyScalar(.78);
       p.setXYZ(i,x,.024+(y-.024)*.89,s*(a-.0052-.32*(x-.076)));
     }else if(b.x>.21){
       const side=a/.044;
@@ -848,15 +1006,16 @@ function groom(T,head){
       v.multiplyScalar(.88+.12*cos(775*a+204*y));
     }else{
       const w=ramp((x-.086)/.15);
-      chew.setXYZ(i,-.002*w,-.0065*w,.003*w);
+      p.setY(i,y+.004*w);
+      chew.setXYZ(i,-.003*w,-.008*w,.005*w);
       if(b.x<.11){growth[i]=1;v.lerp(bone,.23);}
     }
     c.setXYZ(i,v.r,v.g,v.b);
   }
-  // Guard hairs are part of the same surface and carry all four shape keys.
+  // Guard hairs are part of the same surface and carry all six shape keys.
   // Copy the local ear twitch or jaw motion onto each root and tip together.
   const pos=Array.from(p.array),shade=Array.from(c.array),uv=Array.from(g.attributes.uv.array);
-  const motions=[...flick,chew].map(a=>Array.from(a.array));
+  const motions=[...flick,chew,...listen].map(a=>Array.from(a.array));
   const index=Array.from(idx);
   g.dispose();g.setAttribute("position",p);g.computeVertexNormals();
   const normals=Array.from(g.attributes.normal.array);
@@ -876,14 +1035,15 @@ function groom(T,head){
       if(!ear&&(x>.233||hypot(x-.077,y-.025)<.027))continue;
       const ruff=ramp((.052-x)/.11);
       normal.fromBufferAttribute(g.attributes.normal,i);
-      const len=(.46+.54*rand())*(ear?.016:.007+.026*ruff);
+      const len=(.46+.54*rand())*(ear?.02:.008+.038*ruff);
       direction.set(-1,ear?.6:-.36+.31*rand(),ear?Math.sign(z)*1.28:rand()-.5)
         .projectOnPlane(normal).normalize();
-      across.crossVectors(direction,normal).multiplyScalar((.42+.58*rand())*len*(ear?.069:.093));
+      across.crossVectors(direction,normal).multiplyScalar((.42+.58*rand())*len*(ear?.069:.077));
       direction.addScaledVector(normal,.19+.24*rand()).multiplyScalar(len);
       at.addScaledVector(normal,-.00038);
       v.fromBufferAttribute(c,i);
-      if(type===3)v.lerp(bone,.52*rand()+.15);
+      if(type===3)v.lerp(bone,.53*rand()+.08);
+      else if(type===1&&stag)v.lerp(dark,.33*ruff);
       v.multiplyScalar(.66+.64*rand());
       for(let q=0;q<3;q++){
         const t=q===2?1:0,w=t?0:q*2-1;
@@ -899,6 +1059,6 @@ function groom(T,head){
   for(const [name,data] of Object.entries({position:pos,normal:normals,color:shade,uv}))
     g.setAttribute(name,new T.Float32BufferAttribute(data,name==="uv"?2:3));
   g.morphAttributes.position=motions.map(a=>new T.Float32BufferAttribute(a,3));
-  head.morphTargetInfluences.push(0);
+  head.morphTargetInfluences.push(0,0,0);
   g.computeBoundingSphere();
 }

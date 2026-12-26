@@ -1,4 +1,4 @@
-import {stairs,mineralFinish,washGLSL} from "./lobby-stairs.js?v=lighting121";
+import {stairs,mineralFinish,washGLSL} from "./lobby-stairs.js?v=lantern143";
 // Finished wall faces, door track and stone reveals in lobby coordinates.
 // Shared by the architecture, visitor routes and curatorial wall layout.
 const wallNorth=-9.90, exterior=wallNorth-.39;

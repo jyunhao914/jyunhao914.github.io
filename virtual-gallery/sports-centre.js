@@ -1,3 +1,4 @@
+import {sportsLight} from "./sports-light.js?v=lantern143";
 // The directory is usable even when a single room is slow or unavailable.
 function room(src,entry){
   let ready;
@@ -7,9 +8,9 @@ function room(src,entry){
     throw error;
   });
 }
-const basketball=room("./sports-court.js?v=pick134","basketball");
-const lanesGame=room("./sports-lanes.js?v=pick134","lanesGame");
-const racketGame=room("./sports-rackets.js?v=pick134","racketGame");
+const basketball=room("./sports-court.js?v=lantern143","basketball");
+const lanesGame=room("./sports-lanes.js?v=lantern143","lanesGame");
+const racketGame=room("./sports-rackets.js?v=lantern143","racketGame");
 
 const disciplines=[
   ["basketball","籃球場","十球投籃",'<circle cx="24" cy="24" r="18"/><path d="M11 11l26 26M11 37l26-26M6 23q17 0 17-17M25 42q0-17 17-17"/>',basketball],
@@ -34,9 +35,10 @@ export function sportsCentre(T,ui,leave){
     </div>`;
   const rooms=ui.querySelector(".sport-directory"),stage=ui.querySelector(".sport-play");
   const score=stage.querySelector("output"),tip=stage.querySelector(".sport-hint");
-  let current,renderer,request,session,scene,closed=false;
+  let lighting,current,renderer,request,session,scene,closed=false;
   function clear(){
     cancelAnimationFrame(request);session?.abort();
+    lighting?.dispose();lighting=null;
     const assets=new Set();
     scene?.traverse(o=>{
       if(o.isInstancedMesh)assets.add(o); // instance buffers are separate from geometry
@@ -116,6 +118,7 @@ export function sportsCentre(T,ui,leave){
       listen(window,"resize",()=>resized=true);
       observer.observe(stage);signal.addEventListener("abort",()=>observer.disconnect());
       const update=id==="basketball"?init(T,scene,camera,canvas,hud,listen):init(T,id,scene,camera,canvas,hud,listen);
+      lighting=sportsLight(T,id,scene,renderer);
       let prev=performance.now(),elapsed=0;
       function tick(now){
         if(signal.aborted)return;
@@ -123,6 +126,7 @@ export function sportsCentre(T,ui,leave){
           if(resized)resize();
           const dt=Math.min(.075,Math.max(0,(now-prev)/1000));
           prev=now;elapsed+=dt;update(dt,elapsed);
+          lighting.render(camera,now);
           renderer.render(scene,camera);request=requestAnimationFrame(tick);
         }catch(error){fail(error);}
       }

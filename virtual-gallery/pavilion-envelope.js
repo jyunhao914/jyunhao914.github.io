@@ -1,6 +1,7 @@
+import {lights} from "./roof-lantern.js?v=lantern143";
 import {lowerStairs} from "./lower-stairs.js?v=walk120";
 import {gardenShader} from "./garden-lighting.js?v=garden84";
-import {stairs} from "./lobby-stairs.js?v=lighting121";
+import {stairs} from "./lobby-stairs.js?v=lantern143";
 
 // Clear opening above the two southern bays of the timber screen. Distances
 // along the wall are measured from the main threshold, as on the exterior.
@@ -541,7 +542,7 @@ export function buildEnvelope(T,root,{w,d,block,turf,barrier,materials,daylight,
   // Register each glazing module with the diffuser underneath. The centre
   // bay has six lights along the gallery and the narrower two have four
   // courses across its depth. A metal apron protects each insulated curb.
-  for(const [x,width,n,m] of [[-7.22,2.22,2,4],[.44,6.74,6,3],[6.47,1.02,1,4]]){
+  for(const {x,width,cols:n,rows:m} of lights){
     block(fascia,x,level+.134,centre,width+.39,.181,4.53,.49);
     block(zinc,x,level+.258,centre,width+.31,.083,4.45,1.31);
     block(bronze,x,level+.311,centre,width+.19,.031,4.33);

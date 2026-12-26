@@ -9,7 +9,41 @@ export function basketball(T,scene,camera,canvas,hud,listen){
   key.position.set(-4,8,4);scene.add(key);
   const mat=(color,opts={})=>new T.MeshStandardMaterial({color,...opts});
   const white=mat(0xfff7dc),steel=mat(0x263c42,{metalness:.4}),rust=mat(0xd64f24);
-  const warm=mat(0xa26841),dark=mat(0x112e35),paint=mat(0x35565c);
+  const dark=mat(0x152727);
+  const timber=document.createElement("canvas");
+  timber.width=256;timber.height=512;
+  const t=timber.getContext("2d");
+  let seed=7187;
+  const rand=()=>(seed=Math.imul(seed,48271)>>>0)/4294967296;
+  t.fillStyle="#a2714d";t.fillRect(0,0,256,512);
+  for(let i=0;i<2250;i++){
+    const x=rand()*256,y=rand()*720-220;
+    t.strokeStyle=i%2?"#3a1c0a27":"#ffe4ac27";t.lineWidth=.25+rand();
+    t.beginPath();t.moveTo(x,y);
+    t.bezierCurveTo(x+4,y+41,x-2,y+83,x,y+129);t.stroke();
+  }
+  const mapWood=new T.CanvasTexture(timber);
+  mapWood.colorSpace=T.SRGBColorSpace;
+  const warm=mat(0xffffff,{map:mapWood,roughness:.49});
+  const pad=document.createElement("canvas");
+  pad.width=256;pad.height=512;
+  const leatherPad=pad.getContext("2d");
+  const roll=leatherPad.createLinearGradient(0,0,256,0);
+  for(const [x,c] of [[0,"#193337"],[.024,"#42585b"],[.17,"#374f53"],[.91,"#2f484a"],[1,"#192d32"]])roll.addColorStop(x,c);
+  leatherPad.fillStyle=roll;leatherPad.fillRect(0,0,256,512);
+  for(let i=0;i<42000;i++){
+    leatherPad.fillStyle=i%2?"#0b132324":"#f6f3e30e";
+    leatherPad.fillRect(256*rand(),512*rand(),1.2,1);
+  }
+  leatherPad.strokeStyle="#ece9cea3";leatherPad.setLineDash([2,3]);leatherPad.lineWidth=.65;
+  leatherPad.strokeRect(5,5,246,502);
+  const cover=new T.CanvasTexture(pad);cover.colorSpace=T.SRGBColorSpace;
+  const cushion=mat(0xffffff,{map:cover,roughness:.74,bumpMap:cover,bumpScale:.0035});
+  const seats=mat(0x324745,{roughness:.58});
+  const rubber=mat(0x20282a);
+  const fascia=mat(0x8f9c99,{metalness:.42,roughness:.32});
+  const support=mat(0x31545a);
+  support.name=seats.name=warm.name=cushion.name="court-solid";
   const glow=new T.MeshBasicMaterial({color:0xfff8de});
   function add(g,m,x=0,y=0,z=0,parent=scene){
     const mesh=new T.Mesh(g,m);mesh.position.set(x,y,z);parent.add(mesh);return mesh;
@@ -19,47 +53,126 @@ export function basketball(T,scene,camera,canvas,hud,listen){
     const hoop=add(new T.TorusGeometry(r,t,8,80,arc),m,x,y,z);
     hoop.rotation.x=PI/2;return hoop;
   }
-  const floor=document.createElement("canvas");floor.width=floor.height=1024;
+  const floor=document.createElement("canvas");floor.width=floor.height=1536;
   const ctx=floor.getContext("2d");
+  ctx.scale(1.5,1.5);
   for(let i=0;i<128;i++){
     const y=i*8;
     for(let j=-1;j<8;j++){
       const x=j*152+((i*95)%151);
-      ctx.fillStyle="hsl("+ (31+3*cos(i)) +" 51% "+(57+5*sin(7*i+j))+"%)";
+      ctx.fillStyle="hsl("+ (32+3*cos(i)) +" 49% "+(61+5*sin(7*i+j))+"%)";
       ctx.fillRect(x,y,152,8);
-      for(let k=0;k<6;k++){
-        ctx.fillStyle="rgba(89,46,19,.1)";ctx.fillRect(x+22*k,y+3.6+3*sin(j+i*k),40,.65);
+      ctx.fillStyle="#34150055";ctx.fillRect(x,y,152,.27);ctx.fillRect(x,y,.35,8);
+      for(let k=0;k<25;k++){
+        ctx.fillStyle=k%2?"#591b0d16":"#fffdd025";
+        const offset=rand()*125;
+        ctx.fillRect(x+offset,y+7.8*rand(),rand()*(152-offset),.33);
       }
     }
   }
-  ctx.fillStyle="#1c5058";ctx.fillRect(355,78,314,366);
+  ctx.fillStyle="#173e46ec";ctx.fillRect(355,78,314,366);
   ctx.lineWidth=4;ctx.strokeStyle="#fff5d9";ctx.strokeRect(355,78,314,366);
   ctx.beginPath();ctx.arc(512,444,114,0,PI*2);ctx.stroke();
   ctx.beginPath();ctx.arc(512,180,425,0,PI);ctx.stroke();
   ctx.beginPath();ctx.arc(512,180,80,0,PI);ctx.stroke();
   ctx.fillRect(0,74,1024,4);ctx.fillRect(85,78,4,103);ctx.fillRect(935,78,4,103);
   const map=new T.CanvasTexture(floor);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
-  box(0,-.06,5.2,16,.12,16,mat(0xffffff,{map,roughness:.41}));
-  box(0,4,-3.1,18,9,.3,dark);box(0,2.8,-2.92,16,.07,.15,glow);
+  box(0,-.06,5.2,16,.12,16,mat(0xffffff,{map,roughness:.264})).name="court-floor";
+  // Keep a solid wall behind the basket and recess the clerestory in
+  // the two flanking bays. The tree canopy sits beyond the mullions.
+  box(0,4,-3.1,6.16,9,.3,dark);
+  box(0,1.96,-3.11,18,3.92,.3,dark);
+  box(0,7.62,-3.11,18,1.24,.3,dark);
+  const panorama=new T.TextureLoader().load(new URL("./materials/study-garden-preview.webp",import.meta.url).href);
+  panorama.colorSpace=T.SRGBColorSpace;
+  const view=new T.MeshBasicMaterial({map:panorama});
+  view.name="court-garden";
+  const pane=mat(0xc9e5e8,{roughness:.31,transparent:true,opacity:.22,depthWrite:false});
+  add(new T.PlaneGeometry(31,8.1),view,0,5.8,-9.9);
+  const sideView=new T.MeshBasicMaterial({map:panorama});
+  sideView.name="court-garden";
+  // The impact pads sit in front of the riser. A timber rail conceals
+  // the LED channel, keeping glare out of the shooter's sight line.
+  const batches=new Map(),unitBox=new T.BoxGeometry();
+  function panel(m,x,y,z,w,h,d){
+    if(!batches.has(m))batches.set(m,[]);
+    batches.get(m).push(new T.Matrix4().makeScale(w,h,d).setPosition(x,y,z));
+  }
+  for(let i=-8;i<=8;i++)panel(cushion,i*.92,1.39,-2.847,.909,2.57,.18);
+  panel(rubber,0,.051,-2.84,16,.102,.18);
+  panel(warm,0,2.731,-2.807,16,.104,.246);
+  panel(glow,0,2.808,-2.864,16,.024,.042);
+  panel(fascia,0,2.924,-2.836,16,.058,.21);
   for(let i=-23;i<=23;i++){
-    box(i*.36,5.64,-2.87,.176,5.35,.22,warm);
-    if(i%6===0)box(i*.36,5.43,-2.73,.037,4.93,.056,glow);
+    if(Math.abs(i)>8){
+      panel(warm,i*.36,3.436,-2.862,.278,.966,.24);
+      panel(warm,i*.36,7.55,-2.862,.278,1.1,.24);
+      continue;
+    }
+    panel(warm,i*.36,5.55,-2.862,.278,5.19,.24);
+    if(i%6===0&&i!==0){
+      panel(rubber,i*.36,5.43,-2.727,.093,4.93,.054);
+      panel(glow,i*.36,5.43,-2.695,.031,4.81,.017);
+    }
   }
   for(const side of [-1,1]){
+    panel(steel,side*5.437,3.95,-2.84,4.8,.104,.392);
+    panel(steel,side*5.437,6.95,-2.84,4.8,.104,.392);
+    panel(steel,side*5.437,6.31,-2.88,4.8,.052,.224);
+    for(let j=0;j<=4;j++)panel(steel,side*(3.064+j*1.19),5.45,-2.88,.079,3.08,.321);
+    box(5.437*side,5.45,-2.985,4.81,3.07,.023,pane);
     box(8*side,4,5,.3,8.6,17,dark);
     for(let i=0;i<5;i++){
       box(7.7*side,5,-1+i*3,1,4,.13,steel);
-      box(7.8*side,5,.5+i*3,.05,3.5,2.4,glow);
+      panel(steel,7.745*side,5,.5+i*3,.148,3.77,.073);
+      for(const y of [3.22,5.98,6.78])panel(steel,7.76*side,y,.5+i*3,.143,.071,2.59);
+      const plane=add(new T.PlaneGeometry(2.5,3.5),sideView,7.8*side,5,.5+i*3);
+      const uv=plane.geometry.attributes.uv;
+      for(let j=0;j<uv.count;j++){
+        const u=(i+uv.getX(j))*.2;
+        uv.setXY(j,side>0?1-u:u,.382+.586*uv.getY(j));
+      }
+      plane.rotation.y=-side*PI/2;
+      panel(pane,7.78*side,5,.5+i*3,.009,3.5,2.5);
     }
-    for(let j=0;j<4;j++)box((5.6+j*.68)*side,.21+j*.43,4,.68,.43,13,j%2?paint:warm);
+    for(let j=0;j<4;j++){
+      const x=(5.6+j*.68)*side,y=.43*(j+1);
+      panel(dark,x,y*.5,4,.68,y,13);
+      panel(warm,x,y-.042,4,.686,.084,13);
+      panel(fascia,x-side*.344,y-.071,4,.024,.013,13);
+      for(let i=0;i<21;i++){
+        if(i===6||i===7)continue;
+        const z=-2.16+.61*i;
+        panel(seats,x-side*.03,y+.039,z,.45,.078,.54);
+        panel(seats,x+side*.187,y+.205,z,.048,.36,.54);
+        panel(fascia,x+side*.207,y+.198,z,.022,.3,.386);
+      }
+    }
+  }
+  for(const [m,instances] of batches){
+    const batch=new T.InstancedMesh(unitBox,m,instances.length);
+    instances.forEach((matrix,i)=>batch.setMatrixAt(i,matrix));scene.add(batch);
   }
   box(0,8.2,5,18,.24,18,steel);
   for(let i=0;i<7;i++)box(0,8,-2+i*2.4,13,.06,.27,glow);
   const rim=3.05,hoop=.229,r=.119,g=9.81;
   box(0,1.84,-1.53,.2,3.68,.22,steel);
-  box(0,1.1,-1.53,.45,2.2,.51,paint);
+  box(0,1.1,-1.53,.48,2.2,.56,cushion);
+  box(0,.057,-1.53,.58,.114,.68,rubber);
+  box(0,2.201,-1.53,.49,.023,.57,support);
+  for(const side of [-1,1]){
+    const rod=box(side*.26,3.69,-.934,.041,.044,1.144,support);
+    rod.rotation.y=side*.486;
+    box(side*.53,3.696,-.452,.132,.105,.084,support);
+    box(side*.81,3.45,-.455,.04,1.074,.042,fascia);
+    box(0,3.45+.48*side,-.453,1.65,.044,.049,fascia);
+    for(const k of [-1,1]){
+      const bolt=add(new T.CylinderGeometry(.014,.014,.03,10),fascia,side*.81,3.45+.48*k,-.379);
+      bolt.rotation.x=PI/2;
+    }
+  }
   box(0,3.44,-.91,.2,.13,1.27,steel);
-  box(0,3.46,-.407,1.83,1.07,.047,mat(0xc3e0d8,{transparent:true,opacity:.62,depthWrite:false}));
+  box(0,3.46,-.407,1.83,1.07,.047,mat(0xb2d2d3,{transparent:true,opacity:.32,depthWrite:false,roughness:.13}));
   for(const [w,h,y] of [[1.86,1.1,3.46],[.59,.45,3.3]]){
     for(const s of [-1,1]){
       box(s*w*.5,y,-.366,.044,h,.036,white);
@@ -67,6 +180,8 @@ export function basketball(T,scene,camera,canvas,hud,listen){
     }
   }
   box(0,3,-.299,.17,.09,.17,rust);
+  box(0,2.885,-.403,1.917,.086,.12,support);
+  for(const side of [-1,1])box(side*.916,3.04,-.403,.081,.275,.12,support);
   const rimMesh=ring(0,rim,0,hoop,.0125,rust);
   rimMesh.name="basket-rim";
   const net=new T.Group();scene.add(net);net.position.y=rim;
@@ -97,7 +212,7 @@ export function basketball(T,scene,camera,canvas,hud,listen){
   const shadow=add(new T.CircleGeometry(.16,32),new T.MeshBasicMaterial({color:0x160b05,transparent:true,opacity:.27}));
   shadow.rotation.x=-PI/2;
   const hint=new T.Group(),marker=new T.MeshBasicMaterial({color:0xffedaf,transparent:true,opacity:.86});
-  scene.add(hint);
+  marker.name="court-guide";scene.add(hint);
   const dots=Array.from({length:19},()=>add(new T.SphereGeometry(.018,8,6),marker,0,0,0,hint));
   // Put the reticle on the plane through the hoop. Its apparent radius
   // matches the aim tolerance, including on a short landscape screen.

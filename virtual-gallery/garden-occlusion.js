@@ -186,7 +186,7 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
       return;
     }
     if(!o.isMesh||o.material.transparent||!o.material.visible)return;
-    const leaf=o.name==="woodland-canopy"||o.name==="garden-understory";
+    const leaf=o.name==="woodland-canopy"||o.name==="garden-understory"||o.name.endsWith("-blossoms");
     if(!leaf&&!o.material.isMeshStandardMaterial&&o.name!=="woodland-branches")return;
     receive(o.material,leaf);
     if(o===grass||o.geometry.isInstancedBufferGeometry||o.name==="brook-koi")return;

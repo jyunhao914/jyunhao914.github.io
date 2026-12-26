@@ -60,6 +60,7 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
     });
   }
   const wood=mat(0xffffff,.43,0,timber(false));
+  wood.name="court-solid";
   const shadeMap=texture(64,64,ctx=>{
     const g=ctx.createRadialGradient(32,32,0,32,32,32);
     g.addColorStop(0,"#000d");g.addColorStop(.48,"#0007");g.addColorStop(1,"#0000");
@@ -116,7 +117,7 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
     for(let i=0;i<n;i++)dots.push(mesh(g,white,group));
     const ring=mesh(new T.RingGeometry(radius*4.4,radius*5.3,36),amber,group);
     ring.rotation.x=-PI*.5;
-    scene.add(group);return {group,dots,ring};
+    group.name="court-guide";scene.add(group);return {group,dots,ring};
   }
 
   function pool(){
@@ -136,6 +137,7 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
     });
     wood.map.wrapS=wood.map.wrapT=T.RepeatWrapping;wood.map.repeat.set(2,2);
     const skirt=mat(0x3f231f),rubber=mat(0x0f645b),ivory=mat(0xf0e5c7);
+    rubber.name=skirt.name="court-solid";
     const feltMat=mat(0xffffff,.96,0,felt);
     box(wood,0,-.805,0,12,.08,12);
     box(skirt,0,-.11,0,2*(W+.091),.18,2*(L+.091));
@@ -412,8 +414,9 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
 
   function alley(){
     const width=.535,spacing=1.51,length=18.29,R=.109;
+    const laneGeometry=new T.BoxGeometry(width*2,.156,22.72);
     const maple=timber(true);maple.wrapT=T.RepeatWrapping;maple.repeat.y=6;
-    const boards=mat(0xffffff,.28,0,maple),gutter=mat(0x393944,.33);
+    const boards=mat(0xffffff,.21,0,maple),gutter=mat(0x393944,.33);
     const ink=mat(0x41271f),red=glow(0xf7664b);
     const deep=mat(0x122232),teal=mat(0x28495b),blue=glow(0x7de4e9);
     box(dark,0,-.34,-9,14,.16,30);
@@ -424,9 +427,29 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
     box(amber,0,.77,-20.157,14,.028,.012);
     box(blue,0,2.49,-20.157,14,.021,.012);
     for(let i=-34;i<=34;i++)box(wood,i*.19,3.13,-20.4,.07,1.26,.21);
+    // A continuous, matte graphic behind the numbered pinsetter hoods.
+    const type=texture(2048,192,(c,w,h)=>{
+      const fade=c.createLinearGradient(0,0,0,h);
+      fade.addColorStop(0,"#192f38");fade.addColorStop(.7,"#365861");fade.addColorStop(1,"#1a343c");
+      c.fillStyle=fade;c.fillRect(0,0,w,h);
+      for(let n=0;n<3;n++){
+        c.beginPath();c.moveTo(0,h);
+        for(let x=0;x<=w;x+=2)c.lineTo(x,h*(.5+n*.145+.14*cos(x*.018+n*.1)+.09*sin(x*.043+n)));
+        c.lineTo(w,h);c.fillStyle=["#2a474b","#213c41","#172b30"][n];c.fill();
+      }
+      c.font="500 62px system-ui";c.textAlign="center";c.textBaseline="middle";
+      for(let i=0;i<9;i++){
+        const x=(i+.5)*w/9;
+        c.strokeStyle=i===4?"#f9c775":"#f5f0d899";
+        c.lineWidth=2;c.beginPath();c.arc(x,99,46,0,tau);c.stroke();
+        c.fillStyle=i===4?"#f9c775":"#f5f0d8";c.fillText(i+1,x,96);
+        c.fillStyle="#0b161b";c.fillRect(i*w/9-4,0,8,h);
+      }
+    });
+    mesh(new T.PlaneGeometry(spacing*9,1.29),new T.MeshBasicMaterial({map:type}),scene,0,1.66,-20.095);
     for(let i=-4;i<=4;i++){
       const x=i*spacing;
-      box(boards,x,-.078,-8.4,width*2,.156,22.72);
+      mesh(laneGeometry,boards,scene,x,-.078,-8.4).name="court-floor";
       box(ink,x,.001,.39,2*width,.002,.036);
       for(const s of [-1,1]){
         box(gutter,x+s*(width+.09),-.122,-8.4,.19,.044,22.72);
@@ -435,10 +458,10 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
         box(i===0?amber:steel,x+s*(width+.181),.024,-8.4,.012,.005,22.72);
       }
       box(teal,x,1.57,-20.16,1.39,1.43,.06);
-      // Geometric backboard lights and alternating slatted ceiling bays.
-      for(let j=-3;j<=3;j++){
-        box(j===0?amber:blue,x+.157*j,1.65-.081*abs(j),-20.123,.109,.37-.051*abs(j),.008);
-      }
+      box(deep,x,.802,-19.89,spacing-.024,.27,.49);
+      box(i===0?amber:white,x,.725,-19.625,.48,.048,.039);
+      box(steel,x,.938,-19.84,spacing-.024,.054,.54);
+      for(const s of [-1,1])box(deep,x+s*.686,.314,-19.87,.073,.7,.47);
       for(let j=0;j<6;j++){
         const z=1.65-3.93*j;
         box(deep,x,3.71,z,spacing-.04,.17,3.86);
@@ -470,15 +493,22 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
       c.fillStyle="#c43328";for(const y of [91,112])c.fillRect(0,y,w,10);
     });
     const pinMat=mat(0xffffff,.23,0,pinMap);
+    pinMat.name="court-solid";
     const pins=[],nearby=[];
     for(let i=0;i<4;i++)for(let j=0;j<=i;j++){
       const x=(j-i*.5)*.3048,z=-length-i*.264;
       const m=mesh(pinGeo,pinMat),s=shadow(x,z,.24,.2);
       pins.push({mesh:m,shadow:s,x0:x,z0:z,mass:1.55});
-      for(const n of [-2,-1,1,2])nearby.push(new T.Matrix4().makeTranslation(x+n*spacing,.155,z));
+      for(const n of [-4,-3,-2,-1,1,2,3,4])nearby.push(new T.Matrix4().makeTranslation(x+n*spacing,.155,z));
     }
     const extra=new T.InstancedMesh(pinGeo,pinMat,nearby.length);
-    nearby.forEach((m,i)=>extra.setMatrixAt(i,m));scene.add(extra);
+    const contacts=new T.InstancedMesh(flat,shade,nearby.length);
+    const spot=new T.Matrix4().makeRotationX(-PI/2).scale(new V(.226,.196,1));
+    nearby.forEach((m,i)=>{
+      extra.setMatrixAt(i,m);
+      contacts.setMatrixAt(i,spot.setPosition(m.elements[12],.001,m.elements[14]));
+    });
+    scene.add(extra,contacts);
     function setPins(fresh){
       for(const p of pins){
         if(fresh||(!p.down&&p.mesh.visible)){

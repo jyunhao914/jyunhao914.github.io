@@ -1,25 +1,26 @@
+import {pathFoundation} from "./path-foundation.js?v=lantern143";
 import {mountMuseumName} from "./pier-lettering.js?v=light142";
-import {gardenOrchard} from "./garden-orchard.js?v=light142";
+import {gardenOrchard} from "./garden-orchard.js?v=lantern143";
 import {gardenFlock} from "./garden-flock.js?v=light142";
-import {gardenDeer} from "./garden-deer.js?v=field141";
+import {gardenDeer} from "./garden-deer.js?v=lantern143";
 import {gardenInsects} from "./garden-insects.js?v=herds133";
-import {blossomTrees} from "./garden-blossom.js?v=herds133";
+import {blossomTrees} from "./garden-blossom.js?v=lantern143";
 import {openPark,lakeRadius} from "./garden-districts.js?v=herds133";
-import {buildWings} from "./garden-wings.js?v=alive137";
+import {buildWings} from "./garden-wings.js?v=lantern143";
 import {ridgeLife,ridgeShade} from "./ridge-life.js?v=field141";
 import {gardenWildlife} from "./garden-wildlife.js?v=light142";
 import {waterResponse} from "./water-response.js?v=light142";
-import {gardenOcclusion} from "./garden-occlusion.js?v=light142";
-import {buildEnvelope} from "./pavilion-envelope.js?v=field141";
+import {gardenOcclusion} from "./garden-occlusion.js?v=lantern143";
+import {buildEnvelope} from "./pavilion-envelope.js?v=lantern143";
 import {gardenCourts} from "./garden-courts.js?v=grain139";
 import {runningWater} from "./water-features.js?v=light142";
 import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=light142";
-import {buildGrove} from "./grove.js?v=light142";
-import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=light142";
+import {buildGrove} from "./grove.js?v=lantern143";
+import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=lantern143";
 import {buildSculptures} from "./sculpture-garden.js?v=light142";
 import {gardenDoors} from "./entrance-doors.js?v=field141";
-import {parkTrees,parkBirds} from "./park-life.js?v=light142";
-import {plantBanks} from "./forecourt.js?v=light142";
+import {parkTrees,parkBirds} from "./park-life.js?v=lantern143";
+import {plantBanks} from "./forecourt.js?v=lantern143";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
 import {waterMaterial,waterMirror} from "./museum-water.js?v=light142";
@@ -170,6 +171,25 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
           diffuseColor.rgb*=1.-baseWet*(.14+.10*(1.-pore));`);
         s.fragmentShader=s.fragmentShader.replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
           roughnessFactor=clamp(roughnessFactor+.12-.25*pore-.1*baseWet,.42,.99);`);
+      }
+      if(m===pale){
+        // Fine inclusions and a brushed finish across the whole run. Sample
+        // two scales with a different cut per stone, fading at pixel scale.
+        s.fragmentShader=s.fragmentShader.replace("#include <normal_fragment_maps>",`
+          #include <normal_fragment_maps>
+          vec2 fineUv=mat2(.79,.613,-.613,.79)*vMapUv*6.1;
+          float flecks=texture2D(map,fineUv).r;
+          vec2 chip=texture2D(normalMap,fineUv).rg*2.-1.;
+          float inclusion=1.-smoothstep(.07,.5,flecks);
+          vec2 bandUv=vMapUv*vec2(1.9,18.4);
+          vec2 cut=texture2D(normalMap,bandUv).rg*2.-1.;
+          float lip=min(min(cutRun.x,cutRun.z),min(cutRun.y,cutRun.w));
+          float worn=exp(-98.*lip);
+          float spread=.91+.15*flecks-.13*inclusion-.11*worn;
+          diffuseColor.rgb*=spread;
+          normal=normalize(normal+tbn*vec3((.27+.31*inclusion)*chip+.09*cut,0.));
+          roughnessFactor=clamp(roughnessFactor+.14*inclusion+.05*worn,.38,.996);
+        `);
       }
       if(m===ashlar){
         // A finer mineral bed under the main pattern. Reuse the scanned
@@ -366,6 +386,11 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
     block(lampLens,x+.048,.239,z,.003,.071,.092);
     for(let k=0;k<4;k++)block(bronze,x+.053,.207+k*.023,z,.015,.006,.099);
   }
+  const bedding=material({color:0x9b9182,map:limestone,normalMap:limeNormal,
+    normalScale:new T.Vector2(.55,.55),roughness:.91});
+  const underpin=pathFoundation(batch(bedding),pathCenter,pathWidth);
+  // A continuous bed closes the reveals between the entrance apron and soil.
+  for(const side of [-1,1])block(bedding,side*3.57,-.156,1.83,2.852,.122,3.634);
   function flagstone(z0,z1,u0,u1,tone) {
     const data=batch(pale),first=data.p.length/3;
     // Independent quarry cuts retain the same scale and grain direction.
@@ -392,6 +417,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   }
   for(let z=.008,row=0;z<32;row++){
     const depth=[1.34,1.76,1.47,1.56][row%4],split=[.62,.38,.74,.47][row%4];
+    underpin(z,z+depth);
     flagstone(z,z+depth-.004,0,split-.0007,.97+.035*rand());
     flagstone(z,z+depth-.004,split+.0007,1,.97+.035*rand());
     z+=depth;
@@ -540,10 +566,11 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
     g.setIndex(b.idx);g.computeBoundingSphere();
     const mesh=new T.Mesh(g,m);root.add(mesh);
     if([exposed,ashlar,concrete,pale,timber,bronze,fascia,dark].includes(m))mesh.userData.pavilionBatch="grounds";
+    if(m===bedding)mesh.name="arrival-bed";
     if(m===courts.slabs)mesh.name="garden-stepping-stones";
     if(m===courts.boulders)mesh.name="garden-outcrops";
     if(m===courts.river)mesh.name="garden-shingle";
-    if(m===pale || m===courts.slabs)floors.push(mesh);
+    if(m===pale || m===courts.slabs || m===bedding)floors.push(mesh);
   }
   const hitMaterial=new T.MeshBasicMaterial({visible:false,side:T.DoubleSide});materials.push(hitMaterial);
   const hit=new T.Mesh(new T.PlaneGeometry(4.80,3.64),hitMaterial);

@@ -1,16 +1,17 @@
+import {roofLighting,lampGLSL} from "./roof-lantern.js?v=lantern143";
 import {lobbyLightField} from "./lobby-light-field.js?v=alive137";
 import {lowerStairs,buildLowerStairs} from "./lower-stairs.js?v=walk120";
 import {indoorPlan,planter} from "./interior-planting.js?v=alive137";
-import {upperDisplays,installDisplays} from "./upper-displays.js?v=estate119";
+import {upperDisplays,installDisplays} from "./upper-displays.js?v=lantern143";
 import {atriumLight,cutTravertine} from "./atrium-finish.js?v=glide123";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
 import {buildSkylight} from "./lobby-skylight.js?v=pace122";
 import {mountPierLetters} from "./pier-lettering.js?v=light142";
-import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=threshold130";
-import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=owl127";
-import {stairs,buildStairGallery} from "./lobby-stairs.js?v=lighting121";
+import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=lantern143";
+import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=lantern143";
+import {stairs,buildStairGallery} from "./lobby-stairs.js?v=lantern143";
 import {floorContacts} from "./lobby-contact.js?v=glide123";
-import {westWindow} from "./pavilion-envelope.js?v=field141";
+import {westWindow} from "./pavilion-envelope.js?v=lantern143";
 
 // Use the same solid envelope for a walking visitor and a planned route.
 function walkingPlan(w,d,obstacles){
@@ -196,10 +197,16 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   const walk=walkingPlan(w,d,[...walls,directorySlab,...furnitureObstacles]),gardenBays=[];
   // Cut the stair opening out of the west wall's ground contact, too.
   const contacts=walls.filter(o=>!pots.includes(o)).flatMap(o=>{
+    if(o===upperDisplays[3]){
+      // Navigation stops at the seat edge but the floor continues under it.
+      return [-1,1].map(sign=>({x:o.x+sign*.79,z:o.z,width:.18,depth:.46}));
+    }
+    if(o===upperDisplays[2]||o===upperDisplays[4])return {...o,width:o.width-.12,depth:o.depth-.12};
     if(o.depth<=10 || Math.abs(o.x+o.width*.5-doorLeft)>.001)return o;
     return [[o.z+o.depth*.5,lowerStairs.front],[lowerStairs.back,o.z-o.depth*.5]]
       .map(([front,back])=>({...o,z:(front+back)/2,depth:front-back}));
   });
+  const upperLight=roofLighting(texture);
   const clearanceMap=floorContacts(T,w,d,wallNorth,stairs,contacts);
   textures.push(clearanceMap.texture);
   const openingLeft=-w+.81,openingRight=w-.82,northSill=3.19,northHead=5.97;
@@ -249,8 +256,9 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         }}`).join("\n");
       shader.vertexShader="varying vec3 lobbyPoint;\n"+shader.vertexShader.replace("#include <worldpos_vertex>",
         "#include <worldpos_vertex>\nlobbyPoint=(modelMatrix*vec4(transformed,1.)).xyz;");
-      shader.fragmentShader=gardenUniformGLSL+"varying vec3 lobbyPoint;uniform sampler2D treeShadow;\n"+pierOcclusion+"\n"+skylightSun+"\n"+shader.fragmentShader;
+      shader.fragmentShader=gardenUniformGLSL+(mat===stone?lampGLSL:"")+"varying vec3 lobbyPoint;uniform sampler2D treeShadow;\n"+pierOcclusion+"\n"+skylightSun+"\n"+shader.fragmentShader;
       field.solar(shader);
+      const upperBounce=mat===stone?upperLight(shader):"";
       if(patch)shell.install(shader,patch);
       if(mat.map===vein){
         cutTravertine(shader,stoneNormal,stoneMap);
@@ -449,7 +457,8 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
           float footing=.77+.23*smoothstep(0.,.8,texture2D(wallClearance,(clearanceUv.xy+vec2(p.x,-p.z))*clearanceUv.zw).r);
           reflectedLight.directDiffuse*=2.30*footing;
           reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.06,.89,.68)*(.068+.36*luminous)*footing;
-        }`:""}
+        }
+        ${upperBounce}`:""}
         float leftStrip=1.-smoothstep(.10,.69,abs(p.z+4.48));
         float westStrip=1.-smoothstep(.10,.62,abs(p.x+${(w-.064).toFixed(3)}));
         float vertical=smoothstep(2.93,3.08,p.y)*(1.-smoothstep(3.12,4.23,p.y));
@@ -856,10 +865,10 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   reveal(firstTurn,doorLeft,doorRight,nearHead,"lobby-vestibule-first-reveal");
   reveal(secondTurn,doorLeft,farRight,farHead,"lobby-vestibule-second-reveal");
   const upperWall=buildStairGallery(T,root,corridor,{box:box.bind(null,world),standard,stone,floorName,plasterMap,plasterNormal,
-    stoneMap,stoneNormal,jambFinish,lightLens,darkVeneer,bronze,material,textures});
+    stoneMap,stoneNormal,jambFinish,lightLens,darkVeneer,bronze,material,textures,period});
 
-  installDisplays(T,root,{box:box.bind(null,world),standard,stoneMap,stoneNormal,walnut,bronze,metal,warmCut,
-    recess,texture,rise:stairs.rise});
+  const sculptures=installDisplays(T,root,{box:box.bind(null,world),standard,stoneMap,stoneNormal,walnut,bronze,metal,warmCut,
+    recess,texture,rise:stairs.rise,period,textures});
   function ceilingBay(left,right,front,back,height,trackX){
     const length=front-back,mid=(front+back)/2,halfSlot=.067;
     for(const [a,b] of [[left,trackX-halfSlot],[trackX+halfSlot,right]])
@@ -1168,7 +1177,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     bounce.intensity=.46*sample.ambientPower;
   }
   root.updateMatrixWorld(true);
-  return {field,partitions,frontOpening,stereo,corridorDoor,signHits,mountDirectory,highlightSign,setDaylight,reflectionFloor,floorMaterial:stone,panorama,garden,constrainLobbyStep:walk.constrainLobbyStep,lobbyRoute:walk.lobbyRoute,dispose(){
+  return {field,partitions,frontOpening,stereo,sculptures,corridorDoor,signHits,mountDirectory,highlightSign,setDaylight,reflectionFloor,floorMaterial:stone,panorama,garden,constrainLobbyStep:walk.constrainLobbyStep,lobbyRoute:walk.lobbyRoute,dispose(){
     disposed=true;field.dispose();clearDirectory();root.removeFromParent();
     root.traverse(node=>node.geometry?.dispose());
     materials.forEach(mat=>mat.dispose());textures.forEach(tex=>tex.dispose());

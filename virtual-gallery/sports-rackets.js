@@ -34,9 +34,26 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen){
     g.addColorStop(0,"#000a");g.addColorStop(.38,"#0006");g.addColorStop(1,"#0000");
     c.fillStyle=g;c.fillRect(0,0,64,64);
   });
-  const shadowMaterial=new T.MeshBasicMaterial({map:shade,transparent:true,depthWrite:false});
-  const dark=mat(0x192333),navy=mat(0x193d57),metal=mat(0x495260,.4,.49),white=mat(0xfffae1);
-  const accent=mat(table?0xf15547:shuttle?0x66c4bf:0xffc269),strip=light(0xffedc7),wood=mat(0x965432);
+  const shadowMaterial=new T.MeshBasicMaterial({map:shade,transparent:true,opacity:.34,depthWrite:false});
+  // Stitched vinyl panels, stretched over foam bolsters. Fine grain is
+  // milled into the fabric rather than being repeated in screen space.
+  let seed=375;
+  const random=()=>(seed=Math.imul(seed,16807)>>>0)/4294967296;
+  const bolster=texture(128,192,(c,w,h)=>{
+    const g=c.createLinearGradient(0,0,w,0);
+    for(const [x,color] of [[0,"#5d6969"],[.031,"#fffafa"],[.17,"#e9e6e3"],[.94,"#d0d5d8"],[1,"#778185"]])g.addColorStop(x,color);
+    c.fillStyle=g;c.fillRect(0,0,w,h);
+    c.fillStyle="#05203820";
+    for(let i=0;i<15800;i++)c.fillRect(w*random(),h*random(),1,.8);
+    c.strokeStyle="#fff8e3bb";c.setLineDash([2,2]);c.strokeRect(3,3,w-6,h-6);
+  });
+  const dark=mat(0x1e252a),navy=mat(0x213337),metal=mat(0x738284,.4,.33),white=mat(0xfffae1);
+  const padding=mat(table?0x355477:shuttle?0x285552:0x315465,.8,0,bolster);
+  const hardware=mat(0x3a4749,.45,.3);
+  const leather=mat(0x436163,.5,0,bolster);
+  const ash=mat(0x9f7454);
+  hardware.name=leather.name=ash.name="court-solid";
+  const accent=mat(table?0xf15547:shuttle?0x66c4bf:0xffc269),strip=light(0xffedc7),wood=mat(0x9e7150);
   const surface=texture(384,768,(c,w,h)=>{
     const g=c.createRadialGradient(w*.46,h*.44,16,w*.5,h*.5,h*.59);
     g.addColorStop(0,"#ffffff");g.addColorStop(1,"#b9c4c5");
@@ -66,7 +83,14 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen){
     }
   });
   grain.wrapS=grain.wrapT=T.RepeatWrapping;grain.repeat.set(6,6);
-  const boards=mat(0xffffff,.46,0,grain),span=8*unit,depth=L+3.9*unit,top=9.3*unit;
+
+  wood.map=texture(128,512,(c,w,h)=>{
+    c.fillStyle="#efd6c6";c.fillRect(0,0,w,h);
+    for(let k=0;k<1150;k++){
+      c.fillStyle=k%2?"#ffffff50":"#51341322";c.fillRect(w*random(),(h+180)*random()-180,.8,180*random());
+    }
+  });
+  const boards=mat(0xffffff,.335,0,grain),span=8*unit,depth=L+3.9*unit,top=9.3*unit;
   box(boards,0,floor-.066,0,span*2.6,.132,depth*2.2);
   box(wall,0,top*.5,-depth,2*span,top-2*floor,.14*unit);
   box(dark,0,top,0,2*span,.14*unit,2*depth);
@@ -84,22 +108,71 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen){
       c.lineTo(w,h);c.fillStyle=["#406366","#2e5158","#23434b","#172e39"][i];c.fill();
     }
   });
-  mesh(new T.PlaneGeometry(12*unit,3.75*unit),new T.MeshBasicMaterial({map:mural}),0,3.44*unit,-depth+.085*unit);
+  mesh(new T.PlaneGeometry(12*unit,3.75*unit),mat(0xfffbf5,.75,0,mural),0,3.44*unit,-depth+.085*unit);
   for(const side of [-1,1]){
     box(navy,side*span,top*.5,0,.15*unit,top-2*floor,2*depth);
-    for(let i=0;i<31;i++)box(wood,side*(span-.12*unit),4.12*unit,-depth+i*depth/15,.15*unit,5.86*unit,.14*unit);
+    const baseHeight=1.42*unit-floor;
+    for(let i=0;i<19;i++){
+      const dz=depth*2/19;
+      box(padding,side*(span-.172*unit),floor+baseHeight/2,-depth+dz*(i+.5),.163*unit,baseHeight,dz-.011*unit);
+    }
+    box(dark,side*(span-.25*unit),floor+.043*unit,0,.09*unit,.086*unit,2*depth);
+    box(wood,side*(span-.15*unit),1.462*unit,0,.211*unit,.086*unit,2*depth);
+    for(let i=0;i<31;i++)box(wood,side*(span-.12*unit),4.33*unit,-depth+i*depth/15,.15*unit,5.59*unit,.24*unit);
     for(let i=0;i<11;i++)box(wood,side*(6.1+.17*i)*unit,3.7*unit,-depth+.1*unit,.11*unit,5.8*unit,.13*unit);
-    box(strip,side*(span-.19*unit),1.52*unit,0,.04*unit,.034*unit,2*depth);
+    box(strip,side*(span-.196*unit),1.526*unit,0,.04*unit,.022*unit,2*depth);
     for(let i=0;i<7;i++){
       const z=(i-3)*2.86*unit;
       if(side===1)box(dark,0,top-.32*unit,z,2*span,.44*unit,.21*unit);
       box(strip,side*3.62*unit,top-.59*unit,z,4.23*unit,.08*unit,.17*unit);
     }
   }
-  for(let i=-7;i<=7;i++)box(navy,i*1.038*unit,(floor+1.44*unit)/2,-depth+.21*unit,
+  for(let i=-7;i<=7;i++)box(padding,i*1.038*unit,(floor+1.44*unit)/2,-depth+.21*unit,
     1.015*unit,1.44*unit-floor,.23*unit);
   box(strip,0,1.455*unit,-depth+.33*unit,15.56*unit,.029*unit,.04*unit);
 
+  box(dark,0,floor+.043*unit,-depth+.306*unit,2*span,.086*unit,.09*unit);
+  // Leave the marked run-off clear. Place the seats, drinks and towels
+  // against the side wall beyond the sidelines, including in doubles play.
+  const cloth=mat(0xe4d7bc,.88,0,bolster);
+  for(const side of [-1,1]){
+    const x=side*(span-(table?.41:.86)),z=table?-1.44:-4.6;
+    const length=table?1.19:3.18,d=table?.34:.46;
+    for(const sign of [-1,1]){
+      box(hardware,x,floor+.201,z+sign*length*.366,d*.84,.405,.06);
+      box(hardware,x,floor+.014,z+sign*length*.366,d*.98,.028,.107);
+      box(ash,x+sign*d*.25,floor+.429,z,.474*d,.057,length);
+    }
+    box(hardware,x,floor+.31,z,.06,.086,length*.79);
+    if(side===-1){
+      box(cloth,x,floor+.47,z-.19,d+.035,.028,.255);
+      box(cloth,x-side*(d*.5+.009),floor+.393,z-.19,.023,.173,.255);
+    }
+    disk(metal,x,floor+.568,z-side*.24,.038,.041,.22);
+    disk(dark,x,floor+.688,z-side*.24,.03,.032,.021);
+    const contact=shadow(1);
+    contact.position.set(x,floor+.003,z);contact.scale.set(1.5*d,length*1.23,1);
+  }
+  if(!table){
+    // Courtside umpire stand with two ladder rails, individual
+    // rungs, armrests and a removable padded seat.
+    const x=-4.56,z=0;
+    for(const s of [-1,1]){
+      for(const end of [-1,1]){
+        box(hardware,x+s*.32,floor+.765,end*.33,.052,1.53,.052);
+        box(dark,x+s*.32,floor+.047,end*.33,.076,.094,.076);
+      }
+      box(hardware,x+s*.32,floor+.174,z,.048,.048,.65);
+      box(hardware,x+s*.32,floor+1.48,z,.06,.085,.71);
+      box(hardware,x-.22,floor+1.76,s*.262,.042,.56,.042);
+      box(hardware,x,floor+1.805,s*.262,.47,.039,.039);
+      box(hardware,x+.21,floor+1.668,s*.262,.038,.26,.038);
+    }
+    for(let i=1;i<=5;i++)box(ash,x,floor+.254*i,z+.33,.58,.042,.107);
+    box(leather,x,floor+1.58,z,.541,.113,.55);
+    box(leather,x-.243,floor+1.859,z,.082,.488,.56);
+    const contact=shadow(1.35);contact.position.set(x,floor+.003,0);
+  }
   const floorShade=shadow(1);
   floorShade.position.y=floor+.001;floorShade.scale.set(3.26*W,2.74*L,1);
   if(table){
@@ -109,7 +182,9 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen){
       box(white,0,-.025,L*s,2*W,.012,.003);
       box(metal,s*.59,-.51,0,.034,.034,2.15);
       for(const e of [-1,1]){
-        box(dark,s*.59,-.405,e*1.07,.049,.71,.048);
+        box(hardware,s*.59,-.405,e*1.07,.049,.71,.048);
+        disk(dark,s*.59,-.744,e*1.07,.046,.046,.032);
+        box(hardware,s*.74,-.074,e*.315,.022,.067,.432);
         box(accent,s*.59,-.64,e*1.07,.051,.035,.05);
       }
     }
@@ -136,11 +211,32 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen){
     box(metal,s*(post+W)*.5,-.012,0,post-W+.096*unit,.062*unit,.12*unit);
   }
   const netBottom=shuttle?.78:.014*unit;
+  if(!table){
+    for(const side of [-1,1]){
+      const x=side*post;
+      box(hardware,x+side*.168,.053,0,.435,.104,.286);
+      box(dark,x+side*.168,.118,0,.388,.029,.247);
+      box(metal,x+side*.168,.153,0,.104,.046,.097);
+      disk(hardware,x,net*.214,0,.067,.072,.446*net);
+      const foot=shadow(.79);foot.position.set(x+side*.154,.005,0);
+    }
+  }
   const grid=texture(64,64,c=>{c.fillStyle="#061624";c.fillRect(0,0,64,6);c.fillRect(0,0,6,64);});
   grid.wrapS=grid.wrapT=T.RepeatWrapping;grid.repeat.set(80,80*(net-netBottom)/(2*post));
-  const netMat=new T.MeshBasicMaterial({map:grid,transparent:true,opacity:.72,side:T.DoubleSide,depthWrite:false});
-  mesh(new T.PlaneGeometry(2*post,net-netBottom),netMat,0,(net+netBottom)*.5,0);
-  box(lines,0,net,0,2*post,.038*unit,.022*unit);
+  const netMat=new T.MeshBasicMaterial({map:grid,transparent:true,opacity:.79,side:T.DoubleSide,depthWrite:false});
+  // The centre is the collision height used below. Raise the bindings at
+  // the posts, keeping the net clear of the table and the floor.
+  const sag=table?.002:shuttle?.022:.042;
+  function lace(g,bottom){
+    const p=g.attributes.position;
+    for(let i=0;i<p.count;i++)p.setY(i,p.getY(i)+sag*(p.getX(i)/post)**2*(bottom?Number(p.getY(i)>0):1));
+    g.computeVertexNormals();
+    return g;
+  }
+  mesh(lace(new T.PlaneGeometry(2*post,net-netBottom,32),true),netMat,0,(net+netBottom)*.5,0);
+  const tape=mat(0xfff7e2);
+  tape.name="court-solid";
+  mesh(lace(new T.BoxGeometry(2*post,.038*unit,.022*unit,32),false),tape,0,net,0);
   box(dark,0,netBottom,0,2*post,.013*unit,.011*unit);
   for(const [m,matrices] of blocks){
     const instances=new T.InstancedMesh(cube,m,matrices.length);

@@ -1,5 +1,5 @@
 import {glasshousePlants} from "./garden-tropics.js?v=alive137";
-import {flowerBed} from "./garden-blossom.js?v=herds133";
+import {flowerBed} from "./garden-blossom.js?v=lantern143";
 import {gardenShader} from "./garden-lighting.js?v=garden84";
 
 // Both buildings use the same joinery, limestone and lighting as the museum.

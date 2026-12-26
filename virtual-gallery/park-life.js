@@ -1,4 +1,4 @@
-import {treeBuilder} from "./grove.js?v=light142";
+import {treeBuilder} from "./grove.js?v=lantern143";
 import {ground} from "./perimeter-garden.js?v=light142";
 
 // Extend selected living branches of the three specimen trees. Attach the
@@ -45,7 +45,7 @@ function crownEdges(T,front,trees){
           blades.n.push(n.x+.21*w*across.x,n.y+section*.16,n.z+.21*w*across.z);
           blades.rgb.push(.203*tint*l,.31*tint*l,.102*tint*l);
           blades.bend.push(flex+(1-flex)*t+u*.064);
-          blades.uv.push(.05,0);
+          blades.uv.push((.5+.48*w*section)/3,.506+.488*u);
         }
       }
       for(const j of [0,1,2,0,2,3,1,4,2,4,5,2,2,5,3,5,6,3,4,7,5,5,7,6])

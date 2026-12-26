@@ -40,6 +40,9 @@ def mesh_for(node,record):
     normal=record.array(node,'normal')
     if normal is not None:
         mesh.polygons.foreach_set('use_smooth',np.ones(len(f),dtype=np.bool_))
+        if node['name'].endswith(('upper-bronze-fold','upper-celadon')):
+            # Retain welded shading across the open UV seam.
+            mesh.normals_split_custom_set_from_vertices(normal.tolist())
     return mesh
 
 def surface(a,record,has_color):
@@ -123,6 +126,9 @@ def surface(a,record,has_color):
     if src:
         pigment=multiply(-344,src)
         link(pigment,bs.inputs['Base Color'])
+        if a['name']=='upper-label':
+            link(pigment,bs.inputs['Emission Color'])
+            bs.inputs['Emission Strength'].default_value=.26
         if foliage:
             # Represent the wrap light of thin backlit leaflets.
             link(pigment,bs.inputs['Emission Color'])
@@ -165,9 +171,14 @@ def build(folder,title,scene):
             obj.visible_glossy=False
         obj.location=location
         obj.rotation_euler=Vector(direction).to_track_quat('-Z','Y').to_euler()
+        return data
     light('午後陽光','SUN',3.8 if scene==initial else 1.1,(0,0,16),(-.55,.72,-1),.08,(1,.91,.75))
     if scene==initial:
         light('大廳天光','AREA',690,(0,.6,3.56),(0,0,-1),5,(1,.86,.69))
+        for x,w in ((-7.22,2.22),(.44,6.74),(6.47,1.02)):
+            pane=light('二樓柔光天窗','AREA',w*74,(x,38.55,7.04),(0,0,-1),w,(1,.97,.91))
+            pane.shape='RECTANGLE'
+            pane.size_y=4.14
     else:
         for d in (-4,0,4):
             light('展廳漫射光','AREA',152,(0,d,3.4),(0,0,-1),3.6,(1,.84,.68))
@@ -177,6 +188,9 @@ def build(folder,title,scene):
     meshes={}
     for n in record.nodes:
         if not n['instances']:continue
+        # Cycles already shades the floor under each plant. The anonymous
+        # four-vertex browser shadow plane has no opacity map in the survey.
+        if n['name'].endswith('indoor-garden') and len(record.array(n,'pos'))==4:continue
         key=(n['mesh'],n['mat'])
         name=n['name'].split('/')[-1] or record.material(n)['name'] or '結構'
         if key not in meshes:
@@ -214,6 +228,9 @@ def build(folder,title,scene):
         scene.camera=camera('綠廊與前庭',vista,44)
         camera('入口前庭',up@Matrix.Translation((0,1.6,14)),55)
         camera('大廳入口',up@Matrix.Translation((0,1.6,3)),61)
+        eye=up.to_3x3()@Vector((2.8,5.24,-35))
+        axis=up.to_3x3()@Vector((-1.18,5.4,-38))-eye
+        camera('二樓光廊',Matrix.Translation(eye)@axis.to_track_quat('-Z','Y').to_matrix().to_4x4(),65)
     elif folder=='calligraphy':
         # Track in Blender's Z-up world, after converting both endpoints.
         eye=up.to_3x3()@Vector((-1.8,1.64,3.8))

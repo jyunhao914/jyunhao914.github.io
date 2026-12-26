@@ -1,4 +1,4 @@
-import {liveExhibitions} from "./storage.js?v=owl127";
+import {liveExhibitions} from "./storage.js?v=lantern143";
 
 const date=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Taipei"});
 

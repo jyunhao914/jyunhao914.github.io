@@ -1,17 +1,17 @@
-import {wallTransfer} from "./wall-transfer.js?v=owl127";
+import {wallTransfer} from "./wall-transfer.js?v=lantern143";
 import {resized,sizeChanges} from "./display-fit.js?v=stairs115";
 import {cinemaId,addFilm,importFilm,filmLimitMB} from "./cinema-program.js?v=stairs115";
-import {arrangeWall} from "./arrange-wall.js?v=owl127";
+import {arrangeWall} from "./arrange-wall.js?v=lantern143";
 import {access,publishedMatcher} from "./cloud.js?v=studio112";
-import {lobbyId,wallByName,wallCaption} from "../lobby-walls.js?v=owl127";
-import {lobbyIssues} from "./lobby-placement.js?v=owl127";
+import {lobbyId,wallByName,wallCaption} from "../lobby-walls.js?v=lantern143";
+import {lobbyIssues} from "./lobby-placement.js?v=lantern143";
 import {detailButton} from "./mount-detail.js?v=stairs115";
-import {watchDisplay} from "./display-status.js?v=owl127";
-import {copyDraft,mergeDraft,resolveDraftConflicts} from "./draft-merge.js?v=owl127";
-import {samePublication,hasExhibitionContent} from "./publication.js?v=owl127";
+import {watchDisplay} from "./display-status.js?v=lantern143";
+import {copyDraft,mergeDraft,resolveDraftConflicts} from "./draft-merge.js?v=lantern143";
+import {samePublication,hasExhibitionContent} from "./publication.js?v=lantern143";
 import {showRoster} from "./show-roster.js?v=stairs115";
 import {resolveMount} from "./auto-mount.js?v=stairs115";
-import { exhibitionCheck } from "./exhibition-check.js?v=owl127";
+import { exhibitionCheck } from "./exhibition-check.js?v=lantern143";
 import { mountEditor, mountShortcut, paintWallMount } from "./mount-editor.js?v=stairs115";
 import { mountTemplates } from "./mount-templates.js?v=stairs115";
 import {editCopy,collect,ready,attributes,discipline,disciplines} from "./collection.js?v=touch100";
@@ -19,9 +19,9 @@ import * as wallTools from "./wall-tools.js?v=stairs115";
 import {roomSize} from "../room-size.js?v=touch100";
 import { artworkList, artworkDetail, bindPreviewSource } from "./art-preview.js?v=studio112";
 import { bindInventory, inventoryMarkup } from "./desk-inventory.js?v=studio112";
-import { addToExhibition, moveToRoom, roomChoices, defaultRoom } from "./inventory-placement.js?v=owl127";
-import { state, post, versions, exhibition, latestDraft, acceptVersion, resolveMedia, cachedMedia } from "./storage.js?v=owl127";
-import { publicationController } from "./publication-controller.js?v=owl127";
+import { addToExhibition, moveToRoom, roomChoices, defaultRoom } from "./inventory-placement.js?v=lantern143";
+import { state, post, versions, exhibition, latestDraft, acceptVersion, resolveMedia, cachedMedia } from "./storage.js?v=lantern143";
+import { publicationController } from "./publication-controller.js?v=lantern143";
 const $ = (s) => document.querySelector(s),
   app = $("#app"),
   status = $("#status"), saveState=$("#save-state");
@@ -1549,7 +1549,7 @@ function layout(keepScene=false) {
       if(mode==="3D"){
         surface.innerHTML='<div id="stage"><span class="stage-loading">正在開啟大廳…</span></div>';
         const t=token;
-        import("./lobby-editor.js?v=light142").then(({gallery})=>{
+        import("./lobby-editor.js?v=lantern143").then(({gallery})=>{
           if(t===token)viewer=gallery($("#stage"),[],null,null,null,{room:lobbyWall});
         }).catch(e=>{if(t===token){error(e);mode="2D";render();}});
       }else{
@@ -1622,7 +1622,7 @@ function layout(keepScene=false) {
         showDeskRulers();
       };
       let t = token;
-      import(isLobby?"./lobby-editor.js?v=light142":"../gallery.js?v=light142")
+      import(isLobby?"./lobby-editor.js?v=lantern143":"../gallery.js?v=light142")
         .then(({ gallery }) => {
           if (t !== token) return;
           viewer = gallery(

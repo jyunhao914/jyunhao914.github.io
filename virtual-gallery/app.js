@@ -1,10 +1,10 @@
 import {isGardenView} from "./garden-stops.js?v=herds133";
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
 import {experience} from "./experience.js?v=ridge132";
-import {lobbyId} from "./lobby-walls.js?v=owl127";
+import {lobbyId} from "./lobby-walls.js?v=lantern143";
 import {relatedSections,wing} from "./sections.js?v=studio85";
 import {lobbyMusic} from "./lobby-music.js?v=threshold130";
-import {lobbyPage} from "./lobby-page.js?v=light142";
+import {lobbyPage} from "./lobby-page.js?v=lantern143";
 import {visitorGuide} from "./visitor-controls.js?v=light138";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=walk120";
 

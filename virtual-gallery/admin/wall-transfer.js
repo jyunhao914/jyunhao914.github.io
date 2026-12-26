@@ -1,4 +1,4 @@
-import {lobbyWalls} from "../lobby-walls.js?v=owl127";
+import {lobbyWalls} from "../lobby-walls.js?v=lantern143";
 import {members, bounds, envelope} from "./wall-tools.js?v=stairs115";
 import {shrinkToFit} from "./display-fit.js?v=stairs115";
 

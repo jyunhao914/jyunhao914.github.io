@@ -1,3 +1,5 @@
+import {lights,lampGLSL} from "./roof-lantern.js?v=lantern143";
+import {gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
 // Lobby and gallery use one continuous plan. Negative Z leads upstairs.
 export const stairs=Object.freeze({
   centre:2.84,left:1.64,right:4.04,foyerLeft:-.60,foyerRight:5.70,lowerWall:-25.74,
@@ -85,7 +87,7 @@ export const washGLSL=`
 // attachment heights use the same model as the collision and hanging plans.
 export function buildStairGallery(T,root,corridor,{
   box,standard,stone,floorName,plasterMap,plasterNormal,stoneMap,stoneNormal,
-  jambFinish,lightLens,darkVeneer,bronze,material,textures
+  jambFinish,lightLens,darkVeneer,bronze,material,textures,period
 }){
   const {centre,left,right,start,top,lowerWall,foyerLeft,foyerRight,
     rise,upperLeft,upperRight,upperBack,upperHead,count,tread,landing}=stairs;
@@ -106,7 +108,8 @@ export function buildStairGallery(T,root,corridor,{
       if(finish.map)mineralFinish(shader,finish===plaster?"plaster":finish===treadStone?"treads":"limestone","bayPos");
       shader.vertexShader="varying vec3 bayPos;\n"+shader.vertexShader.replace("#include <begin_vertex>",
         "#include <begin_vertex>\nbayPos=(modelMatrix*vec4(position,1.)).xyz;");
-      shader.fragmentShader=washGLSL+"varying vec3 bayPos;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",`
+      Object.assign(shader.uniforms,period.uniforms);
+      shader.fragmentShader=gardenUniformGLSL+lampGLSL+washGLSL+"varying vec3 bayPos;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",`
         #include <lights_fragment_end>
         vec3 bp=bayPos;
         vec3 N=inverseTransformDirection(normal,viewMatrix);
@@ -121,10 +124,9 @@ export function buildStairGallery(T,root,corridor,{
           sheen+=.69*exp(-17.*abs(ray.z+.43))*smoothstep(.05,.72,ray.y);
           reflectedLight.indirectSpecular+=vec3(1.,.72,.45)*(f*sheen+.095*exp(-25.*abs(ray.y-.23)));
         ` : finish===diffuser ? `
-          vec2 q=abs(bp.xz-vec2(${upperX},${upperZ}));
-          float width=.562-abs(mod(q.x,1.124)-.562);
-          float mask=smoothstep(.0,.17,min(width,2.07-q.y));
-          totalEmissiveRadiance*=.53+.52*mask+.12*cos(q.y*3.8);
+          totalEmissiveRadiance=silkLight(bp,normalize(bp-cameraPosition));
+          reflectedLight.directDiffuse*=.0;
+          reflectedLight.indirectDiffuse*=.08;
         ` : `
         float lit=.32,ao=1.;
         vec3 warmth=vec3(1.,.896,.766);
@@ -169,7 +171,16 @@ export function buildStairGallery(T,root,corridor,{
             lit=.25+.72*exp(-abs(gap)*4.1);
             ao=(.48+.52*smoothstep(.0,.61,min(edge.x,edge.y)))*(.54+.46*smoothstep(.0,.16,head));
           }
-          warmth=mix(vec3(.93,.96,1.),vec3(1.,.903,.749),clamp(.12+.68*wash,0.,.85));
+          // The screen on either side shields the outer aisle from
+          // the central lantern. Preserve the track lighting at dusk.
+          vec3 ceilingFill=lanternSky();
+          float slot=abs(bp.x - (bp.x< -4.72?-7.22:bp.x>4.96?6.47:.44));
+          float reach=(bp.x< -4.72||bp.x>4.96)?.48:1.;
+          float cone=reach/(1.+.12*slot*slot+.19*max(.0,q.y-2.07));
+          reflectedLight.directDiffuse*=.036;
+          reflectedLight.indirectDiffuse*=.24;
+          reflectedLight.indirectDiffuse+=diffuseColor.rgb*ceilingFill*(.15+.64*cone)*raft;
+          warmth=mix(ceilingFill*.72+.13,lanternWash()*1.3,clamp(.14+.73*wash+.28*gardenNight,0.,1.));
         }else if(bp.z<=${lowerWall-.001}){
           float run1=clamp((${start}-bp.z)/${run},0.,1.);
           float run2=clamp((${mid-landing}-bp.z)/${run},0.,1.);
@@ -345,8 +356,9 @@ export function buildStairGallery(T,root,corridor,{
     box(trim,.014,.012,4.26,upperX+side*3.43,roof-.174,upperZ);
   }
   // Smaller diffuse rooflights beneath the outer two glazed bays.
-  for(const x of [-7.22,6.47]){
-    const width=x<0 ? 2.22:1.02;
+  for(const {x,width,cols} of lights){
+    if(cols===6)continue;
+    if(cols===2)box(trim,.015,.021,4.14,x,roof-.14,upperZ);
     box(bronze,width+.13,.096,4.27,x,roof-.065,upperZ);
     box(diffuser,width,.021,4.14,x,roof-.123,upperZ);
     for(let j=-1;j<=1;j++)box(trim,width,.015,.026,x,roof-.14,upperZ+j*1.035);

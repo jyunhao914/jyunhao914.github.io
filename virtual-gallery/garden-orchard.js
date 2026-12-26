@@ -1,4 +1,4 @@
-import {treeSway} from "./garden-occlusion.js?v=light142";
+import {treeSway} from "./garden-occlusion.js?v=lantern143";
 import {orchardHarvest} from "./orchard-harvest.js?v=pick134";
 // Each planting is one indexed mesh. Local +Z faces the promenade on
 // both sides, so signs and crops can share the same dimensions in metres.

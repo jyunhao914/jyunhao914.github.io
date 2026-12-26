@@ -1,6 +1,6 @@
 import {districtPath,district} from "./garden-districts.js?v=herds133";
 import {herd,ridge} from "./ridge-habitat.js?v=light138";
-import {shrubSway} from "./garden-occlusion.js?v=light142";
+import {shrubSway} from "./garden-occlusion.js?v=lantern143";
 import {stream} from "./perimeter-garden.js?v=light142";
 
 // Nine linear-intensity masks for the finest details on the stems. Each is
