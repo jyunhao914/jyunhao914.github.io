@@ -15,9 +15,65 @@ up=Matrix.Rotation(math.pi/2,4,'X')
 def world(a):
     return up @ Matrix(np.asarray(a).reshape(4,4).T.tolist())
 
+def granite_mesh(mesh,p,turn):
+    """Convert the batched, axis-aligned floor boxes to editable cut stones.
+    The same stagger, transition at the corridor and six scans as atrium-stone.js.
+    Preserve the supporting slab at the bed of a 3 mm filled joint.
+    """
+    verts,faces,tex=[],[],[]
+    door,left=turn
+    def quad(points,uv):
+        n=len(verts)
+        verts.extend(points)
+        tex.extend(uv)
+        faces.append((n,n+1,n+2,n+3))
+    def tile(u0,u1,v0,v1,h,rot):
+        # Clip the first and last courses at the real wall or passage.
+        for j in range(math.floor(v0/1.05),math.ceil(v1/1.05)):
+            t=j*1.05
+            c,d=max(v0,t+.0015),min(v1,t+1.05-.0015)
+            shift=(j%2)*.5
+            for i in range(math.floor(u0/1.85+shift),math.ceil(u1/1.85+shift)):
+                x=(i-shift)*1.85
+                a,b=max(u0,x+.0015),min(u1,x+1.85-.0015)
+                if b<=a or d<=c:continue
+                seed=(i*31+j*57+i*j*13)%251
+                scan=math.floor(((seed+17)*(seed+71)%251)*6/251)
+                offset=((seed+37)*(seed+3)%251)/251
+                corners=[(a,c),(a,d),(b,d),(b,c)]
+                if rot:corners.reverse()
+                def slab_face(y):
+                    return [(v+left,y,u+door) if rot else (u,y,v) for u,v in corners]
+                uv=[(.018+.65*offset+(u-x)*.306/1.85,(scan+.5)/6-.0755+(v-t)*.151/1.05) for u,v in corners]
+                top=slab_face(h)
+                lower=slab_face(h-.0016)
+                quad(top,uv)
+                for k in range(4):
+                    l=(k+1)%4
+                    quad([top[l],top[k],lower[k],lower[l]],[uv[l],uv[k],uv[k],uv[l]])
+    for box in p.reshape(-1,24,3):
+        x0,y0,z0=map(float,box.min(axis=0))
+        x1,y,z1=map(float,box.max(axis=0))
+        if z1>door:tile(x0,x1,max(door,z0),z1,y,False)
+        if z0<door:tile(z0-door,min(z1,door)-door,x0-left,x1-left,y,True)
+        top=[(x0,y-.0016,z0),(x0,y-.0016,z1),(x1,y-.0016,z1),(x1,y-.0016,z0)]
+        bottom=[(x,y0,z) for x,_,z in top]
+        uv=[(.1,.03),(.1,.128),(.4,.128),(.4,.03)]
+        quad(top,uv)
+        quad(bottom[::-1],uv)
+        for k in range(4):
+            quad([top[k-1],bottom[k-1],bottom[k],top[k]],uv)
+    mesh.from_pydata(verts,[],faces)
+    layer=mesh.uv_layers.new(name="UVMap",do_init=False)
+    layer.uv.foreach_set("vector",np.asarray(tex,dtype=np.float32).ravel())
+    mesh.update()
+    return mesh
+
 def mesh_for(node,record):
     mesh=bpy.data.meshes.new(node['name'].split('/')[-1] or '結構')
     p=record.array(node,'pos')
+    if 'courseTurn' in record.material(node):
+        return granite_mesh(mesh,p,record.material(node)['courseTurn'])
     f=record.faces(node)
     assert f.min()>=0 and f.max()<len(p)
     mesh.vertices.add(len(p))
@@ -54,6 +110,7 @@ def surface(a,record,has_color):
     rgba=[*a['color'],1]
     # Distant hill colours came from a procedural shader in the visitor app.
     if a['name']=='woodland-foothills':rgba=[.12,.175,.14,1.]
+    if 'courseTurn' in a:rgba=[.264,.278,.286,1.]
     mat.diffuse_color=rgba
     bs.inputs['Base Color'].default_value=rgba
     bs.inputs['Roughness'].default_value=a.get('rough',.74)
@@ -75,7 +132,7 @@ def surface(a,record,has_color):
     # These are single planes. Mix the clear path with a Fresnel reflection
     # so the air behind each one does not behave like a solid glass block.
     if (a['name'] in ('calligraphy-window-glass','ink-garden-glazing','frame-glazing',
-                       'museum-reflective-glazing','museum-lifted-glass-gallery')
+                       'museum-reflective-glazing','museum-lifted-glass-gallery','lobby-skylight-laminated-panes')
             or (a['name']=='lobby-corridor-door' and 'rough' not in a and a['alpha']==1)):
         bs.inputs['Base Color'].default_value=(.9,.94,.91,1)
         bs.inputs['Alpha'].default_value=1
@@ -84,7 +141,15 @@ def surface(a,record,has_color):
         glass=new('ShaderNodeBsdfTransparent',-360,425)
         glass.inputs[0].default_value=(.955,.985,.976,1.)
         fresnel=new('ShaderNodeFresnel',-360,660)
-        fresnel.inputs['IOR'].default_value=1.52
+        # Air on both sides of this thin sheet. Cycles inverts eta for
+        # back faces, which otherwise makes the roof mirror the whole room.
+        geom=new('ShaderNodeNewGeometry',-965,760)
+        ior=new('ShaderNodeMath',-648,760)
+        ior.operation='MULTIPLY_ADD'
+        link(geom.outputs['Backfacing'],ior.inputs[0])
+        ior.inputs[1].default_value=1./1.52-1.52
+        ior.inputs[2].default_value=1.52
+        link(ior.outputs[0],fresnel.inputs['IOR'])
         blend=new('ShaderNodeMixShader',280,420)
         link(fresnel.outputs[0],blend.inputs[0])
         link(glass.outputs[0],blend.inputs[1])
@@ -133,6 +198,32 @@ def surface(a,record,has_color):
         src=multiply(-584,src,attr.outputs[0]) if src else attr.outputs[0]
     if src:
         pigment=multiply(-344,src)
+        if 'courseTurn' in a:
+            base=new('ShaderNodeMixRGB',-150,395)
+            base.blend_type='ADD'
+            base.inputs[0].default_value=1.
+            base.inputs[2].default_value=(.022,.022,.022,1.)
+            link(pigment,base.inputs[1])
+            pigment=base.outputs[0]
+            for key,y in (('relief',-780),('polish',-375)):
+                if not a.get(key):continue
+                scan=new('ShaderNodeTexImage',-845,y)
+                img=bpy.data.images.load(str(record.root/a[key]),check_existing=True)
+                img.colorspace_settings.name='Non-Color'
+                if not img.packed_file:img.pack()
+                scan.image=img
+                if key=='relief':
+                    norm=new('ShaderNodeNormalMap',-372,y)
+                    norm.inputs['Strength'].default_value=.128
+                    link(scan.outputs[0],norm.inputs['Color'])
+                    link(norm.outputs[0],bs.inputs['Normal'])
+                else:
+                    wear=new('ShaderNodeMath',-372,y)
+                    wear.operation='MULTIPLY_ADD'
+                    wear.inputs[1].default_value=.33
+                    wear.inputs[2].default_value=.023
+                    link(scan.outputs[0],wear.inputs[0])
+                    link(wear.outputs[0],bs.inputs['Roughness'])
         link(pigment,bs.inputs['Base Color'])
         if a['name']=='upper-label':
             link(pigment,bs.inputs['Emission Color'])
@@ -195,7 +286,15 @@ def build(folder,title,scene):
         return data
     light('午後陽光','SUN',3.8 if scene==initial else 1.1,(0,0,16),(-.55,.72,-1),.08,(1,.91,.75))
     if scene==initial:
-        light('大廳天光','AREA',690,(0,.6,3.56),(0,0,-1),5,(1,.86,.69))
+        light('大廳天光','AREA',468,(0,.6,3.56),(0,0,-1),5,(1,.94,.88))
+        for x,z,aim in ((2.72,4.35,(2.86,.68,-1.81)),(2.72,6.98,(-2.15,.21,-1.87)),
+                        (2.77,9.13,(0,1.1,-2.42))):
+            wash=light('入口展牆','AREA',85,(x,z,3.14),aim,.62,(1,.84,.64))
+            wash.shape='DISK'
+        for x,z,h,w,d in ((4.77,.94,.315,.024,2.316),(-3.23,-3.57,.252,3.062,.022)):
+            cove=light('椅下燈槽','AREA',1.9,(x,-z,h),(0,0,-1),w,(1,.62,.31))
+            cove.shape='RECTANGLE'
+            cove.size_y=d
         for x,w in ((-7.22,2.22),(.44,6.74),(6.47,1.02)):
             pane=light('二樓柔光天窗','AREA',w*74,(x,38.55,7.04),(0,0,-1),w,(1,.97,.91))
             pane.shape='RECTANGLE'
@@ -210,13 +309,15 @@ def build(folder,title,scene):
     cache={}
     meshes={}
     info=json.loads((record.root/'scene.json').read_text())
+    has_tracks=any(not lamp.get('aisle') for lamp in info.get('optics',[]))
     for lamp in info.get('optics',[]):
         origin=up.to_3x3()@Vector(lamp['origin'])
         ray=up.to_3x3()@Vector(lamp['aim'])-origin
         # Place the source just beyond the modelled baffle. The surveyed
         # hinge sits inside the black housing and cannot emit through it.
-        spot=light('展牆軌道燈','SPOT',lamp['power']*21,origin+ray.normalized()*.113,
-                   ray,0,lamp['color'])
+        aisle=lamp.get('aisle')
+        spot=light('通廊照明' if aisle else '展牆軌道燈','SPOT',lamp['power']*(2.5 if aisle else 21),
+                   origin if aisle else origin+ray.normalized()*.113,ray,0,lamp['color'])
         spot.shadow_soft_size=.019
         spot.spot_size=min(math.pi,2*lamp['halfAngle'])
         spot.spot_blend=lamp['penumbra']
@@ -225,6 +326,10 @@ def build(folder,title,scene):
         # Cycles already shades the floor under each plant. The anonymous
         # four-vertex browser shadow plane has no opacity map in the survey.
         if n['name'].endswith('indoor-garden') and len(record.array(n,'pos'))==4:continue
+        # Screen-space pools and soft label shadows have no physical
+        # backing. In Cycles these are cast by the lamps and labels.
+        a=record.material(n)
+        if a['name']=='lobby-wall-spill' or (a['name']=='museum-label' and 'rough' not in a and not a.get('file')):continue
         key=(n['mesh'],n['mat'])
         name=n['name'].split('/')[-1] or record.material(n)['name'] or '結構'
         if key not in meshes:
@@ -242,7 +347,7 @@ def build(folder,title,scene):
             obj=bpy.data.objects.new(name,meshes[key])
             place(obj,group)
             obj.matrix_world=world(instance)
-            if name.endswith('artwork-face') and not info.get('optics'):
+            if name.endswith('artwork-face') and not has_tracks:
                 axis=obj.matrix_world.to_3x3().col[2].normalized()
                 aim=axis*1.25+Vector((0,0,1.16))
                 light('作品柔光','AREA',96,obj.matrix_world.translation+aim,-aim,.71,(1,.81,.61))
@@ -271,6 +376,11 @@ def build(folder,title,scene):
         eye=up.to_3x3()@Vector((6.52,1.6,13.2))
         axis=up.to_3x3()@Vector((3.69,2.65,7.13))-eye
         camera('迎賓門廊',Matrix.Translation(eye)@axis.to_track_quat('-Z','Y').to_matrix().to_4x4(),52)
+        for label,pos,aim,fov in [('大廳石材',(.22,1.58,4.58),(-.7,1.5,-4.11),61),
+                                  ('閱讀角',(3.83,1.09,2.42),(5.17,.5,1.71),45)]:
+            eye=up.to_3x3()@Vector(pos)
+            axis=up.to_3x3()@Vector(aim)-eye
+            camera(label,Matrix.Translation(eye)@axis.to_track_quat('-Z','Y').to_matrix().to_4x4(),fov)
     elif folder=='calligraphy':
         # Track in Blender's Z-up world, after converting both endpoints.
         eye=up.to_3x3()@Vector((-1.8,1.64,3.8))

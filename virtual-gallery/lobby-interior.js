@@ -1,3 +1,4 @@
+import {lobbyGranite,stripLighting,benchLight} from "./atrium-stone.js?v=atrium147";
 import {roofLighting,lampGLSL} from "./roof-lantern.js?v=lantern143";
 import {lobbyLightField} from "./lobby-light-field.js?v=alive137";
 import {lowerStairs,buildLowerStairs} from "./lower-stairs.js?v=walk120";
@@ -7,7 +8,7 @@ import {atriumLight,cutTravertine} from "./atrium-finish.js?v=glide123";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
 import {buildSkylight} from "./lobby-skylight.js?v=pace122";
 import {mountPierLetters} from "./pier-lettering.js?v=light142";
-import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=lantern143";
+import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=atrium147";
 import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=lantern143";
 import {stairs,buildStairGallery} from "./lobby-stairs.js?v=lantern143";
 import {floorContacts} from "./lobby-contact.js?v=glide123";
@@ -134,11 +135,10 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   const cutStone=(color,roughness)=>standard({color,map:vein,normalMap:surface,normalScale:new T.Vector2(.77,.77),
     roughness,side:T.DoubleSide});
   const wallStone=cutStone(0x908c87,.665);
-  // The registered black granite scan repeats every 1.20 m. Separate cut joints
-  // describe full-size stones across both rooms, including below the seating bay.
-  const slabMap=texture("reception-granite-color.webp"),slabNormals=texture("reception-granite-normal.webp",false);
-  const stone=standard({map:slabMap,normalMap:slabNormals,roughnessMap:texture("reception-granite-rough.webp",false),
-    normalScale:new T.Vector2(.13,.13),color:0xffffff,metalness:0,roughness:1});
+  const slabMap=texture("directory-granite-color.webp"),slabNormals=texture("directory-granite-normal.webp",false);
+  const stone=standard({map:slabMap,normalMap:slabNormals,roughnessMap:texture("directory-granite-rough.webp",false),
+    color:0xffffff,metalness:0,roughness:.20});
+  slabMap.anisotropy=slabNormals.anisotropy=stone.roughnessMap.anisotropy=4;
   const limestone=cutStone(0x706b64,.60);
   const soffit=standard({map:plasterMap,normalMap:plasterNormal,normalScale:new T.Vector2(.12,.12),color:0x888881,roughness:.91});
   const splay=standard({map:plasterMap,normalMap:plasterNormal,normalScale:new T.Vector2(.085,.085),color:0xb3a48e,roughness:.88,side:T.DoubleSide});
@@ -182,6 +182,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   ];
   const {doorLeft,doorRight,doorHead,doorZ,doorX}=corridor;
   const doorSpan=doorRight-doorLeft;
+  stone.userData.courseTurn=[doorZ,doorLeft];
   // Metres. The recessed stones and the masonry opening share one datum.
   const directorySlab=piece("lobby-directory-facing",.10,entryZ-.037,1.60,.028,1.85);
   const jambs=[galleryLeft+.026,galleryRight-.026].map(x=>piece("jamb",x,entryZ-.365,.052,.31,head));
@@ -274,34 +275,8 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
             float contactShadow=.68+.32*smoothstep(0.,.80,gapToWall);
             gl_FragColor.rgb*=seal*contactShadow;
             #include <tonemapping_fragment>`);
-        shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`
-          #include <map_fragment>
-          vec2 paving=lobbyPoint.z<${doorZ.toFixed(3)} ? vec2(lobbyPoint.z-(${doorZ.toFixed(3)}),lobbyPoint.x-${doorLeft.toFixed(3)}) : lobbyPoint.xz;
-          vec2 cutGrid=paving/vec2(1.85,1.05);
-          cutGrid.x+=.5*mod(floor(cutGrid.y),2.);
-          vec2 edge=min(fract(cutGrid),1.-fract(cutGrid))*vec2(1.85,1.05);
-          float gap=min(edge.x,edge.y),aa=max(.00045,fwidth(gap));
-          float joint=(1.-smoothstep(.0009-aa,.0025+aa,gap))*min(1.,.0045/aa);
-          diffuseColor.rgb*=1.-.48*joint;
-          // Vary the polish gently across saw cuts, without changing the grain scale.
-          vec2 slabId=floor(cutGrid);
-          float polish=fract(dot(slabId,vec2(.613,.417)));
-          // Vary the mineral content between slabs without changing the
-          // scale of the stone. Thin joints have finite pixel coverage.
-          float flecks=texture2D(map,paving*.43+polish*.36).g;
-          // The broad cut and the fine inclusions break up together at grazing angles.
-          float cloud=texture2D(map,paving*.237+slabId*.137).r;
-          float mineral=smoothstep(.018,.20,flecks*.37+cloud*.63);
-          diffuseColor.rgb*=1.08+.37*polish+.47*mineral;
-          diffuseColor.rgb+=vec3(.018,.021,.025)*(.56+.50*mineral+.22*polish)*(1.-joint);`);
-        shader.fragmentShader=shader.fragmentShader.replace("#include <roughnessmap_fragment>",`
-          #include <roughnessmap_fragment>
-          vec2 axis=vec2(.767,.642);
-          vec2 traffic=vec2(dot(paving,axis),dot(paving,vec2(-axis.y,axis.x)));
-          float brush=texture2D(roughnessMap,traffic*vec2(.92,16.)).g-textureLod(roughnessMap,traffic*vec2(.92,16.),5.).g;
-          float scuff=brush*(1.-smoothstep(.001,.008,length(fwidth(paving))));
-          float wear=(1.-smoothstep(.63,2.16,abs(paving.x-.2)))*.032;
-          roughnessFactor=clamp(roughnessFactor*(.92+.32*polish)+joint*.42+.35*scuff+.075*mineral-wear,.245,.84);`);
+        shader.fragmentShader=stripLighting+shader.fragmentShader;
+        lobbyGranite(shader,doorZ,doorLeft);
       }else if(mat===oak || mat===timberVeneer || mat===ribOak || mat===darkVeneer){
         shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`#include <map_fragment>
           vec3 axes=abs(inverseTransformDirection(normalize(vNormal),viewMatrix));
@@ -407,7 +382,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         // The outdoor sun is also a light in this scene. Its specular lobe
         // must not shine through the ceiling of either enclosed gallery.
         reflectedLight.directSpecular*=p.z<${doorZ.toFixed(3)} ? .0 :
-          .15+.85*clamp(windowLight+beam*dapple,0.,1.);
+          ${mat===stone?"throughRoof":".15+.85*throughRoof"};
         reflectedLight.indirectDiffuse*=mix(ao*(.55+.17*skyVisible),.31+.23*openArea,exposureMap.a);
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*(gardenWindow*gardenAmbient*vec3(.76,.91,1.18)*(reflectedSky+sky*3.56)+
           gardenWindow*vec3(1.,.82,.64)*gardenAmbient*bounce*.56*openSky+
@@ -425,12 +400,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         // Low warm light from the reading bay and its concealed cove takes over after dusk.
         float bayFalloff=1./(1.+.21*dot(p.xz-vec2(-2.3,-3.),p.xz-vec2(-2.3,-3.)));
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.74,.52)*gardenNight*(.18+.62*bayFalloff);
-        ${mat===stone?`
-          float underSeat=exp(-max(0.,abs(p.z+4.03)-.18)*5.5)*(1.-smoothstep(1.33,1.82,abs(p.x+3.23)));
-          reflectedLight.indirectDiffuse+=vec3(.042,.023,.010)*underSeat;
-          float seatGlow=exp(-6.*max(0.,abs(p.x-5.06)-.17))*(1.-smoothstep(.94,1.26,abs(p.z-.94)));
-          reflectedLight.indirectDiffuse+=vec3(.065,.040,.019)*seatGlow;
-        `:""}
+        ${mat===stone?benchLight:""}
         bool inGallery=p.x>.42 && p.z<${(entryZ-entryDepth+.045).toFixed(4)} && p.y<3.54;
         if(inGallery && p.z>=${doorZ.toFixed(3)}){
 
@@ -903,6 +873,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     const lens=new T.Mesh(i===0?lensGeometry:lensGeometry.clone(),lightLens);
     lens.position.set(f.x,f.h+.010,f.z);root.add(lens);
     const pool=new T.SpotLight(0xffe6c4,f.power,5.25,.73,.86,2);
+    pool.name="aisle-optic";
     pool.position.set(f.x,f.h-.018,f.z);
     pool.target.position.set(f.aim[0],f.aim[1],exterior+f.aim[2]);
     root.add(pool,pool.target);

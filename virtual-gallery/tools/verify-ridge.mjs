@@ -70,7 +70,7 @@ try{
     await page.waitForFunction(label=>document.querySelector(".ridge-hint:not([hidden])")?.textContent===label,animal[0]);
     assert.equal(await page.inputValue(".garden-focus"),animal[0]);
   };
-  await page.goto(base+"?entry=grounds&view=ridge&v=surface146",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=grounds&view=ridge&v=atrium147",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.ridgeFrame?.visible && !document.querySelector(".garden-opening"));
   assert.equal(await page.inputValue(".garden-focus"),"史前山林");
   const options=await page.locator(".garden-focus optgroup option").allTextContents();

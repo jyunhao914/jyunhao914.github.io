@@ -205,6 +205,70 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
     if(!plots.has(key))plots.set(key,{positions:[],uv:[],colour:[],normals:[],bend:[],faces:[]});
     return plots.get(key);
   }
+  // Real inflorescences on the approach. Paper-thin masked cards here
+  // used to disappear edge-on, leaving their tips suspended in mid-air.
+  // The stalk, seedlets and florets share the same bend at each junction.
+  function flowers(p,x,y,z,a,r,h,width,tile,tone){
+    const umbel=tile===7,grain=tile===6;
+    const n=mobile?11:17,rows=mobile?3:5;
+    const pigment=grain?[.61,.487,.208]:umbel?[1.24,1.19,1.04]:[.67,.33,1.09];
+    const stalk=grain?[.25,.23,.075]:[.125,.21,.061];
+    const c=cos(a),s=sin(a),lean=.13*h*sin(9*a);
+    const stem=t=>r*(.68+.32*t)*t+lean*t*(1-t);
+    const point=(t,dir,d,dy,ink,f)=>{
+      const u=cos(dir),v=sin(dir),l=f*tone;
+      p.positions.push(x+c*stem(t)+d*u,y+h*t+dy,z+s*stem(t)+d*v);
+      p.bend.push(.091*h*t*t);
+      // Use the atlas's solid midrib strip for these opaque details.
+      p.uv.push(1/6,.88);
+      p.colour.push(ink[0]*l,ink[1]*l,ink[2]*l);
+      p.normals.push(.6*u,.8,.6*v);
+    };
+    const top=umbel?.938:1;
+    for(let j=0;j<=rows;j++){
+      const t=top*j/rows;
+      const start=p.bend.length;
+      for(let k=0;k<3;k++){
+        point(t,a+k*turn/3,.0023-.0011*t,0,stalk,.52+.46*t);
+        if(j){
+          const b=start+k,e=start+(k+1)%3;
+          p.faces.push(b-3,e-3,e,e,b,b-3);
+        }
+      }
+    }
+    for(let i=0;i<n;i++){
+      const b=p.bend.length,q=(i+.5)/n;
+      const dir=a+2.39996*i+.41*sin(i*7+a),t=umbel?top:1-(grain?.241:.181)*q;
+      const d=width*(umbel?1.05*sqrt(q):(.18+.55*q)*(.8+.2*sin(16*dir)));
+      const high=umbel?h*(.062-.024*q+.007*cos(5*dir)):width*(grain?1.53:.54);
+      const f=.99+.29*cos(7*dir),size=width*(umbel?.243:grain?.103:.188)*(.86+.19*cos(7*dir));
+      if(umbel){
+        // A compound flower opens from the tip of each radial stalk.
+        point(t,dir,0,0,stalk,.84);
+        point(t,dir-.056,d,high,stalk,.82);
+        point(t,dir+.056,d,high,stalk,.97);
+        p.faces.push(b,b+1,b+2);
+        const m=mobile?6:10;
+        point(t,dir,d,high,pigment,.84*f);
+        for(let k=0;k<m;k++){
+          const phi=dir+k*turn/m,reach=k%2?size:size*.47;
+          const u=d*cos(dir)+reach*cos(phi),v=d*sin(dir)+reach*sin(phi);
+          point(t,Math.atan2(v,u),Math.hypot(u,v),high+reach*(.59+.48*sin(4*phi)),pigment,k%2?1.28*f:.91*f);
+          p.faces.push(b+3,b+4+k,b+4+(k+1)%m);
+        }
+        continue;
+      }
+      const j=p.bend.length;
+      point(t,dir,0,0,pigment,.44*f);
+      for(let k=0;k<3;k++){
+        const phi=dir+k*turn/3,u=d*.89*cos(dir)+size*cos(phi),v=d*.89*sin(dir)+size*sin(phi);
+        point(t,Math.atan2(v,u),Math.hypot(u,v),high*(grain?.65:.96),pigment,f*(1-.14*k));
+        const m=j+k+1,o=j+1+(k+1)%3;
+        p.faces.push(j,m,o,m,o,j+4);
+      }
+      point(t,dir,d,high+size*(grain?.7:1.11),pigment,1.28*f);
+    }
+  }
   // Spread the shoots around a central crown. Each arch has its own lean,
   // roll and exposure. Normals follow the canopy, so the light does not flip
   // discontinuously across its fine leaves as the observer walks past.
@@ -213,6 +277,10 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
     const wx=s*width*cos(roll),wy=width*sin(roll),wz=-c*width*cos(roll);
     const base=p.bend.length,u=tile%3,v=2-Math.floor(tile/3);
     const flip=rand()<.5,steps=far?1:(tile===5||tile===4)?3:2;
+    if(tile>=6 && !far && z>3 && z<14 && Math.abs(x)<10 && h>.16){
+      flowers(p,x,y,z,a,r,h,width,tile,tone);
+      return;
+    }
     const flex=h*(tile<3?.027:tile===3?.064:.1);
     // Curve near sprays across the central stem as well as along it.
     // Rotate the two halves in opposite directions to break up edge-on
@@ -340,7 +408,7 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
   // A few individual ribbon blades escape from the edges of the low
   // rosettes. Their rolled tips hang at different angles to the wind.
   function bladeFan(p,x,y,z,phase,h){
-    const n=mobile?4:6,steps=mobile?4:6;
+    const n=mobile?4:6,steps=mobile?6:10;
     for(let i=0;i<n;i++){
       const a=phase+i*2.4,s=sin(a),c=cos(a);
       const arch=h*(.36+.175*cos(4*a));

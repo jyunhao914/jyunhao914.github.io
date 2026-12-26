@@ -18,11 +18,11 @@ import { mobileControls } from "./mobile-controls.js?v=light138";
 import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=light138";
 import {buildingAcoustics} from "./building-acoustics.js?v=threshold130";
 import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=ridge132";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=surface146";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=atrium147";
 import {gardenTour} from "./garden-tour.js?v=court144";
-import {createFloorReflection} from "./lobby-floor-reflection.js?v=alive137";
+import {createFloorReflection} from "./lobby-floor-reflection.js?v=atrium147";
 import { applyPavilionBake } from "./pavilion-bake.js?v=surface146";
-import { buildLobby } from "./lobby-interior.js?v=court144";
+import { buildLobby } from "./lobby-interior.js?v=atrium147";
 import {westWindow} from "./pavilion-envelope.js?v=court144";
 
 import {gardenLighting} from "./garden-lighting.js?v=garden84";
@@ -136,7 +136,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     setPointerHighlight(null);
     canvas.style.cursor = "grab";
   }
-  let centre,centreUrl="./sports-centre.js?v=lantern143";
+  let centre,centreUrl="./sports-centre.js?v=atrium147";
   // The door opens on pointerup. Suppress the subsequent iOS tap on the
   // newly exposed sport button beneath the visitor's finger.
   canvas.addEventListener("touchend",event=>{

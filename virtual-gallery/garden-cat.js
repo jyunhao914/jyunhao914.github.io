@@ -1,4 +1,4 @@
-import {catGait} from "./cat-gait.js?v=studio145";
+import {catGait} from "./cat-gait.js?v=atrium147";
 // Measurements in mm inside the rig. +Z follows the spine from rump to nose.
 export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
   const { sin, cos, abs, PI, max, min } = Math;
@@ -987,12 +987,16 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
       }
       foot.sole=new Float32Array(sole);
       legs.push((bob, lean) => {
-        const {rise,reach,tip:tilt,sideShift:shift,yaw}=foot;
+        const {rise,reach,tip,sideShift:shift,yaw}=foot;
+        // The carpus folds on recovery. Tuck the toes under while they
+        // clear the ground and unfold before contact, even on a step.
+        const tuck=foot.planted?0:ramp(foot.lift/.033)*ramp(1-abs(foot.swing-.40)/.37);
+        const tilt=tip+(fore?.32:.13)*tuck;
         const c=cos(yaw),s=sin(yaw);
         const contact=foot.planted?1:1-ramp(foot.swing*3);
         const gradeX=contact*foot.across,gradeZ=contact*foot.along;
         const balance=(fore ? spine[0]*6 : spine[1]*7)+lean
-          +gait.arc*(fore?7:4)+gait.bank*9;
+          +gait.arc*(fore?7:4)+gait.bank*9+(fore?breast:rump);
         // The elbow folds backwards, while the hind hock retracts and
         // the stifle passes forward. Roll the toes only in the air.
         const flex=min(1,foot.lift/.043);
@@ -1000,7 +1004,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
         // A sliding scapula extends the foreleg. The hind metatarsus
         // rolls forward under load and folds back as the toes lift.
         const pushOff=ramp((-reach-19)/109)*(1-.45*flex);
-        const shoulderZ=(fore?-9:-2)+(fore?.30:.11)*reach-5*roll;
+        const shoulderZ=(fore?-9:-2)+(fore?.30:.11)*reach-5*roll-body.rotation.y*m.position.x;
         const shoulderY=top+bob-sin(gait.pitch-.051*gait.transfer)*m.position.z-4*roll-(fore?11:8)*ramp((abs(reach)-43)/100);
         // Unfold the rear ankle as the planted foot trails the hips. Keeping
         // it vertical would drag the whole thigh away from the pelvis.
@@ -1167,12 +1171,41 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
   // Secondary short hair is attached only to the moving rig. Keep the
   // original Blender AO vertex order independent of this render layer.
   const brush=typeof document!=="undefined" ? comb(T,rig,body,limbs,tail,coatMat,random) : null;
-  let greetedAt;
+  // Locate weight on the supporting pads. A planted paw stays behind as
+  // the chest turns. The longer lever of the hindquarters follows later.
+  // Use continuous support during liftoff and landing, including the
+  // final corrective step after the route has already stopped.
+  function support(start){
+    let total=0,side=0;
+    for(let i=start;i<start+2;i++){
+      const foot=gait.feet[i];
+      const load=foot.planted ? 1 : 1-ramp(foot.lift/.021);
+      total+=load;
+      side+=load*(foot.sideShift+foot.side*12);
+    }
+    return 26*Math.tanh(side/(48*max(1,total)));
+  }
+  let greetedAt,breast=0,rump=0,crouch=0,catchStep=0;
   function pose(time, distance, speed, interest, still, lookUp = 0, vocal = 0, affection = 0) {
     const t = still ? 0 : time;
     const {walking,trot,phase}=gait.step(time,still,floor);
     const step=phase*tau;
-    const bob=gait.bob+.85*sin(2.7*t)-3.3*abs(gait.transfer);
+    const dt=t-previousTime;
+    const reset=still||dt<0||dt>.38;
+    if(reset)breast=rump=crouch=catchStep=0;
+    const smooth=reset?0:1-Math.exp(-dt*16);
+    breast+=(support(0)-breast)*smooth;
+    rump+=(support(2)-rump)*(reset?0:1-Math.exp(-dt*10));
+    // Compress under the shoulder as the leading paw takes weight,
+    // lower into a tight pivot and let the haunches absorb a stop.
+    let loading=0;
+    for(const foot of gait.feet){
+      if(!foot.planted)loading+=ramp((foot.swing-.62)/.38)*(foot.fore?1:.58);
+    }
+    catchStep+=(loading-catchStep)*smooth;
+    const turn=abs(gait.arc)*(1-.55*trot);
+    crouch+=((12*turn+7*max(0,-gait.transfer)+5*trot)-crouch)*smooth;
+    const bob=gait.bob+.85*sin(2.7*t)-3.3*abs(gait.transfer)-crouch-7*catchStep;
     const attention = clamp(abs(interest) + abs(lookUp) * 2);
     const voice = still ? 0 : clamp(vocal);
     const greeting = still ? 0 : clamp(affection);
@@ -1191,7 +1224,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     const inspect=(1-settle)*ramp(1-abs(glancePhase-3.19)/.93);
     const dip=.1*walking+.061*trot+(.175-.089*walking)*inspect+.46*sniffDown;
     const lift=focusUp-dip;
-    const reach=walking*6-22*focusUp+7*inspect+5*sniffDown;
+    const reach=walking*10-22*focusUp+7*inspect+5*sniffDown+8*trot;
     // Close the eyes as the cheek presses toward the visitor. Roll the
     // shoulder after the head, then release and re-establish eye contact.
     const rub = settle * ramp(1 - abs(beat - 2.26) / 1.24);
@@ -1209,12 +1242,15 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     mouthPosition[0] = voice;
     // Pivot around the spine rather than swinging the chest around a paw.
     const pitch=gait.pitch-.051*gait.transfer;
-    body.position.set(lean*.55+1.6*(spine[0]+spine[1])-4*gait.bank,bob+210*(1-cos(pitch)),-210*sin(pitch));
+    const lateral=(breast+rump)*.5;
+    const counter=(breast-rump)/264;
+    body.position.set(lateral+lean*.55+1.6*(spine[0]+spine[1])-4*gait.bank,bob+210*(1-cos(pitch)),-210*sin(pitch));
+    body.rotation.y=counter;
     body.rotation.x=pitch+.012*(spine[1]-spine[0]);
     body.rotation.z = .016 * sin(t * 1.2) + .011 * spine[0] - lean * .002-.058*gait.bank;
     face.position.set(
-      2.6*walking*sin(step)+side*(rub*23+6*settle)+14*sin(interest)+20*gait.arc,
-      310-15*walking-bob*.76-6*gait.transfer+3.2*sin(t*1.83)+31*focusUp+5*settle-13*shoulder-33*sniffDown-12*inspect,
+      2.6*walking*sin(step)+side*(rub*23+6*settle)+14*sin(interest)+20*gait.arc-104*counter,
+      310-26*walking-bob*.61-6*gait.transfer+3.2*sin(t*1.83)+31*focusUp+5*settle-13*shoulder-33*sniffDown-12*inspect-13*turn-9*trot,
       214+reach+rub*11-shoulder*7-11*(1-cos(interest)),
     );
     // Brief paired sniffs while the cat is standing beside a visitor.
@@ -1225,7 +1261,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     whiskerMotion[0]=.42*snuffle+.13*sin(t*3.6)+.31*attention+.52*voice-.94*rub;
     face.rotation.set(
       -.005-.79*pitch+.038*sin(t*1.88)-lift-voice*.035+.15*shoulder+.055*snuffle,
-      interest*(.83+.16*settle-.28*walking)+.205*gait.arc*(1-attention)+.125*sin(t*1.03)*(1-attention*.75)-.42*side*rub,
+      interest*(.83+.16*settle-.28*walking)-counter+.29*gait.arc*(1-attention)+.125*sin(t*1.03)*(1-attention*.75)-.42*side*rub,
       .044*gait.bank+.029 * sin(t * 1.54) - .061 * interest + .064 * ramp(1-abs((t%11)-6.9)/.91) - side * (.39 * rub + .092 * settle),
       "YXZ",
     );
@@ -1237,7 +1273,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     // wider angle, preventing the pupils from drifting into the canthi.
     inverseHead.copy(face.quaternion).invert();
     const aim=lift+.1*lookUp*alert-.035*inspect;
-    focus.set(sin(interest)*cos(aim),sin(aim),cos(interest)*cos(aim))
+    focus.set(sin(interest-counter)*cos(aim),sin(aim),cos(interest-counter)*cos(aim))
       .applyQuaternion(inverseHead);
     const depth=1650-790*attention-430*settle;
     const follow=.24+.72*attention;

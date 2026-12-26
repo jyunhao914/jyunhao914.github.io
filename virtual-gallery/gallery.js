@@ -22,7 +22,7 @@ import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
 import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=studio145";
 import { architecture } from "./architecture.js?v=studio145";
-import { createFloorReflection } from "./lobby-floor-reflection.js?v=alive137";
+import { createFloorReflection } from "./lobby-floor-reflection.js?v=atrium147";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 export function gallery(host, works, onPick, onMove, onRead = () => {}, tools, portalEntry = false, reuseCanvas = false, connection = null) {

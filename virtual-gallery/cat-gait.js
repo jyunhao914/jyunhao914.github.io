@@ -173,8 +173,19 @@ export function catGait(root){
         const az=angle(a+max(-.31,min(.31,headingVelocity*reach*.65))-f.fromYaw);
         const padX=hx+lateral*reach,padZ=hz+ahead*reach;
         const targetYaw=f.fromYaw+az;
-        purchase(f,x+padX*cos(targetYaw)+padZ*sin(targetYaw),
-          z-padX*sin(targetYaw)+padZ*cos(targetYaw),targetYaw,floor);
+        const cc=cos(targetYaw),ss=sin(targetYaw);
+        let goalX=x+padX*cc+padZ*ss,goalZ=z-padX*ss+padZ*cc;
+        // The inner pad stays put during a pivot. Keep the landing
+        // ellipse on its own side of that pad; redirect the free paw
+        // before probing the kerb, never displace the one bearing weight.
+        const rx=goalX-other.x,rz=goalZ-other.z;
+        const along=rx*ss+rz*cc,across=f.side*(rx*cc-rz*ss);
+        if(abs(along)<.055){
+          const width=.051*Math.sqrt(1-(along/.055)**2);
+          const offset=f.side*max(0,width-across);
+          goalX+=offset*cc;goalZ-=offset*ss;
+        }
+        purchase(f,goalX,goalZ,targetYaw,floor);
         const targetX=f.goalX,targetZ=f.goalZ;
         if(u===1){
           support(f,targetX,targetZ,targetYaw,floor);

@@ -1,12 +1,55 @@
-import {vergeFlowers} from "./flora-understory.js?v=lantern143";
+import {vergeFlowers} from "./flora-understory.js?v=atrium147";
 import {paintFlora} from "./flora-atlas.js?v=alive137";
 import {districtPath,lakeRadius} from "./garden-districts.js?v=herds133";
+// The underlayer is resolved at a fixed scale irrespective of how many
+// foreground blades a device draws. Each seed lays down a few tapering
+// ribbons with their own curved midrib, folded edges and overlapping tips.
+// R stores light through the thatch, GB its local slope, A the mineral grit.
+// Wrap the strokes in pixel space so filtering never exposes tile seams.
+const swards=new WeakMap();
+function growthMap(T){
+  const size=512,pixels=new Uint8Array(size*size*4),mask=size-1;
+  let seed=35947;
+  const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  for(let i=0;i<pixels.length;i+=4){
+    pixels[i]=31+41*rand();pixels[i+1]=pixels[i+2]=128;
+    pixels[i+3]=255*rand();
+  }
+  for(let i=0;i<1150;i++){
+    const x=size*rand(),z=size*rand(),bearing=6.283*rand();
+    for(let j=0;j<6;j++){
+      const a=bearing+2.4*j+.67*rand(),dx=Math.cos(a),dz=Math.sin(a);
+      const length=10+27*rand(),curve=(rand()-.5)*.83;
+      const taper=1.23+1.25*rand(),tint=77+98*rand();
+      for(let k=0;k<length;k++){
+        const t=k/length,offset=curve*t*k,width=taper*(1.-.82*t*t);
+        const u=x+dx*k-dz*offset,v=z+dz*k+dx*offset;
+        const brightness=tint*(.45+.83*t);
+        for(let q=-width;q<=width;q+=.8){
+          const ix=Math.floor(u-dz*q),iz=Math.floor(v+dx*q),r=q/width;
+          const index=(((iz&mask)*size)+(ix&mask))*4;
+          pixels[index]=Math.min(255,brightness*(1.-.21*r));
+          pixels[index+1]=128+67*dx-87*dz*r;
+          pixels[index+2]=128+67*dz+87*dx*r;
+        }
+      }
+    }
+  }
+  const tex=new T.DataTexture(pixels,size,size);
+  tex.wrapS=tex.wrapT=T.RepeatWrapping;
+  tex.generateMipmaps=true;tex.anisotropy=4;
+  tex.minFilter=T.LinearMipmapLinearFilter;tex.magFilter=T.LinearFilter;
+  tex.name="Fescue and mineral grit";tex.needsUpdate=true;
+  return tex;
+}
+
 // The cut lawn, wooded banks and stream bed share one surface. Vary the
 // undergrowth at plot, patch and blade scales to avoid repeating sod squares.
 export function groundCover(shader,woodland,depth,footing){
   shader.uniforms.footing={value:footing};
   shader.uniforms.woodland={value:woodland};
-  shader.fragmentShader="uniform sampler2D woodland,footing;\n"+shader.fragmentShader.replace("#include <map_fragment>",`
+  shader.uniforms.sward={value:swards.get(shader.uniforms.parkShadows)};
+  shader.fragmentShader="uniform sampler2D woodland,footing,sward;\n"+shader.fragmentShader.replace("#include <map_fragment>",`
     vec2 bed=groundPoint.xz-vec2(0.,${depth.toFixed(3)});
     vec3 weights=vec3(.2126,.7152,.0722);
     mat2 turn=mat2(.819,.574,-.574,.819);
@@ -39,15 +82,21 @@ export function groundCover(shader,woodland,depth,footing){
     float macro=texture2D(woodland,bed*.81+turn*variation*.016).g;
     // Fescue swirls at the border of each mowing pass. The tightest fibres
     // fade into a bed of cool green as their footprint falls below a pixel.
-    float close=1.-smoothstep(.003,.041,length(fwidth(bed)));
-    vec2 shear=bed+variation*.017+vec2(.063*fibre,.024*(grain-1.));
-    float strand=dot(texture2D(map,turn*shear*vec2(4.8,1.05)).rgb,weights)-.102;
-    float fine=dot(texture2D(map,mat2(.42,-.91,.91,.42)*shear*vec2(1.55,5.82)).rgb,weights)-.102;
+    float pixel=length(fwidth(bed));
+    float close=1.-smoothstep(.004,.056,pixel);
+    vec2 shear=bed+variation*.009;
+    vec4 tuft=texture2D(sward,turn*shear*1.38);
+    vec4 curl=texture2D(sward,vec2(-shear.y,shear.x)*.827);
+    float mixBlade=clamp(.54+.49*variation.y,.18,.86);
+    float film=mix(curl.r,tuft.r,mixBlade);
+    vec2 relief=mix(vec2(curl.b,1.-curl.g)-.5,(tuft.gb-.5)*turn,mixBlade);
     // New growth and spent straw in the same patches as the grass blades.
     float growth=.5+.23*cos(2.14*bed.x+1.3*bed.y)+.16*sin(1.78*bed.y-3.27*bed.x)+.11*cos(8.7*bed.x+3.41*bed.y);
     turf*=mix(vec3(.86,.94,.97),vec3(1.19,1.13,.96),growth);
-    turf+=vec3(.065,.045,.013)*smoothstep(.054,.158,fine)*close;
-    turf*=clamp(.68+1.14*macro+2.19*fibre+.13*variation.y+close*(3.02*strand+2.22*fine),.50,1.48);
+    turf+=vec3(.057,.040,.009)*smoothstep(.54,.8,film)*close;
+    turf*=mix(1.,clamp(1.+2.45*(film-.383),.42,1.75),close);
+    vec2 turfSlope=relief*(1.17*close);
+    turf*=clamp(.68+1.14*macro+2.19*fibre+.13*variation.y,.50,1.48);
     float bank=1.-smoothstep(-.36,-.096,groundPoint.y);
     turf=mix(turf,vec3(.114,.083,.049)*grain,bank);
     // A shallow gravel bed raked around the two stone groups. Follow the
@@ -55,15 +104,26 @@ export function groundCover(shader,woodland,depth,footing){
     vec2 court=bed-vec2(5.32,9.54);
     float lip=length(court/vec2(2.72,3.83))+.069*sin(court.y*1.17+1.3*court.x)+.03*(grain-1.);
     if(lip<1.08){
-      float rake=court.x+.16*sin(court.y*1.48)+.038*variation.x;
+      float rake=court.x+.16*sin(court.y*1.48)+.014*variation.x;
       float island=length((bed-vec2(5.58,8.02))*vec2(.91,1.13));
       float reef=length((bed-vec2(6.04,11.56))*vec2(.94,1.18));
       float field=min(island,reef);
       float granular=texture2D(woodland,bed*2.47).g;
       float drift=.29*(grain-1.)+.26*variation.y;
       float ripples=mix(sin(76.*rake+drift),cos(78.*field+drift),1.-smoothstep(1.14,1.67,field));
-      float near=1.-smoothstep(.002,.046,length(fwidth(bed)));
-      vec3 gravel=vec3(.53,.493,.424)*(.54+.13*grain+1.43*granular+.115*near*ripples);
+      float near=1.-smoothstep(.002,.046,pixel);
+      // Angle the slope of the combed grooves toward the daylight. The
+      // side facing the visitor changes as the sun moves. Keep the specks
+      // of coarse aggregate independent of the groove and the rake spacing.
+      vec2 pole=island<reef?vec2(5.58,8.02):vec2(6.04,11.56);
+      vec2 radial=(bed-pole)*vec2(.87,1.32);
+      vec2 tilt=mix(-vec2(1.,.236*cos(court.y*1.48))*cos(76.*rake+drift),
+        radial/max(.05,length(radial))*sin(78.*field+drift),1.-smoothstep(1.14,1.67,field));
+      vec2 grit=vec2(tuft.a,curl.a)-.5;
+      float sand=smoothstep(1.02,1.21,field)*(1.-smoothstep(.978,1.011,lip));
+      turfSlope=mix(turfSlope,tilt*.257*near+.48*grit,sand);
+      float granules=clamp(1.+dot(grit,vec2(.68,.355)),.52,1.43);
+      vec3 gravel=vec3(.53,.493,.424)*(.54+.13*grain+1.43*granular+.027*near*ripples)*granules;
       gravel*=1.-.39*gardenWeather.y;
       // Moss collects against the cool faces of the rocks, following
       // microvariations in the matrix, leaving the raked sand clear.
@@ -76,10 +136,15 @@ export function groundCover(shader,woodland,depth,footing){
       gravel*=1.-.31*smoothstep(.90,1.04,lip);
 
       gravel=mix(gravel,turf*.8,.8*(1.-smoothstep(.44,.89,field+.37*(grain-1.))));
-      turf=mix(gravel,turf,smoothstep(.983,1.018,lip));
+      float edge=lip+.027*(film-.38)+.021*grit.x+.016*variation.y;
+      float seam=exp(-124.*abs(edge-.997));
+      turf=mix(gravel,turf,smoothstep(.988,1.006,edge))*(1.-.38*seam);
     }
     turf*=1.-.74*texture2D(footing,(bed-vec2(0.,2.))/vec2(10.,16.)).r;
     diffuseColor.rgb=mix(turf,vec3(.67,.72,.71),gardenWeather.z*smoothstep(.47,1.48,grain));
+  `).replace("#include <normal_fragment_maps>",`
+    #include <normal_fragment_maps>
+    normal=normalize(normal+mat3(viewMatrix)*vec3(turfSlope.x,0.,turfSlope.y));
   `);
 }
 
@@ -118,7 +183,7 @@ function bladeMap(T) {
 }
 
 function grassMaterial(T,atlas,daylight,parkShadows,canopy,reach){
-  const m=new T.MeshStandardMaterial({map:atlas,roughness:1,side:T.DoubleSide,alphaTest:.246});
+  const m=new T.MeshStandardMaterial({map:atlas,roughness:1,side:T.DoubleSide,alphaTest:.216});
   m.onBeforeCompile=s=>{
     Object.assign(s.uniforms,daylight.uniforms,{parkShadows,leafLight:{value:canopy}});
     s.vertexShader=`
@@ -141,22 +206,26 @@ function grassMaterial(T,atlas,daylight,parkShadows,canopy,reach){
         float sway=sin(dot(parkWind.xy,base.xz)*1.65-parkWind.w*2.63);
         vec2 breeze=(.056+.112*sway)*parkWind.xy*parkWind.z;
         float blade=position.y;
-        float scale=clump.w*factor*mix(.52,.60,smoothstep(2.1,5.85,distance(cameraPosition,centre)));
+        // Avoid giving every clump the same silhouette. The end tufts
+        // lean out in different directions and have uneven cut heights.
+        float scale=clump.w*factor*mix(.83,.75,smoothstep(1.5,6.2,distance(cameraPosition,centre)));
+        float rake=sin(5.13*straw.x+position.x*3.74);
+        float crown=.987+blade*(.23*rake-.16*position.x*position.x);
         vec2 tip=scale*(blade*breeze+vec2(-axis.y,axis.x)*
-          (straw.z*position.z+blade*(straw.z*.63+position.x*.55)));
+          (straw.z*position.z+blade*(straw.z*.71+position.x*.76+.35*rake)));
         vec3 transformed=base;
-        transformed.xz+=axis*(position.x*scale*2.55)+tip;
-        transformed.y+=blade*scale-.006;
+        transformed.xz+=axis*(position.x*scale*2.23)+tip;
+        transformed.y+=blade*scale*crown-.006;
         vec3 field=texture2D(parkShadows,.5+(base.xz+vec2(0.,19.))/128.).rgb;
         vec2 sun=base.xz+gardenRay.xz/max(.15,gardenRay.y)*6.8;
         float through=texture2D(leafLight,vec2(.067*sun.x+.031*sun.y+.39,.082*sun.y-.021*sun.x+.17)).r;
         plotShade=vec3(field.r,field.g*(1.-.30*through)*gardenSunPower,field.b);
-        vec3 green=mix(vec3(.049,.097,.033),vec3(.151,.18,.057),straw.w);
+        vec3 green=mix(vec3(.033,.086,.034),vec3(.153,.182,.048),straw.w);
         // Keep root thatch dark and let sun pick up thin blade tips.
         float sheen=.26*max(.0,dot(gardenRay.xz,axis))*gardenSunPower;
         green+=vec3(.073,.051,.015)*smoothstep(.83,.99,fract(straw.x*9.2))*blade;
         bladeTint=mix(green,green*gardenLeaf/max(.025,dot(gardenLeaf,vec3(.21,.72,.07))),.26)
-          *mix(.91,1.78+sheen,blade)*(.88+.28*fract(straw.x*4.2));
+          *mix(.67,1.67+sheen,blade)*(.88+.28*fract(straw.x*4.2));
       `);
     s.fragmentShader="varying vec3 bladeTint,plotShade;uniform vec4 gardenWeather;uniform float gardenNight;\n"+s.fragmentShader
       .replace("#include <map_fragment>",`#include <map_fragment>
@@ -260,9 +329,9 @@ function nearTurf(T,daylight,lightField,phone,materials){
   const n=phone?10:16;
   for(let i=0;i<n;i++){
     const a=rand()*6.283,dx=Math.cos(a),dz=Math.sin(a);
-    const length=.29+rand()*.51,reach=.19+.41*rand(),arc=.1+.33*rand();
+    const length=.41+rand()*.48,reach=.24+.55*rand(),arc=.1+.33*rand();
     const rx=(rand()-.5)*1.86,rz=(rand()-.5)*1.86;
-    const half=.013+.016*rand(),tint=rand();
+    const half=.021+.021*rand(),tint=rand();
     const first=pos.length/3;
     for(const t of [0,.54,1]){
       const bend=reach*t*(.42+.58*t);
@@ -306,7 +375,7 @@ function nearTurf(T,daylight,lightField,phone,materials){
       transformed.y+=position.y*clump.w*fade;
       transformed.xz+=(rot*position.xz+parkWind.xy*parkWind.z*(.055+.12*gust)*t*t)*clump.w*fade;
       float age=clamp(.57*straw.w+.40*tone+.09*straw.z,.0,1.);
-      vec3 green=mix(vec3(.033,.087,.027),vec3(.17,.207,.049),age);
+      vec3 green=mix(vec3(.028,.073,.026),vec3(.155,.193,.044),age);
       green=mix(green,vec3(.34,.231,.095),smoothstep(.77,.99,age));
       green*=mix(vec3(1.),gardenLeaf/max(.02,dot(gardenLeaf,vec3(.21,.72,.07))),.22);
       vec3 eye=normalize(cameraPosition-centre);
@@ -346,9 +415,12 @@ export function meadow(T,root,{materials,textures,daylight,parkShadows,canopy,pa
   materials.push(m);textures.push(atlas);
   // Grass plots are instantiated lazily when the eye is near the lawn.
   lightField?.receive(m);
+
   const createBlades=nearTurf(T,daylight,lightField,phone,materials);
   const stoneGap=slabClearance(slabs),sample=lawnSurface(turf),plots=[],group=new T.Group();
-  vergeFlowers(T,root,materials,daylight,sample,stoneGap,pathCenter,pathWidth,phone);
+  const sward=growthMap(T);
+  textures.push(sward);swards.set(parkShadows,sward);
+  vergeFlowers(T,root,materials,daylight,sample,stoneGap,pathCenter,pathWidth,phone,lightField);
   group.name="nearby-grasses";root.add(group);
   function plot(){
     const g=new T.InstancedBufferGeometry();
@@ -393,7 +465,7 @@ export function meadow(T,root,{materials,textures,daylight,parkShadows,canopy,pa
       if(rand()<.02+.35*forest+.08*(1-clumps))continue;
       const cut=T.MathUtils.smoothstep(border,0,.74);
       const fringe=1-T.MathUtils.smoothstep(lip,1.03,1.17);
-      const height=(.056+.027*clumps+.062*forest+.012*fringe)*(.73+rand()*.67)*(.64+.36*cut);
+      const height=(.067+.023*clumps+.048*forest+.025*fringe)*(.73+rand()*.67)*(.64+.36*cut);
       const length=Math.min(height,.018+gap*.43);
       const type=rand()<.037?1:2+Math.floor(rand()*2);
       clump.setXYZW(count,x,h,z,length);

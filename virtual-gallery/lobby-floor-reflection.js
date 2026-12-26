@@ -21,8 +21,9 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
   const bounds=new T.Box3().setFromObject(floor);
   const edgeBounds=new T.Vector4(bounds.min.x,bounds.min.z,bounds.max.x,bounds.max.z);
   const material=floor.material,compile=material.onBeforeCompile,originalKey=material.customProgramCacheKey;
+  const granite=material.name==="lobby-polished-black-stone";
   const focal={value:1},key=originalKey.call(material);
-  material.customProgramCacheKey=()=>key+"-polished-stone-depth42";
+  material.customProgramCacheKey=()=>key+(granite?"-polished-granite147":"-polished-stone-depth42");
   material.onBeforeCompile=function(shader,r){
     compile.call(this,shader,r);
     Object.assign(shader.uniforms,{floorMirror:{value:target.texture},floorProjection:{value:textureMatrix},
@@ -34,6 +35,7 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
     shader.fragmentShader=`
       uniform highp sampler2D floorMirrorDepth;
       uniform highp mat4 floorInverseProjection;
+      ${granite?"uniform mat4 floorProjection;":""}
       uniform float floorFocalPixels;
       uniform sampler2D floorMirror;
       uniform vec2 reflectionPixel;
@@ -66,7 +68,20 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
           float lod=clamp(.5*log2(1.+radius*radius),0.,4.65);
           vec2 blur=reflectionPixel*exp2(lod)*vec2(.52,.93);
           vec3 nWorldFloor=inverseTransformDirection(normal,viewMatrix);
+          ${granite?`
+          // The incident ray at the stone and the straight ray from the
+          // mirrored eye coincide after reflecting off a level surface.
+          // Trace the difference to the hit, then do the perspective divide.
+          // Normals belong to the building, even as the visitor turns.
+          vec3 incident=normalize(floorPoint-cameraPosition);
+          vec3 levelRay=reflect(incident,vec3(0.,1.,0.));
+          vec3 deviation=reflect(incident,nWorldFloor)-levelRay;
+          vec4 shift=floorProjection*vec4(deviation*pathFraction,0.);
+          float depth=(floorProjection*vec4(levelRay,0.)).w;
+          projected+=clamp((shift.xy-projected*shift.w)/max(.12,depth+shift.w),vec2(-.012),vec2(.012));
+          `:`
           projected+=clamp(nWorldFloor.xz,vec2(-.16),vec2(.16))*blur*3.6;
+          `}
           vec3 field=textureLod(floorMirror,projected,lod).rgb*.5;
           field+=(textureLod(floorMirror,projected+blur*vec2(.32,1.),lod).rgb+
                   textureLod(floorMirror,projected-blur*vec2(.32,1.),lod).rgb)*.25;

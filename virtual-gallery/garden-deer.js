@@ -176,6 +176,30 @@ function bendNeck(T,g){
     }
     offsets.push(new T.BufferAttribute(xyz,3));normals.push(new T.BufferAttribute(norm,3));
   }
+  // The shoulder blade and the thigh travel beneath the coat. Each pair
+  // has its own stride key, with opposing displacements on the two sides.
+  // Bend the normal with the differential of the displacement, including
+  // the baked guard hairs. No extra position buffers are streamed per step.
+  for(const fore of [true,false]){
+    const xyz=new Float32Array(p.count*3),norm=new Float32Array(p.count*3);
+    const length=fore?.113:.137,height=fore?.153:.116;
+    const advance=fore?.037:.024,rise=fore?.016:-.012,flex=fore?.009:.011;
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+      const side=Math.sign(z),l=(abs(z)-.033)/.111;
+      if(l<=0)continue;
+      const a=(x-(fore?.248:-.406))/length,b=(y-(fore?.756:.748))/height;
+      const envelope=Math.exp(-a*a-b*b),power=envelope*ramp(l);
+      const v=advance*side*n.getX(i)+rise*side*n.getY(i)+flex*n.getZ(i);
+      xyz[i*3]=advance*side*power;
+      xyz[i*3+1]=rise*side*power;
+      xyz[i*3+2]=flex*power;
+      norm[i*3]=2*v*power*a/length;
+      norm[i*3+1]=2*v*power*b/height;
+      if(l<1)norm[i*3+2]=-v*side*envelope*6*l*(1-l)/.111;
+    }
+    offsets.push(new T.BufferAttribute(xyz,3));normals.push(new T.BufferAttribute(norm,3));
+  }
   g.morphTargetsRelative=true;
   g.morphAttributes.position=offsets;g.morphAttributes.normal=normals;
 }
@@ -398,6 +422,7 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
   const previous=V(),p=animal.position,tip=V();
   const muzzle=[[.243,-.113,0],[.253,-.108,0],[.264,-.1,0],[.268,-.092,-.016],[.268,-.092,.016],[.221,-.122,0]];
   let priorAngle=0,priorTime=-1,beat=0,effort=0,turning=0,progression=0;
+  let foreSwing=0,hindSwing=0,pace=0,transfer=0,load=0;
   const angle=x=>atan2(sin(x),cos(x));
   function plant(f,size){
     f.airborne=false;f.lift=f.roll=0;
@@ -498,8 +523,21 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
     turning+=((dt?T.MathUtils.clamp(turn/dt/1.75,-1,1):0)-turning)*follow;
     progression+=((dt?ramp(hypot(dx,dz)/(size*dt*.68)):0)-progression)*follow;
     const walking=effort,phase=beat,drive=walking*(.16+.84*progression);
-    const sway=.015*drive*sin(tau*phase)-.014*turning;
-    const bob=.008*drive*sin(2*tau*phase-.74)+.0028*sin(t*2.2);
+    // Use actual foot displacement, including the final half step at a
+    // halt. The body should not keep marching if the path is obstructed.
+    const strideOf=f=>c*(f.x-p.x)/size-d*(f.z-p.z)/size-f.rest-.021;
+    const fore=(strideOf(segments[1])-strideOf(segments[0]))*.5-.096*grazing;
+    const hind=(strideOf(segments[3])-strideOf(segments[2]))*.5;
+    const muscle=reset?1:1-Math.exp(-20*dt);
+    foreSwing+=(T.MathUtils.clamp(fore/.153,-1,1)-foreSwing)*muscle;
+    hindSwing+=(T.MathUtils.clamp(hind/.153,-1,1)-hindSwing)*muscle;
+    skin.morphTargetInfluences[4]=foreSwing;
+    skin.morphTargetInfluences[5]=hindSwing;
+    const velocity=dt?hypot(dx,dz)/(dt*size):0;
+    transfer+=(T.MathUtils.clamp((velocity-pace)*2.7,-1,1)-transfer)*follow;
+    pace+=(velocity-pace)*(reset?1:1-Math.exp(-4.2*dt));
+    const sway=.012*drive*sin(tau*phase)-.026*turning;
+    const bob=.012*drive*sin(2*tau*phase-.74)+.0033*sin(t*2.2);
     // Blend the actual planes under the planted toes. A rising hoof
     // transfers its load to the other feet. This avoids inferring a
     // cross-slope from fore/hind feet staggered along the travel axis.
@@ -515,15 +553,17 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
     const bank=T.MathUtils.clamp(-atan2(d*gx+c*gz,total),-.12,.12);
     // Turn around the rib cage, not a point on the ground. Lower the
     // shoulders and shift the weight towards the supporting foreleg to feed.
-    const bow=.012*grazing*grazing;
+    load+=(pressure-load)*follow;
+    const bow=.026*grazing*grazing-.026*transfer+.017*(foreSwing**2-hindSwing**2);
+    const roll=bank+.018*drive*cos(tau*phase)-.022*load+.022*turning;
     // Stance legs are phase-shifted by a quarter cycle. The rib cage
     // counter-rotates slightly as each shoulder passes over the carpus.
-    body.rotation.set(bank+.012*drive*cos(tau*phase),.031*drive*sin(tau*phase-.2),pitch-bow);
+    body.rotation.set(roll,.031*drive*sin(tau*phase-.2)-.025*turning,pitch-bow);
     body.scale.z=1+.012*sin(t*2.19)+.008*drive*sin(tau*2*phase);
     const pivotY=.73;
-    body.position.set(.032*grazing+pivotY*sin(pitch-bow),
-      bob-.013*grazing+rise+pivotY*(1-cos(pitch-bow)*cos(bank)),
-      sway+.014*pressure-pivotY*sin(bank)*cos(pitch-bow));
+    body.position.set(.046*grazing-.017*transfer+pivotY*sin(pitch-bow),
+      bob-.021*grazing+rise+pivotY*(1-cos(pitch-bow)*cos(roll)),
+      sway+.032*load-pivotY*sin(roll)*cos(pitch-bow));
     body.updateMatrix();
     const m=body.matrix.elements;
     tailBase.rotation.z=.049*sin(2*t)+.32*sin(19*t)*ramp(1-abs(t%7.1-.57)/.46)-.28*attention;
@@ -537,7 +577,9 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
       const soleX=(f.gradeX*cos(f.yaw)-f.gradeZ*sin(f.yaw))*(1-ramp(lift/.03));
       const soleZ=(f.gradeX*sin(f.yaw)+f.gradeZ*cos(f.yaw))*(1-ramp(lift/.03));
       const tuck=lift*(fore?.91:-.74);
-      const shoulder=.24*reach;
+      const swing=(fore?foreSwing:hindSwing)*f.s;
+      const shoulder=.20*reach+(fore?.015:.009)*swing;
+      const muscleLift=swing*(fore?.016:-.012);
       const joint=reach*.59+tuck;
       const ankleHeight=lift+support+f.ankleX*soleX;
       const spanX=f.boneX+joint-reach-turnCos*f.ankleX;
@@ -549,7 +591,7 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
         const elbow=jointWeights[k],foot=jointWeights[k+1],lower=jointWeights[k+2];
         const toeX=x-rest-.021,toeZ=z-stance;
         const dx=shoulder*(1-elbow)+joint*(elbow-foot)+reach*foot;
-        const dy=jointHeight*(elbow-foot)+(lift+support)*foot;
+        const dy=muscleLift*(1-elbow)+jointHeight*(elbow-foot)+(lift+support)*foot;
         const rx=toeX-f.ankleX,ry=y-f.ankleY;
         const curl=ry*flex+rx*fold;
         const bx=(m[0]-1)*x+m[4]*y+m[8]*z+m[12];
@@ -567,7 +609,8 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
     head.morphTargetInfluences[0]=ramp(1-abs(left-.6)/.3);
     head.morphTargetInfluences[1]=ramp(1-abs(right-.6)/.28);
     head.morphTargetInfluences[2]=ramp(1-abs(blink-.32)/.116);
-    const bite=.5+.5*sin(5.86*t+.65*sin(1.8*t));
+    const biteAngle=6.62*t+.65*sin(1.8*t)+.13*cos(3.7*t);
+    const bite=.5+.5*sin(biteAngle);
     const chew=ramp(1-abs(t%9.31-3.3)/2.09)*(1-progression);
     if(head.userData.blenderSurface){
       if(head.morphTargetInfluences.length===3){
@@ -579,16 +622,23 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
       head.morphTargetInfluences[5]=listen+.22*look-.048*sin(3.2*t);
       head.morphTargetInfluences[3]=max(grazing,.78*chew)*bite;
     }
-    const f=grazing;
+    // Carry the head lower in a relaxed walk. A slow lateral search
+    // pauses over a tuft for two or three bites, followed by a short tug.
+    const mouthful=t*.407+.072*sin(1.61*t);
+    const patch=Math.floor(mouthful),q=mouthful-patch;
+    const next=ramp((q-.68)/.32),seek=sin(patch*2.39)*(1-next)+sin((patch+1)*2.39)*next;
+    const tug=ramp(1-abs(q-.67)/.21);
+    const f=grazing+(1-grazing)*(.168*progression+.036*effort)*(1-.93*attention);
     const down=f*f,mid=2*f*(1-f),rest=(1-f)*(1-f);
     skin.morphTargetInfluences[0]=mid;skin.morphTargetInfluences[1]=down;
     // Sweep the muzzle between bites. While walking the neck leads a
     // bend, then recentres instead of sliding around a fixed eye line.
-    look=T.MathUtils.clamp(look-.42*turning*(1-grazing)+.28*f*sin(1.92*t+.57*cos(t)),-1,1);
+    look=T.MathUtils.clamp(look-.49*turning*(1-grazing)+f*(.44*seek+.047*cos(biteAngle)),-1,1);
     skin.morphTargetInfluences[2]=look;
     head.position.set(.695*rest+.957*mid+.792*down,1.233*rest+.917*mid+.29*down,.132*look);
-    head.rotation.set(.031*sin(1.29*t)+.026*look,-look*.77,-.149-.631*f+.105*attention*(1-f)+
-      .016*cos(3.1*t)+.047*sin(.87*t)*(1-grazing)+.037*drive*cos(tau*2*phase),"YXZ");
+    head.rotation.set(.031*sin(1.29*t)+.026*look-.63*roll,-look*.83,
+      -.149-.631*f+.105*attention*(1-f)+.078*tug*grazing+.024*cos(biteAngle)*grazing+
+      .016*cos(3.1*t)+.047*sin(.87*t)*(1-grazing)+.038*drive*cos(tau*2*phase)-.56*pitch,"YXZ");
     // On a convex bank the four hooves and the grass below the nose
     // lie on different planes. Probe both lips, then distribute the
     // correction down the neck, matching the latest mouthful of grass.
@@ -600,7 +650,7 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
         const h=ground(p.x+size*(c*tip.x+d*tip.z),p.z+size*(c*tip.z-d*tip.x));
         gap=min(gap,tip.y+(p.y-h)/size);
       }
-      const target=.016+.018*bite+.015*(1+sin(t*1.8))+.81*(1-f);
+      const target=.019+.019*bite+.064*tug+.012*(1+sin(t*1.8))+.81*(1-f);
       lift=T.MathUtils.clamp((target-gap)/m[5],-.105,.15)*ramp((f-.77)/.20);
     }
     skin.morphTargetInfluences[3]=lift;
@@ -683,6 +733,8 @@ export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightFi
     const index=herd.length,delay=index*3.12;
     let heading=angle,speed=0,feed=index===1?1:0,look=0,lastPose=-1;
     let turnRate=0,attention=0,lastRange=-1,retreat=0;
+    const signal={alarm:0,prior:0};
+    let ears=0,watch=0,glimpse=0;
     animal.rotation.y=-heading;
     const tick=(eye,t,dt)=>{
       const a=t+delay,dx=eye.x-p.x,dz=eye.z-root.position.z-p.z;
@@ -693,7 +745,26 @@ export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightFi
       lastRange=range;
       const alarm=1-smoothstep(range-.43*closing,1.36,3.32);
       const startled=max(alarm,(1-smoothstep(range,2.9,5.8))*(.38+.31*closing));
-      attention+=(startled-attention)*(1-Math.exp(-(startled>attention?9:1.55)*dt));
+      // Respond to a nearby animal's direct alarm, never to a relayed
+      // signal. Read the previous tick for all three to avoid feedback.
+      // The ears swivel before the neck rises, then the animal looks
+      // toward its companion. The fawn watches its mother most closely.
+      signal.alarm=alarm;
+      let warning=0,bearing=0;
+      for(const other of herd){
+        if(other.p===p||!other.signal.prior)continue;
+        const ox=other.p.x-p.x,oz=other.p.z-p.z;
+        const strength=other.signal.prior*(1-smoothstep(hypot(ox,oz),3.1,8.8))*
+          (young&&other===herd[1]?1:.84);
+        if(strength>warning){
+          warning=strength;bearing=sin(atan2(oz,ox)-heading);
+        }
+      }
+      ears+=(warning-ears)*(1-Math.exp(-(warning>ears?10:2.4)*dt));
+      watch+=(ears-watch)*(1-Math.exp(-(ears>watch?4.6:1.26)*dt));
+      glimpse+=(bearing*ears-glimpse)*(1-Math.exp(-4.1*dt));
+      const alert=max(startled,watch);
+      attention+=(alert-attention)*(1-Math.exp(-(alert>attention?9:1.55)*dt));
       retreat+=(alarm-retreat)*(1-Math.exp(-(alarm>retreat?6:1.95)*dt));
       const walk=smoothstep(sin(.46*a)+.26*cos(.93*a),.31,.82);
       let X=x+1.48*cos(.259*a+angle),Z=z+1.3*sin(.392*a+angle);
@@ -746,17 +817,18 @@ export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightFi
       if(safe)p.set(u,ground(u,v),v);
       const aim=atan2(dz,dx)-heading;
       const glance=(1-smoothstep(range,3,7))*(1-feed)*(1-.56*moving);
-      const focus=glance*sin(aim)+.19*sin(.85*a)-.12*sin(.28*a)+.28*sin(error)*moving;
+      const focus=glance*sin(aim)+.19*sin(.85*a)-.12*sin(.28*a)+.28*sin(error)*moving+
+        .82*glimpse*(1-alarm)*(1-feed);
       look+=(clamp(focus,-1,1)-look)*(1-Math.exp(-3.9*dt));
       if(refresh || near!==(range<9) || lastPose<0 || (dt>0 && t-lastPose>=(range>17?.10:range>9?.05:0))){
         refresh=false;near=range<9;
         animal.rotation.y=-heading;
         animal.position.copy(p);
-        pose(a,feed,look,range,attention);
+        pose(a,feed,look,range,max(attention,.84*ears));
         lastPose=t;
       }
     };
-    herd.push({p,tick,animal});
+    herd.push({p,tick,animal,signal});
   }
   add(36.74,-13.92,1.09,.44,true);
   add(39.44,-13.61,.93,2.75);
@@ -769,6 +841,7 @@ export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightFi
     group.visible=hypot(position.x-38,position.z-root.position.z+14)<49;
     if(!group.visible)return false;
     time+=dt;
+    for(const deer of herd)deer.signal.prior=deer.signal.alarm;
     for(const deer of herd)deer.tick(position,time,dt);
     return !reduced;
   };
@@ -1095,7 +1168,7 @@ function groom(T,head,stag,young){
         // Two tiny facets of sky on the upper cornea keep the gaze
         // readable when the strong reflection passes outside the eye.
         const glint=patch((x-87)/2.52,(dy-6)/1.86)+.51*patch((x-92)/1.53,(dy-3)/1.29);
-        colour.lerp(cream,min(.95,glint));
+        colour.lerp(cream,min(.76,.67*glint));
         const i=point(x,y,s*z,colour,x,y,0,iris);
         delta(i,2,-.7*dy*.17,-.986*dy,-s*6*(1-min(1,r*r)));
       }
@@ -1144,22 +1217,29 @@ function groom(T,head,stag,young){
     // The tines grow from inside the main beam, sharing its grooves.
     const antler=(curves,burr=false)=>{
       const n=(curves.length-1)*4;
+      // Grow the two sides differently. Warp all tines in the same
+      // coordinates as the beam, so their branch points stay attached.
+      const path=curves.map(([x,y,z,r])=>{
+        const high=ramp((y-76)/432);
+        return [x+high*(13*s+8*sin(.026*y+s)),y*(1+.023*s*high),
+          s*(z+high*(9*s+13*cos(.021*y+.012*x+s))),r*(1+.054*s*high)];
+      });
       for(let j=0;j<=n;j++){
-        const [x,y,z,r]=sample(curves,j/4);
-        const centre=V(x,y,s*z);
-        const d=V(...sample(curves,min(n,j+1)/4)).sub(V(...sample(curves,max(0,j-1)/4)));
-        d.z*=s;d.normalize();
+        const [x,y,z,r]=sample(path,j/4);
+        const centre=V(x,y,z);
+        const d=V(...sample(path,min(n,j+1)/4)).sub(V(...sample(path,max(0,j-1)/4))).normalize();
         const e=V(0,0,1).cross(d).normalize(),f=d.clone().cross(e);
         for(let k=0;k<20;k++){
           const a=k*tau/20;
-          const tip=ramp((j/n-.66)*3);
-          const flute=.51*sin(8*a+.021*y)+.22*cos(5*a-.011*y)+.21*cos(14*a+.025*y);
-          const grain=flute*(1-tip);
+          const tip=burr?0:ramp((j/n-.65)*3);
+          const flute=.51*sin(8*a+.021*y+s)+.22*cos(5*a-.011*y)+.21*cos(9*a+.025*y);
+          const pearl=ramp((rand()-.45)/.5)*(1-ramp((y-112)/136));
+          const grain=(flute+(burr?.96:.55)*pearl)*(1-tip);
           const p=centre.clone().addScaledVector(e,cos(a)*r).addScaledVector(f,sin(a)*r)
             .lerp(centre,-.11*grain*(burr?1.7:1));
-          const colour=C(0x68422b).lerp(ash,.43)
-            .lerp(buff,tip*.88+.21*ramp((y-114)/273))
-            .multiplyScalar((.84+.33*grain+.16*rand())*(.72+.28*ramp((y-80)/84)));
+          const colour=C(0x513a2d).lerp(ash,.62)
+            .lerp(buff,.73*tip+.13*ramp((y-114)/273)+.16*pearl)
+            .multiplyScalar((.83+.43*grain+.15*rand())*(.66+.34*ramp((y-80)/84)));
           point(p.x,p.y,p.z,colour,y*1.2,k*15);
         }
         if(j)band(20);

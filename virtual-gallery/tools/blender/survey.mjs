@@ -60,12 +60,13 @@ try{
       }
       s.updateMatrixWorld(true);
       s.traverse(o=>{
-        if(o.isSpotLight && o.name==="gallery-optic"){
+        if(o.isSpotLight && ["gallery-optic","aisle-optic"].includes(o.name)){
           const origin=o.getWorldPosition(new T.Vector3());
           const aim=o.target.getWorldPosition(new T.Vector3());
-          optics.push({origin:origin.toArray(),aim:aim.toArray(),color:o.color.toArray(),
+          optics.push({aisle:o.name==="aisle-optic",origin:origin.toArray(),aim:aim.toArray(),color:o.color.toArray(),
             power:o.intensity,halfAngle:o.angle,penumbra:o.penumbra});
         }
+        if(!o.visible&&o.geometry?.type==="RingGeometry")return; // Hidden click destination.
         const g=o.geometry,m=Array.isArray(o.material)?o.material[0]:o.material;
         if(!o.isMesh||!g?.attributes.position||!m?.visible||m.opacity<.025)return;
         // Do not export an unplaced shader prototype at the origin.
@@ -84,9 +85,9 @@ try{
           geometries[g.id]={pos:pack(position),normal:pack(normal),color:pack(color),uv:pack(uv),indices:pack(g.index)};
         }
         if(!materials[m.id]){
-          const t=m.map,img=t?.image;
-          let file;
-          if(img?.width&&img?.height&&!t.isVideoTexture){
+          function snapshot(t){
+            const img=t?.image;
+            if(!img?.width||!img?.height||t.isVideoTexture)return;
             if(!maps[t.id]){
               try{
                 const a=document.createElement("canvas"),scale=Math.min(1,1024/Math.max(img.width,img.height));
@@ -95,10 +96,14 @@ try{
                 maps[t.id]=a;
               }catch{}
             }
-            if(maps[t.id])file=t.id+".png";
+            if(maps[t.id])return t.id+".png";
           }
+          const t=m.map,file=snapshot(t);
           materials[m.id]={name:m.name||name.split("/").pop(),color:m.color?.toArray()??[.32,.31,.27],rough:m.roughness,metal:m.metalness,
             alpha:m.opacity,cutout:m.alphaTest,emission:m.emissive?.toArray().map(v=>v*m.emissiveIntensity),file,repeat:t?.repeat.toArray(),vertex:m.vertexColors};
+          if(m.userData.courseTurn)Object.assign(materials[m.id],{
+            courseTurn:m.userData.courseTurn,relief:snapshot(m.normalMap),polish:snapshot(m.roughnessMap)
+          });
         }
         const instances=[];
         if(tufts&&axis){

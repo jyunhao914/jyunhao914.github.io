@@ -13,7 +13,7 @@ try{
   await page.goto(base+"lens-test");
   const checks=await page.evaluate(async()=>{
     const T=await import("./vendor/three.module.js");
-    const {gallery}=await import("./gallery.js?v=studio145");
+    const {gallery}=await import("./gallery.js?v=atrium147");
     const a={...(await (await fetch("./exhibitions.json")).json())[0].works[0],
       room:"主展廳",wall:0,x:0,y:1.78,width:18,height:1.2,rotate:0,power:16};
     let scene,renderer,frames=0;

@@ -2,7 +2,7 @@ import {treeSway} from "./garden-occlusion.js?v=lantern143";
 
 // The beds are deliberately asymmetric. A loose drift of sedge and small
 // anemones threads through each one, growing on soil rather than gravel.
-export function vergeFlowers(T,root,materials,daylight,sample,stoneGap,pathCenter,pathWidth,phone){
+export function vergeFlowers(T,root,materials,daylight,sample,stoneGap,pathCenter,pathWidth,phone,lightField){
   const pos=[],rgb=[],indices=[],bend=[],V=T.Vector3;
   let seed=835173;
   const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
@@ -12,26 +12,33 @@ export function vergeFlowers(T,root,materials,daylight,sample,stoneGap,pathCente
     pos.push(p.x,p.y,p.z);rgb.push(c.r*b,c.g*b,c.b*b);bend.push(w);
     return bend.length-1;
   };
+  // A folded longitudinal leaf with a drooping end, gradually turning
+  // around its axis. The youngest leaves near the centre still stand up.
   function ribbon(a,b,bulge,side,w,c,light,flex){
-    const start=add(a,c,light*.53,flex*.08);
-    // Follow the curve on both sides of the ridge. The arch is carried
-    // by paired vertices, including the wind response at either margin.
-    for(const t of [.32,.69]){
+    const n=phone?4:6,turn=Math.sin(89*a.x+120*b.z+77*b.y);
+    const start=add(a,c,light*.34,0);
+    for(let j=1;j<n;j++){
+      const t=j/n,tip=t*t;
       const middle=a.clone().lerp(b,t).addScaledVector(up,bulge*4*t*(1-t));
-      const width=w*(1.34-.67*t),f=t*t*flex;
-      add(middle.clone().addScaledVector(side,width),c,light*(.62+.58*t),f);
-      add(middle.clone().addScaledVector(up,w*.26),c,light*(.74+.72*t),f);
-      add(middle.clone().addScaledVector(side,-width),c,light*(.51+.64*t),f);
+      middle.addScaledVector(side,turn*w*(2*t-1)*t*2);
+      const width=w*(1.24-.63*t)*Math.sin(Math.PI*t)**.47;
+      const f=tip*flex,shade=light*(.46+.71*t);
+      add(middle.clone().addScaledVector(side,width).addScaledVector(up,turn*t*width*.93),c,shade*.83,f);
+      add(middle.clone().addScaledVector(up,width*.32),c,shade*1.12,f);
+      add(middle.clone().addScaledVector(side,-width).addScaledVector(up,-turn*t*width*.93),c,shade*.94,f);
+      const k=bend.length-3;
+      if(j===1)indices.push(start,k,k+1,start,k+1,k+2);
+      else indices.push(k-3,k,k-2,k,k+1,k-2,k-2,k+1,k-1,k+1,k+2,k-1);
     }
-    add(b,c,light*1.16,flex);
-    for(const j of [0,1,2,0,2,3,1,4,2,4,5,2,2,5,3,5,6,3,4,7,5,5,7,6])indices.push(start+j);
+    const k=add(b,c,light*1.17,flex);
+    indices.push(k-3,k,k-2,k-2,k,k-1);
   }
   const stalk=new T.Color(0x798345);
   function flower(p,h,a,petal){
     const along=radial(a),side=radial(a+1.57);
     const mid=p.clone().addScaledVector(up,h*.55).addScaledVector(along,.036);
     const head=p.clone().addScaledVector(up,h).addScaledVector(along,.097);
-    const flex=h*.38,r=.021+.019*rnd();
+    const flex=h*.44,r=.021+.021*rnd();
     for(const d of [along,side]){
       const j=bend.length;
       for(const [point,f] of [[p,0],[mid,flex*.36],[head,flex]]){
@@ -41,27 +48,36 @@ export function vergeFlowers(T,root,materials,daylight,sample,stoneGap,pathCente
     }
     const n=up.clone().addScaledVector(along,.29+.51*rnd()).normalize();
     along.crossVectors(side,n);
-    const center=add(head.clone().addScaledVector(n,r*.27),sun,.96,flex);
+    // Rounded pollen pad above the throat, with an outer ring of stamens.
+    const center=add(head.clone().addScaledVector(n,r*.217),sun,1.07,flex);
+    for(let i=0;i<12;i++){
+      const f=6.283*i/12,dir=along.clone().multiplyScalar(Math.cos(f)).addScaledVector(side,Math.sin(f));
+      const at=head.clone().addScaledVector(dir,r*.225);
+      const k=add(at.clone().addScaledVector(n,r*.106),sun,.97,flex);
+      add(at.clone().addScaledVector(n,r*(.17+.07*Math.sin(f*5))),pollen,1.16,flex);
+      add(at.clone().addScaledVector(n,r*.13).addScaledVector(dir,.058*r),sun,.93,flex);
+      indices.push(center,k,center+1+(i+1)%12*3,k,k+1,k+2);
+    }
     const petals=5+Math.floor(rnd()*3);
     for(let i=0;i<petals;i++){
       const f=6.283*i/petals,dir=along.clone().multiplyScalar(Math.cos(f)).addScaledVector(side,Math.sin(f));
       const tangent=dir.clone().cross(n);
       const reach=r*(.77+.29*rnd()),curve=.15+.37*rnd();
-      const base=bend.length;
-      // A cupped corolla with overlapping soft edges. The exposed edge
-      // is paler than the blush of pigment at the throat.
-      for(const [u,w,z,shade] of [
-        [.04,0,0,.45],[.5,-.32,.12,.81],[.61,0,.04,.94],[.53,.31,.16,.76],
-        [.89,-.25,.4,.97],[1,0,.24,1.1],[.92,.21,.32,1.06]
-      ]){
-        const p=head.clone().addScaledVector(dir,reach*u).addScaledVector(tangent,reach*w)
-          .addScaledVector(n,reach*(z*.41+curve*u*u));
-        add(p,petal,shade,flex);
+      const base=add(head.clone(),petal,.61,flex);
+      for(let j=1;j<6;j++){
+        const u=[0,.22,.53,.79,.941,.991][j];
+        const width=reach*[0,.137,.292,.314,.216,.099][j];
+        const shade=.67+.48*u;
+        const row=head.clone().addScaledVector(dir,reach*u).addScaledVector(n,reach*(curve*u*u+.036*Math.sin(4*u+i)));
+        for(const k of [-1,0,1]){
+          const point=row.clone().addScaledVector(tangent,width*k);
+          point.addScaledVector(n,width*(k*k*.23+.19*k*Math.sin(f*3)));
+          add(point,petal,shade*(k===0?1:.94),flex);
+        }
+        const k=bend.length-3;
+        if(j===1)indices.push(base,k,k+1,base,k+1,k+2);
+        else indices.push(k-3,k,k-2,k,k+1,k-2,k-2,k+1,k-1,k+1,k+2,k-1);
       }
-      for(const j of [0,1,2,0,2,3,1,4,2,4,5,2,2,5,3,5,6,3])indices.push(base+j);
-      for(const sign of [-1,1])add(head.clone().addScaledVector(dir,.23*r)
-        .addScaledVector(tangent,sign*r*.14).addScaledVector(n,r*.14),pollen,.87+.14*sign,flex);
-      indices.push(center,base+7,base+8);
     }
   }
   const beds=[
@@ -84,9 +100,9 @@ export function vergeFlowers(T,root,materials,daylight,sample,stoneGap,pathCente
       const c=new T.Color(0x2e5238).lerp(new T.Color(0x98a44c),rnd()**2*.85);
       for(let j=0;j<count;j++){
         const angle=a+2.399*j+.49*rnd(),s=j/count;
-        const tip=p.clone().addScaledVector(radial(angle),h*(.24+s*.74));
+        const tip=p.clone().addScaledVector(radial(angle),h*(.19+s*.69));
         tip.y+=h*(1.2-.96*s)*(.54+.31*rnd());
-        ribbon(p,tip,h*(.19+.28*s),radial(angle+1.57),h*(.017+.029*rnd()),c,.56+.71*rnd(),h*.24);
+        ribbon(p,tip,h*(.13+.26*s),radial(angle+1.57),h*(.012+.017*rnd()),c,.56+.71*rnd(),h*.24);
       }
       if(rnd()<.61)flower(p,h*(1.12+.48*rnd()),a,petal);
     }
@@ -98,10 +114,24 @@ export function vergeFlowers(T,root,materials,daylight,sample,stoneGap,pathCente
   geo.setIndex(indices);geo.computeVertexNormals();
   const mat=new T.MeshStandardMaterial({roughness:.72,vertexColors:true,side:T.DoubleSide});
   mat.onBeforeCompile=s=>{
-    s.uniforms.parkWind=daylight.uniforms.parkWind;
+    const {parkWind,gardenRay,gardenSunPower,gardenSun,gardenAmbient}=daylight.uniforms;
+    Object.assign(s.uniforms,{parkWind,gardenRay,gardenSunPower,gardenSun,gardenAmbient});
+    // Thin leaves and petals transmit broad diffuse light, including
+    // on the backs of those facing away from the open sky.
+    s.fragmentShader="uniform vec3 gardenRay,gardenSun;uniform float gardenSunPower,gardenAmbient;\n"+s.fragmentShader.replace(
+      "#include <lights_fragment_end>",`#include <lights_fragment_end>
+        vec3 bladeN=inverseTransformDirection(normal,viewMatrix);
+        float petal=smoothstep(.29,.68,vColor.r);
+        float back=max(.0,-dot(bladeN,gardenRay));
+        vec3 trans=diffuseColor.rgb*mix(vec3(.83,1.,.57),vec3(1.,.93,.86),petal);
+        reflectedLight.directDiffuse+=trans*gardenSun*gardenSunPower*(.14+.57*back);
+        reflectedLight.indirectDiffuse+=trans*gardenAmbient*(.25+.12*bladeN.y);
+        reflectedLight.directSpecular*=.31;
+      `);
     s.vertexShader="attribute float bend;uniform vec4 parkWind;\n"+s.vertexShader.replace(
       "#include <begin_vertex>","#include <begin_vertex>\n"+treeSway);
   };
+  lightField?.receive(mat);
   materials.push(mat);
   const flowers=new T.Mesh(geo,mat);
   flowers.name="forecourt-anemones";flowers.raycast=()=>{};root.add(flowers);
