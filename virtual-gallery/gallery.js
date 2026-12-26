@@ -10,7 +10,7 @@ import {footsteps} from "./soundscape.js?v=stride152";
 import {circulation} from "./space-model.js?v=museum98";
 import {furnishing} from "./space-scene.js?v=museum98";
 import {rollSurface,artworkSource,paperFinish} from "./art-surface.js?v=estate119";
-import {hangingSystem} from "./gallery-hanging.js?v=stride152";
+import {hangingSystem} from "./gallery-hanging.js?v=room158";
 import {makeLabel,refreshLabel,placeLabels} from "./wall-label.js?v=estate119";
 import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-camera.js?v=estate119";
 import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
@@ -21,9 +21,9 @@ import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visi
 import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
-import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=stride152";
-import { architecture } from "./architecture.js?v=court154";
-import { createFloorReflection } from "./lobby-floor-reflection.js?v=sight151";
+import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=room158";
+import { architecture } from "./architecture.js?v=room158";
+import { createFloorReflection } from "./lobby-floor-reflection.js?v=room158";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 export function gallery(host, works, onPick, onMove, onRead = () => {}, tools, portalEntry = false, reuseCanvas = false, connection = null) {
@@ -166,6 +166,10 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   const glassReflection=galleryMirror(renderer,scene,compact);
   const floorReflection=createFloorReflection(T,renderer,scene,building.floor,undefined,{
     strength:design?design.reflection*.018:floorFinish,name:"gallery-floor-reflection",maxSize:520,
+    extensions:gate ? [
+      {surface:gate.floor,strength:.98,edgeFade:.085},
+      {surface:scene.getObjectByName("arcade-floor"),strength:1.22,edgeFade:.16}
+    ] : [],
     // In the vaulted gallery the mirror also sees a garden sphere just
     // beyond the slab. Suppress that colour bleed beside the skirting.
     edgeFade:theme==="ink" || !theme ? 1.17 : .27,
@@ -443,17 +447,16 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     const entries=Array.from(mounted.values());
     placeLabels(entries,halfWidth,halfDepth,roomHeight);
     const order=reorder && works.length?exhibitionOrder(works,-1):hangingOrder;
-    entries.forEach(({mount,plaque,a},i)=>{
+    entries.forEach(({plaque,a},i)=>{
       const light=entries[i].light;
       const theta=(a.rotate||0)*Math.PI/180,sin=Math.sin(theta),cos=Math.cos(theta);
       const above=sin*a.lx+cos*a.ly;
       const trim=Math.max(0,a.y+above-rigging.trackY+.16);
       light.position.set(a.lx-trim*sin,a.ly-trim*cos,a.lz);
-      mounts.align(mount,a,rigging.railY,light.position);
       const no=order.indexOf(i)+1;
       if(reorder && no!==plaque.userData.number)refreshLabel(plaque,a,no,canvasFont,drawLines);
     });
-    rigging.update();
+    rigging.update(mounts.align);
     building.updateTracks?.(rigging.ranges,entries);
     lighting.layout(entries);
   }

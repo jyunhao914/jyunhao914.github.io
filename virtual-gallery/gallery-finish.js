@@ -1,3 +1,4 @@
+import {wallBeam} from "./wall-optics.js?v=room158";
 import {endWallRuns} from "./gallery-passage.js?v=walk120";
 
 // The perimeter light hides behind a thin return. All runs sit clear of the
@@ -121,7 +122,22 @@ export function roomFinish({study,w,l,height,wall,ceiling,apertureX,halfPaneX,ha
       float slotAO=1.-.81*exp(-soffit*9.5);
       float cornerAO=1.-.29*exp(-atCorner*8.1)-.24*exp(-atCorner*1.47);
       float valance=exp(-soffit*3.7)*smoothstep(.022,.138,soffit);
-      vec3 wallLight=warmLED*(valance*${study?"2.7":"3.4"}+.127*exp(-footing*1.7));
+      vec3 wallLight=warmLED*(valance*${study?"2.9":"3.4"}+.127*exp(-footing*1.7));
+      // Grazing from a continuous emitter, integrated between its two ends.
+      // The rolled return shields the recess. Relief shows up most clearly
+      // just below it, fading as the throw goes up.
+      {
+        float reach=abs(worldNormal.x)>.5?${f(l)}:${f(w)};
+        float alongCove=abs(worldNormal.x)>.5?roomPoint.z:roomPoint.x;
+        vec2 ends=max(vec2(0.),vec2(reach-.21)+vec2(alongCove,-alongCove));
+        float setback=${study?".144":".128"};
+        float drop=max(.0,soffit-.036);
+        float dist2=setback*setback+drop*drop;
+        vec2 extent=ends*inversesqrt(ends*ends+dist2);
+        float apertureCosine=max(0.,setback+drop*worldNormal.y);
+        float wash=.5*(extent.x+extent.y)*drop*apertureCosine/(dist2*sqrt(dist2));
+        wallLight+=vec3(1.,.869,.723)*wash*.51*smoothstep(.066,.168,soffit);
+      }
       ${study?`
         if(worldNormal.x>.6){
           vec2 paneDelta=vec2(abs(mod(roomPoint.z+${f(l)},${f(bayPitch)})-${f(bayPitch/2)})-${f(openingWidth/2)},
@@ -229,16 +245,24 @@ export function mineralCoat(T,shader,wall,custom=false){
     vec3 binder=texture2D(normalMap,undercoatUV).rgb;
     float patina=mineral.b-texture2D(normalMap,vNormalMapUv,3.9).b;
     float fleck=binder.b-texture2D(normalMap,undercoatUV,4.8).b;
-    float grit=clamp(1.58*sand+1.08*lime+.68*strokes+.52*patina+.32*fleck,-.23,.23);
+    // Light limewash over a porous ground. Pigment settles in successive
+    // passes of the float, rather than tracing every pore in the substrate.
+    float sweep=texture2D(map,coatTurn*undercoatUV*.26+vec2(.12,.07),2.25).r;
+    float glaze=clamp(sweep-texture2D(map,coatTurn*undercoatUV*.26+vec2(.12,.07),6.).r,-.11,.11);
+    float grit=clamp(.86*sand+.68*lime+.49*strokes+.37*patina+.27*fleck+.52*glaze,-.17,.17);
     diffuseColor.rgb=diffuse*(${wall?".808+grit":".76+.48*grit"});
   `;
   const relief=`
     vec2 coatSlope=mineral.xy-vec2(.5078);
     vec2 baseSlope=binder.xy-vec2(.5078);
-    vec2 slopes=coatSlope*3.1+baseSlope*coatTurn*1.91;
+    vec2 slopes=coatSlope*2.46+baseSlope*coatTurn*1.63;
+    // At distances where individual lime grains disappear the surface still
+    // scatters light. Transfer unresolved slope detail to roughness.
+    float footprint=max(length(dFdx(vMapUv)),length(dFdy(vMapUv)));
+    float microScatter=.057*smoothstep(.00074,.006,footprint);
     normal=normalize(tbn*vec3(slopes,1.0));
     // Preserve the full roughness range selected in the studio.
-    roughnessFactor=clamp(roughnessFactor-.36*patina+.49*lime-.29*sand+.33*strokes${custom?",.05,1.":"-.065,.62,.94"});
+    roughnessFactor=clamp(roughnessFactor+microScatter-.36*patina+.49*lime-.29*sand+.33*strokes${custom?",.05,1.":"-.065,.62,.94"});
   `;
   shader.fragmentShader=shader.fragmentShader
     .replace("#include <map_fragment>",aggregate)
@@ -248,11 +272,9 @@ export function mineralCoat(T,shader,wall,custom=false){
   // Use the actual track heads, colour, aim and decay supplied by Three.
   // The larger optical skirt is the spill around each beam on plaster.
   // Use the existing light loop so changing a work never needs another pass.
-  const beams=T.ShaderChunk.lights_pars_begin.replace(
+  const beams=wallBeam+T.ShaderChunk.lights_pars_begin.replace(
     /float spotAttenuation = getSpotAttenuation\([^;]+;/,
-    `float radiusSquared=max(0.,1.-angleCos)/max(.001,1.-spotLight.coneCos);
-     float spotAttenuation=(4.1*exp(-3.38*radiusSquared)+.26*exp(-1.03*radiusSquared))
-       *smoothstep(.0,.58,angleCos);`);
+    "float spotAttenuation=wallBeam(angleCos,spotLight.coneCos);");
   shader.fragmentShader=shader.fragmentShader
     .replace("#include <lights_pars_begin>",beams)
     .replace("#include <aomap_fragment>",`
@@ -336,7 +358,7 @@ export function satinFloor(shader,wood,main,fitted=true){
     // Flat sawn faces differ a little in colour, along-grain scattering
     // and pitch. Smooth the variation away below the projected board width.
     float tone=(lot.z-.5)*(1.-smoothstep(.025,.12,aa.x));
-    diffuseColor.rgb*=timber*(vec3(.95,1.086,1.25)+tone*vec3(.13,.16,.21))*(1.-.68*joint);
+    diffuseColor.rgb*=timber*(vec3(1.08,1.255,1.47)+tone*vec3(.13,.16,.21))*(1.-.68*joint);
   `;
   const marble=`
     vec2 slabSize=vec2(1.45,.91);
@@ -360,7 +382,7 @@ export function satinFloor(shader,wood,main,fitted=true){
     float vein=dot(stone,vec3(.24,.56,.20))-.584;
     float fleck=polish.b-.5;
     float shade=clamp(1.+1.53*vein+.16*(seed.x-.5)+.17*fleck,.67,1.45);
-    diffuseColor.rgb=vec3(.059,.060,.060)*shade*(1.-.74*joint);
+    diffuseColor.rgb=vec3(.083,.084,.083)*shade*(1.-.74*joint);
   `;
   const wear=`
     // Soft traces of buffing in the moving highlight, faded out as a

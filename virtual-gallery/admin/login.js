@@ -20,7 +20,7 @@ async function show(value,provider) {
     const link=document.createElement("link");
     link.id="studio-preload";
     link.rel="modulepreload";
-    link.href="./studio.js?v=touch157";
+    link.href="./studio.js?v=room158";
     document.head.append(link);
   }
   if(access.owner){
@@ -30,7 +30,7 @@ async function show(value,provider) {
   $("key").value = "";
   opening=true;
   progress("正在讀取作品清單…");
-  studio=await import("./studio.js?v=touch157");
+  studio=await import("./studio.js?v=room158");
   $("login").hidden = true;
   if(access.owner){
     $("team").hidden=false;

@@ -1,5 +1,5 @@
 import {wellSection,wellOpening,courtVisibility} from "./west-aperture.js?v=court154";
-import {lowerStairs} from "./lower-stairs.js?v=walk120";
+import {lowerStairs,buildLowerStairs} from "./lower-stairs.js?v=walk120";
 import {buildAuditorium} from "./auditorium.js?v=court154";
 import {buildArcade} from "./exhibition-arcade.js?v=open128";
 import * as T from "./vendor/three.module.js";
@@ -16,12 +16,14 @@ export function buildVestibule(scene,passage,texture,textures){
   if(passage.side>0)root.rotation.y=Math.PI;
   scene.add(root);
   const bronze=new T.MeshStandardMaterial({color:0x9c7952,metalness:.52,roughness:.37});
-  const dark=new T.MeshStandardMaterial({color:0x282622,metalness:.23,roughness:.54});
+  const dark=new T.MeshStandardMaterial({color:0x393632,metalness:.33,roughness:.39});
   const lamp=new T.MeshBasicMaterial({color:new T.Color(0xffda96).multiplyScalar(2.1)});
-  const walnut=new T.MeshStandardMaterial({color:0x79442a,roughness:.47,
+  const walnut=new T.MeshStandardMaterial({color:0x906849,roughness:.57,
     map:texture("mount/walnut-color.webp",true),normalMap:texture("mount/walnut-normal.webp"),normalScale:new T.Vector2(.17,.17)});
-  const limestone=new T.MeshStandardMaterial({color:0x9e998e,roughness:.71,map:texture("stone-color.webp",true)});
-  const paving=new T.MeshStandardMaterial({color:0x7d766f,roughness:.49,map:limestone.map});
+  const limestone=new T.MeshStandardMaterial({color:0x999895,roughness:.71,map:texture("stone-color.webp",true),
+    normalMap:texture("stone-normal.webp"),normalScale:new T.Vector2(.24,.24)});
+  const paving=new T.MeshStandardMaterial({color:0x777677,roughness:.48,map:limestone.map,
+    normalMap:limestone.normalMap,normalScale:new T.Vector2(.17,.17)});
   const barriers=[],screens=[];
   function block(material,w,height,length,x,y,z,parent=root){
     const geom=new T.BoxGeometry(w,height,length);
@@ -30,34 +32,68 @@ export function buildVestibule(scene,passage,texture,textures){
       const across=Math.abs(n.getX(i))>.5?p.getZ(i)+z:p.getX(i)+x;
       const along=Math.abs(n.getY(i))>.5?p.getZ(i)+z:p.getY(i)+y;
       // Match the vertically grained walnut on the arcade side.
-      if(material===walnut)uv.setXY(i,across/1.10,along/3.1);
+      if(material===walnut)uv.setXY(i,across/1.10,along/2.1);
       else uv.setXY(i,across/1.45,along/1.45);
     }
     const mesh=new T.Mesh(geom,material);
     mesh.position.set(x,y,z);parent.add(mesh);return mesh;
   }
-  for(const mat of [limestone,walnut,bronze,paving]){
+  for(const mat of [limestone,walnut,bronze,paving,dark]){
+    const timber=mat===walnut,metal=mat===bronze || mat===dark;
+    mat.customProgramCacheKey=()=>"vestibule-"+(timber?"timber":metal?"metal":"stone");
     mat.onBeforeCompile=shader=>{
+      shader.uniforms.revealOrigin={value:root.position};
       shader.vertexShader="varying vec3 vHall;\n"+shader.vertexShader.replace("#include <begin_vertex>",
-        "#include <begin_vertex>\nvHall=(modelMatrix*vec4(position,1.)).xyz;");
-      shader.fragmentShader="varying vec3 vHall;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",`
+        "#include <begin_vertex>\nvHall=(modelMatrix*vec4(transformed,1.)).xyz;");
+      if(timber)shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`
+        // Individually cut boards offset in the direction of the grain.
+        float cut=floor((vHall.x-revealOrigin.x)/.098+.5);
+        vec2 boardUv=vMapUv+fract(vec2(.38197,.2741)*cut);
+        diffuseColor.rgb*=textureGrad(map,boardUv,dFdx(vMapUv),dFdy(vMapUv)).rgb*(.91+.18*fract(cut*.418));
+      `);
+      shader.fragmentShader="varying vec3 vHall;uniform vec3 revealOrigin;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",`
         #include <lights_fragment_end>
-        vec3 hall=vHall-vec3(${passage.x.toFixed(4)},0.,${root.position.z.toFixed(4)});
-        float edge=abs(1.10-abs(hall.x)),head=abs(2.55-hall.y);
-        float roomEnd=abs(hall.z);
-        float baseAO=.47+.53*smoothstep(.01,.43,hall.y+abs(inverseTransformDirection(normal,viewMatrix).y));
-        float cove=exp(-1.46*head-4.6*edge)+.47*exp(-4.*hall.y-8.*edge);
-        float pool=exp(-.76*abs(hall.x)-.54*head);
-        vec3 warmth=vec3(1.,.89,.77)*(.16+1.06*cove+.71*pool+.29*exp(-2.*roomEnd));
-        // The opening admits light from the arcade. Widen the penumbra
-        // with distance from the bronze reveals.
-        float throwDistance=abs(1.60-roomEnd);
-        float radius=.018+throwDistance*.27;
-        float slit=1.-smoothstep(-radius,radius,abs(hall.x)-1.02);
-        warmth+=vec3(.79,.68,.53)*slit*exp(-.92*throwDistance);
-        reflectedLight.indirectDiffuse+=warmth*diffuseColor.rgb;
-        reflectedLight.indirectDiffuse*=baseAO;
-        reflectedLight.indirectSpecular+=warmth*(.006+.063*metalnessFactor);
+        vec3 hall=vHall-revealOrigin;
+        float edge=abs(${half.toFixed(3)}-abs(hall.x)),head=abs(${h.toFixed(3)}-hall.y);
+        float travel=abs(hall.z),endDist=${d.toFixed(3)}-travel;
+        vec3 axis=inverseTransformDirection(normal,viewMatrix);
+        float across=abs(axis.y);
+        // Recessed light strips run between the two reveals. Integrate
+        // the visible length at this point instead of lighting the box ends.
+        float radius=.10+head*.52;
+        float a=travel-.085,b=endDist-.085;
+        float strip=.5*(a/length(vec2(a,radius))+b/length(vec2(b,radius)));
+        float coving=exp(-1.06*head-5.3*abs(edge-.093))*strip;
+        float fromHall=exp(-1.4*abs(endDist));
+        float fromRoom=exp(-1.6*travel);
+        float corner=mix(min(hall.y-.081,head),edge-.023,across);
+        float contact=(.43+.57*smoothstep(-.012,.19,corner))
+          *(.57+.43*smoothstep(-.02,.20,min(travel-.071,endDist-.11)));
+        vec3 spill=vec3(.26,.25,.24)+vec3(1.,.84,.66)*(2.32*coving+.39*fromHall)+vec3(.29,.28,.28)*fromRoom;
+        // Diffuse bounce under the soffit and a soft threshold, no
+        // black band across the open walking line.
+        float openFloor=(1.-smoothstep(.0,.15,hall.y))*across*smoothstep(.02,.31,edge);
+        spill+=vec3(.16,.15,.14)*openFloor;
+        contact=mix(contact,1.,.87*openFloor);
+        ${timber?`
+          float seam=abs(fract(hall.x/.098)-.5);
+          float aa=max(.001,.5*fwidth(seam));
+          float joint=(1.-smoothstep(.033-aa,.055+aa,seam))*min(1.,.1/aa);
+          spill*=1.-.82*joint;
+        `:metal?`
+          vec3 ray=reflect(normalize(vHall-cameraPosition),axis);
+          // Reflected roof strip and cross-hall wall wash on brushed bronze.
+          float glint=exp(-16.*abs(ray.y-.67))+exp(-21.*abs(ray.y+.49))*.40;
+          float brass=smoothstep(.35,.51,metalnessFactor);
+          float groove=abs(abs(hall.x)-(${half.toFixed(3)}-.044));
+          float lip=(1.-smoothstep(.001,.003+fwidth(groove),groove))*min(1.,.004/max(.001,fwidth(groove)));
+          glint+=lip*(1.-brass)*smoothstep(.11,.8,travel)*.52;
+          reflectedLight.indirectSpecular+=vec3(.44,.30,.15)*(glint+.14*max(.0,ray.y))*(.42+.58*brass);
+          contact=.73+.27*contact;
+        `:""}
+        reflectedLight.directDiffuse*=.14;
+        reflectedLight.indirectDiffuse=(reflectedLight.indirectDiffuse*.19+spill*diffuseColor.rgb)*contact;
+        reflectedLight.indirectSpecular+=spill*(.004+.067*metalnessFactor)*contact;
       `);
     };
   }
@@ -76,14 +112,16 @@ export function buildVestibule(scene,passage,texture,textures){
   }
   barriers.push(block(dark,2*half+.28,.15,.14,0,h+.075,.038));
   block(bronze,2*half+.06,.028,.017,0,h+.014,.114);
-  block(dark,2*half,.08,d,0,h+.04,-d/2);
+  block(walnut,2*half,.08,d,0,h+.04,-d/2);
   block(dark,2*half,.09,.084,0,h-.043,-d+.074);
   block(dark,.16,.034,.092,0,h-.102,-d+.1);
   block(lamp,.028,.007,.002,0,h-.105,-d+.147);
   // A built-in wayfinding fascia is legible even in a low custom room.
   const canvas=document.createElement("canvas");canvas.width=1152;canvas.height=288;
   const ctx=canvas.getContext("2d");
-  ctx.fillStyle="#241f19";ctx.fillRect(0,0,1152,288);
+  const patina=ctx.createLinearGradient(0,0,1152,288);
+  patina.addColorStop(0,"#24221e");patina.addColorStop(.45,"#39362e");patina.addColorStop(1,"#181714");
+  ctx.fillStyle=patina;ctx.fillRect(0,0,1152,288);
   ctx.fillStyle=ctx.strokeStyle="#ffe3ac";ctx.lineWidth=14;
   ctx.beginPath();ctx.moveTo(282,202);ctx.lineTo(282,82);
   ctx.moveTo(225,141);ctx.lineTo(282,78);ctx.lineTo(339,141);ctx.stroke();
@@ -111,11 +149,14 @@ export function buildVestibule(scene,passage,texture,textures){
     arcade.art.update(door.z,passage.arcade.preparedRoom);
     const film=plan.doors.find(d=>d.cinema);
     if(film && film!==door)cinema=buildAuditorium(T,arcade.group,film);
-    if(door.side<0)stairView(block,opposite,limestone,paving,bronze,walnut,lamp);
+    if(door.side<0)stairView(opposite,arcade,walnut,texture,textures);
     else block(limestone,.16,3.17,3.01,plan.right+.13,plan.y+1.52,lowerStairs.z,opposite);
   }else{
     // Direct links to unlisted shows may not have a corresponding bay.
-    block(paving,12,.09,5.4,0,-.045,-d-2.70,opposite);
+    const returnStone=paving.clone();
+    returnStone.customProgramCacheKey=limestone.customProgramCacheKey;
+    returnStone.onBeforeCompile=limestone.onBeforeCompile;
+    block(returnStone,12,.09,5.4,0,-.045,-d-2.70,opposite);
     block(limestone,12,3.45,.1,0,1.72,-d-5.4,opposite);
     block(dark,12,.14,5.45,0,3.47,-d-2.7,opposite);
     for(const k of [-1,1]){
@@ -126,46 +167,71 @@ export function buildVestibule(scene,passage,texture,textures){
   return {screens,barriers,floor,dispose(){cinema?.dispose();arcade?.dispose();}};
 }
 
-// Two flights are visible from below. The second flight disappears behind
-// the first soffit. Share the walkable stair profile and merge all risers.
-function stairView(block,parent,stone,paving,bronze,wood,lamp){
-  const {front,back,z,left,end,floor,head,count,tread,flights,landing}=lowerStairs;
-  const rise=-floor/flights,run=tread*count,angle=Math.atan2(rise,run);
-  const length=Math.hypot(run,rise),span=front-back,top=end+run*2+landing;
-  const slab=(m,w,h,d,x,y,v=z)=>block(m,w,h,d,x,floor+y,v,parent);
-  slab(paving,end-left,.10,span,(left+end)/2,-.05);
-  slab(wood,end-left+.08,.10,span,(left+end)/2,head+.05);
-  slab(stone,.16,head+.24,span,top+.07,2*rise+head/2);
-  for(const side of [-1,1]){
-    const edge=z+side*span/2;
-    slab(stone,top-left+.12,head+2*rise+.18,.12,(left+top)/2,head/2+rise,edge+side*.05);
-    slab(lamp,end-left+.03,.025,.036,(left+end)/2,head-.03,edge-side*.144);
+// The gallery is a rotated view of the lobby. Keep the actual stair
+// stringers, light slots, round rails and nosings in lobby coordinates.
+function stairView(parent,arcade,walnut,texture,textures){
+  const stairs=new T.Group();
+  stairs.name="gallery-return-stairs";
+  parent.add(stairs);
+  const finish=arcade.group.getObjectByName("arcade-masonry").material.uniforms;
+  const stoneMap=texture("limestone-color.webp",true);
+  const stoneNormal=texture("limestone-normal.webp");
+  const standard=props=>new T.MeshStandardMaterial(props);
+  const jambFinish=standard({color:0x34312d,metalness:.41,roughness:.43});
+  const lightLens=standard({color:0xdec9aa,emissive:0xffdda6,emissiveIntensity:1.18,roughness:.58});
+  const cube=new T.BoxGeometry(1,1,1),{position,normal}=cube.attributes;
+  const batches=new Map();
+  function box(mat,w,h,d,x,y,z){
+    if(x>lowerStairs.right+.1)return;
+    if(!batches.has(mat))batches.set(mat,{p:[],n:[],t:[],i:[]});
+    const data=batches.get(mat),start=data.p.length/3,stone=mat.map===stoneMap;
+    for(let i=0;i<position.count;i++){
+      const X=x+w*position.getX(i),Y=y+h*position.getY(i),Z=z+d*position.getZ(i);
+      data.p.push(X,Y,Z);
+      const u=Math.abs(normal.getX(i))>.5?Z:X,v=Math.abs(normal.getY(i))>.5?Z:Y;
+      data.t.push(u/(stone?.86:1.96),v/(stone?.64:1.96));
+    }
+    data.n.push(...normal.array);
+    for(const i of cube.index.array)data.i.push(start+i);
   }
-  const section=new T.Shape();section.moveTo(end,0);
-  for(let f=0;f<2;f++){
-    const x=end+f*(run+landing),y=f*rise;
-    if(f){
-      section.lineTo(x,y);
-      slab(wood,landing+.08,.10,span,x-landing/2,head+.05+y);
-    }
-    slab(wood,length+.11,.10,span,x+run/2,head+.05+rise/2+y).rotation.z=angle;
-    for(const side of [-1,1]){
-      const edge=z+side*span/2;
-      slab(bronze,length+.06,.05,.048,x+run/2,.93+rise/2+y,edge-side*.10).rotation.z=angle;
-      slab(lamp,length+.06,.025,.036,x+run/2,head-.03+rise/2+y,edge-side*.144).rotation.z=angle;
-      if(f){
-        slab(bronze,landing,.05,.048,x-landing/2,.93+y,edge-side*.10);
-        slab(lamp,landing,.025,.036,x-landing/2,head-.03+y,edge-side*.144);
-      }
-    }
-    for(let i=0;i<count;i++){
-      const h=y+(i+1)*rise/count;
-      section.lineTo(x+tread*i,h);section.lineTo(x+tread*(i+1),h);
-    }
+  const signs=[];
+  buildLowerStairs(T,stairs,{box,standard,material:(Type,props)=>new Type(props),textures:signs,
+    vein:finish.stone.value,surface:finish.relief.value,stoneMap,stoneNormal,
+    walnut:walnut.map,walnutNormal:walnut.normalMap,jambFinish,lightLens});
+  cube.dispose();
+  for(const [mat,data] of batches){
+    const geo=new T.BufferGeometry();
+    geo.setAttribute("position",new T.Float32BufferAttribute(data.p,3));
+    geo.setAttribute("normal",new T.Float32BufferAttribute(data.n,3));
+    geo.setAttribute("uv",new T.Float32BufferAttribute(data.t,2));
+    geo.setIndex(data.i);
+    stairs.add(new T.Mesh(geo,mat));
   }
-  section.lineTo(top,-.10);section.lineTo(end,-.10);section.closePath();
-  const flight=new T.Mesh(new T.ExtrudeGeometry(section,{depth:span,bevelEnabled:false}),paving);
-  flight.position.set(0,floor,back);parent.add(flight);
+  // The upper foyer signage belongs to a different level. Keep only
+  // the reassurance plaque visible from the underground approach.
+  for(const sign of [...stairs.children])if(sign.userData.signAction && sign.name!=="lower-up"){
+    sign.removeFromParent();sign.geometry.dispose();sign.material.dispose();
+  }
+  const surfaces=new Set(stairs.children.map(m=>m.material));
+  for(const map of signs){
+    if(stairs.children.some(m=>m.material.map===map))textures.push(map);
+    else map.dispose();
+  }
+  for(const mat of surfaces){
+    if(!mat.isMeshStandardMaterial || mat===jambFinish || mat===lightLens)continue;
+    const shade=mat.onBeforeCompile,key=mat.customProgramCacheKey();
+    mat.customProgramCacheKey=()=>key+"-through-gallery";
+    mat.onBeforeCompile=shader=>{
+      shade(shader);
+      // Every batch has its origin at the lobby datum. Evaluate the
+      // lower-stairs light field, normal and viewing angle in that frame.
+      shader.vertexShader=shader.vertexShader.replace("lowerP=(modelMatrix*vec4(position,1.)).xyz;","lowerP=position;");
+      shader.uniforms.hallFrame={value:stairs.matrixWorld};
+      shader.fragmentShader="uniform mat4 hallFrame;\n"+shader.fragmentShader
+        .replace("inverseTransformDirection(normal,viewMatrix)","inverseTransformDirection(normal,viewMatrix*hallFrame)")
+        .replace("normalize(cameraPosition-p)","inverseTransformDirection(normalize(vViewPosition),viewMatrix*hallFrame)");
+    };
+  }
 }
 
 // A planted well between adjacent underground galleries. A diffuse roof

@@ -1,4 +1,4 @@
-import {sportsLight} from "./sports-light.js?v=sight151";
+import {sportsLight} from "./sports-light.js?v=room158";
 // The directory is usable even when a single room is slow or unavailable.
 function room(src,entry){
   let ready;

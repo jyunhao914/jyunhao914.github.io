@@ -16,7 +16,7 @@ try{
   const tests=await page.evaluate(async()=>{
     const T=await import("./vendor/three.module.js");
     const {buildAuditorium}=await import("./auditorium.js?v=court154");
-    const {createFloorReflection}=await import("./lobby-floor-reflection.js?v=sight151");
+    const {createFloorReflection}=await import("./lobby-floor-reflection.js?v=room158");
     const renderer=new T.WebGLRenderer({logarithmicDepthBuffer:true});
     renderer.setSize(720,405);
     const s=new T.Scene(),camera=new T.PerspectiveCamera(64,16/9,.04,200);

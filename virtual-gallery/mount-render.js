@@ -1,3 +1,4 @@
+import {wallBeam} from "./wall-optics.js?v=room158";
 import {hangCord} from "./scroll-rig.js?v=stride152";
 import {veneers,grainTile,railColor} from "./frame-material.js?v=touch100";
 import * as T from "./vendor/three.module.js";
@@ -119,9 +120,10 @@ function putMesh(group,name,geometry,material) {
   return mesh;
 }
 function shapeBuffer() {
-  const pos=[],uv=[],colors=[];
+  const pos=[],uv=[],colors=[],rounded=[];
   return {
-    quad(p,t,shade=1) {
+    quad(p,t,shade=1,normals) {
+      if(normals)rounded.push({start:pos.length/3,normals});
       for(const i of [0,1,2,0,2,3]) {
         const tone=Array.isArray(shade)?shade[i]:shade;
         pos.push(...p[i]); uv.push(...t[i]); colors.push(tone,tone,tone);
@@ -132,13 +134,56 @@ function shapeBuffer() {
       g.setAttribute("position",new T.Float32BufferAttribute(pos,3));
       g.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
       g.setAttribute("color",new T.Float32BufferAttribute(colors,3));
-      g.computeVertexNormals(); return g;
+      g.computeVertexNormals();
+      // Smooth only the main length. Keep the two halves of the mitre
+      // channels faceted so they still catch light separately.
+      for(const {start,normals} of rounded){
+        let j=start;
+        for(const i of [0,1,2,0,2,3])g.attributes.normal.setXYZ(j++,...normals[i]);
+      }
+      return g;
     }
   };
 }
-function mitredRing(outerW,outerH,width,depth,baseZ,profile,tile,floating=false,veneer) {
+// The cutter rounds the arrises, not the whole strip. Work in metres so a
+// thin metal extrusion and a thick piece of timber have different edge radii.
+// Retain the measured envelope and the authored sweep of the curved mouldings.
+function easedRail(profile,width,depth,radius){
+  const rows=[];
+  const tangent=(a,b)=>new T.Vector2((b[0]-a[0])*width,(b[1]-a[1])*depth);
+  function add(pt,t,i){
+    rows.push([pt[0],pt[1],t.y,t.x,i]);
+  }
+  for(let i=0;i<profile.length;i++){
+    const p=profile[i],prev=profile[i-1],next=profile[i+1];
+    if(!prev || !next){
+      add(p,tangent(prev||p,next||p).normalize(),i);
+      continue;
+    }
+    const a=tangent(prev,p),b=tangent(p,next);
+    const cap=.42*Math.min(a.length(),b.length());
+    const cos=a.normalize().dot(b.normalize());
+    const mid=a.clone().add(b).normalize();
+    // Treat the closely spaced facets of an arc as samples of one curve.
+    if(cos>.96 || cap<.00003){
+      add(p,mid,i);
+      continue;
+    }
+    const reach=Math.min(cap,radius*Math.sqrt((1-cos)/Math.max(.01,1+cos)));
+    const start=[p[0]-reach*a.x/width,p[1]-reach*a.y/depth];
+    const end=[p[0]+reach*b.x/width,p[1]+reach*b.y/depth];
+    add(start,a,i);
+    const crown=prev[1]<p[1] && next[1]<p[1] && p[1]>=.96;
+    add(crown?p:[.5*p[0]+.25*(start[0]+end[0]),.5*p[1]+.25*(start[1]+end[1])],mid,i);
+    add(end,b,i);
+  }
+  return rows;
+}
+function mitredRing(outerW,outerH,width,depth,baseZ,profile,tile,floating=false,veneer,radius=0) {
   const shape=shapeBuffer();
   const signs=[[-1,-1],[1,-1],[1,1],[-1,1]];
+  const rounded=radius && easedRail(profile,width,depth,radius);
+  const sections=rounded || profile;
   function vertex(corner,[inset,z]) {
     const [x,y]=signs[corner];
     return [x*(outerW/2-inset*width),y*(outerH/2-inset*width),baseZ+z*depth];
@@ -149,12 +194,12 @@ function mitredRing(outerW,outerH,width,depth,baseZ,profile,tile,floating=false,
     // that strip, with a different cut for each side of the frame.
     const cuts=veneer?.id==="teak_veneer" ? [.22,.43,.62,.85] : [.14,.39,.63,.87];
     let across=veneer ? cuts[side]*tile[1]-.94*depth-width/2 : (side*.27+.07)*tile[1];
-    for(let i=1;i<profile.length;i++) {
-      const a=profile[i-1],b=profile[i], next=across+Math.hypot((a[0]-b[0])*width,(a[1]-b[1])*depth);
+    for(let i=1;i<sections.length;i++) {
+      const a=sections[i-1],b=sections[i], next=across+Math.hypot((a[0]-b[0])*width,(a[1]-b[1])*depth);
       const along=side*.293;
       // Ease the two cut ends into a shallow V. The corner is part of
       // the rail mesh so a grazing light can catch either half of the join.
-      const shade=floating && i>=6 ? .21 : 1;
+      const shade=floating && (b[4]??i)>=6 ? .21 : 1;
       const run=Math.min(.00095,width*.055,depth*.085,(length-width*2)*.04);
       const axis=side%2,sign=side<2?1:-1;
       function cut(endCut,profilePoint,across,bevel){
@@ -169,7 +214,14 @@ function mitredRing(outerW,outerH,width,depth,baseZ,profile,tile,floating=false,
       for(let j=1;j<rows.length;j++){
         const pts=[rows[j-1][0],rows[j][0],rows[j][1],rows[j-1][1]];
         const tint=k=>shade*(rows.length===4&&!strips[k][1] ? .43 : 1);
-        shape.quad(pts.map(v=>v.p),pts.map(v=>v.uv),[tint(j-1),tint(j),tint(j),tint(j-1)]);
+        let normals;
+        if(rounded && j===rows.length/2){
+          const [x,y]=signs[side];
+          const oriented=([,,out,z])=>[axis?x*out:0,axis?0:y*out,z];
+          const na=oriented(a),nb=oriented(b);
+          normals=[na,na,nb,nb];
+        }
+        shape.quad(pts.map(v=>v.p),pts.map(v=>v.uv),[tint(j-1),tint(j),tint(j),tint(j-1)],normals);
       }
       across=next;
     }
@@ -246,8 +298,17 @@ function shadeRecess(group,s){
   const lamp={value:new T.Vector4(0,1.65,2,1)};
   group.userData.recessLamp=lamp;
   const aperture={value:new T.Vector4(s.frameX,s.frameY,s.innerW/2,s.innerH/2)};
-  const edge=frameProfiles[s.profile];
-  const lip={value:s.backZ+edge[edge.length-2][1]*s.depth};
+  // The inner edge of a stepped or swept rail may be *behind* the mat.
+  // Keep only ridges that can eclipse the previous one going outwards.
+  const ridges=[];
+  for(const [x,z] of frameProfiles[s.profile].slice(0,-1).reverse()){
+    const height=s.backZ+z*s.depth;
+    if(!ridges.length || height>ridges.at(-1).y)
+      ridges.push(new T.Vector2((1-x)*s.frameWidth,height));
+  }
+  const levels=ridges.length;
+  const limit=Math.max(...Object.values(frameProfiles).map(profile=>profile.length));
+  while(ridges.length<limit)ridges.push(ridges.at(-1));
   const done=new Set();
   for(const {name,material} of group.children){
     if(!["matboard","mat-liner","box-backboard","mirror-ends","mirror-sides"].includes(name) || done.has(material))continue;
@@ -256,26 +317,48 @@ function shadeRecess(group,s){
     material.customProgramCacheKey=()=>key+"-framing-recess";
     material.onBeforeCompile=function(shader,renderer){
       prior.call(this,shader,renderer);
-      Object.assign(shader.uniforms,{recessLamp:lamp,recessOpening:aperture,recessLip:lip});
-      shader.vertexShader="varying vec3 recessPoint;\n"+shader.vertexShader.replace("#include <begin_vertex>",`
-        #include <begin_vertex>
-        recessPoint=position;
-      `);
-      shader.fragmentShader=`
+      Object.assign(shader.uniforms,{recessLamp:lamp,recessOpening:aperture,
+        railSteps:{value:ridges},railCount:{value:levels}});
+      const shared=`
         varying vec3 recessPoint;
+        varying vec4 railBounds;
+        varying float railReach;
         uniform vec4 recessLamp,recessOpening;
-        uniform float recessLip;
-      `+shader.fragmentShader.replace("#include <opaque_fragment>",`
-        vec2 pMat=recessPoint.xy-recessOpening.xy;
-        float depthMat=max(0.,recessLip-recessPoint.z);
-        vec2 gapMat=recessOpening.zw-abs(pMat);
-        float nearMat=max(0.,min(gapMat.x,gapMat.y));
-        vec3 lMat=recessLamp.xyz-recessPoint;
-        vec2 castMat=recessOpening.zw-abs(pMat+lMat.xy*depthMat/max(.25,lMat.z));
-        float blurMat=.0004+depthMat*.20+max(fwidth(pMat.x),fwidth(pMat.y))*.65;
-        float shadeMat=smoothstep(-blurMat,blurMat,min(castMat.x,castMat.y));
-        float occlusionMat=depthMat/(depthMat+.0001+nearMat*1.82);
-        outgoingLight*=(1.-.49*occlusionMat)*(1.-.48*(1.-shadeMat)*recessLamp.w);
+      `;
+      // Intersect the projected rectangles at each vertex. Each mat plane
+      // sees one aperture; its cost is independent of the screen resolution.
+      shader.vertexShader=shared+`
+        uniform vec2 railSteps[${limit}];
+        uniform int railCount;
+      `+shader.vertexShader.replace("#include <begin_vertex>",`
+        #include <begin_vertex>
+        recessPoint=vec3(position.xy-recessOpening.xy,position.z);
+        vec2 lightCentre=recessLamp.xy-recessOpening.xy;
+        railBounds=vec4(100.);
+        railReach=0.;
+        for(int i=0;i<railCount;i++){
+          vec2 ridge=railSteps[i];
+          float rise=max(0.,ridge.y-position.z);
+          float slope=rise/max(.05,recessLamp.z-ridge.y);
+          vec2 halfSpan=(recessOpening.zw+ridge.x)*(1.+slope);
+          vec2 shift=lightCentre*slope;
+          railBounds=min(railBounds,vec4(halfSpan-shift,halfSpan+shift));
+          railReach=max(railReach,rise-ridge.x);
+        }
+      `);
+      shader.fragmentShader=shared+shader.fragmentShader.replace("#include <opaque_fragment>",`
+        vec2 pMat=recessPoint.xy;
+        vec2 gapMat=max(vec2(.00001),recessOpening.zw-abs(pMat));
+        vec2 castMat=min(railBounds.xy-pMat,railBounds.zw+pMat);
+        float penumbra=.00035+.055*railReach/max(.15,recessLamp.z-recessPoint.z);
+        vec2 blurMat=penumbra+fwidth(pMat)*.67;
+        vec2 visibleMat=smoothstep(-blurMat,blurMat,castMat);
+        // Integrate both orthogonal returns rather than darkening along
+        // the nearest edge only. This keeps corner shading continuous.
+        vec2 cosineMat=gapMat*inversesqrt(gapMat*gapMat+railReach*railReach);
+        vec2 skyMat=.61+.39*cosineMat;
+        float directMat=.48*clamp(recessLamp.w,0.,1.);
+        outgoingLight*=mix(skyMat.x*skyMat.y,visibleMat.x*visibleMat.y,directMat);
         #include <opaque_fragment>
       `);
     };
@@ -419,6 +502,17 @@ export function mountRenderer(renderer,onTextureLoad,westWindow,room) {
     if(s.floatLift>0) {
       const block=putMesh(g,"box-spacer",openSupport(blockW,blockH,s.floatLift),
         new T.MeshStandardMaterial({color:s.matColor,roughness:.96}));
+      // The riser sides can be less than one pixel wide at a grazing angle.
+      // At an MSAA edge, extrapolating their log depth to a pixel centre
+      // outside the triangle can pull them through the sheet. Interpolate
+      // inside the covered samples, preserving visibility from the side.
+      block.material.onBeforeCompile=shader=>{
+        for(const stage of ["vertex","fragment"]){
+          const key="logdepthbuf_pars_"+stage;
+          shader[stage+"Shader"]=shader[stage+"Shader"].replace("#include <"+key+">",
+            T.ShaderChunk[key].replace("varying float vFragDepth","centroid varying float vFragDepth"));
+        }
+      };
       block.position.z=s.boxFloorZ+s.floatLift/2;
     }
     const edge=putMesh(g,"artwork-support",openSupport(s.w,s.h,s.paperThickness),
@@ -651,7 +745,7 @@ export function mountRenderer(renderer,onTextureLoad,westWindow,room) {
     }
     projectRoom(m,room);
     putMesh(g,"frame-rail",mitredRing(s.width,s.height,f,depth,backZ,
-      frameProfiles[s.profile],tile,s.profile==="浮框",veneer),m);
+      frameProfiles[s.profile],tile,s.profile==="浮框",veneer,metal&&!film?.00055:.00135),m);
   }
   function scroll(g,s) {
     const sw=s.scrollWidth, h=s.h, z=s.faceZ, top=s.head, foot=s.foot;
@@ -888,6 +982,8 @@ export function mountRenderer(renderer,onTextureLoad,westWindow,room) {
     const material=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{
       ...(projection?{fromLamp:{value:new T.Vector3()},axis:{value:new T.Vector3()},
         cone:{value:new T.Vector2()},magnification:{value:1},
+        crossCount:{value:0},crossSource:{value:[new T.Vector4(),new T.Vector4()]},
+        crossAxis:{value:[new T.Vector4(),new T.Vector4()]},originShift:{value:new T.Vector2()},relief:{value:0},
         roll:{value:new T.Vector2(roller?.finialLength||0,(roller?.rodDiameter||0)/2)}}:{}),
       size:{value:new T.Vector2(w,h)},border:{value:border},spread:{value:spread},strength:{value:strength}},
       vertexShader:`
@@ -905,7 +1001,18 @@ export function mountRenderer(renderer,onTextureLoad,westWindow,room) {
       ${projection?`
       uniform vec3 fromLamp,axis;
       uniform vec2 cone,roll;
-      uniform float magnification;
+      uniform float magnification,relief;
+      uniform vec2 originShift;
+      uniform vec4 crossSource[2],crossAxis[2];
+      uniform int crossCount;
+      ${wallBeam}
+      float trackLux(vec3 ray,vec3 aim,float cutoff,float power){
+        float r2=max(.01,dot(ray,ray));
+        vec3 dir=ray*inversesqrt(r2);
+        float range=clamp(1.-r2*r2/(144.*144.),0.,1.);
+        return wallBeam(dot(aim,dir),cutoff)*max(0.,-dir.z)*power*range*range/r2;
+      }
+
       #ifdef MULTI_LENS
         uniform vec4 offsetPower[MULTI_LENS];
         uniform vec3 lensRay[MULTI_LENS];
@@ -914,42 +1021,52 @@ export function mountRenderer(renderer,onTextureLoad,westWindow,room) {
       float boxEdge(vec2 q){
         return length(max(q,0.))+min(max(q.x,q.y),0.);
       }
+      ${projection?`
+      float silhouette(vec2 at,float blur,float pixelFootprint){
+        float d=boxEdge(abs(at)-size*.5);
+        if(roll.y>0.)d=min(d,boxEdge(abs(at+vec2(0.,size.y*.5))-vec2(size.x*.5+roll.x,roll.y)));
+        // Directly image the lens and its broader frosted collar. The
+        // penumbra opens as the work stands farther off the wall.
+        float core=blur+pixelFootprint;
+        float rim=3.6*blur+pixelFootprint;
+        return 1.-.64*smoothstep(-core,core,d)-.36*smoothstep(-rim,rim,d);
+      }
+      `:""}
       void main(){
         #include <logdepthbuf_fragment>
         vec2 at=p*(size+2.*border);
         float d=boxEdge(abs(at)-size*.5);
         ${projection?`
-        // The scroll ends extend past the silk. Project their silhouette
-        // into the same shadow, so their overlap cannot double-darken it.
-        if(roll.y>0.)d=min(d,boxEdge(abs(at+vec2(0.,size.y*.5))-vec2(size.x*.5+roll.x,roll.y)));
         vec3 ray=fromLamp+vec3(at*magnification,0.);
-        #ifdef MULTI_LENS
-        // The same bit of wall can be in shadow for one light and
-        // directly illuminated by the next. Sum irradiance, then blend once.
+        float pixelFootprint=.53*length(fwidth(at));
         float sum=0.,shade=0.;
+        #ifdef MULTI_LENS
         for(int i=0;i<MULTI_LENS;i++){
           vec4 lens=offsetPower[i];
           vec3 r=ray-lens.xyz;
-          float d2=max(.01,dot(r,r));
-          vec3 dir=r*inversesqrt(d2);
-          float lux=smoothstep(cone.x,cone.y,dot(lensRay[i],dir))*max(0.,-dir.z)*lens.w/d2;
+          float lux=trackLux(r,lensRay[i],cone.x,lens.w);
           vec2 q=at+lens.xy*((magnification-1.)/magnification);
-          float edge=boxEdge(abs(q)-size*.5);
-          if(roll.y>0.)edge=min(edge,boxEdge(abs(q+vec2(0.,size.y*.5))-vec2(size.x*.5+roll.x,roll.y)));
-          float blur=spread*min(3.,1./max(.16,-dir.z))+.52*fwidth(edge);
-          shade+=lux*(1.-smoothstep(-blur,blur,edge));
+          float blur=spread*min(3.,length(r)/max(.16,-r.z));
+          shade+=lux*silhouette(q,blur,pixelFootprint);
           sum+=lux;
         }
-        float a=.69*shade/(1.36+sum);
         #else
-        float dist2=max(.01,dot(ray,ray));
-        vec3 dir=ray*inversesqrt(dist2);
-        float beam=smoothstep(cone.x,cone.y,dot(axis,dir));
-        float lux=beam*max(0.,-dir.z)*strength/dist2;
-        float blur=spread*min(3.,1./max(.16,-dir.z))+.52*fwidth(d);
-        float blocked=1.-smoothstep(-blur,blur,d);
-        float a=blocked*.69*lux/(1.36+lux);
+        sum=trackLux(ray,axis,cone.x,strength);
+        shade=sum*silhouette(at,spread*min(3.,length(ray)/max(.16,-ray.z)),pixelFootprint);
         #endif
+        vec2 receiver=originShift+at*magnification;
+        for(int i=0;i<2;i++){
+          if(i>=crossCount)break;
+          vec4 lens=crossSource[i];
+          vec3 r=vec3(receiver,0.)-lens.xyz;
+          float lux=trackLux(r,crossAxis[i].xyz,crossAxis[i].w,lens.w);
+          float t=relief/lens.z;
+          vec2 q=mix(receiver,lens.xy,t);
+          float blur=(.00072+.071*t)*min(3.,length(r)/lens.z);
+          shade+=lux*silhouette(q,blur,pixelFootprint);
+          sum+=lux;
+        }
+        float a=.63*shade/(2.22+sum);
         gl_FragColor=vec4(.003,.004,.006,a);
         `:`
         float a=strength*(1.-smoothstep(-spread,spread*2.,d));gl_FragColor=vec4(.004,.003,.002,a);
@@ -993,12 +1110,14 @@ export function mountRenderer(renderer,onTextureLoad,westWindow,room) {
     cast.scale.set(1+beam,1+beam,1);
     const u=cast.material.uniforms;
     u.fromLamp.value.copy(cast.position).sub(source);
+    u.relief.value=lift;
+    u.originShift.value.set(cast.position.x-cast.userData.origin.x,cast.position.y-cast.userData.origin.y);
     u.axis.value.set(-source.x,-source.y,s.faceZ-source.z).normalize();
     const angle=T.MathUtils.degToRad(Math.max(1,Math.min(89,a.angle??34)));
     u.cone.value.set(Math.cos(angle),Math.cos(angle*.15));
     u.magnification.value=1+beam;
     // Finite lens radius, projected into the unscaled mask coordinates.
-    u.spread.value=.00072+.055*beam/(1+beam);
+    u.spread.value=.00072+.071*beam/(1+beam);
     u.strength.value=Math.max(0,a.power??17);
     shadow.material.uniforms.strength.value=.275/(1+Math.max(0,s.backZ-wallZ)*13);
     shadow.visible=gap>0 && lift<.35;

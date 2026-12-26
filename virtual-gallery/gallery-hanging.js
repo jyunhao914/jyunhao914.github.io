@@ -1,3 +1,4 @@
+import {adjacentBeams} from "./wall-optics.js?v=room158";
 import * as T from "./vendor/three.module.js";
 
 // Turn the collet, clamping collar and release button as one profile.
@@ -157,7 +158,7 @@ export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
   // unbounded number of WebGL light uniforms. Allocate extra heads to the
   // widest uncovered spans first. Do not move the artwork or edit its data.
   const ranges=new Map(),reach=2.07;
-  function prepare(){
+  function prepare(align){
     const jobs=entries.map(entry=>{
       const {a,mount}=entry,{w,h}=mount.userData.spec;
       const width=w>h*1.18 && Math.abs(a.rotate||0)<10 && a.type==="圖片"?w:0;
@@ -242,7 +243,11 @@ export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
         x+=dx;
         ends.lo=Math.min(ends.lo,x-.145);ends.hi=Math.max(ends.hi,x+.145);
       });
+      // The rail end can constrain a head. Align the local cast with the
+      // final position, or with the shared centre of a multiple-head array.
+      align?.(mount,a,railY,count===1?light.position:origin);
     }
+    adjacentBeams(T,entries);
     for(const [wall,e] of ranges){
       const end=wallLength(wall)/2-.16;
       const joint=end+.172-reach;
@@ -303,9 +308,9 @@ export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
     put(ferrule,wall,x,railY-.039,.026,.013,.013,.013);
     if(!scroll)put(hook,wall,x,y,(z+.026)/2,.011,.009,Math.max(.01,Math.abs(z-.026)+.006));
   }
-  function update() {
+  function update(align) {
     for(const mesh of batches.values())mesh.count=0;
-    prepare();
+    prepare(align);
     for(const {a,lamps,mount} of entries) {
       const wall=a.wall||0,s=mount.userData.spec;
       const dz=.07+(a.z||0),theta=(a.rotate||0)*Math.PI/180,c=Math.cos(theta),sn=Math.sin(theta);

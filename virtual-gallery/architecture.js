@@ -1,9 +1,9 @@
 import {studyAperture,studySection,wellOpening,courtVisibility} from "./west-aperture.js?v=court154";
 import {roomGlass} from "./gallery-glass.js?v=light142";
-import {endWallRuns,passageHeight} from "./gallery-passage.js?v=walk120";
-import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=court154";
+import {endWallRuns,passageHeight,passageWidth} from "./gallery-passage.js?v=walk120";
+import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=room158";
 import {roomClimate} from "./room-climate.js?v=estate119";
-import {aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=lens149";
+import {aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=room158";
 import {roomBounce} from "./gallery-bounce.js?v=lens149";
 import * as T from "./vendor/three.module.js";
 
@@ -28,9 +28,28 @@ function loadScanPreview(){
 // The atlas contains diffuse interreflection from the garden window and roof apertures.
 // UV sets are independent: scanned textures tile in metres, irradiance spans the whole room.
 export function architecture(scene, box, renderer, theme = "", halfWidth = 6, halfDepth = 7, roomHeight, invalidate, design, passage) {
-  // Front, rear, window and opposite wall share a plaster finish.
+  // The door interrupts the wall. Use distance to the nearest actual jamb
+  // for the slab contact, not distance to an imaginary skirting across it.
+  function openThreshold(point,depth){
+    if(!passage)return "";
+    return `
+      {
+        float intoRoom=${depth.toFixed(4)} - ${point}.z * ${passage.side.toFixed(1)};
+        float gap=${(passageWidth/2).toFixed(4)} - abs(${point}.x - ${passage.x.toFixed(4)});
+        if(intoRoom<${depth.toFixed(4)}){
+          float entrance=1.-smoothstep(1.,${depth.toFixed(4)},intoRoom);
+          edge.y=mix(edge.y,length(vec2(intoRoom,max(0.,gap))),entrance);
+          // Spill from the two strips inside the walnut soffit. The reveal
+          // increasingly softens their cutoff across the visitor's path.
+          float blur=.028+.26*intoRoom;
+          float gate=smoothstep(-blur,blur,gap);
+          vec3 spill=vec3(1.,.826,.62)*.36*gate*entrance/(1.+intoRoom*(1.83+intoRoom));
+          reflectedLight.indirectDiffuse+=spill*diffuseColor.rgb;
+        }
+      }`;
+  }
   const palettes = {
-    calligraphy: [0x686962, 0x626860, 0x696e69, 0x616d68],
+    calligraphy: [0x838478, 0x7c8275, 0x83887c, 0x75827a],
     ink: [0x34433f, 0x383746, 0x2c3b49, 0x464443],
   };
   const colors = palettes[theme];
@@ -184,18 +203,20 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     const height = roomHeight ?? (study ? 3.9 : theater ? 3.35 : 5.8);
     const w = halfWidth, l = halfDepth;
     const tones = design ? Array(4).fill(design.tint) : colors || (theater ? [0x3d414b, 0x3c343f, 0x34413e, 0x3d414a] :
-      main?[0x7b7a73,0x76736e,0x72736e,0x787872]:[0x4b5458, 0x524e4a, 0x49554e, 0x555354]);
+      main?[0xaca99f,0xa7a39a,0xa4a399,0xafada5]:[0x4b5458, 0x524e4a, 0x49554e, 0x555354]);
     const gardenDetail=study && !passage ? texture("study-garden-detail.webp",true,1,1,"study-garden-preview.webp") : null;
     const finish=({"木飾面":"wood","石材":"stone"})[design?.wall] || "plaster";
     const plaster = {...surface(finish, 1, 1), roughness: design ? design.rough/100 : .79, normalScale: new T.Vector2(.13,.13)};
     const wood = study?oiledAsh():{};
-    // Use metres for the scan coordinates on each face, including narrow returns.
+    // Keep the scan continuous above and beside the passage. Local UV origins
+    // would slice the finish into different phases at every lintel and jamb.
     function facing(mesh, period) {
       const {position, normal, uv} = mesh.geometry.attributes;
       for (let i = 0; i < uv.count; i++) {
         const nx = Math.abs(normal.getX(i)), ny = Math.abs(normal.getY(i));
-        uv.setXY(i, (nx > .5 ? position.getZ(i) : position.getX(i))/period,
-          (ny > .5 ? position.getZ(i) : position.getY(i))/period);
+        const {x,y,z}=mesh.position;
+        uv.setXY(i, (nx > .5 ? position.getZ(i)+z : position.getX(i)+x)/period,
+          (ny > .5 ? position.getZ(i)+z : position.getY(i)+y)/period);
       }
       return mesh;
     }
@@ -317,6 +338,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
           "#include <lights_fragment_end>", `#include <lights_fragment_end>
           vec2 edge=max(vec2(0.),vec2(${w.toFixed(3)},${l.toFixed(3)})-abs(roomPoint.xz));
           vec3 worldNormal=inverseTransformDirection(normal,viewMatrix);
+          ${mesh===floor?openThreshold("roomPoint",l):""}
           float join=${horizontal ? "min(edge.x,edge.y)" : "min(roomPoint.y,"+height.toFixed(3)+"-roomPoint.y)"};
           float corner=${horizontal ? "max(edge.x,edge.y)" : "abs(worldNormal.x)>.5?edge.y:edge.x"};
           reflectedLight.indirectDiffuse *= (.60 + .40*smoothstep(0.,.49,join)) *
@@ -488,6 +510,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       shader.fragmentShader=uniformHeader+"varying vec3 galleryPoint;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",`
         #include <lights_fragment_end>
         vec2 edge=max(vec2(0.),vec2(6.,7.)-abs(galleryPoint.xz));
+        ${mesh===floor?openThreshold("galleryPoint",7):""}
         ${mesh===floor?aisle("galleryPoint"):""}
         float contact=${face === 0 || face > 4 ? "min(edge.x,edge.y)" : "min(galleryPoint.y,5.26-galleryPoint.y)"};
         reflectedLight.indirectDiffuse*=.67+.33*smoothstep(0.,.46,contact);
@@ -530,7 +553,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       }
     };
     const role=face>4?"arch":face>0?"wall":mesh===floor?"slab":"seat";
-    mesh.material.customProgramCacheKey=()=>`vault-irradiance-${role}`;
+    mesh.material.customProgramCacheKey=()=>`vault-irradiance-${role}-${mesh===floor&&passage?passage.side+"-"+passage.x:""}`;
     mesh.material.lightMap = illumination;
     mesh.material.lightMapIntensity = mesh.material.userData.dayMap = 15;
     baked.push(mesh.material);

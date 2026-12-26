@@ -1,7 +1,7 @@
 // The stone sees the same room as the visitor. Mirror only views from inside
 // the hall and clip at the real floor, keeping objects below the slab out.
 export function createFloorReflection(T,renderer,scene,floor,invalidate,{
-  strength=1,name="reception-stone-reflection",maxSize=590,edgeFade=0
+  strength=1,name="reception-stone-reflection",maxSize=590,edgeFade=0,extensions=[]
 }={}){
   if(!floor)return null;
   const mirror=new T.PerspectiveCamera(),target=new T.WebGLRenderTarget(1,1,{
@@ -19,82 +19,97 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
   const plane=new T.Plane(),normal=new T.Vector3(0,1,0),point=new T.Vector3(0,.006,0);
   const clip=new T.Vector4(),q=new T.Vector4(),enabled={value:0},level={value:0};
   const bounds=new T.Box3().setFromObject(floor);
-  const edgeBounds=new T.Vector4(bounds.min.x,bounds.min.z,bounds.max.x,bounds.max.z);
-  const material=floor.material,compile=material.onBeforeCompile,originalKey=material.customProgramCacheKey;
-  const granite=material.name==="lobby-polished-black-stone";
-  const focal={value:1},key=originalKey.call(material);
-  material.customProgramCacheKey=()=>key+(granite?"-polished-granite147":"-polished-stone-depth42");
-  material.onBeforeCompile=function(shader,r){
-    compile.call(this,shader,r);
-    Object.assign(shader.uniforms,{floorMirror:{value:target.texture},floorProjection:{value:textureMatrix},
-      floorMirrorDepth:{value:depth},floorInverseProjection:{value:mirror.projectionMatrixInverse},
-      floorFocalPixels:focal,reflectionPixel:{value:pixel},mirrorLevel:level,reflectionEnabled:enabled,reflectionStrength:{value:strength},
-      floorEdgeBounds:{value:edgeBounds},floorEdgeFade:{value:edgeFade}});
-    shader.vertexShader="uniform mat4 floorProjection; varying vec4 floorImage; varying vec3 floorPoint;\n"+shader.vertexShader.replace("#include <project_vertex>",
-      "#include <project_vertex>\nvec4 reflectiveWorldPoint=modelMatrix*vec4(transformed,1.);\nfloorImage=floorProjection*reflectiveWorldPoint;\nfloorPoint=reflectiveWorldPoint.xyz;");
-    shader.fragmentShader=`
-      uniform highp sampler2D floorMirrorDepth;
-      uniform highp mat4 floorInverseProjection;
-      ${granite?"uniform mat4 floorProjection;":""}
-      uniform float floorFocalPixels;
-      uniform sampler2D floorMirror;
-      uniform vec2 reflectionPixel;
-      uniform float mirrorLevel,reflectionEnabled,reflectionStrength,floorEdgeFade;
-      uniform vec4 floorEdgeBounds;
-      varying vec4 floorImage;
-      varying vec3 floorPoint;
-    `+
-      shader.fragmentShader.replace("#include <opaque_fragment>",`
-        vec2 projected=floorImage.xy/max(.0001,floorImage.w);
-        if(reflectionEnabled>.5 && abs(floorPoint.y-mirrorLevel)<.05 && floorImage.w>0. && all(greaterThan(projected,vec2(0.))) && all(lessThan(projected,vec2(1.)))){
-          float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
-          // Ray cone starts on the stone, not at the mirror camera. Contact
-          // points remain sharp. Penumbra grows with the reflected path
-          // length and is projected back to texture pixels at the hit depth.
-          vec2 depthUV=(floor(projected/reflectionPixel)+.5)*reflectionPixel;
-          float zMirror=textureLod(floorMirrorDepth,depthUV,0.).r;
-          #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
-            // The long gallery stores log2(1 + clip.w) instead of NDC z.
-            float zHit=exp2(2.*zMirror/logDepthBufFC)-1.;
-          #else
-            // In the lobby the near plane is oblique. Use the texel centre
-            // and the actual inverse, not a perspective near/far shortcut.
-            vec4 hit=floorInverseProjection*vec4(depthUV*2.-1.,2.*zMirror-1.,1.);
-            float zHit=-hit.z/max(hit.w,1.e-6);
-          #endif
-          float pathFraction=zMirror>=1. ? 1. : clamp(1.-floorImage.w/max(zHit,.001),0.,1.);
-          float cone=roughnessFactor*roughnessFactor*(.58+.32*facing);
-          float radius=floorFocalPixels*cone*pathFraction;
-          float lod=clamp(.5*log2(1.+radius*radius),0.,4.65);
-          vec2 blur=reflectionPixel*exp2(lod)*vec2(.52,.93);
-          vec3 nWorldFloor=inverseTransformDirection(normal,viewMatrix);
-          ${granite?`
-          // The incident ray at the stone and the straight ray from the
-          // mirrored eye coincide after reflecting off a level surface.
-          // Trace the difference to the hit, then do the perspective divide.
-          // Normals belong to the building, even as the visitor turns.
-          vec3 incident=normalize(floorPoint-cameraPosition);
-          vec3 levelRay=reflect(incident,vec3(0.,1.,0.));
-          vec3 deviation=reflect(incident,nWorldFloor)-levelRay;
-          vec4 shift=floorProjection*vec4(deviation*pathFraction,0.);
-          float depth=(floorProjection*vec4(levelRay,0.)).w;
-          projected+=clamp((shift.xy-projected*shift.w)/max(.12,depth+shift.w),vec2(-.012),vec2(.012));
-          `:`
-          projected+=clamp(nWorldFloor.xz,vec2(-.16),vec2(.16))*blur*3.6;
-          `}
-          vec3 field=textureLod(floorMirror,projected,lod).rgb*.5;
-          field+=(textureLod(floorMirror,projected+blur*vec2(.32,1.),lod).rgb+
-                  textureLod(floorMirror,projected-blur*vec2(.32,1.),lod).rgb)*.25;
-          // Slightly stronger grazing response at the foot of furniture.
-          float fresnel=(.05+.49*pow(1.-facing,4.))*(1.-.78*roughnessFactor)*reflectionStrength;
-          fresnel*=1.+.48*(1.-smoothstep(.0,.16,pathFraction));
-          vec2 edge=min(floorPoint.xz-floorEdgeBounds.xy,floorEdgeBounds.zw-floorPoint.xz);
-          float contact=floorEdgeFade>0. ? smoothstep(.035,floorEdgeFade,min(edge.x,edge.y)) : 1.;
-          outgoingLight=mix(outgoingLight,field,min(.76,fresnel*contact));
-        }
-        #include <opaque_fragment>`);
-  };
-  material.needsUpdate=true;
+  const focal={value:1},granite=floor.material.name==="lobby-polished-black-stone";
+  // Adjacent coplanar finishes see the same reflected rays. Fit their
+  // response separately while sharing the camera, colour and depth pass.
+  const receivers=[],seen=new Set();
+  function install(floor,bounds,strength,edgeFade){
+    if(seen.has(floor.material))return;
+    seen.add(floor.material);
+    const edgeBounds=new T.Vector4(bounds.min.x,bounds.min.z,bounds.max.x,bounds.max.z);
+    const material=floor.material,compile=material.onBeforeCompile,originalKey=material.customProgramCacheKey;
+    const granite=material.name==="lobby-polished-black-stone";
+    const key=originalKey.call(material);
+    material.customProgramCacheKey=()=>key+(granite?"-polished-granite147":"-polished-stone-depth42");
+    material.onBeforeCompile=function(shader,r){
+      compile.call(this,shader,r);
+      Object.assign(shader.uniforms,{floorMirror:{value:target.texture},floorProjection:{value:textureMatrix},
+        floorMirrorDepth:{value:depth},floorInverseProjection:{value:mirror.projectionMatrixInverse},
+        floorFocalPixels:focal,reflectionPixel:{value:pixel},mirrorLevel:level,reflectionEnabled:enabled,reflectionStrength:{value:strength},
+        floorEdgeBounds:{value:edgeBounds},floorEdgeFade:{value:edgeFade}});
+      shader.vertexShader="uniform mat4 floorProjection; varying vec4 floorImage; varying vec3 floorPoint;\n"+shader.vertexShader.replace("#include <project_vertex>",
+        "#include <project_vertex>\nvec4 reflectiveWorldPoint=modelMatrix*vec4(transformed,1.);\nfloorImage=floorProjection*reflectiveWorldPoint;\nfloorPoint=reflectiveWorldPoint.xyz;");
+      shader.fragmentShader=`
+        uniform highp sampler2D floorMirrorDepth;
+        uniform highp mat4 floorInverseProjection;
+        ${granite?"uniform mat4 floorProjection;":""}
+        uniform float floorFocalPixels;
+        uniform sampler2D floorMirror;
+        uniform vec2 reflectionPixel;
+        uniform float mirrorLevel,reflectionEnabled,reflectionStrength,floorEdgeFade;
+        uniform vec4 floorEdgeBounds;
+        varying vec4 floorImage;
+        varying vec3 floorPoint;
+      `+
+        shader.fragmentShader.replace("#include <opaque_fragment>",`
+          vec2 projected=floorImage.xy/max(.0001,floorImage.w);
+          if(reflectionEnabled>.5 && abs(floorPoint.y-mirrorLevel)<.05 && floorImage.w>0. && all(greaterThan(projected,vec2(0.))) && all(lessThan(projected,vec2(1.)))){
+            float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+            // Ray cone starts on the stone, not at the mirror camera. Contact
+            // points remain sharp. Penumbra grows with the reflected path
+            // length and is projected back to texture pixels at the hit depth.
+            vec2 depthUV=(floor(projected/reflectionPixel)+.5)*reflectionPixel;
+            float zMirror=textureLod(floorMirrorDepth,depthUV,0.).r;
+            #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
+              // The long gallery stores log2(1 + clip.w) instead of NDC z.
+              float zHit=exp2(2.*zMirror/logDepthBufFC)-1.;
+            #else
+              // In the lobby the near plane is oblique. Use the texel centre
+              // and the actual inverse, not a perspective near/far shortcut.
+              vec4 hit=floorInverseProjection*vec4(depthUV*2.-1.,2.*zMirror-1.,1.);
+              float zHit=-hit.z/max(hit.w,1.e-6);
+            #endif
+            float pathFraction=zMirror>=1. ? 1. : clamp(1.-floorImage.w/max(zHit,.001),0.,1.);
+            float cone=roughnessFactor*roughnessFactor*(.58+.32*facing);
+            float radius=floorFocalPixels*cone*pathFraction;
+            float lod=clamp(.5*log2(1.+radius*radius),0.,4.65);
+            vec2 blur=reflectionPixel*exp2(lod)*vec2(.52,.93);
+            vec3 nWorldFloor=inverseTransformDirection(normal,viewMatrix);
+            ${granite?`
+            // The incident ray at the stone and the straight ray from the
+            // mirrored eye coincide after reflecting off a level surface.
+            // Trace the difference to the hit, then do the perspective divide.
+            // Normals belong to the building, even as the visitor turns.
+            vec3 incident=normalize(floorPoint-cameraPosition);
+            vec3 levelRay=reflect(incident,vec3(0.,1.,0.));
+            vec3 deviation=reflect(incident,nWorldFloor)-levelRay;
+            vec4 shift=floorProjection*vec4(deviation*pathFraction,0.);
+            float depth=(floorProjection*vec4(levelRay,0.)).w;
+            projected+=clamp((shift.xy-projected*shift.w)/max(.12,depth+shift.w),vec2(-.012),vec2(.012));
+            `:`
+            projected+=clamp(nWorldFloor.xz,vec2(-.16),vec2(.16))*blur*3.6;
+            `}
+            vec3 field=textureLod(floorMirror,projected,lod).rgb*.5;
+            field+=(textureLod(floorMirror,projected+blur*vec2(.32,1.),lod).rgb+
+                    textureLod(floorMirror,projected-blur*vec2(.32,1.),lod).rgb)*.25;
+            // Slightly stronger grazing response at the foot of furniture.
+            float fresnel=(.05+.49*pow(1.-facing,4.))*(1.-.78*roughnessFactor)*reflectionStrength;
+            fresnel*=1.+.48*(1.-smoothstep(.0,.16,pathFraction));
+            vec2 edge=min(floorPoint.xz-floorEdgeBounds.xy,floorEdgeBounds.zw-floorPoint.xz);
+            float contact=floorEdgeFade>0. ? smoothstep(.035,floorEdgeFade,min(edge.x,edge.y)) : 1.;
+            outgoingLight=mix(outgoingLight,field,min(.76,fresnel*contact));
+          }
+          #include <opaque_fragment>`);
+    };
+    material.needsUpdate=true;
+    receivers.push({material,compile,originalKey});
+  }
+  install(floor,bounds,strength,edgeFade);
+  for(const {surface,strength:gain=1,edgeFade:fade=0} of extensions){
+    if(!surface)continue;
+    surface.updateWorldMatrix(true,false);
+    install(surface,new T.Box3().setFromObject(surface),gain,fade);
+  }
   // Far outside the entrance the actual floor subtends only a narrow
   // strip of the reflection buffer. Bound it in clip space, including
   // the rough stone's distortion, blur taps and coarsest mip footprint.
@@ -153,11 +168,16 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
     focal.value=.5*h*Math.abs(m[5]);
     // Other landings may share the polished material. Hide all its users
     // while the bound colour and depth attachments are being written.
-    const original=renderer.getRenderTarget(),visible=floor.visible,materialVisible=material.visible;
-    material.visible=false;
-    floor.visible=false;
+    const original=renderer.getRenderTarget();
+    for(const slot of receivers){
+      slot.visible=slot.material.visible;
+      slot.material.visible=false;
+    }
     try{renderer.setRenderTarget(target);renderer.clear();renderer.render(scene,mirror);}
-    finally{renderer.setRenderTarget(original);floor.visible=visible;material.visible=materialVisible;}
+    finally{
+      renderer.setRenderTarget(original);
+      for(const slot of receivers)slot.material.visible=slot.visible;
+    }
     return true;
   }
   return {render,dispose(){
@@ -167,12 +187,14 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
     // Three releases the depth texture owned by this target on resize and
     // disposal. Release the material's references as well if it is reused.
     target.dispose();
-    material.onBeforeCompile=compile;
-    material.customProgramCacheKey=originalKey;
-    // The renderer caches onBeforeCompile uniforms by material AND shader
-    // key. Clear that cache before the same floor receives a new mirror,
-    // otherwise it can re-upload the previous target's depth attachment.
-    material.dispose();
-    material.needsUpdate=true;
+    for(const {material,compile,originalKey} of receivers){
+      material.onBeforeCompile=compile;
+      material.customProgramCacheKey=originalKey;
+      // The renderer caches onBeforeCompile uniforms by material AND shader
+      // key. Clear that cache before the same floor receives a new mirror,
+      // otherwise it can re-upload the previous target's depth attachment.
+      material.dispose();
+      material.needsUpdate=true;
+    }
   }};
 }
