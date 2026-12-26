@@ -1,6 +1,7 @@
+import {studyAperture,studySection,wellOpening,courtVisibility} from "./west-aperture.js?v=court154";
 import {roomGlass} from "./gallery-glass.js?v=light142";
 import {endWallRuns,passageHeight} from "./gallery-passage.js?v=walk120";
-import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=light142";
+import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=court154";
 import {roomClimate} from "./room-climate.js?v=estate119";
 import {aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=lens149";
 import {roomBounce} from "./gallery-bounce.js?v=lens149";
@@ -275,22 +276,8 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
         trackEnd.value.setComponent(wall,hi);
       }
     }
-    const leafMask=study ? texture("canopy-light.webp") : null;
-    const aperture=study ? `
-      vec3 toGarden=sunDir;
-      float travel=max(0.,roomPoint.x+${(w+.206).toFixed(4)});
-      vec2 atGlass=roomPoint.yz+toGarden.yz*travel/max(.07,-toGarden.x);
-      float bayZ=mod(atGlass.y+${l.toFixed(4)},${bayPitch.toFixed(4)})-${(bayPitch/2).toFixed(4)};
-      float aperture=min(${(openingWidth/2-.075).toFixed(4)}-abs(bayZ),min(atGlass.x-1.274,2.904-atGlass.x));
-      float penumbra=.012+.006*travel/max(.11,-toGarden.x)+.5*fwidth(aperture);
-      float beam=smoothstep(-penumbra,penumbra,aperture)*smoothstep(.05,.27,-toGarden.x);
-      float meeting=abs(bayZ+${(openingWidth*.15).toFixed(4)});
-      beam*=.46+.54*smoothstep(0.,.033+penumbra,meeting);
-      vec2 breeze=outdoorWind.xy*(.082*outdoorWind.z*sin(dot(atGlass,vec2(.77,.95))-outdoorWind.w*1.91));
-      float foliage=texture2D(studyLeafMask,(atGlass.yx-breeze)*vec2(.083,.16)+vec2(.23,.07)).r;
-      float incidence=max(0.,dot(worldNormal,toGarden));
-      vec3 daylightTerm=sunRGB*sunLevel*incidence*beam*(.46+foliage*3.6);
-    ` : theater ? "" : `
+    const leafMask=study && !passage?.court ? texture("canopy-light.webp") : null;
+    const aperture=study ? studyAperture(layout,passage?.court) : theater ? "" : `
       vec2 roofHit=roomPoint.xz+sunDir.xz*(${(height+.10).toFixed(3)}-roomPoint.y)/max(.09,sunDir.y);
       vec2 localPane=roofHit-vec2(${apertureX.toFixed(3)},${apertureZ.toFixed(3)});
       vec2 inside=vec2(${halfPaneX.toFixed(3)},${halfPaneZ.toFixed(3)})-abs(localPane);
@@ -316,17 +303,17 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       vec3 daylightTerm=sunRGB*sunLevel*opening*max(0.,dot(worldNormal,sunDir))*${roofGallery?"2.61":"3.94"};
     `;
     const illuminate=mountLight(aperture,{trackStart,trackEnd,
-      ...(study?{studyLeafMask:{value:leafMask}}:{})});
+      ...(leafMask?{studyLeafMask:{value:leafMask}}:{})});
     // Broad reflected window light and occlusion at perpendicular surface joins.
     for (const mesh of [floor, ...ceilings, ...walls]) {
       const horizontal=mesh===floor || ceilings.includes(mesh);
       mesh.material.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms,daylight);
         Object.assign(shader.uniforms,{trackStart,trackEnd});
-        if(study)shader.uniforms.studyLeafMask={value:leafMask};
+        if(leafMask)shader.uniforms.studyLeafMask={value:leafMask};
         shader.vertexShader = "varying vec3 roomPoint;\n" + shader.vertexShader.replace(
           "#include <worldpos_vertex>", "#include <worldpos_vertex>\nroomPoint=(modelMatrix*vec4(transformed,1.)).xyz;");
-        shader.fragmentShader = uniformHeader + (study ? "uniform sampler2D studyLeafMask; uniform vec4 outdoorWind;\n" : "")+"uniform vec4 trackStart,trackEnd; varying vec3 roomPoint;\n"+shader.fragmentShader.replace(
+        shader.fragmentShader = uniformHeader + (leafMask ? "uniform sampler2D studyLeafMask; uniform vec4 outdoorWind;\n" : "")+"uniform vec4 trackStart,trackEnd; varying vec3 roomPoint;\n"+shader.fragmentShader.replace(
           "#include <lights_fragment_end>", `#include <lights_fragment_end>
           vec2 edge=max(vec2(0.),vec2(${w.toFixed(3)},${l.toFixed(3)})-abs(roomPoint.xz));
           vec3 worldNormal=inverseTransformDirection(normal,viewMatrix);
@@ -485,6 +472,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       float jamb=min(2.005-abs(winHit.y+4.5),1.53-abs(winHit.x-1.98));
       float windowEdge=.009+.005*max(0.,roomPoint.x+6.13)/max(.1,-sunDir.x)+.5*fwidth(jamb);
       float west=smoothstep(-windowEdge,windowEdge,jamb)*smoothstep(.06,.28,-sunDir.x);
+      ${passage?.court?wellOpening(6,2.46,-4.5)+"west*=wellSun;":""}
       float mullion=min(abs(winHit.y+5.18),abs(winHit.y+3.82));
       west*=1.-min(.93,.022/windowEdge)*(1.-smoothstep(.01,.018+windowEdge,mullion));
       vec3 daylightTerm=sunRGB*sunLevel*max(0.,dot(worldNormal,sunDir))*max(roof,west)*4.25;
@@ -791,7 +779,8 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
 // The west wall of the calligraphy study overlooks one continuous planted court.
 // Batch the solid profiles by finish so adding a bay doesn't add draw calls.
 function studyWindows(scene, texture, detail, plaster, wood, wallTone, halfWidth, halfDepth, height, count, pitch, width, daylight, uniformHeader, outside, climate) {
-  const wallX=-halfWidth, sill=1.19, head=2.98, glassX=wallX-.206;
+  const {sill,head,glass:recess,bead,meeting:post,rail:bar,frame,vent,apron,lintel,liner}=studySection;
+  const wallX=-halfWidth,glassX=wallX-recess;
   const reveals=[], lining=[], bronze=[], seals=[], paleStone=[], courtStone=[], paving=[];
   const centres=Array.from({length:count},(_,i)=>-halfDepth+(i+.5)*pitch);
   function block(batch,x0,x1,y0,y1,z0,z1) {
@@ -833,7 +822,7 @@ function studyWindows(scene, texture, detail, plaster, wood, wallTone, halfWidth
            float grain=dot(sampledDiffuseColor.rgb,vec3(.26,.62,.12));
            diffuseColor.rgb=diffuse*clamp(.40+1.94*(grain-.34),.13,.72);
            // The jamb and head liner meet with a fine shadow line.
-           float shoulder=abs(studyDetail.y-${(head-.034).toFixed(4)});
+           float shoulder=abs(studyDetail.y-${(head-lintel).toFixed(4)});
            float endJoint=1.-smoothstep(.0004,.0012+fwidth(shoulder),shoulder);
            diffuseColor.rgb*=1.-endJoint*min(.29,.001/max(.0007,fwidth(shoulder)));`);
         if(batch===bronze)shader.fragmentShader=shader.fragmentShader.replace("#include <roughnessmap_fragment>",
@@ -841,6 +830,9 @@ function studyWindows(scene, texture, detail, plaster, wood, wallTone, halfWidth
            float grainAxis=studyDetail.y+studyDetail.z;
            float brushing=sin(grainAxis*1320.)*sin(grainAxis*491.);
            roughnessFactor+=.072*brushing*(1.-smoothstep(.00085,.0036,fwidth(grainAxis)));`);
+        const lit=!detail&&(batch===lining||batch===paleStone);
+        if(lit)shader.fragmentShader=shader.fragmentShader.replace(
+          "#include <lights_fragment_begin>",courtVisibility(T.ShaderChunk.lights_fragment_begin));
         shader.fragmentShader=uniformHeader+"varying vec3 studyDetail;\n"+shader.fragmentShader.replace(
           "#include <lights_fragment_end>",`#include <lights_fragment_end>
           vec3 nStudy=inverseTransformDirection(normal,viewMatrix);
@@ -849,9 +841,18 @@ function studyWindows(scene, texture, detail, plaster, wood, wallTone, halfWidth
           float local=abs(mod(studyDetail.z+${halfDepth.toFixed(4)},${pitch.toFixed(4)})-${(pitch/2).toFixed(4)});
           float corner=smoothstep(0.,.13,${(width/2).toFixed(4)}-local);
           float revealAO=.70+.30*corner;
-          reflectedLight.indirectDiffuse+=diffuseColor.rgb*windowRGB*(.08+.92*skyLevel)*faceLight*(.54+1.12*exposure)*revealAO;`);
+          reflectedLight.indirectDiffuse+=diffuseColor.rgb*windowRGB*(.08+.92*skyLevel)*faceLight*(.54+1.12*exposure)*revealAO;
+          ${lit?`{
+            vec3 roomPoint=studyDetail,worldNormal=nStudy;
+            ${studyAperture({w:halfWidth,l:halfDepth,bayPitch:pitch,openingWidth:width},true,true)}
+            // On the garden side of the sash the exposed stone sees the
+            // well directly. The room side receives the transmitted beam.
+            float outside=smoothstep(.009,.045,${glassX.toFixed(5)}-studyDetail.x);
+            vec3 exposed=sunRGB*sunLevel*wellSun*max(0.,dot(nStudy,sunDir))*5.1;
+            reflectedLight.indirectDiffuse+=diffuseColor.rgb*wellVisibility*mix(daylightTerm,exposed,outside);
+          }`:""}`);
       };
-      object.material.customProgramCacheKey=()=>"study-facing-"+name;
+      object.material.customProgramCacheKey=()=>["study-facing",name,halfWidth,halfDepth,pitch,width,!!detail].join("-");
     }
     object.name="calligraphy-window-"+name;
     object.receiveShadow=true;scene.add(object);
@@ -870,20 +871,20 @@ function studyWindows(scene, texture, detail, plaster, wood, wallTone, halfWidth
     endsAt=right;
     // Oiled wood lining ends at the dark rebate. A honed sill extends 52 mm
     // into the room with its own thinner drip lip on the landscape side.
-    for(const edge of [left,right-.033])
-      block(lining,glassX+.018,inner-.006,sill,head,edge,edge+.033);
-    block(lining,glassX+.018,inner-.006,head-.034,head,left+.033,right-.033);
-    block(paleStone,outer-.065,inner+.052,sill,sill+.042,left-.018,right+.018);
-    for(const edge of [left+.033,right-.075])
-      block(bronze,glassX-.038,glassX+.040,sill+.042,head-.034,edge,edge+.042);
-    for(const y of [sill+.042,head-.076])
-      block(bronze,glassX-.038,glassX+.040,y,y+.042,left+.075,right-.075);
-    block(bronze,glassX-.042,glassX+.038,sill+.084,head-.076,meeting-.022,meeting+.022);
+    for(const edge of [left,right-liner])
+      block(lining,glassX+.018,inner-.006,sill,head,edge,edge+liner);
+    block(lining,glassX+.018,inner-.006,head-lintel,head,left+liner,right-liner);
+    block(paleStone,outer-.065,inner+.052,sill,sill+apron,left-.018,right+.018);
+    for(const edge of [left+liner,right-frame])
+      block(bronze,glassX-.038,glassX+.040,sill+apron,head-lintel,edge,edge+.042);
+    for(const y of [sill+apron,head-lintel-.042])
+      block(bronze,glassX-.038,glassX+.040,y,y+.042,left+frame,right-frame);
+    block(bronze,glassX-.042,glassX+.038,sill+apron+.042,head-lintel-.042,meeting-post,meeting+post);
 
     // The narrow ventilator has its own recessed top light; the wide fixed
     // pane gives the viewer an uninterrupted view across the court.
-    const rail=head-.432;
-    block(bronze,glassX-.026,glassX+.027,rail-.015,rail+.015,left+.075,meeting-.022);
+    const rail=head-vent;
+    block(bronze,glassX-.026,glassX+.027,rail-bar,rail+bar,left+frame,meeting-post);
     // A small bronze espagnolette closes the vent against its weather seal.
     // The keeper and the return lie on the room side, clear of the daylight.
     const latch=(meeting+left+.053)*.5;
@@ -895,12 +896,11 @@ function studyWindows(scene, texture, detail, plaster, wood, wallTone, halfWidth
       block(seals,glassX+.055,glassX+.057,head-.061,head-.059,edge,edge+.084);
     }
     const bays=[
-      [left+.075,meeting-.022,sill+.084,rail-.015],
-      [left+.075,meeting-.022,rail+.015,head-.076],
-      [meeting+.022,right-.075,sill+.084,head-.076],
+      [left+frame,meeting-post,sill+apron+.042,rail-bar],
+      [left+frame,meeting-post,rail+bar,head-lintel-.042],
+      [meeting+post,right-frame,sill+apron+.042,head-lintel-.042],
     ];
     for(const [a,b,bottom,top] of bays){
-      const bead=.009;
       for(const edge of [a,b-bead])block(seals,glassX-.009,glassX+.008,bottom,top,edge,edge+bead);
       for(const y of [bottom,top-bead])block(seals,glassX-.009,glassX+.008,y,y+bead,a+bead,b-bead);
       panes.push([a+bead,b-bead,bottom+bead,top-bead]);

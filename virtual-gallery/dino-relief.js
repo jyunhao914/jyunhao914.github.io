@@ -30,7 +30,10 @@ export function dinoRelief(T,surfaces,textures,invalidate){
       for(const [geometry,name] of surfaces){
         const colors=geometry.attributes.color;
         const [offset,count]=index[name]||[];
-        if(!colors||colors.count!==count||offset+count>ao.length)continue;
+        // Accept a fresh complete bake or a known matching prefix when
+        // finer details have been appended to a previously baked mesh.
+        if(!colors||count===undefined||count>colors.count||offset+count>ao.length)continue;
+        if(count!==colors.count&&count!==geometry.userData.bakedVertices)continue;
         for(let i=0;i<count;i++){
           const light=ao[offset+i]/255;
           colors.setXYZ(i,light*colors.getX(i),light*colors.getY(i),light*colors.getZ(i));
@@ -47,7 +50,7 @@ export function dinoRelief(T,surfaces,textures,invalidate){
     shader.uniforms.dinoWing={value:wing?1:0};
     const varyings="varying vec3 dinoRest,dinoBlend;varying float dinoYoung;\n";
     shader.vertexShader=varyings+`
-      #ifdef REX_SKIN
+      #if defined(REX_SKIN) || defined(BROWSE_HEAD)
         attribute float moisture;
         varying float wetD;
       #endif
@@ -56,7 +59,7 @@ export function dinoRelief(T,surfaces,textures,invalidate){
       #endif
     `+shader.vertexShader.replace("#include <begin_vertex>",`
       #include <begin_vertex>
-      #ifdef REX_SKIN
+      #if defined(REX_SKIN) || defined(BROWSE_HEAD)
         wetD=moisture;
       #endif
       #ifdef HAS_PATAGIUM
@@ -71,7 +74,7 @@ export function dinoRelief(T,surfaces,textures,invalidate){
       dinoBlend=weights*weights;
     `);
     shader.fragmentShader=varyings+`
-      #ifdef REX_SKIN
+      #if defined(REX_SKIN) || defined(BROWSE_HEAD)
         varying float wetD;
       #endif
       uniform sampler2D dinoMap;
@@ -115,6 +118,15 @@ export function dinoRelief(T,surfaces,textures,invalidate){
                     +blendD.y*vec3(gY.r-.5,0.,gY.g-.5)
                     +blendD.z*vec3(gZ.r-.5,gZ.g-.5,0.));
       }
+      #ifdef BROWSE_HEAD
+        vec3 grainD=texture2D(dinoMap,(dinoRest.xy+vec2(.31,-.36)*dinoRest.z)*7.75).rgb;
+        float ringsD=dinoRest.x+.23*dinoRest.y+.028*sin(23.*dinoRest.y)+.091*patchD;
+        float wrinklesD=smoothstep(.5,.99,cos(82.*ringsD+sin(31.*ringsD)));
+        float cheekD=1.-smoothstep(.05,.56,dinoRest.x);
+        diffuseColor.rgb*=1.+(1.-wetD)*(.74*(grainD.b-.695)-.18*wrinklesD*cheekD);
+        slopeD=(slopeD*.82+vec3(grainD.rg-.5,0.)*.41)*(1.-wetD);
+        roughnessFactor=mix(roughnessFactor,.163,wetD);
+      #endif
       #ifdef REX_SKIN
         // Finer scales around nostrils and eyes. Narrow overlapping
         // creases sweep across the folded skin behind the jaw joint.
@@ -139,7 +151,7 @@ export function dinoRelief(T,surfaces,textures,invalidate){
       normal=normalize(normal+1.09*sign(detD)*nD/max(abs(detD),1e-9));
     `).replace("#include <lights_fragment_end>",`
       #include <lights_fragment_end>
-      #ifdef REX_SKIN
+      #if defined(REX_SKIN) || defined(BROWSE_HEAD)
         vec3 halfD=reflect(-normalize(vViewPosition),normal);
         float gleamD=smoothstep(.58,.97,inverseTransformDirection(halfD,viewMatrix).y);
         reflectedLight.indirectSpecular+=wetD*wetD*gleamD*gardenAmbient*vec3(.078,.079,.084);

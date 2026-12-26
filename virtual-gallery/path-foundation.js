@@ -4,25 +4,38 @@ export function pathFoundation(batch,centre,width){
   const {p,n,idx,color,uv}=batch;
   let seed=827;
   const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
-  function vertex(x,y,z,nx,ny,nz,tone){
-    p.push(x,y,z);n.push(nx,ny,nz);uv.push(x*1.4+z*.31,z*1.4+y*2.4);
+  function vertex(x,y,z,nx,ny,nz,tone,vertical=false){
+    p.push(x,y,z);n.push(nx,ny,nz);
+    // Mapping only the horizontal footprint stretches the visible
+    // riser as the direction of the path changes.
+    if(vertical)uv.push(z*1.8,y*1.8);
+    else uv.push(x*1.4+z*.31,z*1.4+y*2.4);
     color.push(tone,tone*.95,tone*.88);
   }
   function quad(points,nx,ny,nz,tone){
     const i=p.length/3;
-    for(const pt of points)vertex(...pt,nx,ny,nz,tone);
+    for(const pt of points)vertex(...pt,nx,ny,nz,tone,ny<1);
     idx.push(i,i+1,i+2,i,i+2,i+3);
   }
-  // Chip-sized exposed aggregate in a recessed linear drain. A shared
-  // mesh and fixed seed keep the gravel still and the garden seed intact.
-  function chip(x,z){
-    const first=p.length/3,angle=rand()*6.28,r=.008+.012*rand();
-    const shade=.42+.64*rand(),lift=.005+rand()*.013;
-    vertex(x+r*.21,-.059+lift,z,0,1,0,shade);
-    for(let j=0;j<5;j++){
-      const a=angle-j*1.256637,b=Math.sin(a),c=Math.cos(a);
-      vertex(x+c*r,-.065,z+b*r*1.23,c*.8,.60,b*.8,shade*.66);
-      idx.push(first,first+j+1,first+(j+1)%5+1);
+  // Bed washed gravel below the lip of the drain. Weathered shoulders
+  // lead into a shallow sloping crown, so the pebbles read in silhouette
+  // even from a cat's eye level. Keep them in the same ground batch.
+  function pebble(x,z,r){
+    const first=p.length/3,angle=rand()*Math.PI*2,c=Math.cos(angle),s=Math.sin(angle);
+    const a=r*(.89+.33*rand()),b=r*(.61+.31*rand()),height=.006+.01*rand();
+    const tone=.69+.59*rand(),slope=.4*(rand()-.5),sides=r<.02?5:6;
+    const tilt=.12+rand()*.23,l=Math.hypot(1,tilt);
+    for(let j=0;j<sides;j++){
+      const angle=(j+.33*(rand()-.5))*Math.PI*2/sides;
+      const u=Math.cos(angle),v=-Math.sin(angle),rad=.84+.27*rand();
+      const dx=rad*(c*a*u-s*b*v),dz=rad*(s*a*u+c*b*v);
+      const nx=c*u-s*v,nz=s*u+c*v;
+      vertex(x+dx,-.065,z+dz,.96*nx,.28,.96*nz,tone*.46);
+      const k=.54+.18*rand(),y=-.064+height*(1+slope*u-.10*rand());
+      vertex(x+k*dx,y,z+k*dz,tilt*nx/l,1/l,tilt*nz/l,tone);
+      const i=first+2*j,next=first+2*((j+1)%sides);
+      idx.push(i,next,next+1,i,next+1,i+1);
+      if(j>0&&j<sides-1)idx.push(first+1,i+1,next+1);
     }
   }
   return function section(z0,z1){
@@ -39,14 +52,23 @@ export function pathFoundation(batch,centre,width){
         quad(side<0?points.reverse():points,nx*inv,ny,-nx*slope*inv,ny===1?.62:.83);
       }
       strip(-.003,-.047,-.003,-.18,1,0);
-      strip(-.004,-.061,.099,-.061,0,1);
-      strip(.099,-.061,.099,-.18,1,0);
+      // The bedding stays behind a dressed stone border. Its two
+      // bevels catch light at grazing angles above the sloping turf.
+      strip(-.004,-.064,.086,-.064,0,1);
+      strip(.086,-.065,.086,-.058,-1,0);
+      strip(.086,-.058,.088,-.056,-Math.SQRT1_2,Math.SQRT1_2);
+      strip(.088,-.056,.096,-.056,0,1);
+      strip(.096,-.056,.099,-.059,Math.SQRT1_2,Math.SQRT1_2);
+      strip(.099,-.059,.099,-.18,1,0);
       if(z1<3.65||z0>24)continue;
-      for(let row=0;row<3;row++){
-        for(let z=z0+rand()*.03;z<z1;z+=.026+rand()*.022){
-          if(z<3.69||z>16.19&&z<18.81)continue;
-          const [x]=point(.017+row*.029+(rand()-.5)*.012,0,(z-z0)/(z1-z0));
-          chip(x,z);
+      for(let row=0;row<2;row++){
+        for(let z=z0+rand()*.035;z<z1;){
+          const r=.014+.01*rand();
+          if(z>=3.69&&(z<=16.19||z>=18.81)){
+            const [x]=point(.021+row*.04+(rand()-.5)*.012,0,(z-z0)/(z1-z0));
+            pebble(x,z,r);
+          }
+          z+=1.9*r+.006*rand();
         }
       }
     }

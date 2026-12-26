@@ -100,9 +100,14 @@ export function buildAuditorium(T,parent,door){
 // Sample each sconce and the reflected screen wash in auditorium metres.
 // The seat and wall batches share one material and need no extra scene lights.
 function houseLights(T,carpet=false){
+  // This room also shares the gallery's logarithmic depth target in
+  // oblique floor reflections. Keep seats, shell and carpet on the same
+  // depth curve as the partitions that occlude them.
   return new T.ShaderMaterial({
     defines:carpet?{CARPET:1}:{},
     vertexShader:`
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
       varying vec3 p,n,dye,unit;
       void main(){
         unit=position;
@@ -131,10 +136,14 @@ function houseLights(T,carpet=false){
         #else
           gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
         #endif
+        #include <logdepthbuf_vertex>
       }`,
     fragmentShader:`
+      #include <common>
+      #include <logdepthbuf_pars_fragment>
       varying vec3 p,n,dye,unit;
       void main(){
+        #include <logdepthbuf_fragment>
         vec3 norm=normalize(n);
         float u=-p.x,y=p.y,z=abs(p.z);
         float wall=max(0.,5.34-z);

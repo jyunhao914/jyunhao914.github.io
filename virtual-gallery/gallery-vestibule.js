@@ -1,9 +1,10 @@
+import {wellSection,wellOpening,courtVisibility} from "./west-aperture.js?v=court154";
 import {lowerStairs} from "./lower-stairs.js?v=walk120";
-import {buildAuditorium} from "./auditorium.js?v=walk120";
+import {buildAuditorium} from "./auditorium.js?v=court154";
 import {buildArcade} from "./exhibition-arcade.js?v=open128";
 import * as T from "./vendor/three.module.js";
 import {passageWidth,passageHeight,passageLength} from "./gallery-passage.js?v=walk120";
-import {courtGarden} from "./court-garden.js?v=light142";
+import {courtGarden} from "./court-garden.js?v=court154";
 
 // A shallow sound lock between the gallery and the shared underground arcade.
 // The view back into the arcade stays open at every distance.
@@ -188,13 +189,10 @@ export function lightCourt(scene,passage,texture,daylight){
       "#include <begin_vertex>\nwell=(modelMatrix*vec4(position,1.)).xyz;");
     // Sample the same PCF result as the key. Only the west face of the
     // light well sees sun past the parapet. Never project across the roof.
-    const lights=T.ShaderChunk.lights_fragment_begin.replace(
-      /directLight\.color \*= ([^;]+getShadow\( directionalShadowMap[^;]+);/,
-      "directLight.color *= (wellVisibility = $1);");
     shader.fragmentShader="uniform sampler2D wellShade;varying vec3 well;uniform float level,courtDirect;uniform vec3 courtSun,outsideLight;\n"+shader.fragmentShader
       .replace("#include <map_fragment>",`#include <map_fragment>
         diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*vec3(.62,.54,.41),.52);`)
-      .replace("#include <lights_fragment_begin>","float wellVisibility=1.;\n"+lights)
+      .replace("#include <lights_fragment_begin>",courtVisibility(T.ShaderChunk.lights_fragment_begin))
       .replace("#include <lights_fragment_end>",`
       #include <lights_fragment_end>
       float along=well.z-(${z.toFixed(3)});
@@ -202,14 +200,13 @@ export function lightCourt(scene,passage,texture,daylight){
       float corner=max(0.,${(span/2).toFixed(3)}-abs(along));
       float shade=(.43+.57*smoothstep(.33,1.58,well.y))*(.56+.44*smoothstep(.02,.69,corner));
       float canopy=texture2D(wellShade,vec2(.5+along/${span.toFixed(4)},well.y/5.6)).r;
-      float wallDistance=well.x+${(w+3.42).toFixed(4)};
+      float wallDistance=well.x+${(w+wellSection.far).toFixed(4)};
       shade*=mix(1.,.31+.69*canopy,1.-smoothstep(.14,1.3,wallDistance));
       shade*=1.-.40*(1.-smoothstep(0.,.002+fwidth(joint),joint))*min(1.,.007/max(.001,fwidth(joint)));
       vec3 n=inverseTransformDirection(normal,viewMatrix);
-      float rise=max(0.,5.605-well.y);
-      vec2 roof=vec2(well.x+${w.toFixed(4)},along)+courtSun.xz*rise/max(.06,courtSun.y);
-      float opening=min(min(-.16-roof.x,roof.x+3.42),${(span*.5-.14).toFixed(3)}-abs(roof.y));
-      float key=smoothstep(-.22,.22,opening)*max(0.,dot(n,courtSun))*courtDirect;
+      vec3 roomPoint=well,sunDir=courtSun;
+      ${wellOpening(w,span*.5,z)}
+      float key=wellSun*max(0.,dot(n,courtSun))*courtDirect;
       float rim=.16+.84*smoothstep(.3,2.1,well.y);
       float sky=level*exp(.54*(well.y-2.5))*rim*(.61+.51*wellVisibility);
       float offset=mod(along+${(span*.5).toFixed(4)},${spacing.toFixed(5)})-${(spacing*.5).toFixed(5)};
@@ -224,16 +221,25 @@ export function lightCourt(scene,passage,texture,daylight){
   };
   const dark=new T.MeshStandardMaterial({color:0x464035,roughness:.8});
   const glass=new T.MeshStandardMaterial({color:0xb6d1df,emissive:0xc5d7e1,emissiveIntensity:.76,roughness:.42});
+  glass.onBeforeCompile=shader=>{
+    shader.uniforms.wellDay=daylight.skyLevel;
+    shader.uniforms.wellSky=daylight.windowRGB;
+    shader.fragmentShader="uniform float wellDay;uniform vec3 wellSky;\n"+shader.fragmentShader.replace(
+      "#include <emissivemap_fragment>",`#include <emissivemap_fragment>
+      totalEmissiveRadiance*=vec3(.026,.038,.060)+wellDay*wellSky*2.8;`);
+  };
   function block(m,x,y,z,a,b,c){
     const g=new T.BoxGeometry(a,b,c);
     const {uv,position:p}=g.attributes;
     if(m.map)for(let j=0;j<p.count;j++)uv.setXY(j,(p.getX(j)+p.getZ(j))/1.6,p.getY(j)/1.6);
     const mesh=new T.Mesh(g,m);mesh.position.set(x,y,z);mesh.receiveShadow=true;group.add(mesh);
   }
-  block(plaster,-3.52,2.84,0,.2,5.80,span);
-  for(const side of [-1,1])block(plaster,-1.87,2.84,side*(span-.14)/2,3.34,5.80,.14);
-  block(glass,-1.87,5.67,0,3.42,.13,span);
-  block(plaster,-1.87,-.06,0,3.82,.09,span);
+  const {top,near,far,end}=wellSection;
+  const mid=-(near+far)/2;
+  block(plaster,-far-.10,2.84,0,.2,5.80,span);
+  for(const side of [-1,1])block(plaster,mid,2.84,side*(span-end)/2,far-near+.08,5.80,end);
+  block(glass,mid,top+.065,0,far-near+.16,.13,span);
+  block(plaster,mid,-.06,0,far-near+.56,.09,span);
   block(dark,-2.45,.21,0,1.95,.45,span-.03);
   block(plaster,-1.51,.26,0,.12,.56,span-.03);
   // Stagger short runs of ash fins against the stone. Their return edges,

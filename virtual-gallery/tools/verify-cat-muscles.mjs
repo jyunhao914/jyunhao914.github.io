@@ -35,17 +35,43 @@ try{
       });
       const height=()=>back.getVertexPosition(pair[0],vertex).y-back.getVertexPosition(pair[1],vertex).y;
       const neutral=height();
+      // Beyond the leg rings are the pad and four toes. Follow the same
+      // vertices throughout recovery so a shear cannot imitate a roll.
+      const other=new T.Vector3();
+      const pads=legs.map((p,id)=>{
+        let heel=19*(id<2?28:31),toe=heel;
+        for(let i=heel;i<p.count;i++){
+          if(p.getY(i)>=18)continue;
+          if(p.getZ(i)>p.getZ(toe))toe=i;
+          if(p.getZ(i)<p.getZ(heel))heel=i;
+        }
+        const length=()=>vertex.fromBufferAttribute(p,toe).distanceTo(other.fromBufferAttribute(p,heel));
+        return {length,rest:length()};
+      });
       for(const fps of [15,30,60]){
         root.position.set(0,0,0);
         root.rotation.y=0;
         pose(0,0,0,0,true);
         let fore=Infinity,hind=Infinity,raised=0,lowered=0,stopped=0;
+        let stretch=0,elbow=0,knee=0,hock=0,dropSpeed=0;
+        // Sample at the same 33 ms interval at 30 and 60 fps. Use
+        // one full frame when the display rate drops below 30.
+        const windowSize=Math.max(1,fps/30);
+        const history=Array.from({length:windowSize},()=>gait.feet.map(f=>f.y));
         for(let n=1;n<=fps*7;n++){
           const t=n/fps,speed=t<=4?.78:t<=5?.39:0;
           root.rotation.y=1.58*T.MathUtils.smoothstep(t,4,5.3);
           root.position.z+=Math.cos(root.rotation.y)*speed/fps;
           root.position.x+=Math.sin(root.rotation.y)*speed/fps;
           pose(t,0,speed,.07,false);
+          // Bound the speed of each descending wrist.
+          // A kerb must not add a second lift that vanishes all at once.
+          const before=history[n%windowSize];
+          for(let k=0;k<2;k++){
+            const y=gait.feet[k].y;
+            if(t<4)dropSpeed=Math.max(dropSpeed,(before[k]-y)*fps/windowSize);
+            before[k]=y;
+          }
           const shift=height()-neutral;
           if(t<4){
             raised=Math.max(raised,shift);
@@ -57,6 +83,21 @@ try{
           // the underlying bone swings close to horizontal.
           legs.forEach((p,i)=>{
             const front=i<2;
+            if(!gait.feet[i].planted){
+              stretch=Math.max(stretch,Math.abs(pads[i].length()-pads[i].rest));
+            }
+            // Local bend between adjacent ring centres in the sagittal
+            // plane. A pronounced kink here is a seam, not a joint angle.
+            const y=j=>p.getY(19*j)+p.getY(19*j+9);
+            const z=j=>p.getZ(19*j)+p.getZ(19*j+9);
+            for(let j=9;j<=(front?15:21);j++){
+              const dy=y(j-1)-y(j),dz=z(j-1)-z(j);
+              const uy=y(j)-y(j+1),uz=z(j)-z(j+1);
+              const angle=Math.atan2(Math.abs(dy*uz-dz*uy),dy*uy+dz*uz)*180/Math.PI;
+              if(front)elbow=Math.max(elbow,angle);
+              else if(j<=15)knee=Math.max(knee,angle);
+              else hock=Math.max(hock,angle);
+            }
             for(let j=front?15:13;j<=(front?20:17);j++){
               const a=19*j,b=a+9;
               const dy=p.getY(a-19)+p.getY(b-19)-p.getY(a+19)-p.getY(b+19);
@@ -67,13 +108,16 @@ try{
             }
           });
         }
-        rows.push({coat,fps,fore,hind,raised,lowered,stopped,rest:gait.feet.every(f=>f.planted)});
+        rows.push({coat,fps,fore,hind,dropSpeed,stretch,elbow,knee,hock,raised,lowered,stopped,rest:gait.feet.every(f=>f.planted)});
       }
     }
     return rows;
   },base);
   console.log(JSON.stringify({engine,results}));
   for(const r of results){
+    assert(r.dropSpeed<1.65,"Forepaw dropped too abruptly on the kerb");
+    assert(r.stretch<.01,"Toe roll stretched the pad");
+    assert(r.elbow<42&&r.knee<33&&r.hock<50,"Sharp fold at a limb joint");
     assert(r.fore>12&&r.hind>12,"A flexing limb collapsed");
     assert(r.raised>8&&r.lowered< -8,"The scapulae did not alternate");
     assert(r.stopped<2&&r.rest,"The shoulders failed to settle");

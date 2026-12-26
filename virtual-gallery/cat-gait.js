@@ -223,7 +223,10 @@ export function catGait(root){
           f.x+=avoid*c;
           f.z-=avoid*s;
           f.heading=f.fromYaw+az*advance;
-          const level=f.fromY+(landing-f.fromY)*ease(u+.19*front*lift);
+          const level=f.fromY+(landing-f.fromY)*ease(u+(front<0?.02:.19)*front*lift);
+          // Step down with a reaching forelimb. Clearance is still
+          // enforced from the leading and trailing probes below.
+          if(front<0)f.recovery*=1+front*(f.fore?.21:.32);
           // Probe ahead and behind the toes so a discontinuity is
           // cleared before crossing and the heel descends afterwards.
           const vx=targetX-f.fromX,vz=targetZ-f.fromZ;
@@ -237,6 +240,13 @@ export function catGait(root){
               const at=sole(f.x+side*t*vx,f.z+side*t*vz,f.heading,floor);
               bridge=max(bridge,level+(at-level)*ease(1-t*len/.105));
             }
+          }
+          // The riser itself already accounts for some of the lift.
+          // Ease out the redundant recovery while the wrist is over
+          // the upper lip. Otherwise the forepaw drops a second time
+          // in a single frame as the last toe clears the corner.
+          if(front<0 && f.fore){
+            f.recovery*=1-.57*ease(-front)*ease((bridge-level)/.035);
           }
           f.y=bridge+f.recovery;
           f.lift=f.y-shore;

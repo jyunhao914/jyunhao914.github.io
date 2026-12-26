@@ -1,5 +1,5 @@
 import {connectSkin} from "./dino-skin.js?v=studio145";
-import {makeBrachiosaurus,browseCanopy} from "./brachiosaurus.js?v=range148";
+import {makeBrachiosaurus,browseCanopy} from "./brachiosaurus.js?v=court154";
 import {ridgeBiped} from "./ridge-bipeds.js?v=clear153";
 import {armoredHerbivore} from "./armored-herbivores.js?v=lens149";
 import {ridge,herd} from "./ridge-habitat.js?v=light138";
@@ -185,7 +185,7 @@ export function ridgeHerds(T,habitat,materials,surface){
         const Y=pad.y;
         // Cap the twist in the ankle on a tight bend.
         let sine=max(-.47,min(.47,pad.s*p.c-pad.c*p.s)),cosine=sqrt(1-sine*sine);
-        const arch=sin(PI*sweep)**2*(giant?1:smooth(clearance*scale,.009,.024));
+        const arch=sin(PI*sweep)**2*smooth(clearance*scale,.009,.024);
         const flex=1-.79*arch*m.walk;
         let riseAlong,riseAcross,zx=-sine,zz=cosine;
         {
@@ -242,9 +242,9 @@ export function ridgeHerds(T,habitat,materials,surface){
         // On a bank a lift along the shoulder's local Y drags a toe
         // downhill. Transform world up into the same frame as the sole.
         const height=clearance*(1-.49*fold);
-        pad.dx=point.x-x+(giant?0:e[1]*height);
-        pad.dy=point.y+(giant?1:e[5])*height;
-        pad.dz=point.z-z+(giant?0:e[9]*height);
+        pad.dx=point.x-x+e[1]*height;
+        pad.dy=point.y+e[5]*height;
+        pad.dz=point.z-z+e[9]*height;
         pad.load=load*m.walk;
         pad.roll=lift*m.walk*sin(PI*(swing-.5));
         pad.fold=fold;
@@ -448,19 +448,27 @@ export function ridgeHerds(T,habitat,materials,surface){
       // Each fore and hind pair carries weight only while its pads are
       // planted. The two rigs start on opposite hind legs. Anticipate the
       // next support, then let the thorax settle behind the transfer.
-      let lateral=0,landing=0;
+      let lateral=0,landing=0,rock=0;
       for(let i=0;i<4;i++){
         const q=(m.phase+.25*i)%1;
         const side=i%2===1?(i===3?1:-1):(i===0?1:-1)*(giant?-1:1);
         const load=smooth(q,0,.18)*(1-smooth(q,a.stance-.2,a.stance));
         lateral+=side*load;
-        landing+=smooth(q,0,.057)*(1-smooth(q,.057,.226));
+        const strike=smooth(q,0,.057)*(1-smooth(q,.057,.226));
+        landing+=strike;
+        rock+=i%2?strike:-strike;
       }
       const wish=clamp(lateral*.88)*m.walk;
       m.support??=wish;
       m.support+=(wish-m.support)*(1-exp(-m.dt*8*size));
       m.weight=m.support;
       m.impact=landing*m.walk;
+      if(giant){
+        // A front foot plants before the opposite hind foot. The long
+        // trunk pitches as weight passes from one support to the next.
+        m.rock??=0;
+        m.rock+=(rock*m.walk-m.rock)*(1-exp(-m.dt*7*size));
+      }
     }
     const cadence=t*(3.21+.62*sin(a.seed))+.62*sin(.79*t);
     const nibble=.5+.5*cos(cadence);
@@ -475,7 +483,8 @@ export function ridgeHerds(T,habitat,materials,surface){
         const lift=smooth(up-(lookout?0:duty),0,reach);
         // Crop a mouthful and briefly lift the muzzle to chew.
         const chew=smooth(sin(1.59*t+.81*sin(a.seed)),.29,1);
-        wish=lower*lift*(.998-.049*nibble-(giant?.051:.23)*chew)*(1-.19*attention);
+        wish=giant?lower*lift*(.993-.047*nibble-.013*chew)
+          :lower*lift*(.998-.049*nibble-.23*chew)*(1-.19*attention);
       }else{
         const sniff=smooth(rest,0,.74)*smooth(up,0,.78);
         wish=(.18+.13*nibble)*sniff*(1-m.focus);
@@ -483,9 +492,18 @@ export function ridgeHerds(T,habitat,materials,surface){
     }
     m.chew=nibble;
     wish*=1-max(alert,answer,m.alarm);
-    // The heavy neck cannot snap upright at the first sign of danger.
-    const limit=m.dt*(giant?.57:1.55);
-    m.feed+=max(-limit,min(limit,(wish-m.feed)*(1-exp(-8*m.dt))));
+    // Feather the acceleration and slow down before reaching the leaf.
+    // The head can turn to an alarm before the heavy neck has lifted.
+    if(giant){
+      m.reachRate??=0;
+      const error=wish-m.feed;
+      const rate=clamp(6.2*error)*.64;
+      m.reachRate+=max(-1.76*m.dt,min(1.76*m.dt,rate-m.reachRate));
+      m.feed=min(1,max(0,m.feed+(abs(error)<.08?error*(1-exp(-6.2*m.dt)):m.reachRate*m.dt)));
+    }else{
+      const limit=m.dt*1.55;
+      m.feed+=max(-limit,min(limit,(wish-m.feed)*(1-exp(-8*m.dt))));
+    }
     a.pose(time+a.seed,max(alert,.69*answer),m,a.root);
     Object.assign(a.root.userData.gait,{walk:m.walk,feed:m.feed,look:m.look,answer,alarm:m.alarm,focus:m.focus,phase:m.phase});
   }

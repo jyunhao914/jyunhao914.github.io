@@ -1,5 +1,5 @@
 import {buildHighlands,weatherOverTerrain} from "./highlands.js?v=air148";
-import {leafBlades} from "./leaf-blades.js?v=clear153";
+import {leafBlades} from "./leaf-blades.js?v=court154";
 import {paintFlora} from "./flora-atlas.js?v=clear153";
 import {district} from "./garden-districts.js?v=herds133";
 import {inClearing,verge,ridge} from "./ridge-habitat.js?v=light138";
@@ -247,6 +247,7 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
         uniform float gardenSunPower,gardenAmbient,gardenNight;
         attribute float bend;
         varying vec4 woodlandMist;
+        ${mat===individual?"varying vec4 leafLight; varying vec3 leafPoint;":""}
         ${forestAir}
       `+s.vertexShader.replace("void main() {",`void main() {
         vec3 toEye=cameraPosition-(modelMatrix*vec4(position,1.)).xyz;
@@ -427,14 +428,20 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
             vec3 core=mix(vec3(.52,.81,1.03),vec3(.93,.44,.58),bronze);
             vColor.rgb*=mix(core,outer,veinLight);
             vColor.rgb+=pigment*gardenAmbient*vec3(.56,.64,.79)*(.14+.21*top);
-            vColor.rgb+=filterLight*opposite*lit*exposure*(.61+through*.77);
+            vColor.rgb+=filterLight*opposite*lit*exposure*(.68+through*.87);
+            leafLight=vec4(opposite*lit,exposure,bronze,rim);
+            leafPoint=position;
             vec3 halfRay=normalize(eye+gardenRay+vec3(.0001));
             float spec=pow(clamp(abs(dot(halfRay,normal)),0.,1.),22.);
             vColor.rgb+=gardenSun*exposure*(.11+.27*gardenWeather.y)*spec*lit;
             vColor.rgb+=gardenAmbient*vec3(.035,.048,.073)*(.13+rim)*(.34+sky);
           `:""}
         `);
-        if(mat===individual)s.fragmentShader=s.fragmentShader.replace("#include <map_fragment>",`
+        if(mat===individual)s.fragmentShader=`
+          varying vec4 leafLight;
+          varying vec3 leafPoint;
+          uniform vec3 gardenRay;
+        `+s.fragmentShader.replace("#include <map_fragment>",`
           vec4 blade=texture2D(map,vMapUv);
           vec3 tissue=blade.rgb/max(.01,blade.a);
           // The pale chlorophyll between the secondaries and waxy edges
@@ -444,10 +451,22 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
           float detail=1.-smoothstep(.009,.055,length(fwidth(local)));
           float margin=smoothstep(.23,.53,abs(local.x-.5)+.10*local.y);
           tissue*=mix(vec3(.89,1.,1.03),vec3(1.35,1.15,.91),smoothstep(.24,.97,dry));
-          float dryVein=smoothstep(.77,.97,tissue.g)*detail;
-          float relief=clamp((dFdx(tissue.g)+.62*dFdy(tissue.g))/max(.001,length(fwidth(local))),-25.,25.);
-          tissue*=(.95+.18*margin)*(1.+detail*(.32*(tissue.g-.68)+.0067*relief));
-          tissue+=dryVein*vec3(.057,.063,.019);
+          // Use a tangent derivative in metres. Multiplying a screen
+          // gradient by a fixed direction would keep the highlights
+          // pointing at the screen corner as the visitor turns around.
+          vec3 dx=dFdx(leafPoint),dy=dFdy(leafPoint);
+          vec3 plane=cross(dx,dy);
+          float vein=tissue.g-.46*tissue.b;
+          vec3 ridges=dFdx(vein)*cross(dy,plane)+dFdy(vein)*cross(plane,dx);
+          float slope=dot(ridges,gardenRay)/max(1.e-21,dot(plane,plane));
+          float lit=leafLight.y*detail;
+          float relief=clamp(.0012*slope,-.24,.24);
+          float thin=smoothstep(.45,.86,tissue.g);
+          vec3 transmitted=mix(vec3(1.31,1.12,.53),vec3(1.26,1.39,.57),leafLight.z);
+          tissue*=mix(vec3(.86,.95,1.03),transmitted,.43*thin+.2*leafLight.x);
+          tissue*=(.99+.21*margin)*(1.+detail*.35*(tissue.g-.66)+lit*relief);
+          tissue+=vec3(.11,.12,.04)*detail*smoothstep(.21,.45,vein);
+          tissue+=vec3(.09,.074,.02)*leafLight.w*lit;
           diffuseColor*=vec4(tissue*1.07,blade.a);
         `);
         if(mat===leaves)s.fragmentShader=s.fragmentShader.replace("#include <map_fragment>",`
@@ -671,6 +690,35 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
   // midrib. Maples carry opposing palmate blades, willows alternate.
   const growth=generator(361415);
   const compact=matchMedia("(pointer:coarse)").matches;
+  // Each of the seven main veins of a maple carries a pleat. Sample
+  // the painted lobes radially, keeping both sides of the petiole fixed
+  // at the node. Mobile omits folds between the leading veins.
+  function palmFan(spacing){
+    const ring=[],faces=[];
+    const ribs=compact?[-3,-2,-1,0,1,2,3]:[-3,-2,-1,-.5,0,.5,1,2,3];
+    for(const i of ribs){
+      const a=i*spacing,x=Math.sin(a),y=Math.cos(a);
+      const d=Math.min(.494/Math.max(.001,Math.abs(x)),y>0?.654/y:1);
+      ring.push([x*d,.343+y*d,Number.isInteger(i)?1:-1]);
+    }
+    const fan=[[0,.343,0],[-.023,0,0],...ring,[.023,0,0]];
+    // A raised joint on each of the three leading ribs supports the
+    // hanging tips. Split only the triangles touching these veins.
+    const edge=fan.length,hinges=[];
+    if(!compact)for(const i of [4,6,8]){
+      const [x,y]=fan[i];
+      hinges[i]=fan.length;
+      fan.push([x*.55,.343+(y-.343)*.55,.57]);
+    }
+    for(let i=1;i<edge;i++){
+      const j=i===edge-1?1:i+1;
+      if(hinges[i])faces.push(0,j,hinges[i],hinges[i],j,i);
+      else if(hinges[j])faces.push(0,hinges[j],i,hinges[j],j,i);
+      else faces.push(0,j,i);
+    }
+    return {fan,faces};
+  }
+  const palms=[palmFan(.526),palmFan(.552)];
   function youngShoot(frame,origin,end,flex,coat,wood,tone,kind,random=growth,midpoint=null){
     const g=section(origin.x,origin.z).blades;
     const maple=kind==="maple",willow=kind==="willow";
@@ -723,23 +771,63 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       const flush=variant*.63+.37*t;
       leaf.r*=.86+.38*flush;leaf.g*=.91+.17*flush;
       leaf.b*=1.48-.77*flush;
+      if(maple&&coat.r<=coat.g){
+        // Leave headroom in the sunlit lime-green leaves, especially
+        // when looking up through them against a bright sky.
+        leaf.multiplyScalar(.56+.29*flush);
+        leaf.r*=.56+.36*variant;
+        leaf.b*=.88;
+      }
       const start=g.bend.length;
-      // Pinch a willow blade at each end. At equal triangle cost we
-      // can bend it over three intervals instead of one sharp crease.
-      const whorl=maple&&!compact;
-      for(const u of willow?[0,.32,.65,1]:whorl?[0,.34,.63,.83,1]:[0,.5,1]){
+      // Offset the roll of opposite blades and the sag of the leading
+      // edge without consuming any of the woody branch generator's seed.
+      const phase=variant*59.11+3.19*l;
+      const bias=Math.sin(phase),curl=Math.cos(phase*1.77);
+      if(maple){
+        const {fan,faces}=palms[tile===2?0:1];
+        const depth=.026+.038*bias;
+        const twist=.43*curl;
+        const foldWidth=2*w*(1+.118*Math.sin(phase*5));
+        for(let j=0;j<fan.length;j++){
+          const [x,u,crest]=fan[j];
+          const along=Math.max(0,u-.343),rise=along/.657;
+          const tip=Math.sin(phase*2.3+5.41*x);
+          const side=Math.abs(x);
+          const rib=crest*(.018+.009*bias);
+          const angle=twist*rise+.13*tip;
+          const lift=depth*Math.min(1,u/.343)+.081*rise-(.124+.14*variant)*rise*rise;
+          const h=lift+rib+angle*x+(.07*tip-.26+.133*curl)*side;
+          const offset=x*foldWidth*(1+.085*tip)+rise*rise*(.09*bias);
+          const reach=u+.064*crest*tip*rise+.12*x*side*bias;
+          const pos=p.clone().addScaledVector(dir,size*reach)
+            .addScaledVector(fold,size*offset).addScaledVector(n,size*h);
+          const normal=n.clone().addScaledVector(fold,x*(1.21-.43*curl)-angle-.44*tip)
+            .addScaledVector(dir,.86*rise-.26-.25*tip-twist*x).normalize();
+          const light=.84+.23*u+.125*crest+.083*tip;
+          vertex(g,pos,leaf,tint*light,baseFlex+u*(.078+.052*variant+.059*x));
+          g.n.push(normal.x,normal.y,normal.z);
+          g.uv.push((2.5+x)/3,(Math.floor(tile/3)+.004+u*.992)*.5);
+        }
+        for(const j of faces)g.idx.push(start+j);
+        continue;
+      }
+      // Pinch the tips. Each lateral spray rolls around the axis of
+      // its stem and gets an upturned bud beyond the hanging needles.
+      const fine=cedar&&!compact;
+      for(const u of willow?[0,.32,.65,1]:fine?[0,.34,.68,1]:[0,.5,1]){
         const narrow=willow && (u===0 || u===1);
         for(const v of narrow?[0]:[-1,0,1]){
-          const arch=.057*4*u*(1-u)-(.055+.12*variant)*u*u;
-          const ripple=maple?.087*Math.sin(5*u+variant*4)*Math.abs(v):0;
-          const roll=skew*v*(u-.27)+v*.17*Math.sin(u*6.+variant*8.);
-          // The petiole stays round and starts at the woody node. The
-          // lamina rolls away from the midrib only beyond the stem.
-          const h=arch+w*(roll+ripple-(.18+.23*variant)*Math.abs(v))*Math.min(1,3*u);
-          const pos=p.clone().addScaledVector(dir,u*size).addScaledVector(fold,(v+.26*skew*u*u)*w*size).addScaledVector(n,h*size);
-          const normal=n.clone().addScaledVector(fold,v*.49-skew*(u-.27)).addScaledVector(dir,1.01*u-.38).normalize();
+          const arch=(cedar?.032+.029*curl:.057)*4*u*(1-u)-(.055+.12*variant)*u*u;
+          const roll=skew*v*(u-.27)+v*(cedar?.43:.24)*Math.sin(u*5.+phase);
+          const lift=cedar?.115*u**4+.059*bias*u*u:0;
+          const droop=cedar?.31+.25*Math.sin(phase*1.4+v):.18+.23*variant;
+          const h=arch+lift+w*(roll-droop*Math.abs(v))*Math.min(1,3*u);
+          const offset=v+(.26*skew+.36*bias)*u*u;
+          const pos=p.clone().addScaledVector(dir,u*size).addScaledVector(fold,offset*w*size).addScaledVector(n,h*size);
+          const normal=n.clone().addScaledVector(fold,v*.49-skew*(u-.27)-.32*Math.sin(u*5.+phase))
+            .addScaledVector(dir,1.01*u-.38-(cedar?1.4*u**3:0)).normalize();
           const flutter=u*(.057+.057*variant+.039*v);
-          vertex(g,pos,leaf,tint*(.79+.28*u+.12*(1-Math.abs(v))),baseFlex+flutter);
+          vertex(g,pos,leaf,tint*((cedar?.52:.79)+(cedar?.55:.28)*u+.12*(1-Math.abs(v))),baseFlex+flutter);
           g.n.push(normal.x,normal.y,normal.z);
           g.uv.push((tile%3+.5+v*.494)/3,(Math.floor(tile/3)+.006+u*.988)*.5);
         }
@@ -747,9 +835,30 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       if(willow){
         for(const i of [0,1,2,0,2,3,1,4,2,4,5,2,2,5,3,5,6,3,4,7,5,5,7,6])
           g.idx.push(start+i);
-      }else for(const j of whorl?[0,1,3,4,6,7,9,10]:[0,1,3,4]){
+      }else for(const j of fine?[0,1,3,4,6,7]:[0,1,3,4]){
         const i=start+j;
         g.idx.push(i,i+1,i+3,i+3,i+1,i+4);
+      }
+      if(fine){
+        // A shorter rank spirals out of the stem rather than all needles
+        // growing on a single sheet. Share three moving stem vertices,
+        // so wind cannot open gaps between the two ranks at grazing views.
+        const rank=g.bend.length;
+        const side=bias<0?-1:1;
+        for(let j=0;j<3;j++){
+          const node=start+1+3*j;
+          const pos=new V().fromArray(g.p,node*3);
+          const reach=(.72+.19*curl)*w*side;
+          const twist=.47*Math.sin(phase+j*1.6);
+          pos.addScaledVector(n,size*reach).addScaledVector(fold,size*reach*twist);
+          const normal=fold.clone().multiplyScalar(-side).addScaledVector(n,.29+twist*side)
+            .addScaledVector(dir,.28-.36*j).normalize();
+          vertex(g,pos,leaf,tint*(.75+.19*j),g.bend[node]+.005*j);
+          g.n.push(normal.x,normal.y,normal.z);
+          g.uv.push((1.5+side*.49)/3,g.uv[node*2+1]);
+          if(j)g.idx.push(node-3,node,rank+j-1,rank+j-1,node,rank+j);
+        }
+        g.idx.push(start+7,start+10,rank+2);
       }
     }
     return tipFlex;
@@ -1114,7 +1223,16 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
         // Save 10 bytes per vertex for the independently curled blades.
         if(g===blades){
           const normals=new Int16Array(g.n.length),uvs=new Uint16Array(g.uv.length);
-          for(let i=0;i<normals.length;i++)normals[i]=Math.round(Math.max(-1,Math.min(1,g.n[i]))*32767);
+          // The waterside willows also enter this batch, with a tilt
+          // vector added to their tip normals. Normalise before packing
+          // so clipping an individual component cannot skew the light.
+          for(let i=0;i<normals.length;i+=3){
+            const x=g.n[i],y=g.n[i+1],z=g.n[i+2];
+            const scale=32767/Math.sqrt(x*x+y*y+z*z);
+            normals[i]=Math.round(x*scale);
+            normals[i+1]=Math.round(y*scale);
+            normals[i+2]=Math.round(z*scale);
+          }
           for(let i=0;i<uvs.length;i++)uvs[i]=Math.round(g.uv[i]*65535);
           geo.setAttribute("normal",new T.BufferAttribute(normals,3,true));
           geo.setAttribute("uv",new T.BufferAttribute(uvs,2,true));

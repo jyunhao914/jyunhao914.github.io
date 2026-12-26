@@ -1,3 +1,4 @@
+import {wellSection,wellOpening,courtVisibility} from "./west-aperture.js?v=court154";
 import * as T from "./vendor/three.module.js";
 
 // One continuous bed below the west windows. Branches, fine twigs and
@@ -18,7 +19,7 @@ export function courtGarden(group,span,texture,daylight){
   ctx.scale(canvas.width/span,-canvas.height/5.6);
   ctx.translate(span*.5,-5.6);
   function shadow(p,scale){
-    const distance=Math.max(0,p.x+3.42);
+    const distance=Math.max(0,p.x+wellSection.far);
     const radius=scale*.69+distance*.42;
     const y=p.y-distance*.38;
     const fade=ctx.createRadialGradient(p.z,y,0,p.z,y,radius);
@@ -85,7 +86,7 @@ export function courtGarden(group,span,texture,daylight){
   for(let i=0;i<trees;i++){
     const z=(i+.46+.23*(random()-.5))*span/trees-span*.5;
     const base=vec(-2.57+.5*random(),.39,z),bearing=1.24+Math.PI*i;
-    const height=2.23+random()*1.07+(i%3===1?.69:0);
+    const height=2.36+random()*1.04+(i%3===1?.80:.04);
     const colour=new T.Color(stems[i%stems.length]);
     for(let j=0;j<(i%3===2?2:3);j++){
       const a=bearing+2.26*j;
@@ -93,7 +94,10 @@ export function courtGarden(group,span,texture,daylight){
       const trunk=[base];
       for(let k=1;k<=6;k++){
         const t=k/6;
-        trunk.push(within(base.clone().add(polar(a+.48*Math.sin(6*t),.64*t+.13*Math.sin(3*t),h*t))));
+        const shoot=base.clone().add(polar(a+.48*Math.sin(6*t),.64*t+.13*Math.sin(3*t),h*t));
+        // The leaders lean into the open sky toward the glazing.
+        shoot.x+=(i%3===1?.79:.43)*t*t;
+        trunk.push(within(shoot));
       }
       branch(trunk,j===0?.065:.041,.009);
       for(let k=0;k<10;k++){
@@ -109,7 +113,7 @@ export function courtGarden(group,span,texture,daylight){
           const bud=within(shoot.clone().add(polar(u,.14+.15*random(),.08+.15*random())));
           branch([shoot,bud],.0038,.0018);
           const tone=colour.clone().lerp(new T.Color(0xb6c764),random()**3*.48);
-          tone.multiplyScalar((.54+.73*random())*(.38+.27*bud.y));
+          tone.multiplyScalar((.54+.73*random())*(.71+.123*bud.y));
           // The back rank is denser. Open sprays leave gaps toward the
           // glazing and expose the structure of the branch.
           const tile=(i%3===2?3:0)+(m%3===0?2:Math.floor(random()*2));
@@ -136,32 +140,57 @@ export function courtGarden(group,span,texture,daylight){
     geo.setAttribute("uv",new T.Float32BufferAttribute(g.uv,2));
     geo.setIndex(g.idx);geo.computeVertexNormals();
     const mat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.84});
-    if(file){
-      mat.map=texture(file);mat.alphaTest=.34;
-      mat.onBeforeCompile=shader=>{
-        shader.uniforms.wellWind=daylight.outdoorWind;
-        shader.uniforms.wellDay=daylight.skyLevel;
-        shader.uniforms.wellTint=daylight.windowRGB;
-        shader.vertexShader="uniform vec4 wellWind;varying float wellHeight;\n"+shader.vertexShader.replace(
-          "#include <begin_vertex>",`#include <begin_vertex>
-          wellHeight=position.y;
-          float t=wellWind.w*1.66+position.z*2.22+position.x;
-          float sway=sin(t)+.38*sin(t*2.73+position.y*3.);
-          transformed.xz+=wellWind.xy*sway*wellWind.z*.009*max(0.,position.y-.43);
+    if(file){mat.map=texture(file);mat.alphaTest=.34;}
+    const sway=file?`
+      float t=wellWind.w*1.66+position.z*2.22+position.x;
+      float flicker=sin(t)+.38*sin(t*2.73+position.y*3.);
+      transformed.xz+=wellWind.xy*flicker*wellWind.z*.009*max(0.,position.y-.43);
+    `:"";
+    mat.onBeforeCompile=shader=>{
+      Object.assign(shader.uniforms,daylight);
+      shader.uniforms.wellWind=daylight.outdoorWind;
+      shader.vertexShader="uniform vec4 wellWind;varying vec3 plant;\n"+shader.vertexShader.replace(
+        "#include <begin_vertex>",`#include <begin_vertex>
+        ${sway}
+        plant=transformed;`);
+      shader.fragmentShader=`uniform float skyLevel,sunLevel;
+        uniform vec3 sunDir,sunRGB,windowRGB;varying vec3 plant;
+      `+shader.fragmentShader
+        .replace("#include <lights_fragment_begin>",courtVisibility(T.ShaderChunk.lights_fragment_begin))
+        .replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
+          vec3 roomPoint=plant;
+          ${wellOpening(0,span*.5)}
+          float high=smoothstep(.35,4.6,plant.y);
+          float edge=min(plant.x+${wellSection.far.toFixed(3)},${(span*.5).toFixed(3)}-abs(plant.z));
+          float openSky=(.43+.57*smoothstep(.06,1.02,edge))*(.51+1.28*high);
+          vec3 norm=inverseTransformDirection(normal,viewMatrix);
+          float facing=dot(sunDir,norm);
+          float sunlit=wellSun*wellVisibility*sunLevel;
+          vec3 bounced=windowRGB*skyLevel*openSky*(.91+.29*norm.y);
+          vec3 beam=sunRGB*sunlit*${file?`(vec3(1.76)*max(facing,0.)+
+            vec3(1.42,1.82,.72)*max(-facing,0.)+vec3(.47,.56,.26))`:"(2.4*max(facing,0.))"};
+          vec3 uplight=vec3(1.,.76,.41)*(.085+.86*(1.-skyLevel))*(1.-high);
+          reflectedLight.indirectDiffuse*=.31+.28*skyLevel;
+          reflectedLight.indirectDiffuse+=diffuseColor.rgb*(bounced+beam+uplight);
+          reflectedLight.indirectSpecular*=.36;
+          reflectedLight.directSpecular*=.22+.78*wellSun;
         `);
-        shader.fragmentShader="uniform float wellDay;uniform vec3 wellTint;varying float wellHeight;\n"+shader.fragmentShader
-          .replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
-            float high=smoothstep(.35,3.8,wellHeight);
-            float lift=(.32+high*1.72)*wellDay;
-            vec3 uplight=vec3(1.,.78,.4)*(.12+.69*(1.-wellDay))*(1.-high);
-            reflectedLight.indirectDiffuse*=.32+.36*wellDay;
-            reflectedLight.indirectDiffuse+=diffuseColor.rgb*(wellTint*lift+uplight);
-            reflectedLight.indirectSpecular*=.39;
-          `);
-      };
-    }
+    };
+    mat.customProgramCacheKey=()=>name+"-"+span;
     const mesh=new T.Mesh(geo,mat);mesh.name=name;
     mesh.castShadow=mesh.receiveShadow=true;
+    if(file){
+      // Evaluate exactly the same displaced silhouette when a shadow refreshes.
+      const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,
+        side:T.DoubleSide,map:mat.map,alphaTest:mat.alphaTest});
+      depth.onBeforeCompile=shader=>{
+        shader.uniforms.wellWind=daylight.outdoorWind;
+        shader.vertexShader="uniform vec4 wellWind;\n"+shader.vertexShader.replace(
+          "#include <begin_vertex>","#include <begin_vertex>\n"+sway);
+      };
+      mesh.customDepthMaterial=depth;
+      mat.addEventListener("dispose",()=>depth.dispose());
+    }
     group.add(mesh);
   }
   finish(bark,"court-branches");

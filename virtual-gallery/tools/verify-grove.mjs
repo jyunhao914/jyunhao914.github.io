@@ -34,7 +34,41 @@ try{
     const {s,r}=wood;
     const trees=s.getObjectByName("museum-grounds").children.filter(o=>/^woodland-(branches|canopy)$/.test(o.name));
     let blades=0,twigs=0,triangles=0,castersMatched=0,vertices=0;
-    let plate,detail;
+    let plate,detail,palms=0,cupped=0,bladeFaces=0;
+    // Measure each lamina against the plane through its joint, petiole
+    // and first lateral vein. This catches a flat leaf even when the
+    // normal map gives the illusion of a crease from one viewing angle.
+    function verifyBlades(g){
+      const {position:p,uv,normal}=g.attributes;
+      const ids=g.index.array;
+      const tiles=new Uint8Array(p.count);
+      const eps=.00004;
+      for(let i=0;i<p.count;i++){
+        const u=uv.getX(i)*3,v=uv.getY(i)*2;
+        tiles[i]=Math.floor(u)+3*Math.floor(v);
+        if(Math.abs(Math.hypot(normal.getX(i),normal.getY(i),normal.getZ(i))-1)>.001)
+          throw Error("invalid blade normal");
+        if(Math.abs(u-2.5)>eps||Math.abs(v%1-(.004+.343*.992))>eps)continue;
+        palms++;
+        const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+        const ax=p.getX(i+1)-x,ay=p.getY(i+1)-y,az=p.getZ(i+1)-z;
+        const bx=p.getX(i+2)-x,by=p.getY(i+2)-y,bz=p.getZ(i+2)-z;
+        const nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx;
+        const area=Math.hypot(nx,ny,nz);
+        if(!(area>1.e-7))throw Error("degenerate midrib");
+        // At least one of the next six radial ends must leave this
+        // plane by a millimetre for a measurable side profile.
+        for(let j=i+3;j<=i+8;j++)if(Math.abs((p.getX(j)-x)*nx+(p.getY(j)-y)*ny+(p.getZ(j)-z)*nz)>.001*area){
+          cupped++;break;
+        }
+      }
+      for(let k=0;k<ids.length;k+=3){
+        const a=ids[k],b=ids[k+1],c=ids[k+2];
+        if(tiles[a]!==tiles[b]||tiles[b]!==tiles[c])throw Error("leaf spans atlas cells");
+        if(a===b||b===c||a===c)throw Error("collapsed blade face");
+        bladeFaces++;
+      }
+    }
     for(const o of trees){
       const {geometry:g,material:m}=o;
       const shadow=casters.children.find(t=>t.geometry===g);
@@ -45,7 +79,7 @@ try{
       if(g.index.array.some(i=>i>=position.count))throw Error("invalid index");
       if(shadow&&(!m.map||(shadow.material.map===m.map&&shadow.material.alphaTest===m.alphaTest)))castersMatched++;
       triangles+=g.index.count/3;vertices+=position.count;
-      if(uv?.normalized){blades+=position.count;detail=m.map.image.width/3;}
+      if(uv?.normalized){blades+=position.count;detail=m.map.image.width/3;verifyBlades(g);}
       else if(m.map){twigs+=position.count;plate=m.map.image;}
     }
     // The async broadleaf image must leave hand-drawn palmate leaves and
@@ -59,7 +93,7 @@ try{
       for(let j=3;j<data.length;j+=4)if(data[j]>=92)level++;
       coverage.push(Math.round(1000*level/(side*side))/10);
     }
-    return {batches:trees.length,castersMatched,vertices,triangles,blades,twigs,detail,coverage,gl:r.getContext().getError()};
+    return {batches:trees.length,castersMatched,vertices,triangles,blades,twigs,detail,coverage,palms,cupped,bladeFaces,gl:r.getContext().getError()};
   });
   console.log(engine,JSON.stringify(report));
   assert.equal(report.batches,report.castersMatched);
@@ -67,6 +101,8 @@ try{
   assert.ok(report.blades>50000&&report.twigs>50000);
   assert.ok(report.coverage.every(c=>c>5&&c<85));
   assert.ok(report.coverage[4]<report.coverage[3]);
+  assert.ok(report.palms>1000&&report.cupped>report.palms*.97);
+  assert.ok(report.bladeFaces>50000);
   assert.equal(report.gl,0);
   assert.deepEqual(errors,[]);
   console.log("PASS");
