@@ -823,9 +823,13 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     for(let i=0;i<uvs.count;i++)uvs.setXY(i,uvs.getX(i)*2*Math.PI*radius*.72/tile[0],uvs.getY(i)*H/tile[1]);
     wrap.position.set(s.sheetRight,0,z-radius*.72+.0005);
   }
-  function softShadow(g,name,w,h,spread,strength,z,offset=0) {
-    const border=spread*3;
+  function softShadow(g,name,w,h,spread,strength,z,offset=0,roller=null) {
+    const projection=name==="mount-cast";
+    const border=projection ? .032+(roller?.finialLength||0):spread*3;
     const material=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{
+      ...(projection?{fromLamp:{value:new T.Vector3()},axis:{value:new T.Vector3()},
+        cone:{value:new T.Vector2()},magnification:{value:1},
+        roll:{value:new T.Vector2(roller?.finialLength||0,(roller?.rodDiameter||0)/2)}}:{}),
       size:{value:new T.Vector2(w,h)},border:{value:border},spread:{value:spread},strength:{value:strength}},
       vertexShader:`
       #include <common>
@@ -839,10 +843,34 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
       fragmentShader:`
       #include <logdepthbuf_pars_fragment>
       varying vec2 p;uniform vec2 size;uniform float spread;uniform float border;uniform float strength;
+      ${projection?`
+      uniform vec3 fromLamp,axis;
+      uniform vec2 cone,roll;
+      uniform float magnification;
+      `:""}
+      float boxEdge(vec2 q){
+        return length(max(q,0.))+min(max(q.x,q.y),0.);
+      }
       void main(){
         #include <logdepthbuf_fragment>
-        vec2 q=abs(p*(size+2.*border))-size*.5;float d=length(max(q,0.))+min(max(q.x,q.y),0.);
+        vec2 at=p*(size+2.*border);
+        float d=boxEdge(abs(at)-size*.5);
+        ${projection?`
+        // The scroll ends extend past the silk. Project their silhouette
+        // into the same shadow, so their overlap cannot double-darken it.
+        if(roll.y>0.)d=min(d,boxEdge(abs(at+vec2(0.,size.y*.5))-vec2(size.x*.5+roll.x,roll.y)));
+        vec3 ray=fromLamp+vec3(at*magnification,0.);
+        float dist2=max(.01,dot(ray,ray));
+        vec3 dir=ray*inversesqrt(dist2);
+        float beam=smoothstep(cone.x,cone.y,dot(axis,dir));
+        float lux=beam*max(0.,-dir.z)*strength/dist2;
+        float blur=spread*min(3.,1./max(.16,-dir.z))+.52*fwidth(d);
+        float blocked=1.-smoothstep(-blur,blur,d);
+        float a=blocked*.69*lux/(1.36+lux);
+        gl_FragColor=vec4(.003,.004,.006,a);
+        `:`
         float a=strength*(1.-smoothstep(-spread,spread*2.,d));gl_FragColor=vec4(.004,.003,.002,a);
+        `}
         #include <colorspace_fragment>
       }`});
     const shadow=putMesh(g,name,new T.PlaneGeometry(w+border*2,h+border*2),material);
@@ -853,15 +881,14 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
   function contact(g,s,a) {
     const openScroll=s.isScroll;
     const w=openScroll ? s.scrollWidth : s.width,h=openScroll ? s.scrollHeight : s.height;
-    const depth=openScroll ? Math.min(s.depth,s.rodDiameter) : s.depth;
-    const spread=s.isBoard ? .0015+s.wallStandoff*.42+depth*.15 : .013+Math.min(depth,.22)*.34;
+    const spread=.003+Math.min(.08,Math.max(0,.07+s.backZ+(a.z||0))*.59+s.depth*.105);
     const wallZ=s.isBoard ? s.panelWallZ+.00018 : -.067;
-    const shadow=softShadow(g,"mount-contact",w,h,spread,.33,wallZ-(a.z||0),spread*.21);
+    const shadow=softShadow(g,"mount-contact",w,h,spread,.24,wallZ-(a.z||0));
     shadow.userData.wallZ=wallZ;
     shadow.position.x+=(s.left+s.right)/2;
     if(!openScroll)shadow.position.y+=(s.top+s.bottom)/2;
     if(openScroll)shadow.position.y+=(s.head+s.foot)/2;
-    const cast=softShadow(g,"mount-cast",w,h,spread*.64,.4,wallZ);
+    const cast=softShadow(g,"mount-cast",w,h,.004,0,wallZ,0,openScroll?s:null);
     cast.userData.origin=shadow.position.clone();
   }
 
@@ -881,8 +908,18 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
     cast.position.x-=beam*(source.x-cast.userData.origin.x);
     cast.position.y-=beam*(source.y-cast.userData.origin.y);
     cast.scale.set(1+beam,1+beam,1);
-    cast.material.uniforms.strength.value=Math.min(.43,(a.power||0)*.034)/(1+lift*1.6);
-    shadow.visible=cast.visible=gap>0 && lift<.35;
+    const u=cast.material.uniforms;
+    u.fromLamp.value.copy(cast.position).sub(source);
+    u.axis.value.set(-source.x,-source.y,s.faceZ-source.z).normalize();
+    const angle=T.MathUtils.degToRad(Math.max(1,Math.min(89,a.angle??34)));
+    u.cone.value.set(Math.cos(angle),Math.cos(angle*.15));
+    u.magnification.value=1+beam;
+    // Finite lens radius, projected into the unscaled mask coordinates.
+    u.spread.value=.00072+.055*beam/(1+beam);
+    u.strength.value=Math.max(0,a.power??17);
+    shadow.material.uniforms.strength.value=.275/(1+Math.max(0,s.backZ-wallZ)*13);
+    shadow.visible=gap>0 && lift<.35;
+    cast.visible=shadow.visible && source.z>s.frontZ && u.strength.value>0;
     const rig=group.getObjectByName("scroll-suspension");
     if(!rig)return;
     const rise=Math.min(.162,s.scrollWidth*.149,ceiling-a.y-s.head-.073);

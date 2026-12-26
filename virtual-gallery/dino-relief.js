@@ -7,7 +7,7 @@ export function dinoRelief(T,surfaces,textures,invalidate){
   let disposed=false,started=false;
   neutral.addEventListener("dispose",()=>{disposed=true;});
   const maps={hide:{value:neutral},membrane:{value:neutral},plumage:{value:neutral}};
-  const url=name=>new URL("./materials/dino-"+name+"?v=alive137",import.meta.url);
+  const url=name=>new URL("./materials/dino-"+name+"?v=grain139",import.meta.url);
   function load(){
     if(started||disposed)return;
     started=true;
@@ -43,9 +43,9 @@ export function dinoRelief(T,surfaces,textures,invalidate){
   function apply(shader,species,wing){
     const feather=species==="deinonychus";
     shader.uniforms.dinoMap=wing?maps.membrane:feather?maps.plumage:maps.hide;
-    shader.uniforms.dinoScale={value:feather?2.1:wing?.8:species==="brachiosaurus"?.69:1.17};
+    shader.uniforms.dinoScale={value:feather?3.14:wing?.8:species==="brachiosaurus"?1.86:2.34};
     shader.uniforms.dinoWing={value:wing?1:0};
-    const varyings="varying vec3 dinoRest,dinoBlend;\n";
+    const varyings="varying vec3 dinoRest,dinoBlend;varying float dinoYoung;\n";
     shader.vertexShader=varyings+`
       #ifdef HAS_PATAGIUM
         attribute vec3 wingRest;
@@ -57,6 +57,9 @@ export function dinoRelief(T,surfaces,textures,invalidate){
       #else
         dinoRest=position;
       #endif
+      // Individual size is constant through articulation. Offset the
+      // pigment pattern of smaller animals so siblings do not match.
+      dinoYoung=clamp(1.-length(modelMatrix[0].xyz),0.,.6);
       vec3 weights=normal*normal;
       dinoBlend=weights*weights;
     `);
@@ -74,10 +77,13 @@ export function dinoRelief(T,surfaces,textures,invalidate){
       // A broad, low contrast wash breaks the repeat of the fine scales.
       // Keep its larger pigment patches aligned to the underlying muscles.
       vec2 pigmentUV=posD.xy+vec2(.73,-.6)*posD.z;
-      float patchD=texture2D(dinoMap,pigmentUV*.19).b-.69;
+      float patchD=texture2D(dinoMap,pigmentUV*.105+vec2(.7,.46)*dinoYoung).b-.69;
+      float bandD=texture2D(dinoMap,pigmentUV*.037+vec2(.1,1.3)*dinoYoung).b-.69;
+      diffuseColor.rgb*=vec3(1.)+vec3(.29,.079,-.14)*dinoYoung;
+      diffuseColor.rgb*=clamp(1.+(.57+.61*dinoYoung)*bandD,.65,1.32);
       float toneD=dot(diffuseColor.rgb,vec3(.3,.58,.12));
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(toneD),.155);
-      diffuseColor.rgb*=clamp(.91+1.31*(cavityD-.70)+.59*patchD,.32,1.29);
+      diffuseColor.rgb*=clamp(.94+.94*(cavityD-.70)+.53*patchD,.32,1.29);
       roughnessFactor=clamp(roughnessFactor-.115+.34*(.70-cavityD),.5,.96);
       // Pull the bind-space slope through the live pose's screen derivatives.
       vec3 slopeD=blendD.x*vec3(0.,sX.g-.5,sX.r-.5)
@@ -87,7 +93,7 @@ export function dinoRelief(T,surfaces,textures,invalidate){
       vec3 duD=cross(dyD,normal),dvD=cross(normal,dxD);
       float detD=dot(dxD,duD);
       vec3 nD=duD*dot(dFdx(dinoRest),slopeD)+dvD*dot(dFdy(dinoRest),slopeD);
-      normal=normalize(normal+1.68*sign(detD)*nD/max(abs(detD),1e-9));
+      normal=normalize(normal+1.09*sign(detD)*nD/max(abs(detD),1e-9));
     `).replace("#include <lights_fragment_end>",`
       #include <lights_fragment_end>
       reflectedLight.indirectDiffuse+=dinoWing*gardenAmbient*diffuseColor.rgb*

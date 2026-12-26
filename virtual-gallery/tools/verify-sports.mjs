@@ -37,7 +37,7 @@ try{
     return box;
   }
   page.setDefaultTimeout(20000);
-  await page.goto(base+"?entry=grounds&view=sports&v=light138",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=grounds&view=sports&v=grain139",{waitUntil:"domcontentloaded"});
   await page.waitForSelector(".sport-directory [data-game]");
   assert.equal(await page.locator(".sport-rooms button").count(),6);
   await shot("directory");

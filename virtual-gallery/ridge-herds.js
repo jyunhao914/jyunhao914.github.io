@@ -1,6 +1,6 @@
 import {makeBrachiosaurus} from "./brachiosaurus.js?v=alive137";
-import {ridgeBiped} from "./ridge-bipeds.js?v=light138";
-import {armoredHerbivore} from "./armored-herbivores.js?v=alive137";
+import {ridgeBiped} from "./ridge-bipeds.js?v=grain139";
+import {armoredHerbivore} from "./armored-herbivores.js?v=grain139";
 import {ridge,herd} from "./ridge-habitat.js?v=light138";
 
 const {abs,sin,cos,atan2,hypot,min,max,exp,sqrt,PI}=Math;
@@ -88,7 +88,7 @@ export function ridgeHerds(T,habitat,materials,surface){
     const {root,pose}=build(T,materials,site.id);
     const soles=bindSoles(T,root,pose,site.stride);
     const path=meadowTrail(T,site.trail);
-    const family={site,path,animals:[],progress:site.start,pace:site.speed,next:0,arrived:null,index:i};
+    const family={site,path,animals:[],progress:site.start,pace:site.speed,next:0,arrived:null,index:i,stop:0,alarmAt:-20,alarmUntil:-20};
     families.push(family);
     for(const [j,scale] of [1,...(site.young||[])].entries()){
       const body=j?root.clone(true):root;
@@ -101,7 +101,7 @@ export function ridgeHerds(T,habitat,materials,surface){
       const a={...site,root:body,pose,scale,family,seed,offset,lane,side:lane,
         progress:site.start-offset,delay:j*.57,height:site.height*scale,length:site.length*scale,
         stride:site.stride*scale,stance:four||site===ridge?.65:.58,loc:{},index:j,
-        motion:{phase:(i*.319+j*.493)%1,walk:0,feed:0,look:0,curve:0}};
+        pace:site.speed,motion:{focus:0,alarm:0,phase:(i*.319+j*.493)%1,walk:0,feed:0,look:0,curve:0}};
       const foot={},pads=new Map(),inv=new T.Quaternion(),point=new T.Vector3();
       const basis=new T.Matrix4();a.basis=basis;
       a.inverse=inv;
@@ -193,21 +193,35 @@ export function ridgeHerds(T,habitat,materials,surface){
     }
     if(f.arrived===null){
       const remaining=f.next-f.progress;
-      const wish=min(site.speed*(1+.13*sin(.64*time+index)),sqrt(2.5*max(0,remaining)));
+      // Trail lengths, the current quarry and the state of the lookout
+      // determine the pace rather than one clock for every family.
+      const lead=f.animals[0].motion;
+      const effort=1+.28*lead.alarm-.32*lead.focus+.082*sin(.23*f.progress+index)+.046*cos(time*.71+index*3);
+      const wish=min(site.speed*effort,sqrt(2.5*max(0,remaining)));
       f.pace+=max(-1.6*dt,min(dt*1.25,wish-f.pace));
       f.progress+=min(remaining,dt*f.pace);
       if(f.next-f.progress<.0001){
         f.progress=f.next;f.arrived=time;f.pace=0;
-        f.depart=time+(site.reach?6.8:3.9)+.9*sin(time+index);
+        f.stop++;
+        f.depart=time+(site.reach?8.4:3.05)+1.18*sin(2.66*f.stop+index*1.38);
+        // Lookout duty alternates at the waterhole. A younger member
+        // takes over later, after the first one has had a chance to eat.
+        f.lookout=(f.stop+index)%f.animals.length;
       }
     }
     for(const a of f.animals){
       const {motion:m,loc:p,root,scale}=a,old=a.progress;
       // Companions fan out, catch up and settle later than the leader.
       if(a.index){
-        const following=f.progress-a.offset+site.speed*.4*sin(.37*(f.arrived??time)+a.seed);
-        a.progress+=max(0,following-a.progress)*(1-exp(-2.1*dt));
-        const drift=sin(a.progress*.39+a.seed)*.24;
+        const target=f.progress-a.offset+site.speed*.39*sin(.36*f.progress+a.seed);
+        const gap=max(0,target-a.progress);
+        // Ease into motion after watching the leader depart, then close
+        // the gap. Lateral wandering advances only with a real footstep.
+        const catchUp=f.pace+.86*(gap-site.speed*(.28+.13*a.index));
+        const desired=min(site.speed*1.45,sqrt(gap*2.6),max(catchUp,gap*1.05));
+        a.pace+=max(-dt*1.85,min(dt*(1.16+.19*a.index),desired-a.pace));
+        a.progress+=min(gap,dt*a.pace);
+        const drift=sin(a.progress*.39+a.seed)*.24+.091*sin(a.progress*.7+a.seed*2);
         a.side=a.lane+drift;
       }else a.progress=f.progress;
       const lastX=p.x,lastZ=p.z;
@@ -241,13 +255,41 @@ export function ridgeHerds(T,habitat,materials,surface){
       a.contact.set(p.x,p.z,p.c/a.length,p.s/a.length);
     }
   }
+  // Carnivores scent and follow a visible neighbour. A closer encounter
+  // interrupts feeding in the other family. A refractory period lets
+  // the herd settle even if the hunter stays nearby on its own trail.
+  function notice(time){
+    for(const hunter of land){
+      if(hunter.reach)continue;
+      const p=hunter.loc;
+      let target,score=0;
+      for(const prey of land){
+        if(!prey.reach)continue;
+        const dx=prey.loc.x-p.x,dz=prey.loc.z-p.z,d=hypot(dx,dz);
+        const forward=(p.c*dx+p.s*dz)/max(.1,d);
+        const range=8+.48*hunter.length+.23*prey.length;
+        if(d>range*1.55||forward<-.18)continue;
+        const interest=smooth(forward,-.18,.61)*(1-smooth(d,range*.65,range*1.55));
+        const f=prey.family;
+        if(interest>.47&&time>f.alarmUntil+10){
+          f.source=hunter;f.alarmAt=time;f.alarmUntil=time+2.45+.84*interest;
+        }
+        const weighted=interest*(prey===hunter.quarry?1.31:1);
+        if(weighted>score){target=prey;score=weighted;}
+      }
+      hunter.quarry=target;
+      hunter.motion.focus+=(min(1,score)-hunter.motion.focus)*(1-exp(-2.2*hunter.motion.dt));
+    }
+  }
   function behave(a,time){
     const {family:f,motion:m,loc:p}=a;
     const rest=f.arrived===null?0:time-f.arrived-a.delay;
     const since=time-(a.called??-20);
     const alert=smooth(since,0,.45)*(1-smooth(since,1,2.6));
     const kin=f.animals;
-    let partner=kin[a.index?0:1+Math.floor(time/7)%max(1,kin.length-1)];
+    let partner=kin[a.index?0:1+Math.floor((time+a.seed)/5.63)%max(1,kin.length-1)];
+    const lag=.17*a.index+.13*(1+sin(a.seed));
+    m.alarm=smooth(time-f.alarmAt-lag,0,.54)*(1-smooth(time-f.alarmUntil-lag,-.9,.36));
     let answer=0;
     for(const b of kin){
       if(b===a)continue;
@@ -257,18 +299,25 @@ export function ridgeHerds(T,habitat,materials,surface){
     }
     // Look to a companion between bites. A call propagates across the
     // family with a short delay and interrupts feeding, even in the rear.
-    let attention=answer;
+    let attention=answer,gaze=0;
     if(partner){
       const dx=partner.loc.x-p.x,dz=partner.loc.z-p.z;
       const side=(dz*p.c-dx*p.s)/max(.1,hypot(dx,dz));
       const check=smooth(sin(.78*time+f.index*.97-a.delay),.13,.88);
       attention=max(attention,check);
-      m.look=attention*clamp(side*2.4);
+      gaze=attention*clamp(side*2.4);
     }
+    const other=a.quarry||f.source;
+    if(other){
+      const dx=other.loc.x-p.x,dz=other.loc.z-p.z;
+      const side=(dz*p.c-dx*p.s)/max(.1,hypot(dx,dz));
+      gaze+=(clamp(side*2.12)-gaze)*max(m.focus,m.alarm)*(1-answer);
+    }
+    m.look+=(gaze-m.look)*(1-exp(-(3.1+m.alarm*3)*m.dt));
     // Eyes lead the neck, the tail and the chest respond with different
     // time constants. Use a deterministic clock for reduced-motion mode.
     const t=time+a.seed,beat=2*PI*m.phase;
-    const blink=(t+.17*sin(1.14*t))%(3.91+.37*sin(a.seed));
+    const blink=(t+.21*sin(.9*t)+.46*sin(.36*t))%(3.91+.71*sin(a.seed));
     m.blink=smooth(blink,0,.078)*(1-smooth(blink,.099,.227));
     const size=sqrt(10/a.length);
     const air=t*size*(1.06+.11*cos(a.seed))+.39*sin(.56*t);
@@ -276,15 +325,37 @@ export function ridgeHerds(T,habitat,materials,surface){
     m.weight=m.walk*(sin(beat-.22)+.23*sin(3*beat-.66));
     m.impact=m.walk*max(0,cos(beat*2-.67))**4;
     m.survey=(1-alert)*(.54*sin(.42*t+.91*sin(1.16*t))+.31*sin(.76*t+.31));
-    const bite=.933+.067*sin(3.23*time+a.seed+.37*sin(.87*t));
-    const stretch=a.id==="brachiosaurus"?1.95:1.05;
-    const browse=f.arrived===null?0:smooth(rest,0,stretch)*smooth(f.depart-time,0,stretch);
-    m.feed=browse*bite*(1-max(alert,answer,.48*attention));
+    const giant=a.id==="brachiosaurus";
+    const cadence=t*(3.21+.62*sin(a.seed))+.62*sin(.79*t);
+    const nibble=.5+.5*cos(cadence);
+    const up=f.depart-time;
+    let wish=0;
+    if(f.arrived!==null){
+      if(a.reach){
+        const lookout=a.index===f.lookout;
+        const duty=giant?2.8:2.1;
+        const reach=giant?1.78:.87;
+        const lower=smooth(rest-(lookout?duty:0),0,reach);
+        const lift=smooth(up-(lookout?0:duty),0,reach);
+        // Crop a mouthful and briefly lift the muzzle to chew.
+        const chew=smooth(sin(1.59*t+.81*sin(a.seed)),.29,1);
+        wish=lower*lift*(.998-.049*nibble-(giant?.051:.23)*chew)*(1-.19*attention);
+      }else{
+        const sniff=smooth(rest,0,.74)*smooth(up,0,.78);
+        wish=(.18+.13*nibble)*sniff*(1-m.focus);
+      }
+    }
+    m.chew=nibble;
+    wish*=1-max(alert,answer,m.alarm);
+    // The heavy neck cannot snap upright at the first sign of danger.
+    const limit=m.dt*(giant?.57:1.55);
+    m.feed+=max(-limit,min(limit,(wish-m.feed)*(1-exp(-8*m.dt))));
     a.pose(time+a.seed,max(alert,.69*answer),m,a.root);
-    Object.assign(a.root.userData.gait,{walk:m.walk,feed:m.feed,look:m.look,answer,phase:m.phase});
+    Object.assign(a.root.userData.gait,{walk:m.walk,feed:m.feed,look:m.look,answer,alarm:m.alarm,focus:m.focus,phase:m.phase});
   }
   function update(dt,time){
     for(const f of families)advance(f,dt,time);
+    notice(time);
     for(const a of land)behave(a,time);
   }
   update(0,0);

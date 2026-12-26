@@ -53,11 +53,11 @@ export function stoneFinishes(T,{texture,materials,daylight,parkShadows}){
     uniform sampler2D crust;
     uniform sampler2D grit;
   `;
-  function finish(scanned){
+  function finish(scanned,tread=false){
     const m=new T.MeshStandardMaterial({vertexColors:true,map:scanned?scan:grain,
       normalMap:scanned?relief:null,roughness:.85,normalScale:new T.Vector2(.84,.84)});
     materials.push(m);
-    m.customProgramCacheKey=()=>scanned?"outcrop-scan":"path-gravel";
+    m.customProgramCacheKey=()=>scanned?"outcrop-scan":tread?"garden-tread":"path-gravel";
     m.onBeforeCompile=shader=>{
       const {gardenWeather,gardenNight}=daylight.uniforms;
       Object.assign(shader.uniforms,{gardenWeather,gardenNight,parkShadows,shale:{value:shale},crevices:{value:ao},crust:{value:grain},grit:{value:bump}});
@@ -99,6 +99,20 @@ export function stoneFinishes(T,{texture,materials,daylight,parkShadows}){
             float lichen=smoothstep(.05,.23,speck)*(.19+.81*smoothstep(.011,.095,cool));
             vec3 tone=mix(vec3(value),veins,.32)*4.25+vec3(.012,.023,.03);
             diffuseColor.rgb=tone*(.84+.28*smoothstep(.005,.12,cool))+lichen*vec3(.135,.14,.10);
+            ${tread?`
+              // Keep the walked centre pale and exposed. Damp crevices
+              // retain moss on the sheltered edge, especially at soil level.
+              float rim=vMapUv.y;
+              vec3 detail=texture2D(crust,pStone.xz*3.71+pStone.y*vec2(2.2,-1.6)).rgb;
+              float grains=dot(detail,lum);
+              float wetEdge=1.-smoothstep(-.009,.039,vMapUv.x+.019*strata);
+              float island=.39*rim+.19*wetEdge+1.02*cool+1.36*grains-.34*strata;
+              float moss=smoothstep(.41,.62,island)*smoothstep(.21,.66,rim);
+              vec3 mineral=diffuseColor.rgb*vec3(.83,.91,1.02)*clamp(.84+1.7*grains+.41*strata,.56,1.51);
+              vec3 growth=vec3(.068,.094,.027)*clamp(.44+6.2*grains+1.4*cool,.53,1.93);
+              diffuseColor.rgb=mix(mineral,growth,.87*moss)*(1.-.35*wetEdge);
+              wet=max(wet,.48*wetEdge*(1.-moss));
+            `:""}
           `}
           diffuseColor.rgb*=1.-.41*wet;
         `)
@@ -113,10 +127,14 @@ export function stoneFinishes(T,{texture,materials,daylight,parkShadows}){
         vec2 zy=texture2D(grit,pStone.zy).rg*2.-1.;
         vec2 xy=texture2D(grit,pStone.xy).rg*2.-1.;
         vec3 offset=vec3(0.,zy.y,zy.x)*weight.x+vec3(xz.x,0.,xz.y)*weight.y+vec3(xy,0.)*weight.z;
+        ${tread?`
+          vec2 grainSlope=texture2D(grit,pStone.xz*3.71+pStone.y*vec2(2.2,-1.6)).rg-.5;
+          offset+=vec3(grainSlope.x,0.,grainSlope.y)*(.83+.65*moss);
+        `:""}
         normal=normalize(normal+.46*mat3(viewMatrix)*offset);
       `);
     };
     return m;
   }
-  return {boulders:finish(true),river:finish(false),slabs:finish(false)};
+  return {boulders:finish(true),river:finish(false),slabs:finish(false,true)};
 }

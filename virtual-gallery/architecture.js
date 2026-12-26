@@ -1,7 +1,7 @@
 import {endWallRuns,passageHeight} from "./gallery-passage.js?v=walk120";
 import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=alive137";
 import {roomClimate} from "./room-climate.js?v=estate119";
-import {aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=alive137";
+import {aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=grain139";
 import {roomBounce} from "./gallery-bounce.js?v=lighting121";
 import * as T from "./vendor/three.module.js";
 
@@ -384,7 +384,8 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
           ${fitted?roomFinish({...layout,wall:!horizontal,ceiling:ceilings.includes(mesh)}):""}
           `);
         diffuseField?.install(shader);
-        if(mesh===floor && fitted)satinFloor(shader,study,main);
+        if(mesh===floor && (fitted||design?.floor==="木地板"))
+          satinFloor(shader,study||design?.floor==="木地板",main,fitted);
         if(mesh!==floor && finish==="plaster")
           mineralCoat(T,shader,!horizontal,!!design);
         else if(mesh!==floor)

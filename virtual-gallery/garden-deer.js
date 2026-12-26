@@ -1,4 +1,4 @@
-import {animalFinish} from "./fauna-finish.js?v=light138";
+import {animalFinish} from "./fauna-finish.js?v=grain139";
 // Sika deer. Metres, +X from tail to nose, +Y toward the withers.
 const {sin,cos,PI,max,min,hypot,atan2,abs,sqrt}=Math,tau=2*PI;
 function ramp(v){v=max(0,min(1,v));return v*v*(3-2*v);}
@@ -219,7 +219,7 @@ function sika(T,stag,fur,hide,ground){
       [-.48,.214,.025,.022],[-.469,.144,.024,.022],[-.466,.112,.029,.025],
       [-.467,.101,.034,.028],[-.458,.078,.028,.025],[-.442,.046,.026,.024]
     ];
-    const joint=fore?.32:.315;
+    const joint=leg[fore?8:9][1];
     const x=rest-(fore?.366:-.445);
     const legColor=(u,v,j)=>{
       const [,y]=leg[j];
@@ -240,7 +240,13 @@ function sika(T,stag,fur,hide,ground){
       loft([[rest-.038,.098,z+.013*k,.005],[rest-.05,.086,z+.013*k,.009],
         [rest-.051,.075,z+.011*k,0]],0x4c3c30,7);
     }
-    segments.push({first,end:count(),fore,offset:(s<0?.5:0)+(fore?.75:0),joint,rest,s,stance:z});
+    // Preserve the cannon length from this leg's own carpus (or hock)
+    // to the fetlock, including its individual stagger in the stance.
+    const ankle=leg[fore?13:15],knee=leg[fore?8:9];
+    const axisX=row=>row[0]+x*ramp((.57-row[1])/.45);
+    const boneX=axisX(knee)-axisX(ankle),boneY=joint-ankle[1];
+    segments.push({first,end:count(),fore,offset:(s<0?.5:0)+(fore?.75:0),joint,rest,s,stance:z,
+      ankleX:axisX(ankle)-rest-.021,ankleY:ankle[1],boneX,boneY,length2:boneX*boneX+boneY*boneY});
   }
   const legs=finish(animal,"legs");
   const g=legs.geometry,attr=g.attributes.position,raw=attr.array.slice();
@@ -323,8 +329,8 @@ function sika(T,stag,fur,hide,ground){
   // Hooves keep their position AND heading in garden space. A foot only
   // acquires a new anchor after completing a step, even when braking,
   // pivoting on the spot, or widening the stance to reach the grass.
-  const previous=V(),p=animal.position,footHeights=[0,0,0,0];
-  let priorAngle=0,priorTime=-1,beat=0,effort=0;
+  const previous=V(),p=animal.position;
+  let priorAngle=0,priorTime=-1,beat=0,effort=0,turning=0,progression=0;
   const angle=x=>atan2(sin(x),cos(x));
   function plant(f,size){
     f.airborne=false;f.lift=f.roll=0;
@@ -402,15 +408,35 @@ function sika(T,stag,fur,hide,ground){
       }
     }
     previous.copy(p);priorAngle=yaw;priorTime=t;
-    const walking=effort,phase=beat;
-    const sway=.019*walking*sin(tau*phase),bob=.008*walking*sin(2*tau*phase-.74)+.0028*sin(t*2.2);
-    const floor=footHeights;
-    for(let i=0;i<4;i++)floor[i]=(segments[i].y-p.y)/size;
-    const rise=(floor[0]+floor[1]+floor[2]+floor[3])*.25;
-    const pitch=T.MathUtils.clamp((floor[0]+floor[1]-floor[2]-floor[3])/.81/2,-.19,.19);
-    const bank=T.MathUtils.clamp((floor[1]+floor[3]-floor[0]-floor[2])/.432,-.12,.12);
-    body.position.set(.018*grazing,bob-.017*grazing+rise,sway);
-    body.rotation.set(bank,0,pitch);
+    // A pivot needs many short steps. Do not bob the head and torso
+    // at the same amplitude as a full forward stride on every shuffle.
+    const follow=reset?1:1-Math.exp(-10*dt);
+    turning+=((dt?T.MathUtils.clamp(turn/dt/1.75,-1,1):0)-turning)*follow;
+    progression+=((dt?ramp(hypot(dx,dz)/(size*dt*.68)):0)-progression)*follow;
+    const walking=effort,phase=beat,drive=walking*(.16+.84*progression);
+    const sway=.015*drive*sin(tau*phase)-.014*turning;
+    const bob=.008*drive*sin(2*tau*phase-.74)+.0028*sin(t*2.2);
+    // Blend the actual planes under the planted toes. A rising hoof
+    // transfers its load to the other feet. This avoids inferring a
+    // cross-slope from fore/hind feet staggered along the travel axis.
+    let total=0,gx=0,gz=0,rise=0,pressure=0;
+    for(const f of segments){
+      const w=1-ramp(f.lift/.045);
+      gx+=w*f.gradeX;gz+=w*f.gradeZ;total+=w;
+      rise+=w*(f.y-p.y-f.gradeX*(f.x-p.x)-f.gradeZ*(f.z-p.z));
+      pressure+=w*f.s*(f.fore?.63:.37);
+    }
+    rise/=total*size;
+    const pitch=T.MathUtils.clamp(atan2(c*gx-d*gz,total),-.19,.19);
+    const bank=T.MathUtils.clamp(-atan2(d*gx+c*gz,total),-.12,.12);
+    // Turn around the rib cage, not a point on the ground. Lower the
+    // shoulders and shift the weight towards the supporting foreleg to feed.
+    const bow=.012*grazing*grazing;
+    body.rotation.set(bank,0,pitch-bow);
+    const pivotY=.73;
+    body.position.set(.032*grazing+pivotY*sin(pitch-bow),
+      bob-.013*grazing+rise+pivotY*(1-cos(pitch-bow)*cos(bank)),
+      sway+.014*pressure-pivotY*sin(bank)*cos(pitch-bow));
     body.updateMatrix();
     const m=body.matrix.elements;
     tailBase.rotation.z=.049*sin(2*t)+.32*sin(19*t)*ramp(1-abs(t%7.1-.57)/.46);
@@ -425,21 +451,27 @@ function sika(T,stag,fur,hide,ground){
       const soleZ=(f.gradeX*sin(f.yaw)+f.gradeZ*cos(f.yaw))*(1-ramp(lift/.03));
       const tuck=lift*(fore?.91:-.74);
       const shoulder=.24*reach;
-      const weight=.023*walking*(.6-abs(reach)*4.4);
+      const joint=reach*.59+tuck;
+      const ankleHeight=lift+support+f.ankleX*soleX;
+      const spanX=f.boneX+joint-reach-turnCos*f.ankleX;
+      const spanZ=-side*.43+turnSin*f.ankleX;
+      const jointHeight=ankleHeight+sqrt(max(.004,f.length2-spanX*spanX-spanZ*spanZ))-f.boneY;
+      const flex=sin(roll),fold=cos(roll)-1;
       for(let i=first;i<end;i++){
         const k=3*i,x=raw[k],y=raw[k+1],z=raw[k+2];
         const elbow=jointWeights[k],foot=jointWeights[k+1],lower=jointWeights[k+2];
-        const joint=reach*.59+tuck;
         const toeX=x-rest-.021,toeZ=z-stance;
         const dx=shoulder*(1-elbow)+joint*(elbow-foot)+reach*foot;
-        const dy=(lift+support)*(.58*elbow+.42*foot)+weight*elbow*(1-foot);
+        const dy=jointHeight*(elbow-foot)+(lift+support)*foot;
+        const rx=toeX-f.ankleX,ry=y-f.ankleY;
+        const curl=ry*flex+rx*fold;
         const bx=(m[0]-1)*x+m[4]*y+m[8]*z+m[12];
         const by=m[1]*x+(m[5]-1)*y+m[9]*z+m[13];
         const bz=m[2]*x+m[6]*y+(m[10]-1)*z+m[14];
-        attr.array[k]=x+dx+bx*(1-lower)+((y-.1)*roll+turnCos*toeX+turnSin*toeZ)*foot;
-        attr.array[k+1]=y+dy+by*(1-lower)+foot*(toeX*soleX+toeZ*soleZ-(x-rest)*roll);
+        attr.array[k]=x+dx+bx*(1-lower)+(curl+turnCos*(toeX+curl)+turnSin*toeZ)*foot;
+        attr.array[k+1]=y+dy+by*(1-lower)+foot*(toeX*soleX+toeZ*soleZ-rx*flex+ry*fold);
         attr.array[k+2]=z+bz*(1-lower)+side*(.57*elbow+.43*foot)+
-          (turnCos*toeZ-turnSin*toeX)*foot+f.s*lift*.075;
+          (turnCos*toeZ-turnSin*(toeX+curl))*foot+f.s*lift*.075;
       }
     }
     attr.needsUpdate=true;g.computeVertexNormals();
@@ -451,10 +483,11 @@ function sika(T,stag,fur,hide,ground){
     const f=grazing*(1-.015*bite);
     const down=f*f,mid=2*f*(1-f),rest=(1-f)*(1-f);
     skin.morphTargetInfluences[0]=mid;skin.morphTargetInfluences[1]=down;
+    look=T.MathUtils.clamp(look-.35*turning*(1-grazing),-1,1);
     skin.morphTargetInfluences[2]=look;
     head.position.set(.695*rest+.957*mid+.792*down,1.233*rest+.917*mid+.29*down,.132*look);
     head.rotation.set(.031*sin(1.29*t),-look*.66,-.084-.687*f+
-      .016*cos(3.1*t)+.029*sin(.87*t)*(1-grazing)+.03*walking*cos(tau*2*phase),"YXZ");
+      .016*cos(3.1*t)+.029*sin(.87*t)*(1-grazing)+.03*drive*cos(tau*2*phase),"YXZ");
   }
   return {animal,pose};
 }

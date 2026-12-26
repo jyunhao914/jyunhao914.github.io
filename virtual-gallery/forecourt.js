@@ -174,11 +174,19 @@ function understory(T,atlas,daylight,parkShadows){
       float exposed=.5+.5*sin(dot(position,vec3(6.9,5.64,-4.28)))*cos(dot(position,vec3(5.4,-4.73,8.14)));
       rim*=mix(vec3(.58,.71,.84),vec3(1.18,1.12,.91),exposed);
       rim+=gardenSun*vec3(1.6,1.19,.54)*gardenSunPower*through*(1.-field.r)*(.19+.67*exposed);
+      float skyView=.48+.52*max(0.,normal.y);
+      // Thin leaf edges transmit light even on the shadowed side of
+      // a hedge. Retain a cool fill under the older, denser branches.
+      bounce+=skyView*gardenAmbient*vec3(.08,.128,.21);
       vColor.rgb=pigment*(bounce+rim+spill)+moon*vec3(.009,.024,.036);
     `);
     // Preserve pigment at the translucent margins of small, mipmapped leaves.
     s.fragmentShader=s.fragmentShader.replace("#include <map_fragment>",`#include <map_fragment>
-      diffuseColor.rgb/=max(.68,sampledDiffuseColor.a);
+      diffuseColor.rgb/=max(.46,sampledDiffuseColor.a);
+      // Keep the shaded outer leaves cooler than sunlit tips.
+      float leaf=step(.25,vMapUv.y);
+      float light=smoothstep(.39,.89,sampledDiffuseColor.g);
+      diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.87,.96,1.08),vec3(1.12,1.06,.93),light),leaf);
     `);
   };
   m.customProgramCacheKey=()=>"garden-understory";
@@ -206,6 +214,11 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
     const base=p.bend.length,u=tile%3,v=2-Math.floor(tile/3);
     const flip=rand()<.5,steps=far?1:(tile===5||tile===4)?3:2;
     const flex=h*(tile<3?.027:tile===3?.064:.1);
+    // Curve near sprays across the central stem as well as along it.
+    // Rotate the two halves in opposite directions to break up edge-on
+    // silhouettes without duplicating texture samples or shadow casters.
+    const folded=tile<(mobile?3:4) && !far && z>2 && z<15 && Math.abs(x)<12;
+    const columns=folded?3:2;
     const g=colour.setHex(tint);
     for(let j=0;j<=steps;j++){
       const f=tile>=6&&j===1?.76:j/steps,f2=f*f;
@@ -214,17 +227,20 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
       const X=x+c*reach,Y=y+f*h+4*lift*f*(1-f),Z=z+s*reach;
       const up=.35+.58*f,n=sqrt(1-up*up);
       const l=tone*(tile>=6?.35+.68*f:.24+.56*f+.55*f2);
-      for(let k=0;k<2;k++){
-        const d=(2*k-1)*w;
-        p.positions.push(X+wx*d,Y+wy*d,Z+wz*d);
-        p.uv.push((u+(flip?1-k:k))/3,(v+j/steps)/4);
-        p.colour.push(g.r*l,g.g*l,g.b*l);
-        p.normals.push(c*n,up,s*n);
+      for(let k=0;k<columns;k++){
+        const t=k/(columns-1),d=(2*t-1)*w;
+        const bend=folded?width*Math.abs(d)*(.2+.13*sin(a+f*3)):0;
+        p.positions.push(X+wx*d-c*bend,Y+wy*d-bend*.76,Z+wz*d-s*bend);
+        p.uv.push((u+.009+.982*(flip?1-t:t))/3,(v+.012+.976*j/steps)/4);
+        const light=l*(folded?1.14-.27*Math.abs(d):1.);
+        p.colour.push(g.r*light,g.g*light,g.b*light);
+        const tilt=folded?a+d*.63:a;
+        p.normals.push(cos(tilt)*n,up,sin(tilt)*n);
         p.bend.push(flex*f2);
-      }
-      if(j){
-        const b=base+j*2;
-        p.faces.push(b-2,b-1,b,b-1,b+1,b);
+        if(j&&k){
+          const b=base+j*columns+k;
+          p.faces.push(b-1-columns,b-columns,b-1,b-columns,b,b-1);
+        }
       }
     }
   }
@@ -244,7 +260,57 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
     }
     return true;
   }
-  const shrubs=[0x5e7f43,0x507858,0x7c9543,0x93a455,0x617535,0x426850];
+  // Close to the path, new shoots stand out against the mature foliage.
+  // Their tapering stems and paired leaves all share the bed's draw call.
+  // An independent seed leaves the existing planting and shadow map intact.
+  let flushSeed=32730;
+  const bud=()=>((flushSeed=(Math.imul(1664525,flushSeed)+1013904223)>>>0)/4294967296);
+  function leafPairs(p,x,y,z,a,r,h,tint,style){
+    const c=cos(a),s=sin(a),twist=h*(bud()-.5)*.21;
+    const width=style===2?.28:style===1?.15:.23;
+    const count=mobile?3:5;
+    const gloss=.71+.51*bud(),warm=bud(),flex=h*.037;
+    const g=colour.setHex(tint);
+    const pigment=[g.r*(.86+.51*warm),g.g*(.93+.26*warm),g.b*(1.33-.37*warm)];
+    let last;
+    for(let j=0;j<=count;j++){
+      const t=j===0 ? 0 : .39+.61*(j-1)/(count-1);
+      const ring=p.bend.length;
+      const spread=r*t*(.39+.61*t),sweep=twist*4*t*(1-t);
+      const X=x+c*spread-s*sweep,Z=z+s*spread+c*sweep,Y=y+h*t*(1.34-.34*t);
+      const stem=.0054*(1.-.78*t);
+      for(const side of [-1,1]){
+        p.positions.push(X-s*side*stem,Y,Z+c*side*stem);
+        p.normals.push(c*.8,.6,s*.8);
+        p.colour.push(.16,.137,.041);
+        p.uv.push(.51,.864);p.bend.push(flex*t*t);
+      }
+      if(j)p.faces.push(last,last+1,ring,last+1,ring+1,ring);
+      last=ring;
+      if(j===0)continue;
+      for(const side of [-1,1]){
+        const theta=a+side*(1.68-.84*t+bud()*.37);
+        const f=cos(theta),b=sin(theta),tip=.18+bud()*.51-.32*r/h;
+        const len=(.062+.082*bud())*(1.12-.32*t)*(style===1?1.24:1);
+        const tilt=(bud()-.5)*1.12,shade=gloss*(.61+.65*t)*(.71+.58*bud());
+        const base=p.bend.length;
+        for(const [u,w,light] of [[0,0,.46],[.34,-1,.77],[.43,0,1.24],[.34,1,.96],[.74,-.68,.95],[.72,0,1.37],[.74,.68,.78],[1,0,1.15]]){
+          const offset=w*len*width;
+          const arc=u*(1-u),lift=len*(u*tip+.61*arc-.035*Math.abs(w));
+          p.positions.push(X+f*len*u-b*offset,Y+lift+tilt*offset,Z+b*len*u+f*offset);
+          const slope=tip+.61-1.22*u,k=tilt-.28*w,n=1/Math.hypot(1,slope,k);
+          p.normals.push((b*k-f*slope)*n,n,(-f*k-b*slope)*n);
+          const l=light*shade;
+          p.colour.push(pigment[0]*l,pigment[1]*l,pigment[2]*l);
+          p.uv.push((style+.5+w*.426)/3,(3.04+.92*u)/4);
+          p.bend.push(flex*t*t+len*.073*u);
+        }
+        for(const n of [0,1,2,0,2,3,1,4,2,4,5,2,2,5,3,5,6,3,4,7,5,5,7,6])
+          p.faces.push(base+n);
+      }
+    }
+  }
+  const shrubs=[0x587443,0x547b57,0x788e47,0x998e4c,0x68793b,0x426951];
   function shrub(x,z,h,shade,far){
     const width=h*(.63+.36*rand()),y=ground(x,z);
     if(y<-.16 || !soil(x,z,width))return;
@@ -259,6 +325,15 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
       const top=h*(.24+.6*t**.73)*(.82+.28*rand())*(1+.14*sin(phase+a));
       const span=(far?.83:.49)*width*(1.03-.33*t);
       shoot(p,x,y-.11,z,a,r,top+.1,span,h*(.14+.17*rand()),type,shrubs[shade],(.6+.68*rand())*(.61+.64*t),far && i%3!==0);
+    }
+    if(!far && z>1 && z<16 && Math.abs(x)<14){
+      const shoots=mobile?3:4;
+      for(let j=0;j<shoots;j++){
+        const f=(j+bud())/shoots,a=phase+2.399*j+bud()*.77;
+        const reach=width*(.53+.64*Math.sqrt(1-f*f))*(.76+.29*bud());
+        const rise=h*(.35+.61*f)*(.85+.26*bud());
+        leafPairs(p,x,y-.036,z,a,reach,rise+.036,shrubs[shade],type);
+      }
     }
     roots.push([x,z,width*1.52,h*.81]);
   }
@@ -318,7 +393,7 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
       for(let j=0;j<heads;j++){
         const a=phase+j*2.4+rand()*.71;
         const tint=bloom===6?0xc2ad77:bloom===7?0xffefc9:0xb698ca;
-        shoot(p,x,y-.07,z,a,h*(.1+.37*rand()),h*(1.04+rand()*.59)+.08,(bloom===7?.16:.103)*h,0,bloom,tint,.71);
+        shoot(p,x,y-.07,z,a,h*(.1+.37*rand()),h*(1.04+rand()*.59)+.08,(bloom===7?.121:.084)*h,0,bloom,tint,.71);
       }
     }
     roots.push([x,z,width*1.3]);

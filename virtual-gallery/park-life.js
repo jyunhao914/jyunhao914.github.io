@@ -1,15 +1,127 @@
 import {treeBuilder} from "./grove.js?v=light138";
 import {ground} from "./perimeter-garden.js?v=light138";
 
+// Extend selected living branches of the three specimen trees. Attach the
+// new growth to the actual twigs, not to a second ellipsoid around the tree.
+// All joints use the parent branch's wind weight in both colour and depth.
+function crownEdges(T,front,trees){
+  const V=T.Vector3,compact=matchMedia("(pointer:coarse)").matches;
+  const {frame,crown,blades}=front.section(0,0);
+  let seed=6832;
+  const rand=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
+  const radial=a=>new V(Math.cos(a),0,Math.sin(a));
+  const wood=new T.Color(0x615744);
+  // Each pendant willow shoot has a continuous rachis and alternating
+  // twisted blades. Pale silver undersides catch the light by the water.
+  function pendant(bud,flex,length,phase){
+    const v=radial(phase),light=.7+.62*rand();
+    const joints=[[bud,.004,flex]];
+    for(let k=1;k<=3;k++){
+      const t=k/3,tip=bud.clone().addScaledVector(v,.15*t+.11*Math.sin(3*t));
+      tip.y-=length*t;
+      joints.push([tip,.004-.003*t,flex+(1-flex)*t]);
+    }
+    front.limb(frame,joints,3,wood);
+    const count=compact?8:12;
+    for(let i=0;i<count;i++){
+      const t=(i+.8)/count,k=Math.floor(t*3),f=t*3-k;
+      const p=joints[k][0].clone().lerp(joints[k+1][0],f);
+      const a=phase+2.4*i+t*.52;
+      const dir=radial(a).multiplyScalar(.062+rand()*.07);
+      dir.y=-.083-rand()*.105;
+      const across=radial(a+Math.PI/2);
+      const n=across.clone().cross(dir).normalize();
+      const half=.007+rand()*.008,tint=light*(.74+.53*rand())*(1.-.25*t);
+      const index=blades.bend.length;
+      // Curve the blade along its length; the raised, lighter midrib
+      // separates two subtly different under-surfaces in grazing light.
+      for(const u of [0,.32,.67,1]){
+        const section=Math.sin(Math.PI*u);
+        for(const w of (u===0||u===1?[0]:[-1,0,1])){
+          const q=p.clone().addScaledVector(dir,u).addScaledVector(across,section*half*(w+.33*u));
+          q.y+=section*(.019-.32*half*Math.abs(w));
+          const l=(.58+.55*u)*(w?.87+w*.123:1.29);
+          blades.p.push(q.x,q.y,q.z);
+          blades.n.push(n.x+.21*w*across.x,n.y+section*.16,n.z+.21*w*across.z);
+          blades.rgb.push(.203*tint*l,.31*tint*l,.102*tint*l);
+          blades.bend.push(flex+(1-flex)*t+u*.064);
+          blades.uv.push(.05,0);
+        }
+      }
+      for(const j of [0,1,2,0,2,3,1,4,2,4,5,2,2,5,3,5,6,3,4,7,5,5,7,6])
+        blades.idx.push(index+j);
+    }
+  }
+  // The shaded undersides reflect the sky. Apply the cooler colour to
+  // neighbouring leaves together so they read as individual branches.
+  for(const g of [crown,blades])for(let k=0;k<g.bend.length;k++){
+    const i=k*3,x=g.p[i],y=g.p[i+1],z=g.p[i+2];
+    const inner=Math.min(1,Math.max(0,.84-.62*g.n[i+1]));
+    const patch=.5+.29*Math.sin(x*1.71+.73*y)+.21*Math.cos(z*2.2+.41*y);
+    g.rgb[i]*=.92+.39*patch+.23*inner;
+    g.rgb[i+1]*=.86+.29*patch+.21*inner;
+    g.rgb[i+2]*=1.05+.28*patch+.84*inner;
+  }
+  for(const {x,y,z,h,r,kind,start,end} of trees){
+    const willow=kind==="willow",center=new V(x,y+.67*h,z),occupied=new Set();
+    const cells=compact?.94:.68;
+    // Sample outer wood only once in each small volume. Leave windows
+    // into the crown, especially on the underside above the footpath.
+    for(let i=start;i<end;i++){
+      const flex=frame.bend[i];
+      if(flex<.29 || flex>.71)continue;
+      const node=new V().fromArray(frame.p,i*3);
+      const dx=node.x-x,dz=node.z-z,level=(node.y-y)/h;
+      const radius=Math.hypot(dx,dz);
+      if(radius<r*.49 || level>.95 || level<.28)continue;
+      const key=[dx,node.y,dz].map(n=>Math.round(n/cells)).join(",");
+      if(occupied.has(key))continue;
+      occupied.add(key);
+      if(rand()<(willow?.07:.19))continue;
+      const phase=Math.atan2(dz,dx)+(rand()-.5)*1.48;
+      const out=radial(phase);
+      const reach=Math.min((.12+rand()*.14)*r,Math.max(.08,1-radius/r)*r);
+      const tip=node.clone().addScaledVector(out,reach);
+      tip.y+=willow?-.08-rand()*.28:reach*(rand()*.66-.38);
+      const elbow=node.clone().lerp(tip,.53).addScaledVector(radial(phase+1.57),.17*(rand()-.5));
+      elbow.y+=.09;
+      const nextFlex=flex+.52*(1-flex);
+      front.limb(frame,[[node,.013,flex],[elbow,.007,(flex+nextFlex)*.5],[tip,.002,nextFlex]],3,wood);
+      const flush=willow?0x98a962:x<0?0x8f9e51:0x769352;
+      const tint=new T.Color(willow?0x67804c:x<0?0x6c8547:0x526e44).lerp(new T.Color(flush),rand()**2);
+      const count=compact?2:3;
+      for(let k=0;k<count;k++){
+        const u=k/(count-1),a=phase+(k%2?1:-1)*(1.55-1.22*u+.66*(rand()-.5));
+        const from=elbow.clone().lerp(tip,u),span=(.33+rand()*.47)*(willow?.65:1);
+        const leaf=from.clone().addScaledVector(radial(a),span);
+        leaf.y+=willow?-.43-rand()*.54:span*(rand()-.58);
+        const fit=willow?.31:span*(.75+.26*rand());
+        front.spray(crown,from,leaf,fit,(rand()-.5)*2.67,willow?2:k%3,tint,.72+.65*rand(),center,nextFlex,true);
+      }
+      if(willow){
+        const n=1+Number(!compact&&rand()<.27);
+        for(let k=0;k<n;k++){
+          const anchor=k?elbow:tip;
+          pendant(anchor,k?(flex+nextFlex)*.5:nextFlex,Math.min(anchor.y-.51,.92+1.12*rand()),phase+3.41*k);
+        }
+      }
+    }
+  }
+}
+
 // Three older trees overhang the forecourt. Their planting positions match
 // the ground shadow and the fixed collision footprint of the root collars.
 export function parkTrees(T,root,materials,daylight,parkShadows,barrier){
   const front=treeBuilder(T,root,materials,daylight,parkShadows,true);
+  const trees=[],frame=front.section(0,0).frame;
   for(const [x,z,h,r,scale,kind] of [[11.05,8.85,8.04,4,1.04,"oak"],
     [-11.42,9.36,7.86,4,.98,"oak"],[-10.15,15.64,5.8,2.65,.71,"willow"]]){
-    front.plant(x,ground(x,z),z,h,r,kind,0);
+    const y=ground(x,z),start=frame.bend.length;
+    front.plant(x,y,z,h,r,kind,0);
+    trees.push({x,y,z,h,r,kind,start,end:frame.bend.length});
     barrier(x,z,.95*scale,.95*scale);
   }
+  crownEdges(T,front,trees);
   front.finish();
 }
 

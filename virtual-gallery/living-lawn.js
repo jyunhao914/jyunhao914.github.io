@@ -1,4 +1,4 @@
-import {vergeFlowers} from "./flora-understory.js?v=light138";
+import {vergeFlowers} from "./flora-understory.js?v=grain139";
 import {paintFlora} from "./flora-atlas.js?v=alive137";
 import {districtPath,lakeRadius} from "./garden-districts.js?v=herds133";
 // The cut lawn, wooded banks and stream bed share one surface. Vary the
@@ -18,7 +18,7 @@ export function groundCover(shader,woodland,depth,footing){
     vec3 cut=texture2D(map,patchUV*.96).rgb;
     float grain=clamp(1.+5.8*(dot(cut,weights)-.106)+1.8*(dot(leaves,weights)-.204),.41,1.87);
     float fertility=clamp(.49+.46*variation.x+.30*variation.y+.15*(grain-1.),0.,1.);
-    vec3 turf=mix(vec3(.136,.147,.048),vec3(.039,.091,.029),fertility);
+    vec3 turf=mix(vec3(.113,.144,.047),vec3(.031,.093,.036),fertility);
     vec3 leafTint=gardenLeaf/max(.02,dot(gardenLeaf,weights));
     turf=mix(turf,dot(turf,weights)*leafTint,.28);
     float along=max(abs(bed.x)-20.,max(-bed.y-57.,bed.y-22.));
@@ -35,14 +35,19 @@ export function groundCover(shader,woodland,depth,footing){
     float fibre=dot(texture2D(map,fibreUV).rgb,weights)-.105;
     float foot=abs(bed.x-.28+2.65*smoothstep(1.,14.,bed.y))-(2.43-1.115*smoothstep(1.,8.,bed.y));
     float worn=step(.0,bed.y)*(1.-smoothstep(.04,.30,foot+.14*(grain-1.)));
-    turf=mix(turf,vec3(.114,.092,.047)*(.75+.22*grain),.72*worn);
+    turf=mix(turf,vec3(.103,.088,.052)*(.76+.21*grain),.56*worn);
     float macro=texture2D(woodland,bed*.81+turn*variation*.016).g;
     // Fescue swirls at the border of each mowing pass. The tightest fibres
     // fade into a bed of cool green as their footprint falls below a pixel.
     float close=1.-smoothstep(.003,.041,length(fwidth(bed)));
     vec2 shear=bed+variation*.017+vec2(.063*fibre,.024*(grain-1.));
     float strand=dot(texture2D(map,turn*shear*vec2(4.8,1.05)).rgb,weights)-.102;
-    turf*=clamp(.68+1.14*macro+2.19*fibre+.13*variation.y+close*(2.75*strand),.50,1.48);
+    float fine=dot(texture2D(map,mat2(.42,-.91,.91,.42)*shear*vec2(1.55,5.82)).rgb,weights)-.102;
+    // New growth and spent straw in the same patches as the grass blades.
+    float growth=.5+.23*cos(2.14*bed.x+1.3*bed.y)+.16*sin(1.78*bed.y-3.27*bed.x)+.11*cos(8.7*bed.x+3.41*bed.y);
+    turf*=mix(vec3(.86,.94,.97),vec3(1.19,1.13,.96),growth);
+    turf+=vec3(.065,.045,.013)*smoothstep(.054,.158,fine)*close;
+    turf*=clamp(.68+1.14*macro+2.19*fibre+.13*variation.y+close*(3.02*strand+2.22*fine),.50,1.48);
     float bank=1.-smoothstep(-.36,-.096,groundPoint.y);
     turf=mix(turf,vec3(.114,.083,.049)*grain,bank);
     // A shallow gravel bed raked around the two stone groups. Follow the
@@ -113,7 +118,7 @@ function bladeMap(T) {
 }
 
 function grassMaterial(T,atlas,daylight,parkShadows,canopy,reach){
-  const m=new T.MeshStandardMaterial({map:atlas,roughness:1,side:T.DoubleSide,alphaTest:.216});
+  const m=new T.MeshStandardMaterial({map:atlas,roughness:1,side:T.DoubleSide,alphaTest:.246});
   m.onBeforeCompile=s=>{
     Object.assign(s.uniforms,daylight.uniforms,{parkShadows,leafLight:{value:canopy}});
     s.vertexShader=`
@@ -136,26 +141,30 @@ function grassMaterial(T,atlas,daylight,parkShadows,canopy,reach){
         float sway=sin(dot(parkWind.xy,base.xz)*1.65-parkWind.w*2.63);
         vec2 breeze=(.056+.112*sway)*parkWind.xy*parkWind.z;
         float blade=position.y;
-        float scale=clump.w*factor*mix(.49,.71,smoothstep(2.1,5.85,distance(cameraPosition,centre)));
+        float scale=clump.w*factor*mix(.52,.60,smoothstep(2.1,5.85,distance(cameraPosition,centre)));
         vec2 tip=scale*(blade*breeze+vec2(-axis.y,axis.x)*
           (straw.z*position.z+blade*(straw.z*.63+position.x*.55)));
         vec3 transformed=base;
-        transformed.xz+=axis*(position.x*scale*2.69)+tip;
+        transformed.xz+=axis*(position.x*scale*2.55)+tip;
         transformed.y+=blade*scale-.006;
         vec3 field=texture2D(parkShadows,.5+(base.xz+vec2(0.,19.))/128.).rgb;
         vec2 sun=base.xz+gardenRay.xz/max(.15,gardenRay.y)*6.8;
         float through=texture2D(leafLight,vec2(.067*sun.x+.031*sun.y+.39,.082*sun.y-.021*sun.x+.17)).r;
         plotShade=vec3(field.r,field.g*(1.-.30*through)*gardenSunPower,field.b);
-        vec3 green=mix(vec3(.039,.089,.037),vec3(.155,.177,.052),straw.w);
+        vec3 green=mix(vec3(.049,.097,.033),vec3(.151,.18,.057),straw.w);
         // Keep root thatch dark and let sun pick up thin blade tips.
         float sheen=.26*max(.0,dot(gardenRay.xz,axis))*gardenSunPower;
-        green+=vec3(.12,.065,.015)*smoothstep(.83,.99,fract(straw.x*9.2))*blade;
+        green+=vec3(.073,.051,.015)*smoothstep(.83,.99,fract(straw.x*9.2))*blade;
         bladeTint=mix(green,green*gardenLeaf/max(.025,dot(gardenLeaf,vec3(.21,.72,.07))),.26)
-          *mix(.88,1.55+sheen,blade)*(.85+.31*fract(straw.x*4.2));
+          *mix(.91,1.78+sheen,blade)*(.88+.28*fract(straw.x*4.2));
       `);
     s.fragmentShader="varying vec3 bladeTint,plotShade;uniform vec4 gardenWeather;uniform float gardenNight;\n"+s.fragmentShader
       .replace("#include <map_fragment>",`#include <map_fragment>
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.82),.35)*mix(bladeTint,vec3(.6,.62,.55),gardenWeather.z*.8);
+        // Thin blades cover only part of a texel. Recover the blade
+        // colour before applying the varied turf pigment, keeping the
+        // distant mip levels from collapsing into dark root clusters.
+        float vein=clamp(sampledDiffuseColor.g/max(.22,sampledDiffuseColor.a),0.,1.);
+        diffuseColor.rgb=(.76+.44*vein)*mix(bladeTint,vec3(.6,.62,.55),gardenWeather.z*.8);
       `)
       .replace("#include <normal_fragment_maps>",`
         normal=normalize(mat3(viewMatrix)*vec3(.06,1.,.04));
@@ -248,7 +257,7 @@ function nearTurf(T,daylight,lightField,phone,materials){
   const pos=[],attrs=[],indices=[];
   let seed=7589;
   function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;}
-  const n=phone?11:17;
+  const n=phone?10:16;
   for(let i=0;i<n;i++){
     const a=rand()*6.283,dx=Math.cos(a),dz=Math.sin(a);
     const length=.29+rand()*.51,reach=.19+.41*rand(),arc=.1+.33*rand();
@@ -297,14 +306,14 @@ function nearTurf(T,daylight,lightField,phone,materials){
       transformed.y+=position.y*clump.w*fade;
       transformed.xz+=(rot*position.xz+parkWind.xy*parkWind.z*(.055+.12*gust)*t*t)*clump.w*fade;
       float age=clamp(.57*straw.w+.40*tone+.09*straw.z,.0,1.);
-      vec3 green=mix(vec3(.028,.062,.014),vec3(.19,.205,.039),age);
+      vec3 green=mix(vec3(.033,.087,.027),vec3(.17,.207,.049),age);
       green=mix(green,vec3(.34,.231,.095),smoothstep(.77,.99,age));
       green*=mix(vec3(1.),gardenLeaf/max(.02,dot(gardenLeaf,vec3(.21,.72,.07))),.22);
       vec3 eye=normalize(cameraPosition-centre);
       float back=pow(max(0.,dot(eye,-gardenRay)),3.);
       float light=max(0.,dot(gardenRay,normalize(vec3(dir.x,.2+.8*t,dir.y))));
       float rim=.45+.55*dot(dir,gardenRay.xz);
-      float overlap=mix(.50,1.16,t)*(.78+.29*tone);
+      float overlap=mix(.64,1.24,t)*(.80+.31*tone);
       vec3 sun=gardenSun*gardenSunPower*(.66+.73*light+back*rim*t*1.3);
       vec3 sky=gardenWindow*gardenAmbient*vec3(.75,.81,.84);
       vColor.rgb=mix(green,vec3(.62,.65,.62),gardenWeather.z*.74)*

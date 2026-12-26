@@ -1,11 +1,41 @@
 import {segments} from "./space-model.js?v=museum98";
 import {localDaylight} from "./museum-daylight.js?v=daylight71";
 
+// Sample only the decoded still already in memory. No request for the full
+// original, readback of the 3D canvas, or per-frame work for films.
+const averages=new WeakMap();
+function reflectance(image){
+  if(!image?.naturalWidth || !image.complete)return null;
+  if(averages.has(image))return averages.get(image);
+  const tile=document.createElement("canvas");
+  tile.width=tile.height=16;
+  const ctx=tile.getContext("2d",{willReadFrequently:true});
+  let result=null;
+  try{
+    ctx.fillStyle="#e5ded2";
+    ctx.fillRect(0,0,16,16);
+    ctx.imageSmoothingQuality="high";
+    ctx.drawImage(image,0,0,16,16);
+    const buf=ctx.getImageData(0,0,16,16).data;
+    result=new Float32Array(12);
+    for(let y=0;y<16;y++)for(let x=0;x<16;x++){
+      const i=4*(16*y+x),k=3*((y>>3)*2+(x>>3));
+      for(let c=0;c<3;c++){
+        const v=buf[i+c]/255;
+        result[k+c]+=(v<.04045?v/12.92:((v+.055)/1.055)**2.4)/64;
+      }
+    }
+  }catch{ /* An unreadable swatch retains the neutral paper estimate. */ }
+  averages.set(image,result);
+  return result;
+}
+
 // Five atlas strips, in metres. Projected wall coordinates follow each
 // hanging's local X direction. Store ambient visibility separately from the
 // irradiance solution so moving a work doesn't require solving the room again.
 function ambientVisibility(T,size,fixtures,compact){
   const {width:w,depth:l,height:h}=size;
+  const wood=size.theme==="calligraphy" || size.floor==="木地板";
   const span=2*Math.max(w,l),total=2*l+4*h;
   const density=Math.min(compact?36:55,(compact?1024:1792)/Math.max(span,total));
   const width=Math.ceil(span*density),height=Math.ceil(total*density);
@@ -39,21 +69,21 @@ function ambientVisibility(T,size,fixtures,compact){
       }
     }
   }
-  // Approximate a lit picture and its surrounding plaster by a diffuse
-  // rectangular emitter. Integrate the projected solid angle over the floor
-  // in the local wall basis. Clamp the footprint to bound work in long rooms.
-  function bounce(a,spec,light,c,s){
+  // Four small diffuse patches retain the difference between, for example,
+  // a pale sky and dark ink below it. Transform them with the actual mount,
+  // then integrate the two cosines and distance falloff onto the floor.
+  function bounce(a,spec,light,c,s,image){
     if(!light || !(light.intensity>0))return;
     const wall=a.wall||0,side=wall%2,sign=wall<2?1:-1;
-    const p=light.position, range=Math.max(.3,p.length());
-    const incidence=Math.max(0,p.z/range);
-    const radius=Math.min(2.6,range*Math.tan(Math.min(1.3,light.angle))*.54);
-    const power=Math.min(6,light.intensity*incidence/(range*range));
-    const face=Math.max(.24,a.y);
-    const wide=Math.abs(c)*spec.width+Math.abs(s)*spec.height;
-    const half=Math.min(radius,wide*.5),r2=radius*radius;
-    const depth=side?w:l;
-    const reach=Math.min(5,1.5+radius*2),along=reach+half;
+    const p=light.position,z=p.z-spec.faceZ;
+    if(z<=0)return;
+    const range=Math.hypot(p.x,p.y,z),depth=side?w:l;
+    const outer=Math.cos(light.angle),inner=Math.cos(light.angle*(1-light.penumbra));
+    const radius=Math.min(2.75,range*Math.tan(Math.min(1.3,light.angle)));
+    const pigments=reflectance(image);
+    const halfX=Math.min(radius,spec.width*.5),halfY=Math.min(radius,spec.height*.5);
+    const wide=halfX*Math.abs(c)+halfY*Math.abs(s);
+    const reach=Math.min(5,2+radius*1.45),along=reach+wide;
     const centerX=side?-sign*(depth-reach/2):sign*a.x;
     const centerZ=side?-sign*a.x:-sign*(depth-reach/2);
     const X=side?reach/2:along,Z=side?along:reach/2;
@@ -62,21 +92,60 @@ function ambientVisibility(T,size,fixtures,compact){
     const right=Math.min(width,Math.ceil((centerX+X+span/2)/dx));
     const bottom=Math.max(0,Math.floor((centerZ-Z+l)/dz));
     const top=Math.min(Math.floor(2*l/dz),Math.ceil((centerZ+Z+l)/dz));
-    const color=light.color;
-    for(let j=bottom;j<top;j++){
-      const z=(j+.5)*dz-l;
-      for(let i=left;i<right;i++){
-        const x=(i+.5)*dx-span/2;
-        const v=depth+sign*(side?x:z);
-        const u=Math.max(0,Math.abs(sign*(side?-z:x)-a.x)-half);
-        const d2=u*u+v*v;
-        if(v<=0 || d2>=reach*reach)continue;
-        const den=d2+face*face+.45*r2;
-        const energy=power*face*v*r2/(den*den)*(1-d2/(reach*reach))**2;
-        const k=4*(j*width+i);
-        pixels[k]=Math.min(255,pixels[k]+energy*color.r*184);
-        pixels[k+1]=Math.min(255,pixels[k+1]+energy*color.g*180);
-        pixels[k+2]=Math.min(255,pixels[k+2]+energy*color.b*173);
+    const area=halfX*halfY;
+    const gap=Math.max(0,.07+(a.z||0)+spec.faceZ);
+    const paper=Math.min(1,spec.w*spec.h/(spec.width*spec.height));
+    for(let k=0;k<4;k++){
+      const u=(k%2-.5)*halfX,v=(k<2 ? .5:-.5)*halfY;
+      const x0=a.x+c*u-s*v,y0=Math.max(.09,a.y+s*u+c*v);
+      const dist=Math.hypot(p.x-u,p.y-v,z);
+      const facing=(range*range-p.x*u-p.y*v)/(range*dist);
+      const t=Math.min(1,Math.max(0,(facing-outer)/Math.max(.0001,inner-outer)));
+      const flux=Math.min(8,light.intensity*z/(dist**3))*t*t*(3-2*t);
+      if(flux<=0)continue;
+      // Matte liner occupies the unpainted part of the mount.
+      const color=(i,base)=>pigments?base+paper*(pigments[k*3+i]-base):base;
+      const R=light.color.r*color(0,.57),G=light.color.g*color(1,.52),B=light.color.b*color(2,.44);
+      const source=255*area*flux*y0/Math.PI;
+      const rr=reach*reach,near=y0*y0+.31*area;
+      for(let j=bottom;j<top;j++){
+        const z1=(j+.5)*dz-l;
+        for(let i=left;i<right;i++){
+          const x1=(i+.5)*dx-span/2;
+          const alongWall=sign*(side?-z1:x1)-x0;
+          const out=depth+sign*(side?x1:z1)-gap;
+          const d2=alongWall*alongWall+out*out;
+          if(out<=0 || d2>=rr)continue;
+          const energy=source*out*(1-d2/rr)**2/((d2+near)**2);
+          const at=4*(j*width+i);
+          pixels[at]=Math.min(255,pixels[at]+Math.round(energy*R));
+          pixels[at+1]=Math.min(255,pixels[at+1]+Math.round(energy*G));
+          pixels[at+2]=Math.min(255,pixels[at+2]+Math.round(energy*B));
+        }
+      }
+    }
+  }
+  // Integrate nearby floor samples back onto the wall, in the same local
+  // basis as the hanging. Never sample the next strip at a room boundary.
+  function floorReturn(){
+    const px=width/span,py=height/total;
+    for(let id=0;id<4;id++){
+      const side=id%2,sign=id<2?1:-1,depth=side?w:l,along=side?l:w;
+      const offset=2*l+id*h,limit=Math.floor((offset+Math.min(2.8,h))*py);
+      for(let j=Math.ceil(offset*py);j<limit;j++){
+        const y=(j+.5)/py-offset;
+        const radius=Math.min(depth,.45+.61*y);
+        const weight=.135*(1-y/2.8)**2;
+        for(let i=Math.ceil((span/2-along)*px);i<Math.floor((span/2+along)*px);i++){
+          const u=sign*((i+.5)/px-span/2);
+          const v=sign*(depth-radius);
+          const x=side?-v:u,z=side?-u:-v;
+          const read=4*(Math.floor((z+l)*py)*width+Math.floor((x+span/2)*px));
+          const write=4*(j*width+i);
+          pixels[write]=Math.round(pixels[read]*weight);
+          pixels[write+1]=Math.round(pixels[read+1]*weight*(wood ? .61:.97));
+          pixels[write+2]=Math.round(pixels[read+2]*weight*(wood ? .33:.94));
+        }
       }
     }
   }
@@ -94,16 +163,17 @@ function ambientVisibility(T,size,fixtures,compact){
         if(gap<1.4)stamp(i,u,tall/2,a*f.w+b*f.d,tall,0,.24+gap*.48,.47/(1+4*gap*gap));
       }
     }
-    for(const {a,mount,light} of entries){
+    for(const {a,mount,light,previewTexture} of entries){
       const spec=mount.userData.spec,angle=(a.rotate||0)*Math.PI/180;
       const c=Math.cos(angle),s=Math.sin(angle);
-      bounce(a,spec,light,c,s);
+      bounce(a,spec,light,c,s,previewTexture?.image);
       const dx=(spec.left+spec.right)/2,dy=(spec.top+spec.bottom)/2;
       const gap=Math.max(.03,.07+(a.z||0)+spec.frontZ);
-      const scale=Math.min(.65,.105+gap*.91);
+      const scale=Math.min(.54,.060+gap*.75);
       stamp(a.wall||0,a.x+c*dx-s*dy,a.y+s*dx+c*dy,spec.width,spec.height,
-        angle,scale,.44/(1+gap*2.8));
+        angle,scale,.295/(1+gap*2.8));
     }
+    floorReturn();
     for(let i=0;i<data.length;i++)pixels[i*4+3]=data[i];
     map.needsUpdate=true;
   }
@@ -120,7 +190,7 @@ function ambientVisibility(T,size,fixtures,compact){
     }
     vec4 localTransfer=texture2D(ambientVisibility,aoStrip/vec2(${f(span)},${f(total)})+vec2(.5,0.));
     float vis=localTransfer.a;
-    reflectedLight.indirectDiffuse+=localTransfer.rgb*diffuseColor.rgb*max(0.,roomAxis.y)*1.38;
+    reflectedLight.indirectDiffuse+=localTransfer.rgb*diffuseColor.rgb*smoothstep(-.6,-.1,roomAxis.y)*1.38;
     float facingKey=max(0.,dot(roomAxis,gallerySun));
     float galleryDarkening=(1.-galleryShadow)*(.27*facingKey);
     // Fill falls off below the track and toward the floor-wall junction.
@@ -214,8 +284,24 @@ export function galleryLighting(T,scene,renderer,building,size,fixtures,compact,
     orient();
   }
   signal.addEventListener("abort",()=>{clearTimeout(timer);ao.map.dispose();},{once:true});
-  const supports=new WeakSet();
+  const supports=new WeakSet(),observed=new WeakSet();
+  let current=[];
+  function refresh(){
+    if(signal.aborted)return;
+    ao.bake(current);baked=true;invalidate();
+  }
+  function queue(){
+    if(signal.aborted)return;
+    clearTimeout(timer);
+    timer=setTimeout(refresh,110);
+  }
   return {daylight,update,layout(entries){
+    current=entries;
+    for(const entry of entries){
+      if(!entry.artworkReady || observed.has(entry))continue;
+      observed.add(entry);
+      if(!entry.previewTexture?.image)entry.artworkReady.then(queue);
+    }
     frames=entries.map(({a,mount})=>{
       const parts=[];
       mount.traverse(mesh=>{
@@ -227,8 +313,6 @@ export function galleryLighting(T,scene,renderer,building,size,fixtures,compact,
       return {a,parts};
     });
     updateCasters();
-    const refresh=()=>{ao.bake(entries);baked=true;invalidate();};
-    clearTimeout(timer);
-    if(!baked)refresh();else timer=setTimeout(refresh,90);
+    if(!baked)refresh();else queue();
   }};
 }

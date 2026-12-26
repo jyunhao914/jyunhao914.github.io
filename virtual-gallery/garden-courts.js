@@ -1,7 +1,7 @@
-import {buildSlabs} from "./garden-slabs.js?v=stone124";
+import {buildSlabs} from "./garden-slabs.js?v=grain139";
 import {buildShingle} from "./garden-shingle.js?v=stone124";
 import {stoneShade} from "./garden-footing.js?v=stone124";
-import {outcropBatch,stoneFinishes} from "./garden-outcrops.js?v=stone124";
+import {outcropBatch,stoneFinishes} from "./garden-outcrops.js?v=grain139";
 
 // Reset the scale between the long gallery and the trees: a gravel court at
 // the threshold, a recirculating cascade and a covered seat across the brook.

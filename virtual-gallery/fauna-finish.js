@@ -117,7 +117,7 @@ export function animalFinish(T,textures,invalidate){
     .then(r=>r.ok?r.arrayBuffer():null).catch(()=>null);
   function sculpt(root,bendNeck){
     const meshes=[];
-    root.traverse(o=>{if(o.isMesh)meshes.push(o);});
+    root.traverse(o=>{if(o.isMesh && !o.userData.overcoat)meshes.push(o);});
     const deer=root.name.startsWith("sika-");
     Promise.all([baked,deer?hairs:null]).then(([pack,locks])=>{
       const parts=pack?.[root.name];

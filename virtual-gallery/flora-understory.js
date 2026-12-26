@@ -6,20 +6,25 @@ export function vergeFlowers(T,root,materials,daylight,sample,stoneGap,pathCente
   const pos=[],rgb=[],indices=[],bend=[],V=T.Vector3;
   let seed=835173;
   const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-  const up=new V(0,1,0),sun=new T.Color(0xf4b641);
+  const up=new V(0,1,0),sun=new T.Color(0xe9ad39),pollen=new T.Color(0xf5cc62);
   const radial=a=>new V(Math.cos(a),0,Math.sin(a));
   const add=(p,c,b,w)=>{
     pos.push(p.x,p.y,p.z);rgb.push(c.r*b,c.g*b,c.b*b);bend.push(w);
     return bend.length-1;
   };
   function ribbon(a,b,bulge,side,w,c,light,flex){
-    const start=add(a,c,light*.56,flex*.08);
-    const mid=a.clone().lerp(b,.51).addScaledVector(up,bulge);
-    const left=add(mid.clone().addScaledVector(side,w),c,light*.85,flex*.42);
-    const rib=add(mid.clone().addScaledVector(up,w*.37),c,light*1.19,flex*.42);
-    const right=add(mid.clone().addScaledVector(side,-w),c,light,flex*.42);
-    const tip=add(b,c,light*1.14,flex);
-    indices.push(start,left,rib,start,rib,right,left,tip,rib,rib,tip,right);
+    const start=add(a,c,light*.53,flex*.08);
+    // Follow the curve on both sides of the ridge. The arch is carried
+    // by paired vertices, including the wind response at either margin.
+    for(const t of [.32,.69]){
+      const middle=a.clone().lerp(b,t).addScaledVector(up,bulge*4*t*(1-t));
+      const width=w*(1.34-.67*t),f=t*t*flex;
+      add(middle.clone().addScaledVector(side,width),c,light*(.62+.58*t),f);
+      add(middle.clone().addScaledVector(up,w*.26),c,light*(.74+.72*t),f);
+      add(middle.clone().addScaledVector(side,-width),c,light*(.51+.64*t),f);
+    }
+    add(b,c,light*1.16,flex);
+    for(const j of [0,1,2,0,2,3,1,4,2,4,5,2,2,5,3,5,6,3,4,7,5,5,7,6])indices.push(start+j);
   }
   const stalk=new T.Color(0x798345);
   function flower(p,h,a,petal){
@@ -41,15 +46,22 @@ export function vergeFlowers(T,root,materials,daylight,sample,stoneGap,pathCente
     for(let i=0;i<petals;i++){
       const f=6.283*i/petals,dir=along.clone().multiplyScalar(Math.cos(f)).addScaledVector(side,Math.sin(f));
       const tangent=dir.clone().cross(n);
-      const reach=r*(.77+.29*rnd());
-      const lip=head.clone().addScaledVector(dir,reach*.77).addScaledVector(n,reach*(.04+.4*rnd()));
-      const l=add(lip.clone().addScaledVector(tangent,-reach*.34),petal,.84,flex);
-      const m=add(lip.clone().addScaledVector(dir,reach*.31).addScaledVector(n,.003),petal,1.22,flex);
-      const u=add(lip.clone().addScaledVector(tangent,reach*.34),petal,1,flex);
-      const inner=add(head.clone().addScaledVector(dir,r*.19),petal,.64,flex);
-      indices.push(inner,l,m,inner,m,u);
-      for(const sign of [-1,1])add(head.clone().addScaledVector(dir,.27*r).addScaledVector(tangent,sign*r*.135),sun,1,flex);
-      indices.push(center,inner+1,inner+2);
+      const reach=r*(.77+.29*rnd()),curve=.15+.37*rnd();
+      const base=bend.length;
+      // A cupped corolla with overlapping soft edges. The exposed edge
+      // is paler than the blush of pigment at the throat.
+      for(const [u,w,z,shade] of [
+        [.04,0,0,.45],[.5,-.32,.12,.81],[.61,0,.04,.94],[.53,.31,.16,.76],
+        [.89,-.25,.4,.97],[1,0,.24,1.1],[.92,.21,.32,1.06]
+      ]){
+        const p=head.clone().addScaledVector(dir,reach*u).addScaledVector(tangent,reach*w)
+          .addScaledVector(n,reach*(z*.41+curve*u*u));
+        add(p,petal,shade,flex);
+      }
+      for(const j of [0,1,2,0,2,3,1,4,2,4,5,2,2,5,3,5,6,3])indices.push(base+j);
+      for(const sign of [-1,1])add(head.clone().addScaledVector(dir,.23*r)
+        .addScaledVector(tangent,sign*r*.14).addScaledVector(n,r*.14),pollen,.87+.14*sign,flex);
+      indices.push(center,base+7,base+8);
     }
   }
   const beds=[
@@ -68,13 +80,13 @@ export function vergeFlowers(T,root,materials,daylight,sample,stoneGap,pathCente
       if(Math.hypot((x-5.32)/2.72,(z-9.54)/3.83)+.069*Math.sin((z-9.54)*1.17+(x-5.32)*1.3)<1.04)continue;
       const p=new V(x,sample(x,z)-.012,z);
       if(p.y<-.18)continue;
-      const count=phone?10:17,h=base*(1.14-r*.59)*(.71+.61*rnd());
+      const count=phone?8:13,h=base*(1.14-r*.59)*(.71+.61*rnd());
       const c=new T.Color(0x2e5238).lerp(new T.Color(0x98a44c),rnd()**2*.85);
       for(let j=0;j<count;j++){
         const angle=a+2.399*j+.49*rnd(),s=j/count;
         const tip=p.clone().addScaledVector(radial(angle),h*(.24+s*.74));
         tip.y+=h*(1.2-.96*s)*(.54+.31*rnd());
-        ribbon(p,tip,h*(.19+.28*s),radial(angle+1.57),h*(.02+.041*rnd()),c,.56+.71*rnd(),h*.24);
+        ribbon(p,tip,h*(.19+.28*s),radial(angle+1.57),h*(.017+.029*rnd()),c,.56+.71*rnd(),h*.24);
       }
       if(rnd()<.61)flower(p,h*(1.12+.48*rnd()),a,petal);
     }

@@ -30,12 +30,14 @@ export function buildSlabs(T,data,ground){
     }
   }
   for(const [x,z,w,d,angle] of treads){
-    const start=p.length/3,y=ground(x,z),level=.046+.026*random();
-    const slopeX=.044*(random()-.5),slopeZ=.034*(random()-.5);
-    const tone=.75+.46*random(),warmth=.08*(random()-.5);
-    function vertex(dx,dz,height,value){
+    const start=p.length/3,y=ground(x,z),level=.029+.037*random();
+    const slopeX=.079*(random()-.5),slopeZ=.058*(random()-.5);
+    const tone=.65+.58*random(),warmth=.17*(random()-.5);
+    function vertex(dx,dz,height,value,rim=0){
       p.push(x+dx,y+height+dx*slopeX+dz*slopeZ,z+dz);
-      n.push(0,0,0);uv.push(x+dx,z+dz);
+      // The rock finish is triplanar. Use the spare UVs for height above
+      // local soil and proximity to the fractured shoulder instead.
+      n.push(0,0,0);uv.push(height+dx*slopeX+dz*slopeZ,rim);
       const light=tone*value;
       color.push(light*(1+warmth),light,light*(.98-1.4*warmth));
     }
@@ -59,15 +61,19 @@ export function buildSlabs(T,data,ground){
       r*=1-.087*scar-.044*random();
       const dx=r*(w*ux*cx-d*uz*sz);
       const dz=r*(d*uz*cx+w*ux*sz);
-      const rough=.006*(random()-.5),wear=.064+.065*random()+.067*scar;
+      const rough=.008*(random()-.5);
+      const split=.5+.5*cos(3*t+phase);
+      const wear=.016+.037*random()+.081*scar+.047*split;
+      const chip=.002+.009*scar+.007*split;
+      const shoulder=level+rough-chip;
       // A worn walking surface rolls over the shoulder to a damp, buried
       // skirt. Its open bottom perimeter is also the lawn exclusion outline.
-      vertex(dx*.48,dz*.48,level+.002+.35*rough,1.025);
-      vertex(dx*(1-1.65*wear),dz*(1-1.65*wear),level+rough,1);
-      vertex(dx*(1-.72*wear),dz*(1-.72*wear),level-.007+rough-.006*scar,.99);
-      vertex(dx*(1-.19*wear),dz*(1-.19*wear),level-.021+rough-.012*scar,.88);
-      vertex(dx*.995,dz*.995,.012+rough,.57);
-      vertex(dx,dz,-.036,.29);
+      vertex(dx*.48,dz*.48,level+.002+.35*rough,1.025,.17);
+      vertex(dx*(1-1.84*wear),dz*(1-1.84*wear),level+rough,1,.45);
+      vertex(dx*(1-.71*wear),dz*(1-.71*wear),shoulder,.96,.72);
+      vertex(dx*(1-.17*wear),dz*(1-.17*wear),shoulder-.006-.011*scar,.81,.9);
+      vertex(dx*.998,dz*.998,Math.min(.009+rough,shoulder-.021),.56,1);
+      vertex(dx,dz,-.043,.28,1);
     }
     for(let i=0;i<ribs;i++){
       const j=start+1+i*rings,k=start+1+((i+1)%ribs)*rings;

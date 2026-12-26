@@ -284,7 +284,44 @@ export function archLight(wall){
 // Continuous stone grain is cut and turned per slab in metre coordinates.
 // A derivative-filtered arris varies the specular lobe as well as the colour.
 // Use the same satin wear model on the study's scanned hardwood boards.
-export function satinFloor(shader,study,main){
+export function satinFloor(shader,wood,main,fitted=true){
+  // The scanned stock contains nine staves, each with one end joint. Unwrap
+  // each *between* its two cuts, then lay it in staggered courses. Derive
+  // gradients from the uninterrupted metric surface, including at a cut.
+  const oak=`
+    vec2 plan=roomPoint.xz;
+    float row=floor(plan.x/.172);
+    float offset=fract(row*.427+.098*sin(row*4.2));
+    vec2 plankSize=vec2(.172,1.55+.53*fract(.735*row+.235));
+    vec2 course=plan/plankSize+vec2(0.,offset);
+    vec2 faceCoord=fract(course)-.5;
+    vec2 cell=floor(course);
+    vec3 hash3=fract(vec3(cell.xyx)*vec3(.1231,.1527,.1437));
+    hash3+=dot(hash3,hash3.yzx+33.33);
+    vec3 lot=fract((hash3.xxy+hash3.yzz)*hash3.zyx);
+    float stave=floor(9.*lot.x);
+    float start=stave<3.?(stave<1.?935.:stave<2.?722.:379.):
+                stave<6.?(stave<4.?938.:stave<5.?709.:381.):
+                         (stave<7.?138.:stave<8.?988.:404.);
+    vec2 flip=step(.5,lot.yz)*2.-1.;
+    vec2 extent=vec2(.919/9.,-.976)*flip;
+    vec2 woodUV=vec2((stave+.5)/9.,.5-start/1024.)+faceCoord*extent;
+    vec2 gradU=dFdx(plan)*extent/plankSize,gradV=dFdy(plan)*extent/plankSize;
+    vec3 timber=textureGrad(map,woodUV,gradU,gradV).rgb;
+    vec2 relief=textureGrad(normalMap,woodUV,gradU,gradV).rg-.5;
+    float satin=textureGrad(roughnessMap,woodUV,gradU,gradV).g;
+    vec2 dist=(.5-abs(faceCoord))*plankSize;
+    vec2 aa=max(.5*fwidth(plan),vec2(.00015));
+    vec2 kerf=vec2(.00057,.0008);
+    vec2 cut=max(vec2(0.),min(dist+aa,kerf)-max(dist-aa,-kerf))/(2.*aa);
+    float joint=max(cut.x,cut.y);
+    vec2 ease=sign(faceCoord)*(1.-smoothstep(kerf-aa,kerf+aa+.0019,dist))
+      *(1.-cut)*min(vec2(1.),.0017/aa);
+    // Flat sawn faces differ a little in colour, along-grain scattering
+    // and pitch. Smooth the variation away below the projected board width.
+    float tone=(lot.z-.5)*(1.-smoothstep(.025,.12,aa.x));
+    diffuseColor.rgb*=timber*(vec3(.95,1.086,1.25)+tone*vec3(.13,.16,.21))*(1.-.68*joint);
+  `;
   const marble=`
     vec2 slabSize=vec2(1.45,.91);
     vec2 cut=roomPoint.xz/slabSize+vec2(.5,.17);
@@ -323,27 +360,28 @@ export function satinFloor(shader,study,main){
     float wear=arcs*swathe*(1.-smoothstep(.012,.036,fwidth(grain)));
   `;
   shader.fragmentShader=shader.fragmentShader
-    .replace("#include <map_fragment>",(main?marble:"#include <map_fragment>")+wear)
-    .replace("#include <roughnessmap_fragment>",main?`
+    .replace("#include <map_fragment>",wood?oak:(main?marble:"#include <map_fragment>")+wear)
+    .replace("#include <roughnessmap_fragment>",wood?`
+      float roughnessFactor=clamp(.31+.6*(roughness-.54)+.37*(satin-.5)+.078*tone
+        +.36*joint+.047*abs(faceCoord.x),.17,.78);
+    `:main?`
       float roughnessFactor=clamp(.245+.14*fleck+.090*seed.y+.36*joint+.055*wear,.18,.65);
     `:`
       #include <roughnessmap_fragment>
       float pore=sampledDiffuseColor.g-texture2D(map,vMapUv,1.3).g;
       roughnessFactor=clamp(roughnessFactor+.06*wear-.50*pore,.16,.62);
-      ${study?`
-        float board=floor(roomPoint.x*16./1.96);
-        float shade=fract(board*.437+.34)-.50;
-        diffuseColor.rgb*=vec3(.94,1.07,1.22)*(1.+shade*.13);
-        roughnessFactor+=shade*.069;
-      `:""}
     `)
-    .replace("#include <normal_fragment_maps>",main?`
+    .replace("#include <normal_fragment_maps>",wood?`
+      vec2 slope=relief*flip*vec2(.29,-.19)+ease*.22;
+      slope.x+=.0038*faceCoord.x+.004*(lot.y-.5);
+      normal=normalize(normal+mat3(viewMatrix)*vec3(slope.x,0.,slope.y));
+    `:main?`
       vec2 slope=signUV*(polish.rg-.5)*.14+bevel*.34;
       normal=normalize(tbn*vec3(slope,1.));
     `:"#include <normal_fragment_maps>")
     .replace("#include <tonemapping_fragment>",`
       // Keep the floor mirror in the same shadow as its host surface.
-      gl_FragColor.rgb*=.38+.62*smoothstep(.059,.38,inward);
+      gl_FragColor.rgb*=.38+.62*smoothstep(.059,.38,${fitted?"inward":"join"});
       #include <tonemapping_fragment>
     `);
 }

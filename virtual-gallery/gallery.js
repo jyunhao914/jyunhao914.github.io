@@ -1,6 +1,6 @@
 import {contactLight} from "./contact-light.js?v=light138";
 import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=light138";
-import {galleryLighting} from "./gallery-lighting.js?v=alive137";
+import {galleryLighting} from "./gallery-lighting.js?v=grain139";
 import {galleryPassage,passageLength,passageWidth,passageHeight} from "./gallery-passage.js?v=walk120";
 import {drawingRatio} from "./rendering.js?v=estate119";
 import {roomPlanting} from "./interior-planting.js?v=alive137";
@@ -19,8 +19,8 @@ import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-contr
 import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
-import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=estate119";
-import { architecture } from "./architecture.js?v=alive137";
+import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=grain139";
+import { architecture } from "./architecture.js?v=grain139";
 import { createFloorReflection } from "./lobby-floor-reflection.js?v=alive137";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
@@ -141,7 +141,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   signal.addEventListener("abort",()=>building.dispose?.(),{once:true});
   const mounts=mountRenderer(renderer,invalidateReflection,building.westWindow), mounted=new Map();
   for(const plant of foliage)plant.castShadow=plant.receiveShadow=true;
-  const lighting=galleryLighting(T,scene,renderer,building,size,walkFixtures,compact,signal,invalidateReflection);
+  const lighting=galleryLighting(T,scene,renderer,building,{...size,floor:design?.floor},walkFixtures,compact,signal,invalidateReflection);
   const stopDaylight = subscribeDaylight(light => {
     host.dataset.daylightPhase=light.phase;
     if(light.season)host.dataset.season=light.season;
