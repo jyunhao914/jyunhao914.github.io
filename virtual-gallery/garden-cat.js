@@ -1,4 +1,4 @@
-import {catGait} from "./cat-gait.js?v=atrium147";
+import {catGait} from "./cat-gait.js?v=sight151";
 // Measurements in mm inside the rig. +Z follows the spine from rump to nose.
 export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
   const { sin, cos, abs, PI, max, min } = Math;
@@ -624,6 +624,11 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
       out[i]=22*v*v-6;
       out[i+2]=-x*v*.247;
     },
+    (out,i,x,y,z)=>{
+      const hollow=ramp(1-abs(z+22)/156);
+      out[i+1]=hollow*(10+7*ramp((y-185)/105))-6*ramp((z-54)/102);
+      out[i+2]=.038*(y-230)*Math.tanh(z/108);
+    },
   );
 
   // Sculpt the mask from crown to chin. Both the cornea and the coat
@@ -1110,7 +1115,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
       const centreY=new Float32Array(sections),centreZ=new Float32Array(sections);
       const paw = new T.Vector3();
       paws.push(paw);
-      const foot=gait.feet[legs.length];
+      const foot=gait.feet[legs.length],mate=gait.feet[legs.length^1];
       // The rigid toe region is below the first bend. Keep only its
       // lower shell for contact on a rounded or slanted stepping stone.
       const sole=[];
@@ -1127,12 +1132,18 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
         const c=cos(yaw),s=sin(yaw);
         const contact=foot.planted?1:1-ramp(foot.swing*3);
         const gradeX=contact*foot.across,gradeZ=contact*foot.along;
-        const balance=(fore ? spine[0]*6 : spine[1]*7)+lean
+        const balance=(fore ? spine[0]*6 : spine[1]*7)+lean*(fore?.97:.16)
           +gait.arc*(fore?7:4)+gait.bank*9+(fore?breast:rump);
         // The elbow folds backwards, while the hind hock retracts and
         // the stifle passes forward. Roll the toes only in the air.
         const flex=min(1,foot.lift/.043);
         const roll=fore ? spine[0]*side : spine[1]*side;
+        // Open the elbows as a pair through a tight turn. A fixed
+        // interpolation from shoulder to toes can drive the two forearms
+        // through one another even while their soles are well apart.
+        const spread=side*(shift-mate.sideShift);
+        const open=side*ramp((107-abs(reach-mate.reach))/66)
+          *ramp(-spread/49)*(fore?11:8);
         // A sliding scapula extends the foreleg. The hind metatarsus
         // rolls forward under load and folds back as the toes lift.
         const pushOff=ramp((-reach-19)/109)*(1-.45*flex);
@@ -1162,7 +1173,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
           const twistX=tx*(c-1)+s*tz;
           const twistZ=tz*(c-1)-s*tx;
           const lateral=pad+hock*(fore?1:.84)+joint*.51+blade*.09;
-          attr.array[i-1]=tx+balance*(1-lateral)+shift*lateral+toe*twistX;
+          attr.array[i-1]=tx+balance*(1-lateral)+shift*lateral+toe*twistX+open*joint;
           const soleY=tx*gradeX+tz*(gradeZ-tilt);
           attr.array[i]=y+rise*pad+(hockY-ankle)*hock+kneeY*joint+(shoulderY-top)*blade+soleY*toe;
           attr.array[i+1]=raw[i+1]+reach*pad+(hockZ-(fore?2:-22))*hock+kneeZ*joint
@@ -1341,17 +1352,21 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     const attention = clamp(abs(interest) + abs(lookUp) * 2);
     const voice = still ? 0 : clamp(vocal);
     const greeting = still ? 0 : clamp(affection);
-    const beat = (t + (ginger ? .46 : 2.8) + .23 * sin(t * .67)) % 5.8;
+    // Time the first sniff and cheek press from this arrival rather
+    // than resuming a periodic gesture at an arbitrary point.
+    if(greeting<.025||still)greetedAt=undefined;
+    else greetedAt??=t;
+    const elapsed=greetedAt===undefined?0:t-greetedAt;
+    const beat=greetedAt===undefined ? (t+(ginger?.46:2.8)+.23*sin(t*.67))%5.8
+      : (elapsed+.08*sin(elapsed*1.17))%(ginger?6.4:7.15);
     const settle = greeting * (1 - .70 * walking);
     // Watch the route while moving. Look up in short glances, then
     // transfer attention to the visitor's hands, lower legs or the path.
     const glancePhase=(t+(ginger?1.79:3.23)+.28*sin(t*.93))%4.43;
     const glance=ramp(1-abs(glancePhase-1.12)/(.73+.26*settle));
     const alert=max(glance,voice,.48*ramp(1-abs(beat-.84)/.72));
-    if(greeting<.025||still)greetedAt=undefined;
-    else greetedAt??=t;
-    const arrival=greetedAt===undefined ? 0 : ramp(1-abs(t-greetedAt-.63)/.62);
-    const focusUp=lookUp*max(.62*arrival,(.18+.65*alert)*(1-.52*walking));
+    const arrival=greetedAt===undefined?0:ramp(1-abs(elapsed-.91)/.78);
+    const focusUp=lookUp*max(.91*arrival,(.18+.65*alert)*(1-.52*walking));
     const sniffDown=settle*ramp(1-abs(beat-4.31)/1.07);
     const inspect=(1-settle)*ramp(1-abs(glancePhase-3.19)/.93);
     const dip=.1*walking+.061*trot+(.175-.089*walking)*inspect+.46*sniffDown;
@@ -1359,16 +1374,20 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     const reach=walking*10-22*focusUp+7*inspect+5*sniffDown+8*trot;
     // Close the eyes as the cheek presses toward the visitor. Roll the
     // shoulder after the head, then release and re-establish eye contact.
-    const rub = settle * ramp(1 - abs(beat - 2.26) / 1.24);
+    const rub = settle * ramp(1 - abs(beat - 2.26) / 1.12);
     const shoulder = settle * ramp(1 - abs(beat - 2.61) / 1.32);
     const side = Math.tanh(interest * 3.6 + .56 * sin(.74 * t));
-    const lean = side * shoulder * 21;
+    const lean=side*shoulder*22;
+    // The cheek leads. Let the breast follow, while the rear legs
+    // stay under the haunches and the back rounds into the greeting.
+    const arch=settle*ramp(1-abs(beat-2.74)/1.45);
     spine[0]=gait.front*.86;
     spine[1]=gait.back*.80;
     spine[2] = sin(t * 2.8);
     spine[6] = gait.blade;
     spine[7] = gait.pelvis;
-    spine[8] = gait.arc;
+    spine[8] = gait.arc+.38*side*arch;
+    spine[9] = arch;
     jaw[0] = voice;
     vocalMouth.visible = voice > 0.016;
     mouthPosition[0] = voice;
@@ -1377,13 +1396,13 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     const lateral=(breast+rump)*.5;
     const counter=(breast-rump)/264;
     body.position.set(lateral+lean*.55+1.6*(spine[0]+spine[1])-4*gait.bank,bob+210*(1-cos(pitch)),-210*sin(pitch));
-    body.rotation.y=counter;
+    body.rotation.y=counter+.041*side*shoulder;
     body.rotation.x=pitch+.012*(spine[1]-spine[0]);
     body.rotation.z = .016 * sin(t * 1.2) + .011 * spine[0] - lean * .002-.058*gait.bank;
     face.position.set(
-      2.6*walking*sin(step)+side*(rub*23+6*settle)+14*sin(interest)+20*gait.arc-104*counter,
-      310-26*walking-bob*.61-6*gait.transfer+3.2*sin(t*1.83)+31*focusUp+5*settle-13*shoulder-33*sniffDown-12*inspect-13*turn-9*trot,
-      214+reach+rub*11-shoulder*7-11*(1-cos(interest)),
+      2.6*walking*sin(step)+side*(rub*29+7*settle)+14*sin(interest)+20*gait.arc-104*counter,
+      310-26*walking-bob*.61-6*gait.transfer+3.2*sin(t*1.83)+37*focusUp+5*settle-21*shoulder-44*sniffDown-12*inspect-13*turn-9*trot,
+      214+reach+rub*17-shoulder*10-11*(1-cos(interest)),
     );
     // Brief paired sniffs while the cat is standing beside a visitor.
     const sniff = (t + (ginger ? 1.7 : 4.1)) % 7.14;
@@ -1393,12 +1412,12 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     whiskerMotion[0]=.42*snuffle+.13*sin(t*3.6)+.31*attention+.52*voice-.94*rub;
     face.rotation.set(
       -.005-.79*pitch+.038*sin(t*1.88)-lift-voice*.035+.15*shoulder+.055*snuffle,
-      interest*(.83+.16*settle-.28*walking)-counter+.29*gait.arc*(1-attention)+.125*sin(t*1.03)*(1-attention*.75)-.42*side*rub,
-      .044*gait.bank+.029 * sin(t * 1.54) - .061 * interest + .064 * ramp(1-abs((t%11)-6.9)/.91) - side * (.39 * rub + .092 * settle),
+      interest*(.83+.16*settle-.28*walking)-counter+.29*gait.arc*(1-attention)+.125*sin(t*1.03)*(1-attention*.75)-.68*side*rub,
+      .044*gait.bank+.029 * sin(t * 1.54) - .061 * interest + .064 * ramp(1-abs((t%11)-6.9)/.91) - side * (.45 * rub + .062 * settle),
       "YXZ",
     );
-    spine[3]=face.position.x-16*gait.arc-12*sin(face.rotation.y);
-    spine[4]=face.position.y-309+13*sin(face.rotation.x);
+    spine[3]=face.position.x-16*spine[8]-12*sin(face.rotation.y);
+    spine[4]=face.position.y-309+6*arch+13*sin(face.rotation.x);
     spine[5]=face.position.z-214+12*(1-cos(face.rotation.y));
     // The visitor draws the gaze before the head has fully turned.
     // Use one focus point for both eyes and let the head accommodate the

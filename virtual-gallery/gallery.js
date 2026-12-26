@@ -4,7 +4,7 @@ import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=light
 import {galleryLighting} from "./gallery-lighting.js?v=studio145";
 import {galleryPassage,passageLength,passageWidth,passageHeight} from "./gallery-passage.js?v=walk120";
 import {drawingRatio} from "./rendering.js?v=estate119";
-import {roomPlanting} from "./interior-planting.js?v=alive137";
+import {roomPlanting} from "./interior-planting.js?v=sight151";
 import {footsteps} from "./soundscape.js?v=ridge132";
 import {circulation} from "./space-model.js?v=museum98";
 import {furnishing} from "./space-scene.js?v=museum98";
@@ -22,7 +22,7 @@ import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
 import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=studio145";
 import { architecture } from "./architecture.js?v=lens149";
-import { createFloorReflection } from "./lobby-floor-reflection.js?v=atrium147";
+import { createFloorReflection } from "./lobby-floor-reflection.js?v=sight151";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 export function gallery(host, works, onPick, onMove, onRead = () => {}, tools, portalEntry = false, reuseCanvas = false, connection = null) {

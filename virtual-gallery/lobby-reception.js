@@ -1,4 +1,4 @@
-import {seatCushion} from "./seat-cushion.js?v=lantern143";
+import {seatCushion,seatPiping} from "./seat-cushion.js?v=sight151";
 import {buildStereo,stereoFootprint} from "./lobby-stereo.js?v=stereo114";
 
 // All sizes are metres. The same footprints are used to build the furniture,
@@ -14,14 +14,19 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
     const m=new T.MeshStandardMaterial(settings);materials.push(m);return m;
   }
   const walnutMap=texture("mount/walnut-color.webp"),ashMap=texture("mount/ash-color.webp");
-  const walnut=finish({color:0x6b503d,map:walnutMap,roughness:.52});
+  const scan=part=>texture("mount/veneer/walnut_veneer_"+part+".webp",part==="Diffuse");
+  const sawn={map:scan("Diffuse"),normalMap:scan("nor_gl"),roughnessMap:scan("Rough"),
+    normalScale:new T.Vector2(.52,.52),roughness:.93};
+  sawn.map.anisotropy=sawn.normalMap.anisotropy=sawn.roughnessMap.anisotropy=4;
+  const walnut=finish({...sawn,color:0xbdbac0});
   const ash=finish({color:0xa48b6b,map:ashMap,roughness:.55});
   const footStone=finish({color:0x928879,map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.12,.12),roughness:.66});
   const deep=finish({color:0x373a34,roughness:.61});
   const brass=finish({color:0x998569,metalness:.36,roughness:.39});
   const diffuser=finish({color:0xe2cd9e,emissive:0xf1cf91,emissiveIntensity:.70,roughness:.58});
   const weave=texture("mount/linen-color.webp"),weaveRelief=texture("mount/linen-normal.webp",false);
-  const upholstery={map:weave,normalMap:weaveRelief,normalScale:new T.Vector2(.55,.55),roughness:.89};
+  weave.anisotropy=weaveRelief.anisotropy=4;
+  const upholstery={map:weave,normalMap:weaveRelief,normalScale:new T.Vector2(.34,.34),roughness:.89};
   const pad=finish({...upholstery,color:0x686d60});
   function group(name,shape){
     const item=new T.Group();item.name=name;item.position.set(shape.x,0,shape.z);item.rotation.y=shape.yaw;root.add(item);return item;
@@ -38,7 +43,12 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
       const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
       const along=Math.abs(norm.getX(i))>.77 ? z : x;
       const across=Math.abs(norm.getY(i))>.62?z:y;
-      if(m.map===weave)uv.setXY(i,along/.56,across/.56);
+      if(m.map===sawn.map){
+        // The long grain follows the seat rail, including the rounded
+        // upper lip. Keep a different cut of the board on the return.
+        const side=Math.abs(norm.getX(i))>.77;
+        uv.setXY(i,(side?z:y-z)/.89+.271,(side?y:x)/1.23+.071);
+      }else if(m.map===weave)uv.setXY(i,along/.56,across/.56);
       else if(m.map===stoneMap)uv.setXY(i,along/.83,across/.83);
       else uv.setXY(i,(along+.42)/1.84,across/.42);
     }
@@ -111,6 +121,7 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
   function cushion(parent,material,x,y,z,width,height,depth,back=false){
     const g=seatCushion(T,x,z,width,height,depth,back),c=height*.5;
     const pad=add(parent,g,material,x,y,z);
+    add(pad,seatPiping(T,g),material,0,0,0);
     if(back){
       pad.rotation.x=Math.PI/2-.115;
       for(const knot of [-.247,.247]){
@@ -126,23 +137,52 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
   }
   batchJoinery(seat);
   const flutes=group("atrium-walnut-screen",{x:-3.3,z:-4.527,yaw:0});
-  const honey=finish({color:0x745b48,map:walnutMap,roughness:.52});
+  const honey=finish({...sawn,color:0xc2bfc7});
+  const heart=finish({...sawn,color:0xaaa5a4});
   const screen=finish({color:0x321f18,roughness:.84});
   block(flutes,screen,0,1.51,0,4.78,2.99,.028);
   const count=55,pitch=4.73/count;
-  for(let i=0;i<count;i++){
-    const x=(i-(count-1)/2)*pitch;
-    const fin=block(flutes,Math.sin(i*23.1)>.77?walnut:honey,x,1.495,.055,pitch*.68,2.86,.088);
-    const uv=fin.geometry.attributes.uv;
-    for(let j=0;j<uv.count;j++)uv.setXY(j,uv.getY(j)*.186+i*.156,uv.getX(j)*3.7);
+  // Mill the vertical edges to a 2.4 mm radius. Unroll each stick in
+  // metres so the same streaks turn the corner with the wood. Keep caps
+  // flat, with independent normals, under the cove and at the skirting.
+  function upright(i){
+    const w=pitch*.34,d=.044,r=.0024,h=1.43;
+    const pos=[],norm=[],uv=[],idx=[];
+    let length=0;
+    const phase=(i*.1673)%1,origin=(i*.3827)%1;
+    for(let j=0;j<=16;j++){
+      const corner=Math.floor((j%16)/4),theta=(corner+j%4/3)*Math.PI*.5;
+      const nx=Math.cos(theta),nz=Math.sin(theta);
+      const x=(corner===0||corner===3?w-r:r-w)+nx*r;
+      const z=(corner<2?d-r:r-d)+nz*r;
+      if(j)length+=Math.hypot(x-pos[pos.length-3],z-pos[pos.length-1]);
+      for(const y of [-h,h]){
+        pos.push(x,y,z);norm.push(nx,0,nz);uv.push(phase+length/.835,origin+y/1.38);
+      }
+      if(j<16){const k=2*j;idx.push(k,k+1,k+2,k+1,k+3,k+2);}
+    }
+    for(const sign of [-1,1]){
+      const start=pos.length/3;
+      for(let j=0;j<16;j++){
+        const x=pos[j*6],z=pos[j*6+2];
+        pos.push(x,sign*h,z);norm.push(0,sign,0);uv.push(x/.83,z/.83);
+        if(j>1)idx.push(start,start+j-(sign<0?1:0),start+j-(sign>0?1:0));
+      }
+    }
+    const g=new T.BufferGeometry();
+    g.setAttribute("position",new T.Float32BufferAttribute(pos,3));
+    g.setAttribute("normal",new T.Float32BufferAttribute(norm,3));
+    g.setAttribute("uv",new T.Float32BufferAttribute(uv,2));g.setIndex(idx);
+    add(flutes,g,Math.sin(i*23.1)>.77?heart:honey,(i-(count-1)/2)*pitch,1.495,.055);
   }
+  for(let i=0;i<count;i++)upright(i);
   block(flutes,brass,0,2.978,.116,4.77,.062,.28);
   block(flutes,diffuser,0,2.943,.142,4.69,.015,.025);
   block(flutes,deep,0,.065,.069,4.77,.13,.127);
   batchJoinery(flutes);
   const coveFill={value:0};
   // The wall washer falls away down the depth of each timber return.
-  for(const m of [honey,walnut]){
+  for(const m of [honey,heart]){
     m.onBeforeCompile=shader=>{
       shell.install(shader,shell.flutes);
       shader.uniforms.receptionNight=coveFill;
@@ -153,8 +193,16 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
         #include <lights_fragment_end>
         vec3 localNormal=inverseTransformDirection(normal,viewMatrix);
         float hemi=clamp(.42+.52*localNormal.z+.23*localNormal.x,0.,1.);
-        float wash=exp(-abs(2.96-flutedPoint.y)*1.64);
-        float reveal=smoothstep(-4.511,-4.429,flutedPoint.z);
+        float drop=max(.008,2.936-flutedPoint.y);
+        float wash=exp(-drop*1.64);
+        float along=min(flutedPoint.x+5.645,-.955-flutedPoint.x);
+        // Integrate visibility of the finite light strip at each end.
+        wash*=.5+.5*along*inversesqrt(along*along+.0036+drop*drop*.42);
+        float well=smoothstep(-4.511,-4.429,flutedPoint.z);
+        float lip=pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),4.);
+        vec3 oil=vec3(1.,.84,.63)*(.057+.34*wash)*well;
+        reflectedLight.indirectSpecular+=oil*lip*(.3+.7*max(0.,localNormal.z));
+        float reveal=well*(.62+.38*max(0.,localNormal.z));
         float seatShade=1.-.64*(1.-smoothstep(.59,.95,flutedPoint.y))*(1.-smoothstep(1.5,1.86,abs(flutedPoint.x+3.23)));
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.78,.57)*hemi*(.33+wash*4.15);
         if(flutedPoint.z> -4.39 && flutedPoint.x<0.){
@@ -167,6 +215,8 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
           reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.88,.95,1.)*(room.g*3.6+room.b)*(.9-.8*receptionNight);
           reflectedLight.indirectDiffuse*=fade;
           reflectedLight.directDiffuse*=fade;
+          reflectedLight.directSpecular*=fade;
+          reflectedLight.indirectSpecular*=fade;
         }
       `);
     };
@@ -270,6 +320,14 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
       shader.uniforms.seatRay=period.uniforms.gardenRay;
       shader.vertexShader="varying vec3 seatPoint;\n"+shader.vertexShader.replace("#include <begin_vertex>",
         "#include <begin_vertex>\nseatPoint=(modelMatrix*vec4(position,1.)).xyz;");
+      if(finish===linen||finish===pad){
+        // Blend the regular warp with a second, more loosely spaced
+        // weft. Both use mipmapped samples, even at grazing angles.
+        shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`
+          vec3 warp=texture2D(map,vMapUv).rgb;
+          vec3 slub=texture2D(map,mat2(1.381,.073,-.11,.741)*vMapUv).rgb;
+          diffuseColor.rgb*=mix(warp,slub,.38);`);
+      }
       shader.fragmentShader="uniform float receptionFill; uniform vec3 seatRay; varying vec3 seatPoint;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",
         `#include <lights_fragment_end>
          vec3 facing=inverseTransformDirection(normal,viewMatrix);

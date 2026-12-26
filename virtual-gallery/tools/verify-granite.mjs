@@ -53,9 +53,42 @@ try{
       return {maps,lights,mirrors:window.mirrors,gl:r.getContext().getError()};
     };
   },base);
-  await page.goto(base+"?entry=lobby&v=atrium147",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=lobby&v=sight151",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.mirrors&&window.atrium&&["map","normalMap","roughnessMap"]
     .every(k=>window.atrium.m[k]?.image?.width));
+  await page.waitForFunction(()=>{
+    const fins=window.atrium.s.getObjectByName("atrium-walnut-screen");
+    return fins?.children.some(o=>["map","normalMap","roughnessMap"]
+      .every(k=>o.material[k]?.image?.width));
+  });
+  const joinery=await page.evaluate(async base=>{
+    const T=await import(new URL("vendor/three.module.js",base));
+    const {seatCushion,seatPiping}=await import(new URL("seat-cushion.js?v=sight151",base));
+    const group=window.atrium.s.getObjectByName("atrium-walnut-screen");
+    const fins=group.children.filter(o=>o.material.roughnessMap);
+    let upright=0;
+    for(const o of fins){
+      const {position:p,uv}=o.geometry.attributes;
+      for(let i=1;i<p.count;i++){
+        if(p.getY(i)-p.getY(i-1)>2.8&&p.getX(i)===p.getX(i-1)&&p.getZ(i)===p.getZ(i-1)
+          &&uv.getX(i)===uv.getX(i-1)&&uv.getY(i)>uv.getY(i-1))upright++;
+      }
+    }
+    const cords=[];
+    for(const dims of [[1.077,.088,.594,false],[1.065,.114,.31,true],[.796,.054,.519,false]]){
+      const pad=seatCushion(T,0,0,...dims),trim=seatPiping(T,pad);
+      const {position:p,normal:n}=trim.attributes;
+      let gap=0;
+      for(let i=0;i<6;i++)for(const k of ["getX","getY","getZ"])
+        gap=Math.max(gap,Math.abs(p[k](i)-p[k](p.count-6+i)));
+      cords.push({vertices:p.count,gap,valid:p.array.every(Number.isFinite)&&n.array.every(Number.isFinite)});
+      pad.dispose();trim.dispose();
+    }
+    return {upright,cords};
+  },base);
+  assert(joinery.upright>=55*16);
+  assert(joinery.cords.every(c=>c.vertices>250&&c.valid&&c.gap<1e-6));
+  console.log(engine,JSON.stringify(joinery));
   const state=await page.evaluate(()=>window.polish());
   console.log(engine,JSON.stringify(state));
   assert.equal(state.gl,0);

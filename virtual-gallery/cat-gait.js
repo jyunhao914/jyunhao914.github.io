@@ -95,6 +95,14 @@ export function catGait(root){
     f.fromX=f.x;f.fromY=f.y;f.fromZ=f.z;f.fromYaw=f.heading;
     f.planted=false;f.swing=0;f.height=height;f.settle=settle;
   }
+  // The planted foot is the obstacle, not just its final footprint.
+  // Route the other paw around it in the frame of the moving shoulders.
+  // Leave room for the heel as the toes start to pass one another.
+  function sidestep(dx,dz,c,s,side){
+    const along=abs(dx*s+dz*c),across=side*(dx*c-dz*s);
+    const width=.054*(1-ease((along-.035)/.104));
+    return side*max(0,width-across)*(1-ease((along-.099)/.078));
+  }
   function step(now,still,floor){
     const p=root.position,yaw=root.rotation.y;
     const elapsed=last?now-last.time:0;
@@ -149,7 +157,7 @@ export function catGait(root){
           const crossing=previous<duty && q>=duty;
           const trailing=(restX-f.x)*(dx+turn*(restZ-z))+(restZ-f.z)*(dz-turn*(restX-x))>0;
           const sideways=abs((restX-f.x)*c-(restZ-f.z)*s);
-          const overreach=(trailing && (error>.135-.013*gait.trot || sideways>.076))||abs(angle(a-f.heading))>.54;
+          const overreach=(trailing && (error>.135-.013*gait.trot || sideways>.076))||abs(angle(a-f.heading))>.47;
           // After accelerating from rest or pivoting, wait for the opposite
           // leg to land. A missed beat must not lift both shoulders at once.
           if(path>1e-6 && ((crossing && trailing) || overreach || (f.due && trailing))){
@@ -170,21 +178,18 @@ export function catGait(root){
         // contact the lead decays at walking speed, braking before landing.
         const lead=u*(1-u)*min(speed*.32,(1-duty)*stride);
         const reach=f.settle?0:(min(.138,.5*duty*stride)*(1-.45*pivot)+lead*(1-pivot))*ease(speed/.19);
-        const az=angle(a+max(-.31,min(.31,headingVelocity*reach*.65))-f.fromYaw);
-        const padX=hx+lateral*reach,padZ=hz+ahead*reach;
+        // In a pivot the chest keeps turning while the next paw moves.
+        // Plant slightly into that turn, including at zero forward speed.
+        const anticipate=dt>0 ? .083*pivot*turn/dt : 0;
+        const az=angle(a+max(-.32,min(.32,headingVelocity*reach*.65+anticipate))-f.fromYaw);
+        // A corner consumes some of the stride in yaw. Project the lead
+        // along the new direction without sweeping across the stance leg.
+        const padX=hx+max(-.022,min(.022,lateral*reach)),padZ=hz+ahead*reach;
         const targetYaw=f.fromYaw+az;
         const cc=cos(targetYaw),ss=sin(targetYaw);
         let goalX=x+padX*cc+padZ*ss,goalZ=z-padX*ss+padZ*cc;
-        // The inner pad stays put during a pivot. Keep the landing
-        // ellipse on its own side of that pad; redirect the free paw
-        // before probing the kerb, never displace the one bearing weight.
-        const rx=goalX-other.x,rz=goalZ-other.z;
-        const along=rx*ss+rz*cc,across=f.side*(rx*cc-rz*ss);
-        if(abs(along)<.055){
-          const width=.051*Math.sqrt(1-(along/.055)**2);
-          const offset=f.side*max(0,width-across);
-          goalX+=offset*cc;goalZ-=offset*ss;
-        }
+        const margin=sidestep(goalX-other.x,goalZ-other.z,c,s,f.side);
+        goalX+=margin*c;goalZ-=margin*s;
         purchase(f,goalX,goalZ,targetYaw,floor);
         const targetX=f.goalX,targetZ=f.goalZ;
         if(u===1){
@@ -192,6 +197,9 @@ export function catGait(root){
         }else{
           f.x=f.fromX+(targetX-f.fromX)*smooth;
           f.z=f.fromZ+(targetZ-f.fromZ)*smooth;
+          const avoid=sidestep(f.x-other.x,f.z-other.z,c,s,f.side);
+          f.x+=avoid*c;
+          f.z-=avoid*s;
           f.heading=f.fromYaw+az*smooth;
           f.lift=f.height*lift;
           const landing=sole(targetX,targetZ,targetYaw,floor);

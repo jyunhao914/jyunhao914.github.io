@@ -1,7 +1,7 @@
 import {ridgeWetland} from "./ridge-wetland.js?v=field141";
 import {dinoRelief} from "./dino-relief.js?v=studio145";
 import {ridgeHerds} from "./ridge-herds.js?v=fold150";
-import {makePteranodon} from "./pteranodon.js?v=alive137";
+import {makePteranodon,wingLight,roost,soar} from "./pteranodon.js?v=sight151";
 import {ridge} from "./ridge-habitat.js?v=light138";
 
 // The animals occupy the far clearing, in the same coordinate space as
@@ -35,7 +35,7 @@ export function ridgeLife(T,garden,materials,daylight,lightField,surface,texture
   // sightline without either wing sweeping through the other animal.
   const flights=[
     {a:24,b:13,cx:-2,cz:2,height:16.2,phase:-.63,speed:.32,scale:1},
-    {a:20,b:9,cx:2,cz:-29,height:18.6,phase:2.28,speed:.36,scale:.92}
+    {a:20,b:9,cx:1,cz:-27.3,height:18.6,perch:6.06,phase:2.28,speed:.36,scale:.92}
   ];
   for(const flight of flights){
     const {root,pose}=makePteranodon(T,materials);
@@ -44,27 +44,13 @@ export function ridgeLife(T,garden,materials,daylight,lightField,surface,texture
     habitat.add(root);
     flight.root=root;flight.pose=pose;
   }
-  // Open turns at the ends of the ellipse and ride the updraft on the
-  // long pass. Derive yaw, pitch and roll from the same flight path.
-  function soar(f,t,reaction){
-    const {a,b,cx,cz,height,speed,phase,pose,root}=f;
-    const u=t*speed+phase, theta=u-.088*sin(2*u);
-    const w=speed*(1-.176*cos(2*u)),s=sin(theta),c=cos(theta);
-    const vx=a*c*w,vz=-b*s*w;
-    const y=height+.81*sin(2*theta+.3)+.53*sin(.77*t+phase);
-    const vy=1.62*w*cos(2*theta+.3)+.4081*cos(.77*t+phase);
-    const airspeed=hypot(vx,vz);
-    const bank=-atan2(a*b*w*w*w,9.81*airspeed);
-    root.position.set(cx+a*s,y,cz+b*c);
-    root.rotation.set(bank+.08*sin(t*1.1+phase),-atan2(vz,vx),atan2(vy,airspeed),"YZX");
-    root.position.y+=.96*reaction;
-    pose(t+phase*2,Math.max(reaction,.87*T.MathUtils.smoothstep(sin(1.48*u+phase),.15,.9)));
-  }
+  roost(T,habitat,materials,flights[1]);
   lightField?.castMoving(habitat,true);
   const skins=new Map(),surfaces=new Map();
   habitat.traverse(o=>{
     if(!o.isMesh)return;
     o.userData.decorative=true;
+    if(o.name==="basalt-roost"){lightField?.receive(o.material);return;}
     if(o.material.isMeshStandardMaterial){
       skins.set(o.material,o.name.split("-")[0]);
       surfaces.set(o.geometry,o.name);
@@ -75,6 +61,7 @@ export function ridgeLife(T,garden,materials,daylight,lightField,surface,texture
     material.onBeforeCompile=shader=>{
       lightSkin(shader);
       detail.apply(shader,species,material.name==="patagium");
+      if(material.name==="patagium")wingLight(shader);
     };
     lightField?.receive(material);
   }

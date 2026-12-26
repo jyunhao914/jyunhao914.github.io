@@ -1,6 +1,6 @@
 import {animalFinish} from "./fauna-finish.js?v=grain139";
 import {wildlifeLevel} from "./soundscape.js?v=ridge132";
-import {makeCat} from "./garden-cat.js?v=fold150";
+import {makeCat} from "./garden-cat.js?v=sight151";
 import {makeOwl} from "./garden-owl.js?v=atrium147";
 
 // Walk each side of a path and round the ends, using the distance along
@@ -118,7 +118,9 @@ function companion(T,root,route,origin,canWalk,heightAt){
       // Walk at the visitor's flank. At rest approach the nearest shin
       // instead of circling whenever the visitor rotates the camera.
       const stride=smoothstep(walking,.06,.74);
-      const radius=.50+.23*stride;
+      // When a visitor comes to rest, the muzzle can approach their
+      // shin. Leave a wider lane next to a moving visitor.
+      const radius=.316+.414*stride;
       const away=range>.12 ? facing+Math.PI : yaw+Math.PI;
       const dx=radius*sin(away),dz=radius*cos(away);
       goal.set(visitor.x+dx+stride*(side*.56*cos(yaw)+.36*sin(yaw)-dx),0,
@@ -138,11 +140,13 @@ function companion(T,root,route,origin,canWalk,heightAt){
         if(guide.length && clear(p,guide[0]))goal.copy(guide[0]);
         else goal.copy(p);
       }
-      const cuddle=walking<.25 && range<.77 && range>.31;
+      const cuddle=walking<.25 && range<.77 && range>.26;
       state.mode=cuddle?"cuddle":"follow";
-      if((cuddle && range<.56) || (gap(p,goal)<.05 && range<.85)){
+      if((cuddle && range<.37) || (gap(p,goal)<.05 && range<.85)){
         speed=0;blocked=0;
-        steer(facing+side*(.51+.12*sin(2.1*t)),dt);
+        // Settle once on this side. Moving the entire skeleton to
+        // simulate affection repeatedly triggered empty corrective steps.
+        steer(facing+side*.42,dt);
         return 0;
       }
     }

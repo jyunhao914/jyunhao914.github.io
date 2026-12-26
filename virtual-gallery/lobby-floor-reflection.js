@@ -95,6 +95,28 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
         #include <opaque_fragment>`);
   };
   material.needsUpdate=true;
+  // Far outside the entrance the actual floor subtends only a narrow
+  // strip of the reflection buffer. Bound it in clip space, including
+  // the rough stone's distortion, blur taps and coarsest mip footprint.
+  const aperture=new T.Matrix4(),corner=new T.Vector4();
+  function reflectedArea(w,h,height){
+    mirror.userData.floorAperture=null;
+    let x0=1,x1=-1,y0=1,y1=-1;
+    for(const x of [bounds.min.x,bounds.max.x])for(const z of [bounds.min.z,bounds.max.z]){
+      corner.set(x,height,z,1).applyMatrix4(mirror.matrixWorldInverse).applyMatrix4(mirror.projectionMatrix);
+      // A plane crossing the eye can wrap around the viewport.
+      if(corner.w<=.1)return;
+      const u=corner.x/corner.w,v=corner.y/corner.w;
+      x0=Math.min(x0,u);x1=Math.max(x1,u);y0=Math.min(y0,v);y1=Math.max(y1,v);
+    }
+    const dx=.03+128/w,dy=.03+128/h;
+    x0=Math.max(-1,x0-dx);x1=Math.min(1,x1+dx);
+    y0=Math.max(-1,y0-dy);y1=Math.min(1,y1+dy);
+    if(x1<=x0||y1<=y0||(x1-x0)*(y1-y0)>3.8)return;
+    mirror.userData.floorAperture=aperture.set(
+      2/(x1-x0),0,0,-(x1+x0)/(x1-x0),
+      0,2/(y1-y0),0,-(y1+y0)/(y1-y0), 0,0,1,0, 0,0,0,1);
+  }
   let last=-Infinity,pending=0,forceNext=false,disposed=false;
   function render(camera,inside,now,height=0){
     if(disposed)return false;
@@ -127,6 +149,7 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
     q.set((Math.sign(clip.x)+m[8])/m[0],(Math.sign(clip.y)+m[9])/m[5],-1,(1+m[10])/m[14]);
     clip.multiplyScalar(2/clip.dot(q));m[2]=clip.x;m[6]=clip.y;m[10]=clip.z+1-.001;m[14]=clip.w;
     mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
+    if(granite)reflectedArea(w,h,height);
     focal.value=.5*h*Math.abs(m[5]);
     // Other landings may share the polished material. Hide all its users
     // while the bound colour and depth attachments are being written.

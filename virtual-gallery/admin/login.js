@@ -20,21 +20,21 @@ async function show(value,provider) {
     const link=document.createElement("link");
     link.id="studio-preload";
     link.rel="modulepreload";
-    link.href="./studio.js?v=fold150";
+    link.href="./studio.js?v=sight151";
     document.head.append(link);
   }
   if(access.owner){
-    const {login}=await import("./storage.js?v=lantern143");
+    const {login}=await import("./storage.js?v=sight151");
     await login(value,provider);
   }
   $("key").value = "";
   opening=true;
   progress("正在讀取作品清單…");
-  studio=await import("./studio.js?v=fold150");
+  studio=await import("./studio.js?v=sight151");
   $("login").hidden = true;
   if(access.owner){
     $("team").hidden=false;
-    $("team").onclick=async()=>{const {openTeam}=await import("./team.js?v=lantern143");openTeam(studio.saveBeforeLogout);};
+    $("team").onclick=async()=>{const {openTeam}=await import("./team.js?v=sight151");openTeam(studio.saveBeforeLogout);};
   }
   $("logout").hidden = false;
   $("status").textContent = deviceSaveFailed ? "已登入，瀏覽器未允許記住裝置。" : "草稿已儲存";

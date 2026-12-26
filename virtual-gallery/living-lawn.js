@@ -359,6 +359,7 @@ function nearTurf(T,daylight,lightField,phone,materials){
     s.vertexShader=`
       attribute vec4 clump,straw,blade;
       attribute float tone;
+      varying vec4 ribbon;
       uniform vec4 parkWind,gardenWeather;
       uniform vec3 gardenRay,gardenSun,gardenLeaf,gardenWindow;
       uniform float gardenSunPower,gardenNight,gardenAmbient;
@@ -375,6 +376,10 @@ function nearTurf(T,daylight,lightField,phone,materials){
       transformed.y+=position.y*clump.w*fade;
       transformed.xz+=(rot*position.xz+parkWind.xy*parkWind.z*(.055+.12*gust)*t*t)*clump.w*fade;
       float age=clamp(.57*straw.w+.40*tone+.09*straw.z,.0,1.);
+      // A young blade stands upright. Stiffer, older leaves fold
+      // outwards and the free tip curls below the line of the sheath.
+      transformed.xz+=dir*clump.w*fade*(age-.21)*.23*t*t;
+      transformed.y-=clump.w*fade*.17*smoothstep(.48,.95,age)*t*t*t;
       vec3 green=mix(vec3(.028,.073,.026),vec3(.155,.193,.044),age);
       green=mix(green,vec3(.34,.231,.095),smoothstep(.77,.99,age));
       green*=mix(vec3(1.),gardenLeaf/max(.02,dot(gardenLeaf,vec3(.21,.72,.07))),.22);
@@ -382,22 +387,37 @@ function nearTurf(T,daylight,lightField,phone,materials){
       float back=pow(max(0.,dot(eye,-gardenRay)),3.);
       float light=max(0.,dot(gardenRay,normalize(vec3(dir.x,.2+.8*t,dir.y))));
       float rim=.45+.55*dot(dir,gardenRay.xz);
-      float overlap=mix(.64,1.24,t)*(.80+.31*tone);
+      float overlap=mix(.48,1.20,t)*(.80+.31*tone);
+      ribbon=vec4(blade.y,t,age,clamp(.16+.38*light+back*rim,.0,1.));
       vec3 sun=gardenSun*gardenSunPower*(.66+.73*light+back*rim*t*1.3);
       vec3 sky=gardenWindow*gardenAmbient*vec3(.75,.81,.84);
       vColor.rgb=mix(green,vec3(.62,.65,.62),gardenWeather.z*.74)*
         (sky+sun+vec3(.074,.105,.146)*gardenNight)*overlap*(1.+.08*blade.y);
     `);
+    // Fold across the midrib. Fade the fine highlights as the strip
+    // becomes narrower than a pixel to avoid sparkling in motion.
+    s.fragmentShader="varying vec4 ribbon;\n"+s.fragmentShader.replace("#include <color_fragment>",`
+      #include <color_fragment>
+      float detail=1.-smoothstep(.21,1.34,fwidth(ribbon.x));
+      float crease=1.-smoothstep(.025,.22,abs(ribbon.x));
+      float edge=smoothstep(.72,.98,abs(ribbon.x));
+      float dry=smoothstep(.64,.88,ribbon.z)*smoothstep(.68,1.,ribbon.y);
+      diffuseColor.rgb*=mix(vec3(1.),vec3(1.51,1.19,.92),dry);
+      diffuseColor.rgb*=1.+detail*(.12*smoothstep(-.12,.13,ribbon.x)-.08+
+        (.34*crease+.52*edge)*ribbon.w);
+    `);
   };
   // Sample the same dynamic park shadow as the tree sprays, per vertex.
   lightField?.receive(mat,true);
   materials.push(mat);
-  return (source)=>{
+  return capacity=>{
     const g=new T.InstancedBufferGeometry();
     for(const [k,v] of Object.entries(template.attributes))g.setAttribute(k,v);
     g.setIndex(template.index);
-    for(const name of ["clump","straw"])g.setAttribute(name,source.attributes[name]);
-    g.boundingSphere=source.boundingSphere;
+    for(const name of ["clump","straw"])
+      g.setAttribute(name,new T.InstancedBufferAttribute(new Float32Array(4*capacity),4).setUsage(T.DynamicDrawUsage));
+    g.boundingSphere=new T.Sphere();
+    g.instanceCount=0;
     const blades=new T.Mesh(g,mat);
     blades.name="grass-blades";
     blades.userData.decorative=true;
@@ -416,6 +436,10 @@ export function meadow(T,root,{materials,textures,daylight,parkShadows,canopy,pa
   // Grass plots are instantiated lazily when the eye is near the lawn.
   lightField?.receive(m);
 
+  // Culms have 48 triangles per seed on desktop. Bin their seeds once
+  // when planting so the renderer can skip the ones outside the camera
+  // or completely contracted by the shader. The soft base is unchanged.
+  const divisions=phone?2:3,span=rows/divisions;
   const createBlades=nearTurf(T,daylight,lightField,phone,materials);
   const stoneGap=slabClearance(slabs),sample=lawnSurface(turf),plots=[],group=new T.Group();
   const sward=growthMap(T);
@@ -434,13 +458,16 @@ export function meadow(T,root,{materials,textures,daylight,parkShadows,canopy,pa
     const obj=new T.Mesh(g,m);
     obj.userData.decorative=true;
     obj.raycast=()=>{};
-    const {blades,reach}=createBlades(g);
-    obj.add(blades);obj.userData.reach=reach;
+    for(let k=0;k<divisions*divisions;k++){
+      const {blades,reach}=createBlades(span*span);
+      obj.add(blades);obj.userData.reach=reach;
+    }
     group.add(obj);return obj;
   }
   function sow(obj,i,j){
     const {geometry:g}=obj,{clump,straw}=g.attributes;
     const minX=i*size,minZ=j*size;
+    for(const {geometry:patch} of obj.children)patch.instanceCount=0;
     const blocks=barriers.filter(b=>Math.abs(b.x-minX-size*.5)<(b.width+size)*.5+.1 &&
       Math.abs(b.z-minZ-size*.5)<(b.depth+size)*.5+.1);
     let count=0,seed=(Math.imul(i,19349663)^Math.imul(j,73856093)^23571)>>>0;
@@ -471,11 +498,24 @@ export function meadow(T,root,{materials,textures,daylight,parkShadows,canopy,pa
       clump.setXYZW(count,x,h,z,length);
       straw.setXYZW(count,rand()*Math.PI*2,Math.floor(rand()*4)*4+(rand()<.3?0:type),
         (rand()-.5)*1.62,rand()*.56+clumps*.37);
+      const patch=obj.children[Math.floor(a/span)*divisions+Math.floor(b/span)].geometry;
+      const k=patch.instanceCount++;
+      patch.attributes.clump.copyAt(k,clump,count);
+      patch.attributes.straw.copyAt(k,straw,count);
       count++;
     }
     clump.needsUpdate=straw.needsUpdate=true;
     g.boundingSphere.center.set(minX+size*.5,0,minZ+size*.5);
-    g.instanceCount=count;obj.children[0].geometry.instanceCount=count;obj.visible=count>0;
+    g.instanceCount=count;obj.visible=count>0;
+    for(const patch of obj.children){
+      const geo=patch.geometry;
+      geo.attributes.clump.needsUpdate=geo.attributes.straw.needsUpdate=true;
+      if(!geo.instanceCount)continue;
+      const box=new T.Box3(),v=new T.Vector3();
+      for(let k=0;k<geo.instanceCount;k++)box.expandByPoint(v.fromBufferAttribute(geo.attributes.clump,k));
+      box.getBoundingSphere(geo.boundingSphere);
+      geo.boundingSphere.radius+=.48;
+    }
   }
   let px,pz;
   return camera=>{
@@ -491,9 +531,11 @@ export function meadow(T,root,{materials,textures,daylight,parkShadows,canopy,pa
       if(replant && (o.userData.i!==i || o.userData.j!==j)){
         o.userData.i=i;o.userData.j=j;sow(o,i,j);
       }
-      const dx=Math.max(0,Math.abs(x-(i+.5)*size)-size*.5);
-      const dz=Math.max(0,Math.abs(z-(j+.5)*size)-size*.5);
-      o.children[0].visible=dx*dx+dz*dz+camera.y*camera.y<(o.userData.reach+.3)**2;
+      for(const patch of o.children){
+        const {center,radius}=patch.geometry.boundingSphere;
+        const dx=x-center.x,dy=camera.y-center.y,dz=z-center.z;
+        patch.visible=patch.geometry.instanceCount>0 && dx*dx+dy*dy+dz*dz<(o.userData.reach+radius)**2;
+      }
     }
   };
 }

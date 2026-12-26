@@ -1,3 +1,4 @@
+import {gardenSightlines} from "./garden-sightlines.js?v=sight151";
 import {pathFoundation} from "./path-foundation.js?v=lantern143";
 import {mountMuseumName} from "./pier-lettering.js?v=light142";
 import {gardenOrchard} from "./garden-orchard.js?v=lens149";
@@ -7,8 +8,8 @@ import {gardenInsects} from "./garden-insects.js?v=herds133";
 import {blossomTrees} from "./garden-blossom.js?v=range148";
 import {openPark,lakeRadius} from "./garden-districts.js?v=herds133";
 import {buildWings} from "./garden-wings.js?v=range148";
-import {ridgeLife,ridgeShade} from "./ridge-life.js?v=fold150";
-import {gardenWildlife} from "./garden-wildlife.js?v=fold150";
+import {ridgeLife,ridgeShade} from "./ridge-life.js?v=sight151";
+import {gardenWildlife} from "./garden-wildlife.js?v=sight151";
 import {waterResponse} from "./water-response.js?v=light142";
 import {gardenOcclusion} from "./garden-occlusion.js?v=lantern143";
 import {buildEnvelope} from "./pavilion-envelope.js?v=air148";
@@ -16,7 +17,7 @@ import {gardenCourts} from "./garden-courts.js?v=surface146";
 import {runningWater} from "./water-features.js?v=surface146";
 import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=surface146";
 import {buildGrove} from "./grove.js?v=fold150";
-import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=atrium147";
+import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=sight151";
 import {buildSculptures} from "./sculpture-garden.js?v=surface146";
 import {gardenDoors} from "./entrance-doors.js?v=fold150";
 import {parkTrees,parkBirds} from "./park-life.js?v=fold150";
@@ -697,6 +698,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   const moveMeadow=meadow(T,root,{materials,textures,invalidate,daylight,parkShadows,canopy,
     pathCenter,pathWidth,barriers,turf,lightField,slabs:floors.find(o=>o.material===courts.slabs)?.geometry});
   const prehistoric=ridgeLife(T,root,materials,daylight,lightField,meadowY,textures,invalidate);
+  const releaseSightlines=gardenSightlines(T,renderer,root,grass);
   const insects=gardenInsects(T,root,kit);
   const flock=gardenFlock(T,root,{...kit,lightField});
   // Visitors have a level eye path. Paws also need the real depressions
@@ -784,7 +786,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
     lampLens.emissiveIntensity=.48+2.46*sample.night;
     precipitation.update(sample);
   },dispose(){
-    reflection?.dispose();lightField?.dispose();precipitation.dispose();
+    releaseSightlines?.();reflection?.dispose();lightField?.dispose();precipitation.dispose();
     disposed=true;root.removeFromParent();root.traverse(object=>object.geometry?.dispose());
     for(const m of materials)m.dispose();for(const t of textures)t.dispose();
   }};

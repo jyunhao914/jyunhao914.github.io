@@ -28,8 +28,45 @@ export function seatCushion(T,x,z,width,height,depth,back=false){
     position.setXYZ(i,px,py,pz);
     // Run the weave over the top and down the folded returns.
     const end=Math.abs(normal.getX(i))>.5,side=Math.abs(normal.getZ(i))>.5;
-    uv.setXY(i,(end?pz:px)/.245+seed,(side||end?py:pz)/.245+seed*.47);
+    uv.setXY(i,(end?pz:px)/.152+seed,(side||end?py:pz)/.152+seed*.47);
   }
   g.computeVertexNormals();
+  return g;
+}
+
+// Cut the cord along the actual halfway ring of the boxing, including
+// the bulge in the stuffing. Its inner half beds into the two panels.
+export function seatPiping(T,pad){
+  const {position:p}=pad.attributes,outline=[];
+  for(let i=0;i<p.count;i++)if(Math.abs(p.getY(i))<1e-7){
+    const x=p.getX(i),z=p.getZ(i);
+    outline.push({x,z,angle:Math.atan2(z,x)});
+  }
+  outline.sort((a,b)=>a.angle-b.angle);
+  const points=outline.filter((v,i)=>!i||v.angle!==outline[i-1].angle);
+  const n=points.length,pos=[],uv=[],norm=[],index=[];
+  let distance=0;
+  for(let i=0;i<=n;i++){
+    const prev=points[(i+n-1)%n],next=points[(i+1)%n],v=points[i%n];
+    const dx=next.z-prev.z,dz=prev.x-next.x,len=Math.hypot(dx,dz);
+    if(i)distance+=Math.hypot(v.x-prev.x,v.z-prev.z);
+    // Only the outward part of this 5 mm cord is exposed.
+    for(let j=0;j<=5;j++){
+      const a=(j/5-.5)*Math.PI*1.26;
+      const x=dx/len*Math.cos(a),z=dz/len*Math.cos(a),y=Math.sin(a);
+      pos.push(v.x+.0025*x,.0025*y,v.z+.0025*z);
+      norm.push(x,y,z);
+      uv.push(distance/.152,j*.013);
+      if(i<n&&j<5){
+        const k=i*6+j;
+        index.push(k,k+1,k+6,k+1,k+7,k+6);
+      }
+    }
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute("position",new T.Float32BufferAttribute(pos,3));
+  g.setAttribute("normal",new T.Float32BufferAttribute(norm,3));
+  g.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
+  g.setIndex(index);
   return g;
 }

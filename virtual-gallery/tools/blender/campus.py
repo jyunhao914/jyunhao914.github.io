@@ -437,6 +437,9 @@ def build(folder,title,scene):
         eye=up.to_3x3()@Vector((-3.54,3.58,15.5))
         axis=up.to_3x3()@Vector((-2.24,5.89,5.45))-eye
         camera('南側展窗',Matrix.Translation(eye)@axis.to_track_quat('-Z','Y').to_matrix().to_4x4(),58)
+        eye=up.to_3x3()@Vector((-3.18,1.32,-2.14))
+        axis=up.to_3x3()@Vector((-5,1,-3.48))-eye
+        camera('大廳綠意',Matrix.Translation(eye)@axis.to_track_quat('-Z','Y').to_matrix().to_4x4(),55)
         camera('入口前庭',up@Matrix.Translation((0,1.6,14)),55)
         camera('大廳入口',up@Matrix.Translation((0,1.6,3)),61)
         eye=up.to_3x3()@Vector((2.8,5.24,-35))

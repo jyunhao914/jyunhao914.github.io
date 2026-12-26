@@ -1,4 +1,4 @@
-import {seatCushion} from "./seat-cushion.js?v=lantern143";
+import {seatCushion} from "./seat-cushion.js?v=sight151";
 import {galleryFinish} from "./lantern-finish.js?v=lantern143";
 // The two free-standing walls flank the roof lantern. Both faces accept real
 // catalogue works. Keep the return aisles and the axial stair route clear.
