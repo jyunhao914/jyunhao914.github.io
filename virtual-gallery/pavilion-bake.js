@@ -42,8 +42,8 @@ export function applyPavilionBake(T,scene,invalidate){
   });
   image.decoding="async";
   image.fetchPriority="low";
-  image.src=new URL("./materials/pavilion-ao.webp?v=lantern143",import.meta.url).href;
-  const file=new URL("./materials/pavilion-uv.json?v=lantern143",import.meta.url);
+  image.src=new URL("./materials/pavilion-ao.webp?v=court144",import.meta.url).href;
+  const file=new URL("./materials/pavilion-uv.json?v=court144",import.meta.url);
   Promise.all([fetch(file,{signal:abort.signal}).then(r=>r.ok?r.json():null),image.decode()])
     .then(([atlas])=>{
       if(abort.signal.aborted||!atlas||image.naturalWidth!==2048||image.naturalHeight!==2048)return;

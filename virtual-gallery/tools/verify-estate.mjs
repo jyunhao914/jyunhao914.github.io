@@ -22,7 +22,7 @@ try{
     };
   },base);
   const visit=async q=>{
-    await page.goto(base+"?v=lantern143"+q,{waitUntil:"domcontentloaded"});
+    await page.goto(base+"?v=court144"+q,{waitUntil:"domcontentloaded"});
     await page.waitForFunction(()=>window.lastView&&!document.querySelector(".garden-opening"));
   };
   const click=q=>mobile?page.locator(q).tap():page.locator(q).click();

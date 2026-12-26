@@ -59,6 +59,12 @@ def surface(a,record,has_color):
     bs.inputs['Roughness'].default_value=a.get('rough',.74)
     bs.inputs['Metallic'].default_value=a.get('metal',0)
     bs.inputs['Alpha'].default_value=a.get('alpha',1)
+    if a["name"]=="pavilion-courtyard-glass":
+        bs.inputs['Base Color'].default_value=(.145,.236,.249,1.)
+        bs.inputs['Roughness'].default_value=.024
+        bs.inputs['Coat Roughness'].default_value=.028
+        bs.inputs['Metallic'].default_value=.83
+        bs.inputs['Coat Weight'].default_value=.68
     if 'emission' in a and max(a['emission'])>0:
         bs.inputs['Emission Color'].default_value=[*a['emission'],1]
         bs.inputs['Emission Strength'].default_value=1
@@ -150,6 +156,19 @@ def build(folder,title,scene):
     scene.render.resolution_y=772
     scene.world=bpy.data.worlds.new(title+'・環境')
     scene.world.color=(.63,.77,.93) if scene==initial else (.34,.43,.52)
+    if scene==initial:
+        # Diffuse, view-dependent skylight in the shade of the north eave.
+        # Omit the solar disc: the sun lamp already supplies the direct beam.
+        scene.world.use_nodes=True
+        sky=scene.world.node_tree.nodes.new('ShaderNodeTexSky')
+        sky.sun_disc=False
+        sky.sun_rotation=math.atan2(.55,-.72)
+        sky.sun_elevation=math.atan2(1,math.hypot(.55,.72))
+        sky.altitude=270
+        bg=scene.world.node_tree.nodes.get('Background')
+        sky.location=(bg.location.x-430,bg.location.y)
+        scene.world.node_tree.links.new(sky.outputs[0],bg.inputs['Color'])
+        bg.inputs['Strength'].default_value=.24
     groups={}
     def place(obj,group):
         if group not in groups:
@@ -231,6 +250,9 @@ def build(folder,title,scene):
         eye=up.to_3x3()@Vector((2.8,5.24,-35))
         axis=up.to_3x3()@Vector((-1.18,5.4,-38))-eye
         camera('二樓光廊',Matrix.Translation(eye)@axis.to_track_quat('-Z','Y').to_matrix().to_4x4(),65)
+        eye=up.to_3x3()@Vector((-3,1.56,-52.8))
+        axis=up.to_3x3()@Vector((-1,3,-43))-eye
+        camera('北側庭院',Matrix.Translation(eye)@axis.to_track_quat('-Z','Y').to_matrix().to_4x4(),65)
     elif folder=='calligraphy':
         # Track in Blender's Z-up world, after converting both endpoints.
         eye=up.to_3x3()@Vector((-1.8,1.64,3.8))

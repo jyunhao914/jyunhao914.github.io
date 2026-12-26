@@ -1,6 +1,8 @@
 // Landing points on the paths. The smaller wildlife also has a close
 // camera position independent of the visitor's normal eye height.
 export const gardenStops=[
+  ["courtyard","北側庭院",[-3,1.56,-58.7],[-1,3.4,-49.35]],
+  ["westcourt","西側格柵",[-17.5,1.6,-20.25],[-13.16,2.09,-17.35]],
   ["sports","運動中心",[-17.89,2.06,-4.4],[-27,2.7,-7]],
   ["glasshouse","室內花園",[-26.64,1.57,-36],[-38,1.18,-36]],
   ["flowers","戶外花園",[30,1.68,-24.47],[38,.8,-24.5]],

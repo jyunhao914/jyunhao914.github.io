@@ -142,11 +142,11 @@ const forestAir=`
     float inland=max(abs(point.x)-flank,max(-point.z-103.,point.z-32.));
     float distanceFog=mix(.22,1.,smoothstep(-3.,22.,inland));
     float mist=smoothstep(47.,130.,depth)*hollow;
-    float density=distanceFog*(range*(.00134+range*.000016)+mist*(.072+.38*weather.y));
+    float density=distanceFog*(range*(.00167+range*.000020)+mist*(.072+.38*weather.y));
     float fog=depth*weather.w*.024;
     float haze=1.-exp(-density-fog*fog);
     vec3 air=mix(sky,vec3(.58,.68,.74),.19*(1.-night));
-    return vec4(air*vec3(.63,.73,.79),haze*.91);
+    return vec4(air*vec3(.52,.67,.79),haze*.92);
   }
 `;
 const shared=new WeakMap();
@@ -911,7 +911,58 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
   }
   for(let i=0;i<40;i++){
     const x=i<22?84+rand()*4:24+rand()*56,z=i<22?10-i*2.78:11.5+rand()*2.4;
-    plant(x,ground(x,z),z,5+rand()*5,2+rand()*2.2,"oak",30);
+    plant(x,soil(x,z),z,5+rand()*5,2+rand()*2.2,"oak",30);
+  }
+  // The east district footprint includes a wide transition to the outer
+  // lawn. Its steepest slopes sit *inside* that footprint but beyond the
+  // walkable garden. Follow the tessellated soil there, not the lower,
+  // coarsely sampled mountain surface. Leave a clearing behind the trail.
+  const edgeRnd=generator(6139),compact=matchMedia("(pointer:coarse)").matches;
+  function fringe(x,z,h,r,kind,depth){
+    const y=soil(x,z);
+    if(kind==="shrub"){
+      // Fan new shoots out from a common root. The exposed ends catch
+      // light while overlapping, shaded fronds conceal the bank below.
+      const {crown}=section(x,z),stem=new V(x,y-.039,z);
+      const coat=new T.Color(treeColours[Math.floor(rand()*treeColours.length)]);
+      const phase=tau*rand(),n=compact?8:12;
+      for(let i=0;i<n;i++){
+        const t=i/n,theta=phase+2.4*i;
+        const reach=r*(1-.64*t)*(.74+.55*rand());
+        const tip=stem.clone().add(new V(Math.sin(theta)*reach,h*(.42+.68*t+.31*rand()),Math.cos(theta)*reach));
+        spray(crown,stem,tip,h*.82,(rand()-.5)*1.87,i%3,coat,.57+.62*t,stem,0);
+      }
+      return;
+    }
+    plant(x,y-.042,z,h,r,kind,depth);
+    if(h>2.4)trees.push({x,z,radius:r,height:y+h});
+  }
+  for(const [x0,z0,dx,dz,extent] of [[27,-49,1,0,67],[81,-49,0,1,62],[83,10,-1,0,55]]){
+    const tree=(u,v,h,r,species,level)=>fringe(x0+dx*u+dz*v,z0+dz*u-dx*v,h,r,species,level);
+    for(let band=0;band<3;band++){
+      const count=Math.ceil(extent/(band===0?3.39:4.18));
+      for(let i=0;i<count;i++){
+        const u=extent*(i+.83*edgeRnd())/count;
+        const wave=.5+.32*Math.sin(u*.37+z0)+.18*Math.cos(u*.74+x0);
+        const back=band===1;
+        const v=2.9+1.16*wave+edgeRnd()*1.8+band*2.69;
+        const h=back?3.44+wave*3.25+edgeRnd()*3.4:band===2?
+          1.89+6.35*edgeRnd():1.94+2.93*wave+edgeRnd()*2.2;
+        const pine=edgeRnd()<.09+wave*.18;
+        const r=h*(pine?.211:.32+.12*edgeRnd());
+        tree(u,v,h,r,pine?"cedar":"oak",band===0&&!compact?13:29);
+        if(band>1)continue;
+        // Multi-stem understory groups at the toe and between the larger
+        // trunks. Low branches cover their bases, preserving canopy gaps.
+        const n=band===0?(compact?6:9):5;
+        for(let j=0;j<n;j++){
+          const offset=u-1.75+edgeRnd()*3.92;
+          const retreat=1.52+edgeRnd()*(v-1.52);
+          const h=.36+(.53+wave*.61)*edgeRnd()*(band+.93);
+          tree(offset,retreat,h,h*(.70+edgeRnd()*.43),"shrub",32);
+        }
+      }
+    }
   }
   finish();
   return perch;
@@ -1011,7 +1062,7 @@ function foothills(T,root,materials,textures,daylight,ground,soil,plant){
     return T.MathUtils.lerp(original,crest,.81*blend)+smooth(d,169,330)*19
       +smooth(d,128,145)*((tuft-.5)*2.47+.39*terrain(u,v,2.6));
   }
-  let previous=0,previousCount=0;
+  let previous=0,previousCount=0,timberStart=0;
   for(const [j,d] of rings.entries()){
     const count=j<transition?segments:segments*(mobile?2:3);
     const start=positions.length/3;
@@ -1037,6 +1088,7 @@ function foothills(T,root,materials,textures,daylight,ground,soil,plant){
           faces.push(start+k+q,q<mid?a:b,start+(k+q+1)%count);
       }
     }
+    if(d===114)timberStart=faces.length;
     previous=start;previousCount=count;
   }
   // Sample the triangles just generated, including the seam at angle zero.
@@ -1099,6 +1151,7 @@ function foothills(T,root,materials,textures,daylight,ground,soil,plant){
   geom.setAttribute("position",new T.Float32BufferAttribute(positions,3));
   geom.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
   geom.setIndex(faces);geom.computeVertexNormals();
+  watershed(T,root,materials,textures,daylight,geom,timberStart,generator(60691),mobile);
   const mat=new T.MeshBasicMaterial({map:relief,fog:false});
   mat.onBeforeCompile=s=>{
     Object.assign(s.uniforms,daylight.uniforms);
@@ -1129,7 +1182,7 @@ function foothills(T,root,materials,textures,daylight,ground,soil,plant){
       vec3 woods=mix(vec3(.016,.041,.026),vec3(.084,.156,.058),family);
       woods=mix(woods,hue*dot(woods,vec3(.21,.72,.07)),.31);
       woods=mix(woods,vec3(.69,.76,.79),gardenWeather.z*.68);
-      float openSky=.43+.21*detail.b+.27*canopy.b+.39*leaves.b;
+      float openSky=.30+.27*detail.b+.25*canopy.b+.33*leaves.b;
       vec3 skyLight=mix(vec3(.72,.84,.94),gardenSky,.32)*gardenAmbient;
       vec3 direct=gardenSun*gardenSunPower*sun*(.48+.59*detail.b);
       vec3 forest=woods*openSky*(skyLight*.57+direct*.87)*(1.-.58*gardenNight);
@@ -1149,4 +1202,129 @@ function foothills(T,root,materials,textures,daylight,ground,soil,plant){
   const mesh=new T.Mesh(geom,mat);
   mesh.name="woodland-foothills";mesh.raycast=()=>{};
   root.add(mesh);
+}
+// A canopy break should show a succession of smaller crowns as the eye
+// travels to the far watershed. Each swathe grows from an exact point of
+// the mountain TIN. This remains in place during turns and reflections;
+// no arrangement depends on the camera and nothing turns to face it.
+function watershed(T,root,materials,textures,daylight,terrain,start,rand,mobile){
+  const canvas=document.createElement('canvas'),pitch=128;
+  canvas.width=pitch*4;canvas.height=pitch*2;
+  const ctx=canvas.getContext("2d");
+  // Eight tree silhouettes assembled from overlapping whorls and shoots.
+  // The lower tiers are occluded by the rosette above. Leave a soft edge
+  // in the alpha channel for hardware minification across the valley.
+  for(let k=0;k<8;k++){
+    const pine=k>=5;
+    ctx.save();ctx.translate(k%4*pitch,(k>>2)*pitch);
+    ctx.beginPath();ctx.rect(4,4,pitch-8,pitch-8);ctx.clip();
+    for(let i=0;i<63;i++){
+      const t=(i+rand())/63,a=i*2.4;
+      const r=(pine?.06+.82*(1-t):.89*Math.sin(Math.PI*(.24+.75*t))**.35)*(.49+.58*rand());
+      const x=64+51*r*Math.sin(a)+(pine?2:9)*Math.cos(5*t+k);
+      const y=99-t*82+12*r*Math.cos(a);
+      const light=(.54+.44*t)*(.54+.51*rand());
+      for(let j=0;j<37;j++){
+        const th=rand()*Math.PI*2,reach=Math.sqrt(rand());
+        const w=reach*(pine?.23+.94*(1-t):1);
+        const u=x+Math.cos(th)*w*(pine?17:14);
+        const v=y+Math.sin(th)*w*10+(pine?6.1*w*w:2*w);
+        const lum=Math.min(255,Math.round(232*light*(.44+rand()*.54+.46*(.5-.71*Math.sin(th)))));
+        ctx.fillStyle='rgb('+lum+','+lum+','+lum+')';
+        ctx.beginPath();ctx.ellipse(u,v,1.05+3.3*rand(),.83+rand()*2.56,.7*Math.sin(th),0,Math.PI*2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+  const map=new T.CanvasTexture(canvas);textures.push(map);
+  map.premultiplyAlpha=true;
+  const foliage=new T.MeshBasicMaterial({map,alphaTest:.43,fog:false,side:T.DoubleSide,vertexColors:true});
+  materials.push(foliage);
+  foliage.name="distant-timber";
+  foliage.onBeforeCompile=s=>{
+    Object.assign(s.uniforms,daylight.uniforms);
+    s.vertexShader=`
+      varying vec4 timberHaze;
+      uniform vec3 gardenLeaf,gardenRay,gardenSun,gardenSky;
+      uniform float gardenSunPower,gardenAmbient,gardenNight;
+      uniform vec4 gardenWeather;
+      attribute vec3 hillside;
+      ${forestAir}
+    `+s.vertexShader.replace("#include <color_vertex>",`
+      #include <color_vertex>
+      vec3 dir=normalize(hillside);
+      float sun=dot(gardenRay,dir);
+      float crown=fract(uv.y*2.);
+      float tint=clamp(dot(color,vec3(.21,.72,.07)),.0,.6);
+      vec3 hue=gardenLeaf/max(.04,dot(gardenLeaf,vec3(.21,.72,.07)));
+      vec3 sap=mix(color,hue*tint,.27);
+      float top=smoothstep(.37,.98,crown);
+      sap=mix(sap,vec3(.69,.76,.79),gardenWeather.z*top*.78);
+      vec3 sky=mix(vec3(.72,.84,.94),gardenSky,.32)*gardenAmbient;
+      vec3 beam=gardenSun*gardenSunPower*max(.02,.78*sun+.32)*smoothstep(-.26,.38,sun);
+      vColor.rgb=sap*(sky*(.39+.39*top)+beam*(.12+1.58*top))*(1.-.56*gardenNight);
+      vColor.rgb+=vec3(.008,.016,.026)*gardenNight*(.7+.5*top);
+      vec3 eye=cameraPosition-(modelMatrix*vec4(position,1.)).xyz;
+      timberHaze=woodlandAir(length(eye),position,gardenWeather,gardenSky,gardenNight);
+    `);
+    s.fragmentShader="varying vec4 timberHaze;\n"+s.fragmentShader.replace("#include <map_fragment>",`
+      vec4 patchTree=texture2D(map,vMapUv);
+      diffuseColor.a*=patchTree.a;
+      float leaf=patchTree.g/max(.01,patchTree.a);
+      diffuseColor.rgb*=mix(vec3(.18,.27,.36),vec3(1.52,1.37,1.08),leaf);
+    `).replace("#include <opaque_fragment>",`
+      outgoingLight=mix(outgoingLight,timberHaze.rgb,timberHaze.a);
+      #include <opaque_fragment>
+    `);
+  };
+  const pos=terrain.attributes.position,norm=terrain.attributes.normal,idx=terrain.index.array;
+  const v=new T.Vector3(),m=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
+  const parts=Array.from({length:8},()=>({p:[],n:[],uv:[],rgb:[],idx:[]}));
+  for(let j=start;j<idx.length;j+=3){
+    const A=idx[j],B=idx[j+1],C=idx[j+2];
+    a.fromBufferAttribute(pos,A);b.fromBufferAttribute(pos,B);c.fromBufferAttribute(pos,C);
+    // Sample by projected area, so steep slopes keep a credible spacing
+    // and the silhouettes never become regular rows at ring crossings.
+    const area=.5*Math.abs((b.x-a.x)*(c.z-a.z)-(c.x-a.x)*(b.z-a.z));
+    const n=Math.floor(area*(mobile?.082:.118)+rand());
+    m.fromBufferAttribute(norm,A).add(v.fromBufferAttribute(norm,B)).add(v.fromBufferAttribute(norm,C)).normalize();
+    for(let i=0;i<n;i++){
+      const r=Math.sqrt(rand()),t=rand();
+      v.copy(a).multiplyScalar(1-r).addScaledVector(b,r*t).addScaledVector(c,r*(1-t));
+      const {x,y,z}=v;
+      const aspect=Math.atan2(z+18.55,x);
+      const batch=parts[Math.floor(4+aspect*4/Math.PI)&7],start=batch.p.length/3;
+      const water=.5+.19*Math.cos(.17*x+.04*z)+.21*Math.sin(.21*z+.34*y)+.10*Math.sin(y*.49+x*.31);
+      const pine=rand()<.13+.32*water;
+      const h=(pine?1.34:1)*(2.92+rand()*3.18)*(.83+water*.35);
+      const radius=h*(pine?.313:.704)*(.66+rand()*.73);
+      const heading=aspect+(rand()-.5)*1.55,dx=Math.sin(heading),dz=-Math.cos(heading);
+      const turn=rand()<.5?-1:1;
+      const glade=(.38+.46*water+.22*rand())*(pine?.62:1);
+      const tone=.57+.68*rand();
+      const tile=pine?5+Math.floor(rand()*3):Math.floor(rand()*5);
+      for(const sign of [-1,1]){
+        const u=sign*radius;
+        const incline=u*(m.x*dx+m.z*dz);
+        for(let row=0;row<=1;row++){
+          batch.p.push(x+u*dx,y+(row?.94:-.48)*h-.49*incline,z+u*dz);
+          batch.n.push(m.x*.82+sign*dx*.32,m.y*.8+.28,m.z*.82+sign*dz*.32);
+          batch.uv.push(((tile%4)+.5+sign*turn*.49)*.25,((tile>>2)+.019+.962*row)*.5);
+          batch.rgb.push((.013+glade*.087)*tone,(.045+glade*.114)*tone,(.034+.018*glade)*tone);
+        }
+      }
+      batch.idx.push(start,start+1,start+2,start+2,start+1,start+3);
+    }
+  }
+  for(const batch of parts){
+    const g=new T.BufferGeometry();
+    g.setIndex(batch.idx);
+    g.setAttribute("position",new T.Float32BufferAttribute(batch.p,3));
+    g.setAttribute("hillside",new T.Float32BufferAttribute(batch.n,3));
+    g.setAttribute("uv",new T.Float32BufferAttribute(batch.uv,2));
+    g.setAttribute("color",new T.Float32BufferAttribute(batch.rgb,3));
+    const layer=new T.Mesh(g,foliage);
+    layer.name="distant-timber";layer.raycast=()=>{};root.add(layer);
+  }
 }

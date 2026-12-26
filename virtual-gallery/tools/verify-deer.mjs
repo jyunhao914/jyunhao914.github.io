@@ -11,7 +11,7 @@ try{
   await page.goto(base+"sika-test");
   const stats=await page.evaluate(async base=>{
     const T=await import(base+"vendor/three.module.js");
-    const {gardenDeer}=await import(base+"garden-deer.js?v=lantern143");
+    const {gardenDeer}=await import(base+"garden-deer.js?v=court144");
     const root=new T.Group(),eye=new T.Vector3(),v=new T.Vector3();
     const ground=(x,z)=>-.06+.05*Math.sin(x*1.15-z*.65)+.022*Math.cos(z*2);
     const step=gardenDeer(T,root,{ground,materials:[],textures:[]});

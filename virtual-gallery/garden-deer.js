@@ -6,7 +6,7 @@ function ramp(v){v=max(0,min(1,v));return v*v*(3-2*v);}
 // Paint in continuous hide coordinates. Warp the lines of spots around
 // the croup, break up the edges with strokes swept toward the rump.
 function coat(T,textures,plain=false){
-  const w=plain?256:768,h=256;
+  const w=plain?256:1024,h=plain?256:384;
   const bytes=new Uint8ClampedArray(w*h*4);
   let seed=421;
   const rand=()=>(seed=seed*16807%2147483647)/2147483647;
@@ -15,8 +15,8 @@ function coat(T,textures,plain=false){
     if(rand()<.21)continue;
     const x=.056+.033*(i+rand()*.61+(j%2)*.5);
     const y=.372+.095*j+.042*sin(x*9.1+j*.18)+.074*rand();
-    const rad=(.0052+.006*rand())*(1-.42*ramp((x-.4)*5));
-    spots.push([x,y,rad,rad*(2.44+rand())]);
+    const rad=(.0063+.0058*rand())*(1-.42*ramp((x-.4)*5));
+    spots.push([x,y,rad,rad*(2.57+rand())]);
   }
   for(let i=0;i<w*h;i++){
     const x=(i%w)/w,y=Math.floor(i/w)/h;
@@ -39,7 +39,7 @@ function coat(T,textures,plain=false){
   // The ivory pattern modulates the base pigment of both halves of the hide.
   if(!plain)for(let i=0;i<w*h;i++){
     const n=i*4,g=bytes[n]/255,s=1-bytes[n+3]/255;
-    bytes.set([g*(150+75*s),g*(96+114*s),g*(60+119*s),255],n);
+    bytes.set([g*(139+89*s),g*(96+118*s),g*(67+127*s),255],n);
   }
   for(let j=0;j<w*h*.29;j++){
     const x=16+Math.floor((w-17)*rand()),y=8+Math.floor((h-16)*rand());
@@ -103,6 +103,8 @@ function coloration(g,stag,young){
   // If the optional guard-hair pack is unavailable the baked does
   // still share source arrays. Never tint a sibling's surface.
   g.setAttribute("color",g.attributes.color.clone());
+  g.setAttribute("position",g.attributes.position.clone());
+  g.setAttribute("normal",g.attributes.normal.clone());
   g.setAttribute("uv",g.attributes.uv.clone());
   const {position:p,color:c,uv}=g.attributes;
   for(let i=0;i<p.count;i++){
@@ -115,7 +117,23 @@ function coloration(g,stag,young){
     const brisket=ramp((.23-v)*5.4)*ramp((u-.554)/.13);
     const shank=ramp((.613-y)*10)*ramp((.3-x)*6);
     const pale=.77*white+.092*brisket+.19*shank;
-    const shade=(1-.74*black)*(1-.49*crest)*(1-(stag?.36:.134)*neck);
+    const shoulder=(x-.16-.38*(y-.67))/.071;
+    const flank=Math.exp(-((x+.195)**2/.015+(y-.734)**2/.012));
+    const scapula=Math.exp(-(shoulder*shoulder+(y-.737)**2/.018));
+    const haunch=Math.exp(-((x+.418)**2/.013+(y-.708)**2/.018));
+    // Round the thigh and shoulder, gently tuck in the flank. Carry
+    // both the guard hairs and the normal field with the skin.
+    const tuck=young?.006:.015;
+    const side=Math.sign(z)*ramp((abs(z)-.023)/.095);
+    const lift=.017*haunch+.022*scapula-tuck*flank;
+    const dx=-.034*haunch*(x+.418)/.013-.044*scapula*shoulder/.071+2*tuck*flank*(x+.195)/.015;
+    const dy=-.034*haunch*(y-.708)/.018-.044*scapula*((y-.737)/.018-.38*shoulder/.071)+2*tuck*flank*(y-.734)/.012;
+    const n=g.attributes.normal,nz=n.getZ(i),nx=n.getX(i)-side*dx*nz,ny=n.getY(i)-side*dy*nz;
+    const scale=1/(hypot(nx,ny,nz)||1);
+    n.setXYZ(i,nx*scale,ny*scale,nz*scale);
+    p.setZ(i,z+side*lift);
+    const muscle=1-.17*flank+.15*scapula;
+    const shade=muscle*(1-.74*black)*(1-.59*crest)*(1-(stag?.41:.13)*neck);
     c.setXYZ(i,c.getX(i)*shade+pale*1.95,c.getY(i)*shade+pale*4.78,c.getZ(i)*shade+pale*9.04);
     // Individual spot rows in the same atlas, echoed by the leg hairs.
     if(!stag)uv.setX(i,u+(young?.041:-.028)*ramp((.72-u)*8)*ramp(u*8));
@@ -162,7 +180,7 @@ function bendNeck(T,g){
   g.morphAttributes.position=offsets;g.morphAttributes.normal=normals;
 }
 
-function sika(T,stag,fur,hide,ground,stocking,young){
+function sika(T,stag,fur,hide,ground,stocking,young,face){
   const V=(...a)=>new T.Vector3(...a),c=new T.Color(),C=x=>new T.Color(x);
   const animal=new T.Group();
   animal.name=stag?"sika-stag":"sika-doe";
@@ -267,7 +285,7 @@ function sika(T,stag,fur,hide,ground,stocking,young){
     const legColor=(u,v,j)=>{
       const [,y]=leg[j];
       const dark=ramp((.32-y)/.25)*.45+.16*ramp((.44-y)*8)*ramp((u+.25)*1.36);
-      c.set(stag?0x925834:0xae6c40).lerp(C(0x472e24),dark)
+      c.set(stag?0x875839:0x996b48).lerp(C(0x472e24),dark)
         .lerp(C(0xe7bd8b),.23*ramp((.41-y)*7)*ramp((-s*v-.23)*2.1))
         .lerp(C(0x673720),.31*Math.exp(-(((y-.31)/.05)**2)))
         .lerp(C(0x492a1c),.48*ramp((.123-y)*21));
@@ -303,6 +321,7 @@ function sika(T,stag,fur,hide,ground,stocking,young){
     jointWeights[k+1]=ramp((joint-y)/(joint-.109));
     jointWeights[k+2]=ramp((.81-y)/.26);
   }
+  // Low-cost bootstrap head, also the source cage in the Blender export.
   // Separate cheek, nasal bridge, brow line and soft jaw landmarks. The
   // orbit shadow is part of the hide, without a raised white eye disk.
   const skull=[
@@ -377,7 +396,7 @@ function sika(T,stag,fur,hide,ground,stocking,young){
   // acquires a new anchor after completing a step, even when braking,
   // pivoting on the spot, or widening the stance to reach the grass.
   const previous=V(),p=animal.position,tip=V();
-  const muzzle=[[.253,-.089,0],[.271,-.079,0],[.218,-.117,0],[.266,-.081,-.017],[.266,-.081,.017]];
+  const muzzle=[[.243,-.113,0],[.253,-.108,0],[.264,-.1,0],[.268,-.092,-.016],[.268,-.092,.016],[.221,-.122,0]];
   let priorAngle=0,priorTime=-1,beat=0,effort=0,turning=0,progression=0;
   const angle=x=>atan2(sin(x),cos(x));
   function plant(f,size){
@@ -551,7 +570,10 @@ function sika(T,stag,fur,hide,ground,stocking,young){
     const bite=.5+.5*sin(5.86*t+.65*sin(1.8*t));
     const chew=ramp(1-abs(t%9.31-3.3)/2.09)*(1-progression);
     if(head.userData.blenderSurface){
-      if(head.morphTargetInfluences.length===3)groom(T,head,stag);
+      if(head.morphTargetInfluences.length===3){
+        groom(T,head,stag,young);
+        head.material=face;
+      }
       const listen=.23+.49*attention+.08*sin(2.37*t);
       head.morphTargetInfluences[4]=listen-.22*look+.076*cos(3.7*t);
       head.morphTargetInfluences[5]=listen+.22*look-.048*sin(3.2*t);
@@ -591,6 +613,15 @@ export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightFi
   const group=new T.Group();group.name="garden-deer";root.add(group);
   const fur=new T.MeshStandardMaterial({vertexColors:true,map:coat(T,textures),roughness:.96});
   const hide=new T.MeshStandardMaterial({vertexColors:true,map:coat(T,textures,true),roughness:.91});
+  // Soft hair scattering rises on the silhouettes of neck and haunch.
+  fur.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace("#include <lights_fragment_end>",`
+      #include <lights_fragment_end>
+      float velvet=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
+      reflectedLight.indirectDiffuse+=(reflectedLight.indirectDiffuse+reflectedLight.directDiffuse)
+        *velvet*vec3(.32,.41,.46);
+    `);
+  };
   materials.push(fur,hide);lightField?.receive(fur,false);lightField?.receive(hide,false);
   const finish=animalFinish(T,textures,invalidate);
   finish?.surface(fur,"flank",.042);
@@ -607,16 +638,38 @@ export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightFi
     s.fragmentShader="uniform sampler2D sikaMantle;varying vec3 mantle;\n"+
       s.fragmentShader.replace("#include <map_fragment>",`
         vec3 coat=texture2D(sikaMantle,mantle.xy).rgb;
-        vec3 leg=texture2D(map,vMapUv).rgb*vec3(.38,.108,.027);
+        vec3 leg=texture2D(map,vMapUv).rgb*vec3(.275,.113,.042);
         diffuseColor.rgb*=mix(leg,coat,mantle.z);
       `);
   };
   lightField?.receive(stocking,false);
+  // Keep the eye and nose in the same draw as the surrounding coat.
+  // Only the moist regions pick up the moving catchlight and sky.
+  const face=hide.clone();
+  materials.push(face);
+  face.onBeforeCompile=shader=>{
+    shader.vertexShader="attribute float moisture; varying float sheen;\n"+shader.vertexShader.replace(
+      "#include <begin_vertex>","#include <begin_vertex>\n sheen=moisture;");
+    shader.fragmentShader="varying float sheen;\n"+shader.fragmentShader
+      .replace("#include <roughnessmap_fragment>",`
+        #include <roughnessmap_fragment>
+        roughnessFactor=mix(roughnessFactor,.11,sheen);
+      `).replace("#include <lights_fragment_end>",`
+        #include <lights_fragment_end>
+        vec3 N=inverseTransformDirection(normal,viewMatrix);
+        vec3 R=reflect(-inverseTransformDirection(normalize(vViewPosition),viewMatrix),N);
+        float sky=smoothstep(-.06,.26,R.y)*(.48+.52*smoothstep(.15,.48,R.y));
+        float pin=pow(max(0.,dot(reflect(-normalize(vViewPosition),normal),normalize(vec3(.35,.64,.69)))),104.);
+        float light=length(ambientLightColor)+.9*length(irradiance);
+        reflectedLight.indirectSpecular+=vec3(.89,.92,1.)*sheen*sheen*(.04*sky+pin*.65)*min(1.,light);
+      `);
+  };
+  lightField?.receive(face,false);
   const herd=[];
   const {clamp,smoothstep}=T.MathUtils;
   function add(x,z,size,angle,stag=false){
     const young=size<.8;
-    const {animal,pose}=sika(T,stag,fur,hide,ground,stocking,young);
+    const {animal,pose}=sika(T,stag,fur,hide,ground,stocking,young,face);
     group.add(animal);
     // A static pose still needs its new baked keys and close-range coat
     // if reduced motion is enabled or the visitor approaches a resting deer.
@@ -843,7 +896,7 @@ function legCoat(T,animal,legs,segments,stocking,stag,young){
           mantle.setXYZ(i,U+(stag?0:young?.041:-.028)*ramp((.72-U)*8)*ramp(U*8),level,ramp((level+.055)/.235));
           uv.setXY(i,.29*row.t+.076*sin(t),.55*cos(t)+.17*sin(t));
           const match=ramp((v-(row.fore?.42:.455))/.16);
-          const pigmentBase=stag?.825:1.064;
+          const pigmentBase=stag?.792:young?1.18:1.035;
           const pale=ramp((.21-level)*5.55)*ramp((v-.419)*6.2)*ramp(1+(.078-abs(Z))/.19);
           const edge=mirror(h,v,Z);
           const white=.77*ramp((edge-.424)/.049)*ramp((.882-v)/.052);
@@ -851,7 +904,7 @@ function legCoat(T,animal,legs,segments,stocking,stag,young){
           const warm=pigmentBase+.078*pale;
           for(let j=0;j<3;j++){
             const pigment=((1-u)*C[(row.b+k)*3+j]+u*C[(row.c+k)*3+j])*bright;
-            const base=pigment/(j===0?.349:j===1?.096:.024);
+            const base=pigment/(j===0?.287:j===1?.115:.043);
             const tint=warm+(j===0?0:j===1?1.14:2.61)*pale;
             colour.array[3*i+j]=(base+(tint-base)*match)*(1-.74*black)+white*(j===0?1.95:j===1?4.78:9.04);
           }
@@ -922,142 +975,253 @@ function legCoat(T,animal,legs,segments,stocking,stag,young){
   };
 }
 
-// Dress the subdivided head in its own coordinates. Classify independent
-// parts by their bounds so the same grooming works with and without antlers.
-function groom(T,head,stag){
-  const g=head.geometry,idx=g.index.array;
-  const p=g.attributes.position.clone(),c=g.attributes.color.clone();
-  const roots=Uint16Array.from({length:p.count},(_,i)=>i);
-  const find=i=>{while(roots[i]!==i)i=roots[i]=roots[roots[i]];return i;};
-  for(let j=0;j<idx.length;j+=3){
-    const root=find(idx[j]);
-    roots[find(idx[j+1])]=root;roots[find(idx[j+2])]=root;
-  }
-  const parts=[];
-  for(let i=0;i<p.count;i++){
-    roots[i]=find(i);
-    const part=parts[roots[i]]??={x:1,y:1,top:-1};
-    part.x=min(part.x,p.getX(i));part.y=min(part.y,p.getY(i));part.top=max(part.top,p.getY(i));
-  }
-  const chew=new T.BufferAttribute(new Float32Array(p.count*3),3);
-  const flick=g.morphAttributes.position;
-  const listen=[chew.clone(),chew.clone()];
-  const growth=new Uint8Array(p.count);
-  const ochre=new T.Color(0x97603a),bone=new T.Color(0xe6c398);
-  const dark=new T.Color(0x3c271b),v=new T.Color();
-  for(let i=0;i<p.count;i++){
-    const b=parts[roots[i]],x=p.getX(i),y=p.getY(i),z=p.getZ(i),s=Math.sign(z),a=abs(z);
-    v.fromBufferAttribute(c,i);
-    if(b.top>.21){
-      // Surface ridges along the beam, dark at the burr.
-      // Blend branch roots into the swept main beam. Give the sides
-      // beads of darker velvet, graduating to burnished ivory tips.
-      const socket=1-ramp((y-b.y)/.054);
-      if(b.y>.10&&b.y<.16)p.setXYZ(i,x-.014*socket,y,z+s*.008*socket);
-      else if(b.y>.24)p.setXYZ(i,x-.008*socket,y-.011*socket,z-s*.004*socket);
-      v.multiplyScalar((.86+.14*sin(613*z+49*y+cos(91*x))+.094*cos(914*x-33*y))*(.64+.36*ramp((y-.082)/.17)));
-      v.lerp(bone,.61*ramp((y-b.top+.068)/.068));
-    }else if(b.top>.14){
-      const lining=b.y>.061;
-      v.lerp(lining?ochre:dark,.45).lerp(dark,.65*ramp((a-.153)/.061));
-      if(lining){
-        p.setX(i,x-.003);
-        v.lerp(bone,.59*ramp((a-.078)/.04)*ramp((.184-a)/.024));
-      }
-      // Cup both surfaces around the same ear root, preserving the rim.
-      const roll=ramp((a-.057)/.154);
-      p.setY(i,y+.012*roll);
-      p.setZ(i,z+s*.01*roll);
-      const alpha=.62*ramp((a-.052)/.081);
-      const ex=p.getX(i)+.035,ez=abs(p.getZ(i))-.054;
-      listen[s<0?0:1].setXYZ(i,(cos(alpha)-1)*ex+sin(alpha)*ez,.029*roll,s*((cos(alpha)-1)*ez-sin(alpha)*ex));
-      growth[i]=lining?3:2;
-    }else if(b.x<0){
-      const mask=Math.exp(-(((x-.083)/.037)**2+((y-.024)/.032)**2));
-      const brow=Math.exp(-(((x-.083)/.039)**2+((y-.055)/.016)**2));
-      const cheek=Math.exp(-(((x-.095)/.044)**2+((y+.008)/.017)**2));
-      const ruff=ramp((.027-x)/.114)*ramp((.084-y)/.1);
-      p.setZ(i,z+s*(.003*brow+.007*ruff-.001*mask));
-      v.lerp(bone,(.48*brow+.39*cheek)*ramp((a-.044)/.035)).lerp(dark,.76*mask).lerp(ochre,.36*ruff);
-      const tear=ramp(1-abs(x-.11)/.025)*ramp(1-abs(y-.008+1.13*(x-.11))/.012)*ramp((a-.041)/.015);
-      v.lerp(dark,.8*tear);
-      const lip=ramp((x-.14)/.055)*ramp((.012-y)/.05);
-      v.lerp(bone,.32*lip);
-      if(stag)v.lerp(dark,.36*ruff);
-      v.multiplyScalar(.88+.078*cos(31*x+17*y));
-      growth[i]=1;
-    }else if(b.y>0){
-      // Align the eyelids and glints to the sloping orbital surface.
-      // The orbital strip is shaded towards its lower lid, with a
-      // diffuse skylight just above the dark horizontal pupil.
-      if(b.x>.063&&b.x<.083&&b.top<.037){
-        v.lerp(ochre,.19*ramp((.027-y)/.009));
-        v.lerp(bone,.11*ramp((y-.026)/.009));
-      }
-      if(b.x>.082)v.lerp(bone,.47);
-      if(b.x<.055&&b.top>.04)v.multiplyScalar(.78);
-      p.setXYZ(i,x,.024+(y-.024)*.89,s*(a-.0052-.32*(x-.076)));
-    }else if(b.x>.21){
-      const side=a/.044;
-      const nostril=b.x>.25&&b.top<-.045;
-      const rise=.002*(1-side)+.003*ramp((x-.243)/.028)*side;
-      p.setXYZ(i,x-(.007-.004*side)*ramp((x-.248)/.03),y+rise,z*.875);
-      if(nostril)p.setY(i,y+rise+.46*(a-.031));
-      v.multiplyScalar(.88+.12*cos(775*a+204*y));
-    }else{
-      const w=ramp((x-.086)/.15);
-      p.setY(i,y+.004*w);
-      chew.setXYZ(i,-.003*w,-.008*w,.005*w);
-      if(b.x<.11){growth[i]=1;v.lerp(bone,.23);}
-    }
-    c.setXYZ(i,v.r,v.g,v.b);
-  }
-  // Guard hairs are part of the same surface and carry all six shape keys.
-  // Copy the local ear twitch or jaw motion onto each root and tip together.
-  const pos=Array.from(p.array),shade=Array.from(c.array),uv=Array.from(g.attributes.uv.array);
-  const motions=[...flick,chew,...listen].map(a=>Array.from(a.array));
-  const index=Array.from(idx);
-  g.dispose();g.setAttribute("position",p);g.computeVertexNormals();
-  const normals=Array.from(g.attributes.normal.array);
-  const at=new T.Vector3(),normal=at.clone(),direction=at.clone(),across=at.clone(),temp=at.clone();
-  let seed=546;
+// Detail the head in millimetres. A continuous cheek, jaw and nose surface
+// keeps the lip line attached through chewing. The orbital contours and
+// the eyelids use the same surface function, even during a blink.
+function groom(T,head,stag,young){
+  const g=head.geometry,pos=[],shade=[],uv=[],index=[],finish=[],growth=[];
+  const motions=Array.from({length:6},()=>[]);
+  const V=(...a)=>new T.Vector3(...a),C=x=>new T.Color(x);
+  let seed=stag?432:young?976:815;
   const rand=()=>(seed=seed*16807%2147483647)/2147483647;
-  for(let j=0;j<idx.length;j+=3){
-    const i=idx[j],type=growth[i];
-    if(!type)continue;
-    const ear=type>1;
-    for(let k=0;k<(ear?2:1);k++){
-      const a=rand(),b=(1-a)*rand();
-      at.fromBufferAttribute(p,i).multiplyScalar(a)
-        .addScaledVector(temp.fromBufferAttribute(p,idx[j+1]),b)
-        .addScaledVector(temp.fromBufferAttribute(p,idx[j+2]),1-a-b);
-      const {x,y,z}=at;
-      if(!ear&&(x>.233||hypot(x-.077,y-.025)<.027))continue;
-      const ruff=ramp((.052-x)/.11);
-      normal.fromBufferAttribute(g.attributes.normal,i);
-      const len=(.46+.54*rand())*(ear?.02:.008+.038*ruff);
-      direction.set(-1,ear?.6:-.36+.31*rand(),ear?Math.sign(z)*1.28:rand()-.5)
-        .projectOnPlane(normal).normalize();
-      across.crossVectors(direction,normal).multiplyScalar((.42+.58*rand())*len*(ear?.069:.077));
-      direction.addScaledVector(normal,.19+.24*rand()).multiplyScalar(len);
-      at.addScaledVector(normal,-.00038);
-      v.fromBufferAttribute(c,i);
-      if(type===3)v.lerp(bone,.53*rand()+.08);
-      else if(type===1&&stag)v.lerp(dark,.33*ruff);
-      v.multiplyScalar(.66+.64*rand());
-      for(let q=0;q<3;q++){
-        const t=q===2?1:0,w=t?0:q*2-1;
-        temp.copy(at).addScaledVector(across,w).addScaledVector(direction,t);
-        index.push(pos.length/3);temp.toArray(pos,pos.length);normal.toArray(normals,normals.length);
-        shade.push(v.r*(.8+.52*t),v.g*(.8+.52*t),v.b*(.8+.52*t));
-        uv.push(uv[i*2],uv[i*2+1]);
-        for(const m of motions)m.push(m[3*i],m[3*i+1],m[3*i+2]);
+  const dark=C(0x31231d),buff=C(0xe9caa2),cream=C(0xffeed0),black=C(0x1a1310);
+  const umber=C(stag?0x74442c:young?0x98623e:0x8e5a38);
+  const tawny=C(stag?0x985d36:0xb47d54),ash=C(0x685046);
+  const patch=(a,b)=>Math.exp(-(a*a+b*b));
+  function point(x,y,z,color,u,v,hair=0,wet=0){
+    const i=pos.length/3;
+    pos.push(x*.001,y*.001,z*.001);
+    shade.push(color.r,color.g,color.b);
+    uv.push(u*.006,v*.006);growth.push(hair);finish.push(wet);
+    for(const m of motions)m.push(0,0,0);
+    return i;
+  }
+  function delta(i,k,x,y,z){
+    const m=motions[k];
+    m[i*3]=x*.001;m[i*3+1]=y*.001;m[i*3+2]=z*.001;
+  }
+  function band(n,reverse=false){
+    const b=pos.length/3-n;
+    for(let i=0;i<n;i++){
+      const k=b+i,j=b+(i+1)%n;
+      if(reverse)index.push(k-n,k,j-n,j-n,k,j);
+      else index.push(k-n,j-n,k,j-n,j,k);
+    }
+  }
+  // Catmull-Rom interpolation between profile stations.
+  function sample(knots,t){
+    const end=knots.length-1,i=min(end-1,Math.floor(t)),a=t-i,b=1-a;
+    const h=knots[max(0,i-1)],j=knots[i],k=knots[i+1],l=knots[min(end,i+2)];
+    return j.map((v,q)=>v+(k[q]-v)*a*a*(3-2*a)+.5*a*b*((k[q]-h[q])*b-(l[q]-v)*a));
+  }
+  // Centreline X, forehead, jaw, half-breadth. In front of the cheekbone
+  // the tear duct sits in a depression on either side of the nasal ridge.
+  const cranium=[
+    [-115,10,10,0],[-98,61,-45,65],[-63,95,-82,92],[-26,107,-98,98],
+    [14,109,-103,97],[42,100,-106,90],[65,91,-106,83],[81,83,-103,78],
+    [98,72,-100,70],[112,58,-97,62],[129,40,-98,55],[152,23,-104,47],
+    [174,12,-112,42],[192,4,-119,42],[211,-3,-118,46],[228,-10,-116,48],
+    [242,-18,-111,45],[252,-23,-109,41],[261,-27,-100,38],[268,-32,-89,34],
+    [274,-38,-79,28],[278,-45,-72,19],[280,-52,-64,10],[280.5,-56,-56,0]
+  ];
+  function depth(x,y,base){
+    const cheek=patch((x-25)/47,(y+32)/38);
+    const orbit=patch((x-81)/25,(y-22)/16);
+    const brow=patch((x-78)/27,(y-44)/13);
+    const socket=patch((x-117)/15,(y+2)/13);
+    const bridge=patch((x-142)/43,(y-15)/15);
+    return base*(1+.074*cheek-.083*orbit+.112*brow-.12*socket-.10*bridge);
+  }
+  function portraitDepth(x,y){
+    let i=0;
+    while(cranium[i+1][0]<x)i++;
+    const [,hi,lo,w]=sample(cranium,i+(x-cranium[i][0])/(cranium[i+1][0]-cranium[i][0]));
+    return depth(x,y,w*sqrt(max(0,1-((y-lo)/(hi-lo)*2-1)**2)));
+  }
+  const rows=cranium.length-1;
+  for(let j=0;j<=rows*4;j++){
+    const [X,hi,lo,w]=sample(cranium,j/4);
+    for(let k=0;k<64;k++){
+      const a=k*tau/64,v=sin(a),u=cos(a),s=Math.sign(v);
+      let x=X,y=(hi+lo+(hi-lo)*u)*.5,z=depth(x,y,w*v);
+      const brow=patch((x-79)/39,(y-50+.22*(x-82))/12);
+      const socket=patch((x-81)/34,(y-22)/21);
+      const cheek=patch((x-86)/38,(y+5)/15);
+      const tear=patch((x-111)/15,(y-8+.86*(x-111))/5);
+      const lipY=-72-18*ramp((x-152)/70)+3*ramp((x-223)/32)+8*ramp((x-254)/28);
+      const lip=ramp((x-132)/44)*ramp((276-x)/17);
+      const line=Math.exp(-(((y-lipY)/3.4)**2))*lip;
+      const chin=ramp((lipY+23-y)/21)*ramp((x-81)/70);
+      const mask=ramp((x-157)/54)*ramp((18-y)/52);
+      const pad=ramp((x-223-12*abs(v)-.31*abs(y+58))/11)*ramp((y+86)/13);
+      const nostril=patch((x-267)/11,(y+53+.36*(x-267))/6.2)*ramp((abs(v)-.27)/.32);
+      const flare=patch((x-265)/15,(y+53+.36*(x-267))/9)*ramp((abs(v)-.25)/.34);
+      z+=s*(3.8*flare-9*nostril-3.1*line);
+      x+=-3.9*nostril-1.3*pad*patch(z/4,(y+71)/19);
+      if(young)z*=1-.16*ramp((x-147)/86);
+      const hairline=ramp((y-32)/55)*ramp((100-x)/93);
+      const colour=umber.clone().lerp(tawny,.5*ramp((-y+19)/40))
+        .lerp(ash,.55*hairline).lerp(dark,.47*patch((x-137)/79,(y-26)/41))
+        .lerp(buff,min(1,.48*brow+.65*cheek+.39*ramp((-y-39)/62)))
+        .lerp(cream,.37*mask+.42*chin).lerp(dark,min(1,.99*socket+.67*tear))
+        .lerp(ash,.48*ramp((44-x)/86))
+        .lerp(black,.91*line).lerp(C(0x292125),pad).lerp(C(0x080607),min(1,nostril*2.4));
+      colour.multiplyScalar((1-.35*nostril)*(.885+.18*rand())*(1-.37*patch(x/47,(y-88)/20)));
+      const i=point(x,y,z,colour,x-.24*y,y+.18*x-.35*abs(z),pad>.3||line>.6?0:1,pad*.61);
+      const chew=lip*ramp((lipY+8-y)/17);
+      delta(i,3,-4.1*chew,-7.2*chew,5.6*chew);
+    }
+    if(j)band(64);
+  }
+  for(const s of [-1,1]){
+    // Tapered lids enclosing a curved cornea. The lower lid follows a
+    // little way on a blink. Both corners remain anchored to the skull.
+    const eyeWidth=young?26:24;
+    for(let j=0;j<=16;j++){
+      const r=.002+j*.082;
+      for(let k=0;k<48;k++){
+        const a=k*tau/48,u=cos(a),v=sin(a);
+        const x=81+eyeWidth*r*u;
+        const dy=r*v*(1-.24*u*u)*(v<0?15:16);
+        const y=23-.032*(x-81)+dy;
+        const lid=ramp((r-.89)/.13);
+        const iris=ramp((.845-r)/.1);
+        const z=portraitDepth(x,y)+12*(1-r*r)+3.8*ramp(1-abs(r-1)/.25);
+        const pupil=patch((x-81)/17,dy/5);
+        const colour=C(0x5e381f).lerp(black,.59+.4*v)
+          .lerp(C(0x08070a),ramp((pupil-.26)/.28))
+          .lerp(C(0x100b0a),ramp((r-.64)/.18))
+          .lerp(ash,.42*lid).lerp(dark,.24*lid);
+        // Two tiny facets of sky on the upper cornea keep the gaze
+        // readable when the strong reflection passes outside the eye.
+        const glint=patch((x-87)/2.52,(dy-6)/1.86)+.51*patch((x-92)/1.53,(dy-3)/1.29);
+        colour.lerp(cream,min(.95,glint));
+        const i=point(x,y,s*z,colour,x,y,0,iris);
+        delta(i,2,-.7*dy*.17,-.986*dy,-s*6*(1-min(1,r*r)));
       }
+      if(j)band(48,s>0);
+    }
+    // Short upper lashes follow the edge of the moving lid.
+    for(let j=0;j<19;j++){
+      const a=.42+j*.13,u=cos(a),v=sin(a),x=81+eyeWidth*u;
+      const dy=v*(1-.24*u*u)*16,y=23-.032*(x-81)+dy;
+      const z=portraitDepth(x,y)+3.8;
+      const w=.39+.21*rand(),len=(6+8*rand())*(.5+.5*v);
+      const h=point(x-w,y,s*z,black,x,y);
+      point(x+w,y,s*z,black,x,y);
+      point(x+.5*len*u-1,y+.29*len,s*(z+len),black,x,y);
+      index.push(h,h+1,h+2,h+2,h+1,h);
+      for(let i=0;i<3;i++)delta(h+i,2,-.119*dy,-.986*dy-(i===2?len*.69:0),0);
+    }
+    // A curled, concave pinna with a rolled outer edge. The whole
+    // ear pivots about its own socket.
+    const ear=[[-29,57,54,14],[-42,79,82,30],[-53,101,109,44],
+      [-66,124,143,49],[-84,144,173,42],[-103,161,196,29],[-122,174,211,11],[-133,177,217,0]];
+    for(let j=0;j<=28;j++){
+      const [X,Y,Z,r]=sample(ear,j/4);
+      const t=j/28;
+      for(let k=0;k<36;k++){
+        const a=k*tau/36,u=cos(a),v=sin(a);
+        const facing=v>0;
+        const curl=r*(.91*u*u+(facing?.11:-.15)*abs(v));
+        const y=Y+r*u*.8+curl*.19;
+        const x=X+curl-.19*r*u;
+        const z=Z-r*u*.56+curl*.34;
+        const rim=ramp((abs(u)-.66)/.29);
+        const hair=patch((t-.55)/.36,(u-.29)/.52);
+        const colour=facing?C(0x5b3527).lerp(cream,min(1,hair*.72+.24*rim+.09*rand())):
+          umber.clone().lerp(ash,.35+.22*u);
+        colour.lerp(dark,min(1,.82*ramp((t-.76)/.23)+.68*rim)).multiplyScalar(.69+.31*ramp(t*5));
+        const i=point(x,y,s*z,colour,t*223,r*u,facing?3:2);
+        const q=ramp((t+.07)/.97);
+        delta(i,s<0?0:1,-44*q,-53*q,s*13*q);
+        const rot=.52*ramp(t/.44),dx=x+29,dz=z-54;
+        delta(i,s<0?4:5,(cos(rot)-1)*dx+sin(rot)*dz,31*q,s*((cos(rot)-1)*dz-sin(rot)*dx));
+      }
+      if(j)band(36,s>0);
+    }
+    if(!stag)continue;
+    // The tines grow from inside the main beam, sharing its grooves.
+    const antler=(curves,burr=false)=>{
+      const n=(curves.length-1)*4;
+      for(let j=0;j<=n;j++){
+        const [x,y,z,r]=sample(curves,j/4);
+        const centre=V(x,y,s*z);
+        const d=V(...sample(curves,min(n,j+1)/4)).sub(V(...sample(curves,max(0,j-1)/4)));
+        d.z*=s;d.normalize();
+        const e=V(0,0,1).cross(d).normalize(),f=d.clone().cross(e);
+        for(let k=0;k<20;k++){
+          const a=k*tau/20;
+          const tip=ramp((j/n-.66)*3);
+          const flute=.51*sin(8*a+.021*y)+.22*cos(5*a-.011*y)+.21*cos(14*a+.025*y);
+          const grain=flute*(1-tip);
+          const p=centre.clone().addScaledVector(e,cos(a)*r).addScaledVector(f,sin(a)*r)
+            .lerp(centre,-.11*grain*(burr?1.7:1));
+          const colour=C(0x68422b).lerp(ash,.43)
+            .lerp(buff,tip*.88+.21*ramp((y-114)/273))
+            .multiplyScalar((.84+.33*grain+.16*rand())*(.72+.28*ramp((y-80)/84)));
+          point(p.x,p.y,p.z,colour,y*1.2,k*15);
+        }
+        if(j)band(20);
+      }
+    };
+    antler([[-3,63,49,32],[4,112,68,28],[8,160,86,24],[-19,216,117,21],
+      [-64,283,157,19],[-118,332,180,16],[-165,388,192,14],[-190,463,182,9],[-202,516,165,4],[-203,535,158,.4]]);
+    antler([[2,95,59,28],[3,105,66,36],[5,113,70,34],[6,118,72,26]],true);
+    antler([[5,138,79,19],[42,159,82,16],[87,201,81,11],[115,234,77,4],[119,245,77,.2]]);
+    antler([[-74,290,160,21],[-54,318,173,15],[-33,365,189,11],[-18,409,185,6],[-9,445,177,.3]]);
+    antler([[-156,372,186,16],[-126,401,200,11],[-102,452,216,7],[-96,490,218,.3]]);
+  }
+  // Sample in the surface itself. Interpolate every shape key at the
+  // root so hairs track the cheek, ear and chin through a head turn.
+  g.dispose();g.setIndex(index);
+  g.setAttribute("position",new T.Float32BufferAttribute(pos,3));
+  g.deleteAttribute("normal");g.computeVertexNormals();
+  // The two-sided lash triangles have opposing normals.
+  for(let i=0;i<finish.length;i++){
+    const normal=g.attributes.normal;
+    if(!normal.getX(i)&&!normal.getY(i)&&!normal.getZ(i))normal.setXYZ(i,0,0,pos[3*i+2]<0?-1:1);
+  }
+  const normals=Array.from(g.attributes.normal.array),at=V(),normal=V(),dir=V(),across=V(),tmp=V(),dirTemp=V();
+  const n=index.length;
+  for(let j=0;j<n;j+=3){
+    const i=index[j],hair=growth[i];
+    if(!hair)continue;
+    const k=index[j+1],l=index[j+2],ear=hair>1;
+    const count=ear?1:rand()<.54?1:0;
+    if(!count)continue;
+    const a=sqrt(rand()),b=a*rand(),weights=[1-a,a-b,b];
+    const sample=(v,out)=>out.fromArray(v,3*i).multiplyScalar(weights[0])
+      .addScaledVector(tmp.fromArray(v,3*k),weights[1])
+      .addScaledVector(tmp.fromArray(v,3*l),weights[2]);
+    sample(pos,at);sample(normals,normal).normalize();
+    const {x,y,z}=at;
+    if(!ear&&(x>.24||hypot(x-.082,y-.024)<.029))continue;
+    const s=Math.sign(z),ruff=ramp((.068-x)/.163);
+    const strand=(.43+.57*rand())*(ear?.0132:.007+.024*ruff);
+    if(ear)dir.set(-.58,.77,s*.93);
+    else dir.set(-1,-.21-.58*ramp((.027-y)/.09)+.48*rand(),s*.13);
+    dir.projectOnPlane(normal).normalize();
+    across.crossVectors(dir,normal).multiplyScalar(strand*(.03+rand()*.043));
+    dir.addScaledVector(normal,.13+.24*rand()).multiplyScalar(strand);
+    at.addScaledVector(normal,-.00025);
+    const paint=sample(shade,V());
+    if(hair===3)paint.lerp(V(cream.r,cream.g,cream.b),.39*rand()+.054);
+    paint.multiplyScalar(.62+.71*rand());
+    for(let q=0;q<3;q++){
+      const t=q===2?1:0,w=t?0:q*2-1;
+      tmp.copy(at).addScaledVector(across,w).addScaledVector(dir,t);
+      index.push(pos.length/3);tmp.toArray(pos,pos.length);normal.toArray(normals,normals.length);
+      const gain=.74+.61*t;
+      shade.push(paint.x*gain,paint.y*gain,paint.z*gain);
+      uv.push(uv[i*2],uv[i*2+1]);finish.push(0);
+      for(const m of motions)sample(m,dirTemp).toArray(m,m.length);
     }
   }
   g.setIndex(index);
   for(const [name,data] of Object.entries({position:pos,normal:normals,color:shade,uv}))
     g.setAttribute(name,new T.Float32BufferAttribute(data,name==="uv"?2:3));
+  g.setAttribute("moisture",new T.Float32BufferAttribute(finish,1));
   g.morphAttributes.position=motions.map(a=>new T.Float32BufferAttribute(a,3));
   head.morphTargetInfluences.push(0,0,0);
   g.computeBoundingSphere();

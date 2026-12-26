@@ -1,4 +1,4 @@
-import {gardenStops} from "./garden-stops.js?v=herds133";
+import {gardenStops} from "./garden-stops.js?v=court144";
 // The ground camera follows the centreline of the perimeter promenade.
 // Air and ground tours are deliberately separate from the gallery's walking rig.
 export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate,reset,locked,reduced,call,blocked,land,play}){
@@ -132,7 +132,11 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
       const animal=view.animal;
       const lens=view.subject?clamp(39/aspect**.43,30,55):view.eye?clamp(58/aspect**.37,48,75):animal?clamp(54/aspect**.7,40,93):clamp(55/aspect**.44,43,67);
       if(camera.fov!==lens){camera.fov=lens;camera.updateProjectionMatrix();}
-      const orbit=animal?.flying?angle+animal.root.rotation.y:angle;
+      // From a façade stop, sweep across the court without sending the
+      // orbit through the wall. Keep the eye outside the overhanging eave.
+      const court=view.id==="courtyard",west=view.id==="westcourt";
+      const orbit=court||west ? view.angle+(court?.89:.62)*Math.sin((angle-view.angle)*1.18)
+        : animal?.flying?angle+animal.root.rotation.y:angle;
       const sin=Math.sin(orbit),cos=Math.cos(orbit),tan=Math.tan(degToRad(lens/2));
       // A constant orbital radius prevents the building pulsing larger and
       // smaller as its diagonal changes. Keep above the tallest canopy.
@@ -152,7 +156,11 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
         if(view.id==="eagle" && aim.y<2)aim.set(15,18,front+17);
       }else aim.set(view.x,view.y,front+view.z);
       camera.position.set(sin*Math.cos(pitch),Math.sin(pitch),cos*Math.cos(pitch)).multiplyScalar(radius).add(aim);
-      if(view.eye)camera.position.y=Math.max(.26,camera.position.y);
+      if(court||west){
+        if(court)camera.position.z=Math.min(front-50.65,camera.position.z);
+        else camera.position.x=Math.min(-14.37,camera.position.x);
+        camera.position.y=Math.max(.94,camera.position.y);
+      }else if(view.eye)camera.position.y=Math.max(.26,camera.position.y);
       camera.lookAt(aim);
     }else if(mode==="ring"){
       if(auto)dist=mod(dist+dt*3.15/length);

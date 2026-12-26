@@ -1,5 +1,5 @@
 import {contactLight} from "./contact-light.js?v=light138";
-import {isGardenView} from "./garden-stops.js?v=herds133";
+import {isGardenView} from "./garden-stops.js?v=court144";
 import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=light138";
 import {vestibuleReflection} from "./vestibule-reflection.js?v=pace122";
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
@@ -18,12 +18,12 @@ import { mobileControls } from "./mobile-controls.js?v=light138";
 import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=light138";
 import {buildingAcoustics} from "./building-acoustics.js?v=threshold130";
 import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=ridge132";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=lantern143";
-import {gardenTour} from "./garden-tour.js?v=pick134";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=court144";
+import {gardenTour} from "./garden-tour.js?v=court144";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=alive137";
-import { applyPavilionBake } from "./pavilion-bake.js?v=lantern143";
-import { buildLobby } from "./lobby-interior.js?v=lantern143";
-import {westWindow} from "./pavilion-envelope.js?v=lantern143";
+import { applyPavilionBake } from "./pavilion-bake.js?v=court144";
+import { buildLobby } from "./lobby-interior.js?v=court144";
+import {westWindow} from "./pavilion-envelope.js?v=court144";
 
 import {gardenLighting} from "./garden-lighting.js?v=garden84";
 import {museumPassage,passageGaze,receptionView,outsidePath} from "./entrance-walk.js?v=orbit116";
@@ -836,13 +836,15 @@ export function createLobby(host, doors, onEnter, options = {}) {
       // Mirror filtering otherwise pulls the sky through the base of walls.
       // Keep the real garden in the reflection when facing the glazed entry.
       const sky=scene.background,hasDome=interior.garden.visible;
+      // The exterior glazing always reflects the sky, even when the
+      // pedestrian camera has risen above the upper floor.
+      grounds.reflection?.render(eye,zone==="grounds" && visibleSpace,now);
       if(!grounds.root.visible || level>0){
         interior.garden.visible=false;
         scene.background=reflectionBacking;
       }
       try{
         const inArcade=basement && eye.x<descent.end+2;
-        grounds.reflection?.render(eye,zone==="grounds" && visibleSpace,now);
         doorReflection.render(eye,!basement && seeLobby && visibleSpace.intersectsBox(passage),now);
         floorReflection?.render(camera,!inArcade && seeLobby && visibleSpace.intersectsObject(interior.reflectionFloor),now,level);
         arcadeMirror?.render(camera,inArcade && visibleSpace.intersectsObject(arcade.floors[0]),now,lower.y);

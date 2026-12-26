@@ -11,7 +11,7 @@ export function catGait(root){
     feet.push({fore,side,hipX:side*(fore?.033:.039),hipZ:fore?.143:-.121,
       tip:0,swing:0,lift:0,planted:true,heading:0});
   }
-  const gait={feet,walking:0,trot:0,phase:0,step,front:0,back:0,bob:0,pitch:0};
+  const gait={feet,walking:0,trot:0,phase:0,step,front:0,back:0,blade:0,pelvis:0,bob:0,pitch:0};
   let last=null,stopped=0,pace=0,travel=0;
   // Sample the sole, including the outside toes. The centre can already
   // be over the grass while a toe is still over the stone riser.
@@ -237,8 +237,17 @@ export function catGait(root){
     const response=reset?1:1-Math.exp(-dt*19);
     gait.front+=(front-gait.front)*response;
     gait.back+=(back-gait.back)*response;
-    const beat=2*PI*gait.phase;
-    gait.bob+=(gait.walking*((4+5*gait.trot)*sin(2*beat-gait.trot*1.35)-2.8)-gait.bob)*response;
+    // Drive the shoulder blade from actual reach, including turns and
+    // shortened steps. The torso settles when the legs straddle the body.
+    const foreSpread=feet[1].reach-feet[0].reach;
+    const hindSpread=feet[3].reach-feet[2].reach;
+    const blade=gait.walking*Math.tanh(foreSpread/116);
+    gait.blade+=(blade-gait.blade)*response;
+    const pelvis=gait.walking*Math.tanh(hindSpread/130);
+    gait.pelvis+=(pelvis-gait.pelvis)*response;
+    const spread=unit((abs(foreSpread)+abs(hindSpread))/411);
+    const bob=gait.walking*(2.6-(8+4.5*gait.trot)*ease(spread));
+    gait.bob+=(bob-gait.bob)*response;
     last??={};
     last.x=p.x;last.y=p.y;last.z=p.z;last.yaw=yaw;last.time=now;
     return gait;

@@ -1,4 +1,4 @@
-import {catGait} from "./cat-gait.js?v=field141";
+import {catGait} from "./cat-gait.js?v=court144";
 // Measurements in mm inside the rig. +Z follows the spine from rump to nose.
 export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
   const { sin, cos, abs, PI, max, min } = Math;
@@ -357,19 +357,44 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     g.setAttribute("uv", new T.Float32BufferAttribute(coords, 2));
   }
 
+  // Match the broken dorsal stripes over the shoulder and hindquarters.
+  function mantle(x, y, z, v) {
+    const back = v + 0.07 * sin(z * 0.12);
+    // Thin broken mackerel bars on the ginger, paired saddle swirls
+    // curling around a warm flank on the silver.
+    const flank = Math.hypot((z - 7) * .014, (v - .06) * .94);
+    const spiral = 1.61 * sin(4.3 * flank + 1.9 * v) + .86 * sin(7 * v + z * .025);
+    const ridge = ramp((v - .81) * 6) * ramp((.99 - v) * 21);
+    const guard = ramp((sin(.16 * z + v * 8 + sin(z*.067)) + .13) * 2.5);
+    const line =
+      z * (ginger ? .186 : .156) + (ginger ? .73 : 1.23) * spiral + .48 * sin(z * .065 + v * 4) + 0.58 * sin(v * 6 + z * 0.03) - 2.1 * v + (x > 0 ? 0.8 : 0);
+    const breakUp = sin(z * 0.069 + v * 9) * cos(v * 6 - z * 0.093);
+    const stripe =
+      ramp((sin(line + 0.65 * breakUp + 0.87 * sin(z * 0.041 - v * 2)) + 0.41 * breakUp + .19 * sin(.13*z + 19*v) - 0.08) * 1.41) *
+      (0.55 + 0.45 * ramp(0.62 + 0.6 * sin(z * 0.091 - v * 5))) *
+      ramp((back + 0.58 + 0.26 * sin(z * 0.1)) * 2) *
+      (0.58 + 0.42 * ramp((94 - abs(z)) / 50 + max(v, 0)));
+    return fur
+      .clone()
+      .lerp(chin, ramp(0.38 - v) * 0.55)
+      .lerp(dark, max(stripe * .99, .68 * ridge, ramp((back - .83) * 6) * .82))
+      .lerp(chin,.28*guard*ramp((.35-v)*1.7))
+      .lerp(cream, ramp((-v - .58 + .09*sin(z*.057 + x*.08)) * 2.3 + ramp((z - 106) / 80) * .56))
+      .multiplyScalar(1 - .26*ramp((210-y)/72) - .31*ramp((z-164)/47)*ramp((y-207)/58));
+  }
   const trunk = part(body, tabby);
   trunk.loft(
     [
-      [0, 221, -202, 0, 0],
-      [0, 224, -192, 33, 46],
-      [0, 229, -163, 61, 70],
-      [0, 230, -132, 68, 80],
-      [0, 227, -89, 62, 70],
-      [0, 224, -57, 58, 73],
-      [0, 219, -12, 61, 77],
-      [0, 219, 36, 64, 80],
-      [0, 221, 84, 63, 84],
-      [0, 228, 126, 59, 87],
+      [0, 217, -215, 0, 0],
+      [0, 222, -204, 36, 46],
+      [0, 230, -170, 61, 72],
+      [0, 235, -132, 66, 76],
+      [0, 236, -89, 58, 68],
+      [0, 231, -57, 54, 70],
+      [0, 224, -12, 59, 76],
+      [0, 221, 36, 63, 80],
+      [0, 223, 84, 62, 84],
+      [0, 229, 126, 58, 86],
       [0, 239, 156, 54, 79],
       [0, 257, 181, 49, 69],
       [0, 275, 202, 43, 57],
@@ -378,30 +403,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     ],
     36,
     3,
-    (x, y, z, t, u, v) => {
-      const back = v + 0.07 * sin(z * 0.12);
-      // Thin broken mackerel bars on the ginger, paired saddle swirls
-      // curling around a warm flank on the silver.
-      const flank = Math.hypot((z - 7) * .014, (v - .06) * .94);
-      const spiral = 1.61 * sin(4.3 * flank + 1.9 * v) + .86 * sin(7 * v + z * .025);
-      const ridge = ramp((v - .81) * 6) * ramp((.99 - v) * 21);
-      const guard = ramp((sin(.16 * z + v * 8 + sin(z*.067)) + .13) * 2.5);
-      const line =
-        z * (ginger ? .186 : .156) + (ginger ? .73 : 1.23) * spiral + .48 * sin(z * .065 + v * 4) + 0.58 * sin(v * 6 + z * 0.03) - 2.1 * v + (x > 0 ? 0.8 : 0);
-      const breakUp = sin(z * 0.069 + v * 9) * cos(v * 6 - z * 0.093);
-      const stripe =
-        ramp((sin(line + 0.65 * breakUp + 0.87 * sin(z * 0.041 - v * 2)) + 0.41 * breakUp + .19 * sin(.13*z + 19*v) - 0.08) * 1.41) *
-        (0.55 + 0.45 * ramp(0.62 + 0.6 * sin(z * 0.091 - v * 5))) *
-        ramp((back + 0.58 + 0.26 * sin(z * 0.1)) * 2) *
-        (0.58 + 0.42 * ramp((94 - abs(z)) / 50 + max(v, 0)));
-      return fur
-        .clone()
-        .lerp(chin, ramp(0.38 - v) * 0.55)
-        .lerp(dark, max(stripe * .99, .68 * ridge, ramp((back - .83) * 6) * .82))
-        .lerp(chin,.28*guard*ramp((.35-v)*1.7))
-        .lerp(cream, ramp((-v - .58 + .09*sin(z*.057 + x*.08)) * 2.3 + ramp((z - 106) / 80) * .56))
-        .multiplyScalar(1 - .26*ramp((210-y)/72) - .31*ramp((z-164)/47)*ramp((y-207)/58));
-    },
+    (x,y,z,t,u,v) => mantle(x,y,z,v),
     false,
     5,
     5,
@@ -458,7 +460,14 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
       const ridge=ramp((y-187)/109)*ramp(1-abs(z-103)/75);
       out[i]=ridge*1.7;
       out[i+1]=ridge*x*.115;
-      out[i+2]=ridge*x*.17;
+      out[i+2]=ridge*x*.22;
+    },
+    (out,i,x,y,z) => {
+      // Rotate the croup with the advancing thigh. Leave the last rib
+      // comparatively still and blend into the base of the tail.
+      const pelvis=ramp((-z-39)/94);
+      out[i]=pelvis*(142+z)*.12;
+      out[i+2]=pelvis*x*.16;
     },
   );
 
@@ -813,11 +822,11 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
       leg.loft(
         fore
           ? [
-              [0, 254, -12, 0, 0],
-              [0, 235, -9, 16, 23],
-              [0, 210, -9, 26, 34],
-              [0, 182, -11, 27, 37],
-              [0, 143, -16, 23, 29],
+              [0, 268, -18, 0, 0],
+              [0, 236, -9, 20, 28],
+              [0, 210, -8, 26, 37],
+              [0, 182, -10, 27, 35],
+              [0, 143, -16, 22, 27],
               [0, 109, -9, 18, 20],
               [0, 60, -1, 15, 17],
               [0, 31, 2, 14, 15],
@@ -825,15 +834,15 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
               [0, 8, 8, 0, 0],
             ]
           : [
-              [0, 256, 0, 0, 0],
-              [0, 227, 0, 25, 41],
-              [0, 203, 4, 33, 57],
-              [0, 164, 12, 31, 55],
-              [0, 136, 17, 26, 41],
-              [0, 109, -2, 21, 31],
+              [0, 273, -4, 0, 0],
+              [0, 235, -3, 24, 42],
+              [0, 204, 1, 32, 54],
+              [0, 164, 13, 30, 44],
+              [0, 136, 17, 24, 34],
+              [0, 109, -2, 19, 25],
               [0, 80, -22, 16, 21],
-              [0, 61, -17, 13, 16],
-              [0, 32, -5, 13, 15],
+              [0, 61, -17, 14, 17],
+              [0, 32, -5, 14, 16],
               [0, 14, 3, 12, 15],
               [0, 8, 5, 0, 0],
             ],
@@ -843,7 +852,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
           const stripe = ramp(
             (cos(y * 0.184 + z * 0.054 + sin(x * 0.13) * 0.38 - max(0, y - 130) * 0.063) - 0.16) * 1.5,
           );
-          return fur
+          const pigment = fur
             .clone()
             .lerp(dark, stripe * ramp((y - 45) / 42) * (.86 - .33 * ramp((y - 107) / 84)))
             .lerp(
@@ -852,6 +861,9 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
             )
             .lerp(chin,.26*ramp((y-111)/69))
             .multiplyScalar(1 - .18*ramp((170-y)/30)*ramp((y-68)/59) - .26*ramp((8-y)/9));
+          if(y<127)return pigment;
+          const flank=mantle(x+side*(fore?33:39),y,z+(fore?128:-136),(y-230)/80);
+          return pigment.lerp(flank,ramp((y-127)/78));
         },
         true,
         2,
@@ -880,7 +892,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
       // Keep the sole rigid. Blend near joints to avoid a crease in the fur.
       const knee=fore?143:136,top=fore?235:227,ankle=fore?32:80;
       const weights = new Float32Array(raw.length);
-      const blend=t=>.57*clamp(t)+.43*ramp(t);
+      const blend=t=>.72*clamp(t)+.28*ramp(t);
       for (let i = 1; i < raw.length; i += 3) {
         const y = raw[i];
         weights[i-1]=fore?0:1-blend((y-29)/(ankle-29));
@@ -913,15 +925,18 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
         const roll=fore ? spine[0]*side : spine[1]*side;
         // A sliding scapula extends the foreleg. The hind metatarsus
         // rolls forward under load and folds back as the toes lift.
-        const shoulderZ=(fore?-9:0)+(fore?.31:.19)*reach-5*roll;
+        const pushOff=ramp((-reach-19)/109)*(1-.45*flex);
+        const shoulderZ=(fore?-9:-2)+(fore?.30:.11)*reach-5*roll;
         const shoulderY=top+bob-sin(gait.pitch)*m.position.z-4*roll-(fore?11:8)*ramp((abs(reach)-43)/100);
-        const hockZ=fore?reach+2:max(reach*.82-22-14*flex,reach+15+32-foot.clearance);
+        // Unfold the rear ankle as the planted foot trails the hips. Keeping
+        // it vertical would drag the whole thigh away from the pelvis.
+        const hockZ=fore?reach+2:max(reach*.82-22-11*flex+25*pushOff,reach+47-foot.clearance);
         const hockY=fore?ankle+rise:16+rise+Math.sqrt(max(22**2,68**2-(reach+1-hockZ)**2));
         // Two-link solve in the sagittal plane, opposite bending direction
         // for elbow and stifle. Allow a soft extension at maximum reach.
         const dz=hockZ-shoulderZ,dy=shoulderY-hockY;
         const length=Math.max(1,Math.hypot(dz,dy));
-        const upper=fore?94:93,lower=fore?112:69;
+        const upper=94,lower=fore?112:72;
         const along=(length*length+upper*upper-lower*lower)/(2*length*length);
         const bend2=upper*upper-(along*length)**2;
         const bend=(fore?-1:1)*Math.sqrt(.5*(bend2+Math.hypot(bend2,190)))/length;
@@ -951,10 +966,13 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
         }
         for(let j=1;j<sections-1;j++){
           const index=3*span*j,height=raw[index+1];
-          const weight=ramp((height-(fore?39:75))/42)*ramp((230-height)/44);
+          const weight=ramp((height-39)/40)*ramp((230-height)/44);
           if(!weight)continue;
-          const slope=weight*.84*Math.atan2(centreZ[j-1]-centreZ[j+1],
-            max(7,centreY[j-1]-centreY[j+1]));
+          // Average the bone tangent over a wider arc through the thigh.
+          // This keeps the muscular envelope rounded over a flexed joint.
+          const above=max(0,j-2),below=min(sections-1,j+2);
+          const slope=weight*(fore?.78:.54+.24*ramp((123-height)/45))*Math.atan2(centreZ[above]-centreZ[below],
+            max(11,centreY[above]-centreY[below]));
           const a=cos(slope)-1,b=sin(slope);
           for(let i=index;i<index+span*3;i+=3){
             const extent=P[i+2]-centreZ[j];
@@ -965,15 +983,27 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
         attr.needsUpdate = true;
         g.computeVertexNormals();
         const normal=g.attributes.normal;
+        // UVs split the back of each ring. Join the shading normals again
+        // after bending so a moving highlight cannot reveal a seam.
+        for(let i=0;i<span*sections;i+=span){
+          const k=i+span-1;
+          const x=normal.getX(i)+normal.getX(k);
+          const y=normal.getY(i)+normal.getY(k);
+          const z=normal.getZ(i)+normal.getZ(k);
+          const inv=1/(Math.hypot(x,y,z)||1);
+          normal.setXYZ(i,x*inv,y*inv,z*inv);
+          normal.setXYZ(k,x*inv,y*inv,z*inv);
+        }
         // The upper-leg surface runs under the shoulder. Sweep its
         // lighting normal around the flank instead of drawing a hard edge.
         for(let j=0;j<normal.count;j++){
           const h=raw[3*j+1];
           if(h<110)continue;
-          const blend=.65*ramp((h-110)/67)*ramp(side*normal.getX(j)+.42);
+          const blend=.81*ramp((h-110)/76)*ramp(side*normal.getX(j)+.42);
+          const posZ=P[j*3+2]+m.position.z;
           const x=normal.getX(j)*(1-blend)+side*blend;
-          const y=normal.getY(j)*(1-blend)-.29*blend;
-          const z=normal.getZ(j)*(1-blend);
+          const y=normal.getY(j)*(1-blend)+(h-230)*.009*blend;
+          const z=normal.getZ(j)*(1-blend)-.68*blend*ramp((-posZ-158)/50);
           const inv=1/(Math.hypot(x,y,z)||1);
           normal.setXYZ(j,x*inv,y*inv,z*inv);
         }
@@ -1025,7 +1055,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     const curl=.23*sin(.84*wave)+.16*cos(1.35*wave);
     const lift=.35+.4*attention-.32*walking-.12*trot+curl;
     const flick=ramp(1-abs(wave%6.4-2.8)/.81);
-    tail.position.x=spine[1]*6;
+    tail.position.x=spine[1]*6-3.24*spine[7];
     let x=0,y=0,z=0;
     for(let i=0;i<=segments;i++){
       const t=i/segments;
@@ -1044,7 +1074,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
       const bend=.69*sin(t*5.5+.88*sin(wave*1.45))
         +.28*sin(wave*2.11-t*2.2)-.61*hook+.37*hook*cos(wave*1.78);
       yaw+=greeting*(bend-yaw);
-      yaw+=.31*balance*(1-t)+.69*tipLag*t;
+      yaw+=.31*balance*(1-t)+.69*tipLag*t-.09*spine[7]*(1-middle);
       yaw=1.42*Math.tanh(yaw/1.42);
       const a = cos(pitch),
         b = sin(pitch),
@@ -1103,7 +1133,8 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     spine[0]=gait.front*.86;
     spine[1]=gait.back*.80;
     spine[2] = sin(t * 2.8);
-    spine[6] = walking*sin(step-.53);
+    spine[6] = gait.blade;
+    spine[7] = gait.pelvis;
     jaw[0] = voice;
     vocalMouth.visible = voice > 0.016;
     mouthPosition[0] = voice;
@@ -1184,9 +1215,9 @@ function comb(T,rig,body,limbs,tail,material,random){
     for(let row=1;row<rows-1;row++){
       const a=row*(columns+1),y=p.getY(a);
       const ankle=plume?1:T.MathUtils.smoothstep(y,20,109);
-      if(!plume && (y>224 || y<22))continue;
+      if(!plume && (y>246 || y<22))continue;
       const length=plume?14:5+10*ankle;
-      const density=plume?4:y>98?3:2;
+      const density=plume?4:y>98?4:2;
       for(let i=0;i<columns*density;i++){
         const cell=a+Math.floor(i/density);
         const u=random(),v=random(),bottom=u+v>1;

@@ -6,7 +6,7 @@ import {gardenShader} from "./garden-lighting.js?v=garden84";
 // Their walls and the accessible paving share the garden's collision map.
 export function buildWings(T,root,kit){
   const {block,barrier,ashlar,pale,timber,dark,bronze,lampLens,material,materials,textures,lamps}=kit;
-  const window=material({color:0x456063,roughness:.21,metalness:.37,emissive:0x131f21});
+  const {glass:window,views}=kit.envelope;
   const white=material({color:0xeee8d8,roughness:.86});
   const copper=material({color:0xaa552a,roughness:.52});
   const glass=material({color:0xb2d7d2,roughness:.15,transparent:true,opacity:.16,
@@ -83,15 +83,27 @@ export function buildWings(T,root,kit){
   const court=-7;
   barrier(-39.5,court,22.8,28,8.7);
   block(ashlar,-39.6,3.95,court,23,8.4,28);
-  block(window,-27.98,3.87,court,.21,7.73,27.7);
+  // Keep the exterior plane behind the door pulls. Each face uses the
+  // same glass and shared reflection budget as the gallery across the path.
+  views.register("E",-27.927,court-13.44,court+13.44,.035,7.73);
+  for(let j=-12;j<12;j++)for(let k=0;k<2;k++){
+    const bottom=k?3.93:.035,top=k?7.73:3.91;
+    block(window,-27.90,(top+bottom)/2,court+(j+.5)*1.12,.05,top-bottom,1.10,10+3.5*Math.cos(5*j+k));
+  }
+  block(bronze,-27.84,3.92,court,.11,.087,26.88,.72);
   for(let j=-12;j<=12;j++){
     block(bronze,-27.84,3.86,court+j*1.12,.12,7.72,.066);
     if(Math.abs(j)<4)continue;
     for(const offset of [-.26,.26])block(timber,-27.56,4.22,court+j*1.12+offset,.55,7.43,.13,.92+.1*Math.sin(j),true);
   }
   for(const side of [-1,1]){
+    for(const y of [.56,3.92,7.81])
+      block(bronze,-27.78,y,court+side*8.65,.2,.118,9.2,.64);
     block(ashlar,-27.59,3.97,court+side*13.86,1.37,8.14,.82);
-    block(window,-39.55,5.8,court+side*14.06,21,2.9,.12);
+    views.register(side<0?"N":"S",court+side*14.068,-50,-29,4.35,7.25);
+    for(let i=0;i<21;i++)
+      block(window,-49.5+i,5.8,court+side*14.06,.98,2.9,.12,i%7+.61);
+    for(const y of [4.32,7.28])block(bronze,-39.5,y,court+side*14.13,21.13,.085,.27);
     for(let i=0;i<22;i++)block(bronze,-50+i,5.8,court+side*14.16,.08,2.94,.11);
     block(timber,-27.2,1.89,court+side*3.09,1.65,3.9,1.63,.91,true);
     barrier(-27.25,court+side*3.09,1.6,1.63);
@@ -100,7 +112,15 @@ export function buildWings(T,root,kit){
     block(white,-27.8,1.27,court+side*1.18,.016,.025,2.24);
   }
   block(bronze,-39.18,8.18,court,24.86,.32,29.42);
+  for(const side of [-1,1]){
+    block(bronze,-39.18,8.41,court+side*14.47,24.47,.16,.074,.66);
+    block(bronze,-39.18+side*12.2,8.41,court,.074,.16,28.90,.66);
+  }
   for(let i=0;i<5;i++){
+    for(const side of [-1,1]){
+      block(bronze,-39.3,8.49,court-10+i*5+side*1.11,15.17,.28,.068,.74);
+      block(bronze,-39.3+side*7.51,8.49,court-10+i*5,.08,.28,2.19,.74);
+    }
     block(window,-39.3,8.46,court-10+i*5,15,.27,2.2);
     for(let j=0;j<10;j++)block(bronze,-46.5+j*1.6,8.61,court-10+i*5,.06,.045,2.26);
   }

@@ -9,7 +9,7 @@ try{
   await page.goto(base+"paw-test");
   const checks=await page.evaluate(async base=>{
     const T=await import(base+"vendor/three.module.js");
-    const {makeCat}=await import(base+"garden-cat.js?v=light142");
+    const {makeCat}=await import(base+"garden-cat.js?v=court144");
     const results=[];
     for(const [fps,peak] of [[15,1.62],[30,1.62],[60,1.62],[15,2.15],[60,2.15]]){
       const floor=(x,z)=>.018*Math.sin(1.6*x+z*.71);

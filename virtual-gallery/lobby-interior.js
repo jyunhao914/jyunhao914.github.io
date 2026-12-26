@@ -11,7 +11,7 @@ import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=lantern143
 import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=lantern143";
 import {stairs,buildStairGallery} from "./lobby-stairs.js?v=lantern143";
 import {floorContacts} from "./lobby-contact.js?v=glide123";
-import {westWindow} from "./pavilion-envelope.js?v=lantern143";
+import {westWindow} from "./pavilion-envelope.js?v=court144";
 
 // Use the same solid envelope for a walking visitor and a planned route.
 function walkingPlan(w,d,obstacles){

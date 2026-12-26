@@ -1549,7 +1549,7 @@ function layout(keepScene=false) {
       if(mode==="3D"){
         surface.innerHTML='<div id="stage"><span class="stage-loading">正在開啟大廳…</span></div>';
         const t=token;
-        import("./lobby-editor.js?v=lantern143").then(({gallery})=>{
+        import("./lobby-editor.js?v=court144").then(({gallery})=>{
           if(t===token)viewer=gallery($("#stage"),[],null,null,null,{room:lobbyWall});
         }).catch(e=>{if(t===token){error(e);mode="2D";render();}});
       }else{
@@ -1622,7 +1622,7 @@ function layout(keepScene=false) {
         showDeskRulers();
       };
       let t = token;
-      import(isLobby?"./lobby-editor.js?v=lantern143":"../gallery.js?v=light142")
+      import(isLobby?"./lobby-editor.js?v=court144":"../gallery.js?v=light142")
         .then(({ gallery }) => {
           if (t !== token) return;
           viewer = gallery(

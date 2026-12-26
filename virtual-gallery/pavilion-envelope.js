@@ -1,3 +1,4 @@
+import {curtainViews} from "./curtain-reflection.js?v=court144";
 import {lights} from "./roof-lantern.js?v=lantern143";
 import {lowerStairs} from "./lower-stairs.js?v=walk120";
 import {gardenShader} from "./garden-lighting.js?v=garden84";
@@ -10,7 +11,7 @@ export const westWindow={start:-5.10+4.72/3,end:-.38,sill:2.68,head:3.47};
 // All dimensions are metres relative to the glazed portico (+Z faces the garden).
 // Wrap the foyer, passage and upper gallery separately to retain the two light courts.
 // Reuse the garden batches, textures, solar position and the actual pedestrian barriers.
-export function buildEnvelope(T,root,{w,d,block,turf,barrier,materials,daylight,surroundings,
+export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,turf,barrier,materials,daylight,surroundings,
   ashlar,concrete,exposed,timber,bronze,dark,fascia,lampLens,rand}) {
   function footprint(left,right,back,front,h) {
     barrier((left+right)/2,(back+front)/2,right-left,front-back,h);
@@ -43,22 +44,28 @@ export function buildEnvelope(T,root,{w,d,block,turf,barrier,materials,daylight,
   // The glass outer skin protects a smaller windowless exhibition volume. Reflections
   // share the entrance sky and its moving trees. Looking into the cavity reveals
   // the downstand, vertical joints and a warm, oblique cove at night.
+  const views=curtainViews(T,d);
   const glass=new T.ShaderMaterial({
-    uniforms:{...daylight.uniforms,park:{value:surroundings}},
-    vertexShader:`varying vec3 world,axis; varying float pane;
+    name:"pavilion-courtyard-glass",
+    uniforms:{...daylight.uniforms,...views.uniforms,park:{value:surroundings}},
+    vertexShader:`attribute vec4 edgeRun; varying vec4 borders; varying vec3 world,axis; varying float pane;
       attribute vec3 color;
       void main(){
         world=(modelMatrix*vec4(position,1.)).xyz;
-        axis=mat3(modelMatrix)*normal; pane=color.r;
+        axis=mat3(modelMatrix)*normal; pane=color.r;borders=edgeRun;
         gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
       }`,
-    fragmentShader:gardenShader+`varying vec3 world,axis; varying float pane;
+    fragmentShader:gardenShader+views.shade+`varying vec4 borders;varying vec3 world,axis; varying float pane;
       uniform sampler2D park;
       void main(){
         vec3 eye=normalize(cameraPosition-world), n=normalize(axis);
         vec3 tangent=abs(n.z)>.5?vec3(1.,0.,0.):vec3(0.,0.,1.);
         float u=dot(world,tangent);
-        n=normalize(n+tangent*.004*sin(pane*6.+u*.8)+vec3(0.,.004*sin(world.y*2.2+pane),0.));
+        vec2 edgeRun=min(borders.xy,borders.zw);
+        float rim=min(edgeRun.x,edgeRun.y);
+        vec2 bow=(borders.xy-borders.zw)/max(vec2(.01),borders.xy+borders.zw);
+        vec2 tilt=.0035*bow*sin(1.7*pane+.6)+.00085*sin(vec2(u,world.y)*6.1+pane);
+        n=normalize(n+tangent*tilt.x+vec3(0.,tilt.y,0.));
         float incidence=clamp(dot(n,eye),.03,1.);
         vec3 ray=reflect(-eye,n);
         vec2 l=mat2(-.407,-.913,.913,-.407)*ray.xz;
@@ -66,7 +73,9 @@ export function buildEnvelope(T,root,{w,d,block,turf,barrier,materials,daylight,
         vec3 reflection=gardenRadiance(texture2D(park,uv,.36).rgb,ray,uv);
         // Above the real tree crowns, the horizontal rooflights see open sky.
         if(n.y>.8)reflection=mix(reflection,museumSky(ray),smoothstep(.1,.65,ray.y));
-        float fresnel=.18+.69*pow(1.-incidence,3.);
+        reflection=gardenView0(reflection,world,axis,ray);
+        reflection=gardenView1(reflection,world,axis,ray);
+        float fresnel=.24+.70*pow(1.-incidence,4.);
         float dep=.94/max(.23,incidence);
         float y=world.y-eye.y*dep;
         float h=mod(y,3.87);
@@ -78,6 +87,33 @@ export function buildEnvelope(T,root,{w,d,block,turf,barrier,materials,daylight,
         vec3 inner=vec3(.017,.032,.033)*gardenAmbient+
           vec3(1.,.65,.33)*(.038+.78*gardenNight)*light*cove*edge;
         inner*=.69+.28*sin(1.5+pane*.39)+.04*cos(63.*x);
+        if(abs(n.y)<.5){
+          // Light in the service cavity is intercepted by the supporting
+          // ceiling and spandrel before it reaches the inner wall.
+          float sill=borders.y,head=borders.w;
+          float intercept=smoothstep(-.05,.05,sill-eye.y*dep)*smoothstep(-.05,.05,head+eye.y*dep);
+          float rib=abs(fract((x+.11)*5.26)-.5);
+          float stripe=1.-smoothstep(.0,.028+fwidth(x)*4.,rib);
+          vec3 wall=mix(vec3(.36,.30,.214),vec3(.242,.236,.201),smoothstep(.73,.77,joint*2.));
+          float ambient=.31+.28*light+.36*exp(-abs(h-3.)*3.);
+          wall*=ambient*(.28+.64*smoothstep(.04,.34,joint))*(1.-.26*stripe);
+          vec3 ceiling=vec3(.125,.106,.083)*(.64+.36*smoothstep(.01,.05,rib));
+          float coveDistance=abs(sill-eye.y*dep);
+          vec3 reveals=mix(ceiling,wall,intercept);
+          vec3 toe=exp(-6.*coveDistance)*vec3(.37,.212,.11)*gardenNight;
+          inner=inner*vec3(.78,.82,.85)+toe+reveals*(.33*gardenAmbient+.052*gardenNight);
+          // Insulated unit with a recessed bronze spacer and a black
+          // ceramic frit border. Integrate the narrow highlights at distance.
+          float aa=clamp(fwidth(rim),.0005,.041);
+          float gasket=1.-smoothstep(.009-aa*.5,.012+aa*.5,rim);
+          float rebate=1.-smoothstep(.026-aa*.5,.028+aa*.5,rim);
+          float glint=(1.-smoothstep(.0005,.0018+aa,abs(rim-.020)))*min(1.,.0025/aa);
+          float seal=1.-.35*exp(-18.*rim);
+          inner=mix(inner*seal,vec3(.013,.012,.010),rebate);
+          reflection*=mix(seal,1.,.4);
+          fresnel*=1.-.87*gasket;
+          inner+=vec3(.42,.346,.279)*glint*(.19+gardenAmbient);
+        }
         if(n.y>.8){
           vec2 cell=world.xz-eye.xz*.27/max(.14,eye.y);
           float baffle=.72+.28*smoothstep(.12,.31,abs(fract(4.*cell.y)-.5));
@@ -91,28 +127,34 @@ export function buildEnvelope(T,root,{w,d,block,turf,barrier,materials,daylight,
         #include <colorspace_fragment>
       }`
   });
+  glass.userData.dressed=true;
   // Matte zinc seams and dressed limestone. Dark joints and the light fall-off
   // under the coping are modelled in physical units rather than painted onto a map.
   const zinc=new T.MeshStandardMaterial({vertexColors:true,color:0x636966,roughness:.59,metalness:.21});
-  // The rear fins are oak sections with continuous end grain. The underside of
+  // The rear fins are oak sections with continuous grain. The underside of
   // each adjacent roof shades the upper joint. Keep guide lighting to the base.
   const oak=timber.clone();
+  oak.userData.dressed=oak.userData.uprightOak=true;
+  oak.name="oiled-oak-fins";
   oak.onBeforeCompile=shader=>{
+    softenEdges(shader,oak);
     Object.assign(shader.uniforms,daylight.uniforms);
     shader.vertexShader="varying vec3 blade,bladeFacing;\n"+shader.vertexShader.replace("#include <begin_vertex>",
       "#include <begin_vertex>\nblade=position;bladeFacing=normal;");
-    shader.fragmentShader=`varying vec3 blade,bladeFacing;uniform float gardenNight;
-      `+shader.fragmentShader.replace("#include <map_fragment>",`
+    shader.fragmentShader=`varying vec3 blade,bladeFacing;uniform float gardenNight;uniform vec4 gardenWeather;
+      `+shader.fragmentShader.replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
+        // Match the pores, reflected highlights and grain across each arris.
         vec3 facing=abs(bladeFacing);
-        float across=facing.z>.5?blade.x:blade.z;
-        vec3 grain=texture2D(map,vec2(blade.y/2.54,across/.38)).rgb;
-        diffuseColor.rgb=vec3(.301,.141,.063)*(.55+1.56*grain.r);
+        float rain=gardenWeather.y;
+        float fibre=dot(sampledDiffuseColor.rgb,vec3(.2126,.7152,.0722));
+        diffuseColor.rgb*=vec3(1.26,.99,.73)*(.89+.38*smoothstep(.09,.38,fibre))*(1.-.24*rain);
+        roughnessFactor=mix(.27+.43*roughnessFactor,.26,rain);
       `).replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
         float high=step(3.8,blade.y);
         float eave=high>.5?7.62:(blade.z< -16.3?3.5:3.87);
         float foot=abs(blade.y-mix(.14,3.93,high));
         float shade=(.42+.58*smoothstep(.06,.65,eave-blade.y))*(.58+.42*smoothstep(.0,.37,foot));
-        float grainSide=.56+.44*max(facing.z,facing.y);
+        float grainSide=.91+.09*max(facing.z,facing.y);
         reflectedLight.directDiffuse*=shade*grainSide;
         reflectedLight.indirectDiffuse*=shade;
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.77,.45)*gardenNight*
@@ -121,15 +163,28 @@ export function buildEnvelope(T,root,{w,d,block,turf,barrier,materials,daylight,
   };
   oak.customProgramCacheKey=()=>"pavilion-oak";
   const stone=ashlar.clone();
+  stone.userData.dressed=stone.userData.cladding=true;
+  stone.name="courtyard-limestone";
+  const vein=texture("vein-cut-color.webp",true);
   stone.onBeforeCompile=shader=>{
+    softenEdges(shader,stone);
     Object.assign(shader.uniforms,daylight.uniforms);
-    shader.uniforms.crown={value:concrete.map};
+    shader.uniforms.crown={value:vein};
     shader.vertexShader="varying vec3 skinP;\n"+shader.vertexShader.replace("#include <begin_vertex>",
       "#include <begin_vertex>\nskinP=position;");
-    shader.fragmentShader=`varying vec3 skinP; uniform vec3 gardenRay;uniform float gardenNight;uniform sampler2D crown;
+    shader.fragmentShader=`varying vec3 skinP; uniform float gardenNight;uniform vec4 gardenWeather;uniform sampler2D crown;
       `+shader.fragmentShader.replace("#include <map_fragment>",`#include <map_fragment>
         float mineral=dot(sampledDiffuseColor.rgb,vec3(.2126,.7152,.0722));
-        diffuseColor.rgb=vec3(.563,.522,.442)*(.78+.34*smoothstep(.19,.69,mineral));`).replace(
+        vec3 tint=sampledDiffuseColor.rgb/max(.05,mineral);
+        vec2 bedding=vMapUv*vec2(.74,.81);
+        float bed=texture2D(crown,bedding).r;
+        float worn=texture2D(map,vMapUv.yx*vec2(.76,.95)).r;
+        mineral=mix(mineral,worn,.36);
+        float rain=gardenWeather.y;
+        diffuseColor.rgb=vec3(.579,.536,.459)*mix(vec3(1.),tint,.53)*vColor.rgb
+          *(.475+.375*smoothstep(.15,.59,mineral)+.29*bed)*(1.-.21*rain);`).replace(
+        "#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
+        roughnessFactor=mix(.86-.19*mineral,.34,rain);`).replace(
         "#include <lights_fragment_end>",`#include <lights_fragment_end>
         vec3 n=inverseTransformDirection(normal,viewMatrix);
         float u=abs(n.x)>.5?skinP.z:skinP.x;
@@ -139,9 +194,7 @@ export function buildEnvelope(T,root,{w,d,block,turf,barrier,materials,daylight,
         float band=mix(3.86,7.7,high);
         float ledge=abs(band-h);
         float ao=(.50+.50*smoothstep(.02,.53,ledge))*(.57+.43*smoothstep(.15,.85,h));
-        vec2 lookup=skinP.xz+gardenRay.xz*max(0.,7.8-h)/max(.18,gardenRay.y);
-        float shadow=texture2D(crown,lookup*.18).r;
-        reflectedLight.directDiffuse*=ao*(.80+.23*shadow)*(1.-.66*(1.-smoothstep(.12,.46,ledge)));
+        reflectedLight.directDiffuse*=ao*(1.-.66*(1.-smoothstep(.12,.46,ledge)));
         reflectedLight.indirectDiffuse*=ao;
         float lamps=abs(fract((u+.6)/4.)-.5)*4.;
         float beam=.10+.32*h;
@@ -170,6 +223,7 @@ export function buildEnvelope(T,root,{w,d,block,turf,barrier,materials,daylight,
       bay(bronze,a,b,y0-.045,y0+.005,.019,.14);
     }
     function curtain(a,b,y0=.23,y1=3.68,bays=Math.round((b-a)/1.48),ribs=0){
+      views.register(side,origin,a,b,y0,y1);
       const span=(b-a)/bays;
       bay(fascia,a,b,y0-.12,y1+.10,-.073,.12,.44);
       for(let n=0;n<bays;n++){
@@ -178,7 +232,10 @@ export function buildEnvelope(T,root,{w,d,block,turf,barrier,materials,daylight,
         if(ribs && (ribs===true || ribs(n,bays))) {
           for(let k=0;k<7;k++){
             const x=u+span*(k+.5)/7;
-            bay(oak,x-.038,x+.038,y0+.03,y1-.034,.144,.19,.72+.36*rand());
+            bay(oak,x-.038,x+.038,y0+.052,y1-.055,.144,.19,.79+.32*rand());
+            // Dark zinc shoes lift the timber clear of the drainage channel.
+            for(const y of [y0+.056,y1-.056])
+              bay(zinc,x-.042,x+.042,y-.028,y+.028,.144,.197,.59);
           }
         }
       }
@@ -211,13 +268,18 @@ export function buildEnvelope(T,root,{w,d,block,turf,barrier,materials,daylight,
   // texture in metres across the roof, independent of the tray proportions.
   const sedum=new T.MeshStandardMaterial({map:concrete.map,vertexColors:true,roughness:.92});
   const gravel=sedum.clone();
+  sedum.map=woodland;
+  sedum.userData.dressed=true;
   for(const m of [sedum,gravel]){
     m.customProgramCacheKey=()=>m===sedum?"pavilion-roof-mat":"pavilion-stone-chip";
     m.onBeforeCompile=s=>{
       Object.assign(s.uniforms,daylight.uniforms);
       s.vertexShader="varying vec3 cap;\n"+s.vertexShader.replace("#include <begin_vertex>",
         "#include <begin_vertex>\ncap=position;");
+      if(m===sedum)s.vertexShader="attribute vec4 edgeRun;varying vec4 border;\n"+
+        s.vertexShader.replace("cap=position;","cap=position;border=edgeRun;");
       s.fragmentShader=`
+        ${m===sedum?"varying vec4 border;":""}
         varying vec3 cap;
         uniform vec3 gardenLeaf,gardenRay;
         uniform float gardenNight,gardenSunPower;
@@ -226,6 +288,20 @@ export function buildEnvelope(T,root,{w,d,block,turf,barrier,materials,daylight,
           vec3 v=fract(q.xyx*vec3(.1031,.1030,.0973));
           v+=dot(v,v.zyx+33.33);
           return fract((v.x+v.y)*v.z);
+        }
+        // Tiny leaves between the raised plants. Integrate each tuft over
+        // the pixel footprint so that receding rows fade into ground cover.
+        float leaves(vec2 q){
+          vec2 cell=floor(q),f=fract(q)-.5;
+          vec2 seed=vec2(roofHash(cell),roofHash(cell+127.3));
+          f+=(seed-.5)*.47;
+          float px=length(fwidth(q));
+          float d=length(f);
+          float angle=atan(f.y,f.x+.0001);
+          float petal=cos(5.*angle+seed.y*25.);
+          float shape=1.-smoothstep(.15,.42,d-.047*petal);
+          float roll=clamp(.51+.64*seed.x-.72*d+.23*petal,.0,1.);
+          return mix(shape*roll-.166,0.,smoothstep(.25,.94,px));
         }
         float roofNoise(vec2 q){
           vec2 i=floor(q),uv=fract(q);
@@ -247,7 +323,14 @@ export function buildEnvelope(T,root,{w,d,block,turf,barrier,materials,daylight,
             vec3 flowers=mix(vec3(.22,.091,.04),vec3(.26,.215,.073),clover);
             float reds=smoothstep(.62,.85,.54*tile+.44*seed+.11*clover);
             vec3 pigment=mix(clump,flowers,reds);
-            pigment*=.24+.13*bed+.19*leaf+.43*seed+.59*clover;
+            vec2 tray=min(border.xy,border.zw);
+            float cover=texture2D(map,plan*.117+bed*.016,-.68).g;
+            vec2 spread=plan+.14*vec2(seed,clover);
+            float moss=leaves(spread*6.7)+.78*leaves(mat2(.8,.6,-.6,.8)*plan*10.8);
+            pigment=mix(pigment,clump,.29)*(.94+.59*moss);
+            pigment*=mix(vec3(.89,.84,.62),vec3(.90,1.04,.92),clover);
+            pigment*=.29+.39*bed+.83*leaf+1.52*cover+.30*seed+.33*clover;
+            pigment*=.45+.55*smoothstep(.0,.13,min(tray.x,tray.y));
             pigment*=.82+.18*gardenLeaf/max(.04,dot(gardenLeaf,vec3(.21,.72,.07)));
           `:`
             vec3 pigment=vec3(.277,.26,.226)*(.32+.85*leaf+.36*patchTone);
@@ -280,14 +363,23 @@ export function buildEnvelope(T,root,{w,d,block,turf,barrier,materials,daylight,
     for(let i=0;i<Math.round((r-l)*(f-b)*5.5);i++){
       const x=l+.08+(r-l-.16)*randRoof(),z=b+.08+(f-b-.16)*randRoof();
       const clump=Math.sin(3.28*x+z*.68)+Math.cos(2.77*z)+.48*Math.sin(x*8.2+z*7.4);
-      const hue=new T.Color(clump>1.27?0xb8974d:clump<-.58?0x587745:0x8d9d46);
-      const height=.041+.08*randRoof()+.026*clump;
       if(clump<-.65)continue;
-      for(let j=0;j<4;j++){
-        const a=j*2.4+randRoof(),u=Math.cos(a),v=Math.sin(a),y=h+.141;
-        const w=.026+.065*randRoof();
-        tips.push(x-w*u,y,z-w*v,x+w*u,y,z+w*v,x-v*.13,y+height*(.71+.6*randRoof()),z+u*.13);
-        for(const tone of [.39,.47,.88])tints.push(hue.r*tone,hue.g*tone,hue.b*tone);
+      // Rosettes in the sheltered pockets, narrow seed stalks on the ridges.
+      // Let each cluster bend from its shaded heart to a sunlit outer edge.
+      const flower=clump>1.14&&randRoof()>.32;
+      const hue=new T.Color(flower?0xd8aa54:clump<.23?0x527047:0x85954e);
+      const height=.049+.085*randRoof()+.024*clump,y=h+.144;
+      const radius=Math.min(.16,x-l,r-x,z-b,f-z)*(.69+.31*randRoof());
+      for(let j=0;j<6;j++){
+        const a=j*2.4+randRoof()*.48,u=Math.cos(a),v=Math.sin(a);
+        const w=(.012+.025*randRoof())*(flower?.63:1);
+        const len=radius*(.58+.46*randRoof()),rise=height*(.47+.67*randRoof());
+        const X=x+u*len*.49,Z=z+v*len*.49,Y=y+rise*.81;
+        const L=[X-w*v,Y,Z+w*u],R=[X+w*v,Y,Z-w*u];
+        tips.push(x,y,z,...L,...R,...L,x+u*len,y+rise*(flower?1.23:.75),z+v*len,...R);
+        const sun=.86+.22*randRoof();
+        for(const tone of [.22,.71,.53,.71,1.21,.53])
+          tints.push(hue.r*tone*sun,hue.g*tone*sun,hue.b*tone*sun);
       }
     }
   }
@@ -561,4 +653,5 @@ export function buildEnvelope(T,root,{w,d,block,turf,barrier,materials,daylight,
   const planting=new T.Mesh(g,mat);
   planting.name="pavilion-roof-planting";planting.userData.decorative=true;
   root.add(planting);
+  return {glass,views};
 }
