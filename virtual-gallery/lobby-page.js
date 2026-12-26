@@ -210,7 +210,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
     message.hidden=false;
     el("lobbyHint").hidden=true;
     try {
-      const {createLobby}=await import("./lobby.js?v=field141");
+      const {createLobby}=await import("./lobby.js?v=light142");
       if(!active || version!==generation)return;
       const signs=rooms.map(({title,room,show,sections})=>({title,room,showId:show.id,show,sections}));
       scene=createLobby(stage,signs,index=>{

@@ -16,7 +16,7 @@ try {
   await page.goto(url);
   const results=await page.evaluate(async ()=>{
     const T=await import('./vendor/three.module.js');
-    const {mountRenderer,disposeMount}=await import('./mount-render.js?v=grain139');
+    const {mountRenderer,disposeMount}=await import('./mount-render.js?v=light142');
     const {mountChoices}=await import('./mount-fields.js');
     const shows=await (await fetch('./exhibitions.json',{cache:'no-store'})).json();
     const works=shows.flatMap(s=>s.works);

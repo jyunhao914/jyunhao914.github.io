@@ -98,3 +98,65 @@ export function mountPierLetters(T,root,{title,isHeader,arrow=isHeader,width,hei
   const shadow=new T.Mesh(new T.PlaneGeometry(width,height),mat);
   shadow.position.set(x,y,z+.001);root.add(shadow);
 }
+
+// Three individually spaced bronze glyphs and the studio's folded mark.
+// Anchor each line between the limestone bed joints, without a backing sign.
+export function mountMuseumName(T,root,materials,textures,daylight,x,z){
+  const mask=document.createElement("canvas");
+  mask.width=160;mask.height=640;
+  const ctx=mask.getContext("2d",{willReadFrequently:true});
+  ctx.fillStyle="white";
+  for(let i=0;i<3;i++){
+    const l=44+i*27,h=77-i*10,b=112;
+    ctx.beginPath();ctx.moveTo(l,b);ctx.lineTo(l,b-h);
+    ctx.lineTo(l+17,b-h+8);ctx.lineTo(l+17,b);ctx.fill();
+  }
+  ctx.font='600 116px "Songti TC","Noto Serif TC","PingFang TC",serif';
+  [..."美術館"].forEach((glyph,i)=>{
+    const m=ctx.measureText(glyph);
+    const u=80+(m.actualBoundingBoxLeft-m.actualBoundingBoxRight)*.5;
+    const v=240+160*i+(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)*.5;
+    ctx.fillText(glyph,u,v);
+  });
+  const image=new T.CanvasTexture(mask);
+  image.anisotropy=4;
+  textures.push(image);
+  const face=new T.MeshStandardMaterial({color:0xa4845b,metalness:.59,roughness:.34,
+    bumpMap:image,bumpScale:.0013});
+  const edge=new T.MeshStandardMaterial({color:0x49321e,metalness:.41,roughness:.44,side:T.DoubleSide});
+  const type=new T.Mesh(cutLetters(T,mask,.36,1.44,.015),[face,edge]);
+  type.name="museum-entry-bronze";type.position.set(x,2.16,z+.002);
+  type.receiveShadow=true;root.add(type);
+  // Preserve contact in the shade. The second, directional lobe shortens
+  // near head-on light and reverses when the ground washer takes over.
+  const shade=new T.ShaderMaterial({
+    uniforms:{silhouette:{value:image},ray:daylight.uniforms.gardenRay,
+      sun:daylight.uniforms.gardenSunPower,night:daylight.uniforms.gardenNight},
+    transparent:true,depthWrite:false,
+    vertexShader:`varying vec2 st;
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      void main(){
+        st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        #include <logdepthbuf_vertex>
+      }`,
+    fragmentShader:`uniform sampler2D silhouette;
+      uniform vec3 ray;
+      uniform float sun,night;
+      varying vec2 st;
+      #include <common>
+      #include <logdepthbuf_pars_fragment>
+      void main(){
+        #include <logdepthbuf_fragment>
+        vec2 lamp=ray.xy/max(.38,ray.z);
+        vec2 d=mix(lamp,vec2(-.51,-2.15),night)*.016/vec2(.36,1.44);
+        float contact=texture2D(silhouette,st,1.68).a;
+        float projected=texture2D(silhouette,st+d,1.24).a*.64+texture2D(silhouette,st+.47*d,1.12).a*.36;
+        float key=min(sun,1.)*smoothstep(.06,.47,ray.z);
+        gl_FragColor=vec4(.043,.021,.012,.52*contact+projected*(.06+.37*key+.27*night));
+      }`
+  });
+  const shadow=new T.Mesh(new T.PlaneGeometry(.36,1.44),shade);
+  shadow.name="entry-letter-shadow";shadow.position.set(x,2.16,z+.001);root.add(shadow);
+  materials.push(face,edge,shade);
+}

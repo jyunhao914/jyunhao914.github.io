@@ -63,11 +63,31 @@ def surface(a,record,has_color):
         n=nodes.new(kind)
         n.location=(x,y)
         return n
+    # These are single planes. Mix the clear path with a Fresnel reflection
+    # so the air behind each one does not behave like a solid glass block.
+    if a['name'] in ('calligraphy-window-glass','ink-garden-glazing','frame-glazing'):
+        bs.inputs['Base Color'].default_value=(.9,.94,.91,1)
+        bs.inputs['Alpha'].default_value=1
+        bs.inputs['Metallic'].default_value=1
+        bs.inputs['Roughness'].default_value=.073
+        glass=new('ShaderNodeBsdfTransparent',-360,425)
+        glass.inputs[0].default_value=(.955,.985,.976,1.)
+        fresnel=new('ShaderNodeFresnel',-360,660)
+        fresnel.inputs['IOR'].default_value=1.52
+        blend=new('ShaderNodeMixShader',280,420)
+        link(fresnel.outputs[0],blend.inputs[0])
+        link(glass.outputs[0],blend.inputs[1])
+        link(bs.outputs[0],blend.inputs[2])
+        output=nodes.get('Material Output')
+        output.location=(580,420)
+        link(blend.outputs[0],output.inputs['Surface'])
+        return mat
+    foliage=a['name'] in ('woodland-canopy','court-canopy','court-understory')
     src=None
     if a.get('file'):
         tex=new('ShaderNodeTexImage',-905,174)
         img=bpy.data.images.load(str(record.root/a['file']),check_existing=True)
-        if a['name']=='woodland-canopy':
+        if foliage:
             img.colorspace_settings.name='Non-Color'
         if not img.packed_file:
             img.pack()
@@ -103,7 +123,7 @@ def surface(a,record,has_color):
     if src:
         pigment=multiply(-344,src)
         link(pigment,bs.inputs['Base Color'])
-        if a['name']=='woodland-canopy':
+        if foliage:
             # Represent the wrap light of thin backlit leaflets.
             link(pigment,bs.inputs['Emission Color'])
             bs.inputs['Emission Strength'].default_value=.46
@@ -188,6 +208,10 @@ def build(folder,title,scene):
         scene.camera=camera('綠廊與前庭',vista,44)
         camera('入口前庭',up@Matrix.Translation((0,1.6,14)),55)
         camera('大廳入口',up@Matrix.Translation((0,1.6,3)),61)
+    elif folder=='calligraphy':
+        eye=Vector((-1.8,1.64,3.8))
+        axis=Vector((-3.5,1.78,2.3))-eye
+        camera('西窗與光庭',up@Matrix.Translation(eye)@axis.to_track_quat('-Z','Y').to_matrix().to_4x4(),58)
     print(title,len(scene.objects),len(meshes),len(cache),flush=True)
 
 for i,(folder,name) in enumerate([('campus','01 園區與大廳'),('calligraphy','02 書法展廳'),('permanent','03 光的形跡')]):

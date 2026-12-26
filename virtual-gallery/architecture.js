@@ -1,5 +1,6 @@
+import {roomGlass} from "./gallery-glass.js?v=light142";
 import {endWallRuns,passageHeight} from "./gallery-passage.js?v=walk120";
-import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=alive137";
+import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=light142";
 import {roomClimate} from "./room-climate.js?v=estate119";
 import {aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=grain139";
 import {roomBounce} from "./gallery-bounce.js?v=lighting121";
@@ -631,6 +632,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
   windowPane.position.set(-6.15,1.98,mid);
   windowPane.rotation.y=Math.PI/2;
   windowPane.name="ink-garden-glazing";
+  roomGlass(windowPane.material,halfWidth,halfDepth,5.26);
   climate.glass(windowPane.material,false,false,end-start-.05,3.06);
   scene.add(windowPane);
   if(!passage){
@@ -924,29 +926,7 @@ function studyWindows(scene, texture, detail, plaster, wood, wallTone, halfWidth
   unit.dispose();
 
   const glass=new T.MeshStandardMaterial({metalness:1,roughness:.095,color:0xffffff,transparent:true,depthWrite:false});
-  // Box-project the room's captured environment onto the actual glass position.
-  // Both the room and the photographic garden remain registered as the eye moves.
-  glass.onBeforeCompile=shader=>{
-    shader.vertexShader="varying vec3 windowPoint;\n"+shader.vertexShader.replace(
-      "#include <project_vertex>","#include <project_vertex>\nwindowPoint=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;");
-    shader.fragmentShader="varying vec3 windowPoint;\n"+shader.fragmentShader.replace(
-      "#include <opaque_fragment>",`vec3 sight=normalize(windowPoint-cameraPosition);
-        vec3 reflected=reflect(sight,vec3(1.,0.,0.));
-        vec3 direction=sign(reflected+vec3(1e-7))*max(abs(reflected),vec3(.0001));
-        vec3 farFace=mix(vec3(${wallX.toFixed(4)},0.,-${halfDepth.toFixed(4)}),
-          vec3(${halfWidth.toFixed(4)},${height.toFixed(4)},${halfDepth.toFixed(4)}),step(vec3(0.),direction));
-        vec3 dist=(farFace-windowPoint)/direction;
-        vec3 hit=windowPoint+reflected*max(0.,min(dist.x,min(dist.y,dist.z)));
-        vec3 roomReflection=vec3(.055,.064,.069);
-        #ifdef ENVMAP_TYPE_PMREM
-          vec3 corrected=normalize(hit-vec3(0.,1.7,0.));
-          roomReflection=textureLod(envMap,envMapRotation*corrected,roughnessToMip(.095)).rgb;
-        #endif
-        float grazes=pow(1.-clamp(abs(sight.x),0.,1.),5.);
-        diffuseColor.a=.16+.81*grazes;
-        outgoingLight=roomReflection*vec3(1.32,1.36,1.40)+vec3(.006,.017,.018);
-        #include <opaque_fragment>`);
-  };
+  roomGlass(glass,halfWidth,halfDepth,height);
   climate.glass(glass,false);
   const glazing=new T.InstancedMesh(new T.PlaneGeometry(1,1),glass,panes.length);
   const transform=new T.Object3D();

@@ -37,7 +37,7 @@ try{
       return {active,neutral,missing,lime,atlasWidth,gl:r.getContext().getError()};
     };
   },base);
-  await page.goto(base+"?entry=grounds&v=field141",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=grounds&v=light142",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.inspectBake?.().active>0);
   const state=await page.evaluate(()=>window.inspectBake());
   console.log(engine,state);
@@ -49,11 +49,11 @@ try{
     for(let n=0;n<60&&!resources.has(asset);n++)await page.waitForTimeout(100);
     assert.ok(resources.has(asset),asset);
   }
-  await page.goto(base+"?v=field141#calligraphy",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?v=light142#calligraphy",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.inspectBake?.().lime>0);
   assert.equal((await page.evaluate(()=>window.inspectBake())).gl,0);
   await page.route("**/materials/pavilion-uv.json*",r=>r.abort());
-  await page.goto(base+"?entry=lobby&v=field141",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=lobby&v=light142",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.inspectBake?.().neutral>0);
   const fallback=await page.evaluate(()=>window.inspectBake());
   assert.equal(fallback.active,0);assert.equal(fallback.missing,0);

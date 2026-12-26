@@ -1,3 +1,4 @@
+import {galleryMirror} from "./gallery-glass.js?v=light142";
 import {contactLight} from "./contact-light.js?v=light138";
 import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=light138";
 import {galleryLighting} from "./gallery-lighting.js?v=grain139";
@@ -19,8 +20,8 @@ import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-contr
 import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
-import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=grain139";
-import { architecture } from "./architecture.js?v=grain139";
+import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=light142";
+import { architecture } from "./architecture.js?v=light142";
 import { createFloorReflection } from "./lobby-floor-reflection.js?v=alive137";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
@@ -139,7 +140,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     return target;
   }
   signal.addEventListener("abort",()=>building.dispose?.(),{once:true});
-  const mounts=mountRenderer(renderer,invalidateReflection,building.westWindow), mounted=new Map();
+  const roomExtents=new T.Vector3(halfWidth,building.height,halfDepth);
+  const mounts=mountRenderer(renderer,invalidateReflection,building.westWindow,roomExtents), mounted=new Map();
   for(const plant of foliage)plant.castShadow=plant.receiveShadow=true;
   const lighting=galleryLighting(T,scene,renderer,building,{...size,floor:design?.floor},walkFixtures,compact,signal,invalidateReflection);
   const stopDaylight = subscribeDaylight(light => {
@@ -160,6 +162,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   });
   signal.addEventListener("abort",stopDaylight,{once:true});
   const floorFinish=theme==="calligraphy" ? 1.16 : theme==="projection" ? 1.39 : theme==="main"?1.22:1.55;
+  const glassReflection=galleryMirror(renderer,scene,compact);
   const floorReflection=createFloorReflection(T,renderer,scene,building.floor,undefined,{
     strength:design?design.reflection*.018:floorFinish,name:"gallery-floor-reflection",maxSize:520,
     // In the vaulted gallery the mirror also sees a garden sphere just
@@ -188,7 +191,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   let probeTimer;
   function captureEnvironment() {
     if (disposed) return;
-    const cube = new T.WebGLCubeRenderTarget(64, {type:T.HalfFloatType});
+    const cube = new T.WebGLCubeRenderTarget(compact?64:128, {type:T.HalfFloatType});
     const pmrem = new T.PMREMGenerator(renderer);
     try {
       const probe = new T.CubeCamera(.08,cam.far,cube);
@@ -250,6 +253,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       texture.image=image;
       texture.needsUpdate=true;
       invalidateReflection();
+      queueProbe?.();
     }
     if(preview)request(preview,image=>{
       if(texture.image)return;
@@ -1592,6 +1596,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       details.update(cam);
     }
     const movingArtwork=animated.length || videos.some(video=>video.readyState>=2&&!video.paused);
+    if(surfaceReady)glassReflection?.render(cam,reflectionDirty || (movingArtwork && now-lastReflection>=42),now);
     if (surfaceReady && (reflectionDirty || cameraChanged || (movingArtwork && now-lastReflection>=42))
       && renderReflectiveFloor(now)) {
       reflectedPosition.copy(cam.position);
@@ -2156,6 +2161,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       pendingStills.clear();
       for(const {img} of animated)img.removeAttribute("src");
       contactPass?.dispose();
+      glassReflection?.dispose();
       floorReflection.dispose();
       reflection?.dispose();
       renderer.setAnimationLoop(null);

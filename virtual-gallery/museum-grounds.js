@@ -1,27 +1,28 @@
-import {gardenOrchard} from "./garden-orchard.js?v=light138";
-import {gardenFlock} from "./garden-flock.js?v=grain139";
+import {mountMuseumName} from "./pier-lettering.js?v=light142";
+import {gardenOrchard} from "./garden-orchard.js?v=light142";
+import {gardenFlock} from "./garden-flock.js?v=light142";
 import {gardenDeer} from "./garden-deer.js?v=field141";
 import {gardenInsects} from "./garden-insects.js?v=herds133";
 import {blossomTrees} from "./garden-blossom.js?v=herds133";
 import {openPark,lakeRadius} from "./garden-districts.js?v=herds133";
 import {buildWings} from "./garden-wings.js?v=alive137";
 import {ridgeLife,ridgeShade} from "./ridge-life.js?v=field141";
-import {gardenWildlife} from "./garden-wildlife.js?v=field141";
-import {waterResponse} from "./water-response.js?v=pace122";
-import {gardenOcclusion} from "./garden-occlusion.js?v=light138";
+import {gardenWildlife} from "./garden-wildlife.js?v=light142";
+import {waterResponse} from "./water-response.js?v=light142";
+import {gardenOcclusion} from "./garden-occlusion.js?v=light142";
 import {buildEnvelope} from "./pavilion-envelope.js?v=field141";
 import {gardenCourts} from "./garden-courts.js?v=grain139";
-import {runningWater} from "./water-features.js?v=pace122";
-import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=light138";
-import {buildGrove} from "./grove.js?v=field141";
-import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=grain139";
-import {buildSculptures} from "./sculpture-garden.js?v=light138";
+import {runningWater} from "./water-features.js?v=light142";
+import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=light142";
+import {buildGrove} from "./grove.js?v=light142";
+import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=light142";
+import {buildSculptures} from "./sculpture-garden.js?v=light142";
 import {gardenDoors} from "./entrance-doors.js?v=field141";
-import {parkTrees,parkBirds} from "./park-life.js?v=field141";
-import {plantBanks} from "./forecourt.js?v=grain139";
+import {parkTrees,parkBirds} from "./park-life.js?v=light142";
+import {plantBanks} from "./forecourt.js?v=light142";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
-import {waterMaterial} from "./museum-water.js?v=pace122";
+import {waterMaterial,waterMirror} from "./museum-water.js?v=light142";
 import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=field141";
 
 // Exterior and foyer share metres, the same sun and the same eye height.
@@ -460,6 +461,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
     block(bronze,side*3.57,-.065,3.68,2.90,.113,.04);
     block(lampLens,side*3.57,-.022,3.705,2.88,.011,.01);
   }
+  mountMuseumName(T,root,materials,textures,daylight,5.29,.881+1.61+1.604/2);
   // A warmer return folds around the side gallery, beyond the limestone pier.
   for(let k=0;k<17;k++)block(timber,7.48+k*.188,1.837,-.555,.064,3.545,.15,.80+rand()*.27,true);
   block(ashlar,9.05,.157,-.237,3.47,.32,.82);
@@ -547,7 +549,8 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   const hit=new T.Mesh(new T.PlaneGeometry(4.80,3.64),hitMaterial);
   hit.name="museum-entry-hit";hit.position.set(0,1.82,.24);root.add(hit);
   root.updateMatrixWorld(true);
-  const reflection=renderer?.isWebGLRenderer ? canopyReflection(T,renderer,scene,facade,matchMedia("(pointer:coarse)").matches) : null;
+  const reflection=renderer?.isWebGLRenderer ? waterMirror(T,renderer,scene,root,
+    canopyReflection(T,renderer,scene,facade,matchMedia("(pointer:coarse)").matches)) : null;
   const lightField=gardenOcclusion(T,renderer,root,daylight,grass);
   const moveMeadow=meadow(T,root,{materials,textures,invalidate,daylight,parkShadows,canopy,
     pathCenter,pathWidth,barriers,turf,lightField,slabs:floors.find(o=>o.material===courts.slabs)?.geometry});

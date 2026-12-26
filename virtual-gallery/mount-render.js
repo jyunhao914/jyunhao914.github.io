@@ -284,7 +284,33 @@ export function mountCorner(g,s,aspect) {
   return {eye,at};
 }
 
-export function mountRenderer(renderer,onTextureLoad,westWindow) {
+// The reflection probe is at standing height in the middle of the room.
+// Correct its lookup direction for each point on a rail or cover, so a
+// highlight moves across the mitre instead of tracking the visitor's head.
+function projectRoom(material,room){
+  if(!room)return;
+  const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
+  material.customProgramCacheKey=()=>key+"-local-room";
+  material.onBeforeCompile=function(shader,renderer){
+    compile.call(this,shader,renderer);
+    shader.uniforms.frameRoom={value:room};
+    shader.vertexShader="varying vec3 railPoint;\n"+shader.vertexShader.replace(
+      "#include <project_vertex>","#include <project_vertex>\nrailPoint=(modelMatrix*vec4(transformed,1.)).xyz;");
+    const lighting=T.ShaderChunk.envmap_physical_pars_fragment.replace(
+      "reflectVec = transformDirectionByInverseViewMatrix( reflectVec, viewMatrix );",`$&
+      vec3 side=mix(vec3(-1.),vec3(1.),step(vec3(0.),reflectVec));
+      vec3 surface=side*frameRoom;
+      surface.y=max(0.,surface.y);
+      vec3 times=(surface-railPoint)*side/max(vec3(.0001),abs(reflectVec));
+      float lengthToWall=max(.0,min(times.x,min(times.y,times.z)));
+      vec3 lookup=railPoint+reflectVec*lengthToWall-vec3(0.,1.7,0.);
+      reflectVec=normalize(mix(normalize(lookup),reflectVec,smoothstep(.26,.79,roughness)));`);
+    shader.fragmentShader="varying vec3 railPoint; uniform vec3 frameRoom;\n"+
+      shader.fragmentShader.replace("#include <envmap_physical_pars_fragment>",lighting);
+  };
+}
+
+export function mountRenderer(renderer,onTextureLoad,westWindow,room) {
   const textures=new Map(), loader=new T.ImageLoader(), anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),8);
   function map(kind,channel) {
     const key=kind+"-"+channel;
@@ -443,6 +469,7 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
         outgoingLight*=mix(mix(vec3(.86,.96,1.),vec3(.94,1.,.90),angle),vec3(1.),residual);
         #include <opaque_fragment>`);
     };
+    projectRoom(glass,room);
     const cover=putMesh(g,"frame-glazing",panel(s.innerW,s.innerH,s.glassZ,[1,1]),glass);
     cover.renderOrder=2; cover.castShadow=cover.receiveShadow=false;
     cover.raycast=()=>{};
@@ -607,6 +634,13 @@ export function mountRenderer(renderer,onTextureLoad,westWindow) {
         diffuseColor.rgb*=clamp(1.+(sampledDiffuseColor.rgb-vec3(${kind==="brush"?".86":".70"}))*.83,.52,1.33);
       `);
     };
+    // Fine finish undulations follow the grain under the varnish.
+    if(veneer && m.normalMap){
+      m.clearcoatNormalMap=m.normalMap;
+      m.clearcoatNormalScale.copy(m.normalScale).multiplyScalar(.18+.16*age);
+      m.clearcoatRoughnessMap=m.roughnessMap;
+    }
+    projectRoom(m,room);
     putMesh(g,"frame-rail",mitredRing(s.width,s.height,f,depth,backZ,
       frameProfiles[s.profile],tile,s.profile==="浮框",veneer),m);
   }

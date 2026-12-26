@@ -1,11 +1,11 @@
-import {waterExposure,waterResponse} from "./water-response.js?v=pace122";
+import {waterExposure,waterResponse,waterView,waterOptics,waterCurrent} from "./water-response.js?v=light142";
 import {gardenShader} from "./garden-lighting.js?v=garden84";
-import {sprays} from "./water-features.js?v=pace122";
+import {sprays} from "./water-features.js?v=light142";
 // Pool and façade geometry share metres. Trace the first opaque architectural
 // surface in the reflected direction, then composite any glass in front of it.
 export function waterMaterial(T, panorama, front, halfWidth, daylight) {
   return new T.ShaderMaterial({
-    uniforms: { ...daylight.uniforms,skyMap:{value:panorama}, front:{value:front}, hallWidth:{value:halfWidth},
+    uniforms: { ...daylight.uniforms,...waterView(T),skyMap:{value:panorama}, front:{value:front}, hallWidth:{value:halfWidth},
       jets:{value:sprays.map(([x,z,h])=>new T.Vector3(x,z,h))} },
     vertexShader: `
       varying vec3 waterPoint;
@@ -14,7 +14,7 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         waterPoint=world.xyz;
         gl_Position=projectionMatrix*viewMatrix*world;
       }`,
-    fragmentShader: gardenShader+waterExposure+waterResponse+`
+    fragmentShader: gardenShader+waterExposure+waterResponse+waterOptics+waterCurrent+`
       uniform sampler2D skyMap;
       uniform float front,hallWidth;
       uniform vec3 jets[3];
@@ -155,53 +155,160 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         normal.xz*=.55+.88*parkWind.z;
         normal.xz+=breeze*.008*sin(14.1*dot(local.xz,parkWind.xy)-3.5*tide+swell);
         normal.xz+=rains.xy*.079;
-        float foam=0.,light=0.,mirror=0.;
-        float chop=sin(6.2*local.x-4.1*local.z+tide*1.9)*sin(local.z*9.6-tide*1.4)+
-                   .48*sin(16.*local.z+11.*local.x-2.52*tide);
+        // Capillary waves advect through a slower wind field. Filter
+        // their amplitude as individual crests become subpixel.
+        float fine=1.-smoothstep(.007,.054,footprint);
+        vec3 grain=current(6.8*local.xz-breeze*tide*1.43+.26*swell);
+        vec3 fleck=current(mat2(27.,18.,-18.,27.)*local.xz+grain.xy*2.7+vec2(-2.6,3.4)*tide);
+        vec3 beads=current(119.*local.xz+fleck.xy*3.2+vec2(2.8,3.1)*tide);
+        vec2 chop=(grain.xy-.5)+fine*.56*(fleck.xy-.5);
+        normal.xz+=chop*(.008+.013*parkWind.z);
+        float foam=0.,light=0.,mirror=0.,stir=0.,collar=0.;
         for(int i=0;i<3;i++){
-          // Mean landing centre after the same lateral acceleration as
-          // the flying drops. Keep the nozzle and reflected plume anchored.
           vec2 nozzle=local.xz-jets[i].xy;
-          vec2 delta=nozzle-.09*jets[i].z*breeze;
-          float radius=length(delta),phase=radius*28.-tide*14.+.73*swell+chop*(.62+.31*parkWind.z);
-          float disturbed=exp(-radius*1.44);
-          normal.xz+=delta/max(.04,radius)*disturbed*(.108*sin(phase)+.068*cos(1.64*phase));
-          float froth=.58+.25*sin(phase+2.*sin(delta.y*67.))+.17*sin(57.*delta.x+11.*tide);
-          float landing=.28*pow(jets[i].z,.72);
-          foam+=exp(-9.4*abs(radius-landing))*froth*.67;
-          light+=disturbed*(.78+.083*cos(phase)+.061*chop+.052*sin(1.84*phase));
-          vec3 ray=reflect(-eye,normalize(normal));
+          float h=jets[i].z;
+          vec2 delta=nozzle-.094*h*breeze;
+          float radius=length(delta),landing=.29*pow(h,.72);
+          float phase=radius*26.-tide*15.97+.73*swell+dot(chop,vec2(.78,1.26));
+          float trail=radius*45.1-tide*21.06+grain.g*3.1+.72*swell;
+          float disturbed=exp(-radius*1.19);
+          float rim=exp(-6.4*abs(radius-landing+.081*chop.x));
+          float crest=.062*sin(phase)+.034*cos(trail)+fine*.025*sin(trail*1.8+3.*fleck.z);
+          normal.xz+=disturbed*(delta/max(.04,radius)*crest+(.109+.32*rim)*chop);
+          float flecks=mix(.18,smoothstep(.64,.93,fleck.z+.31*grain.z+.71*(beads.x-.5)),fine);
+          foam+=rim*(.055+.65*flecks)*(.48+.73*grain.g);
+          light+=disturbed*(.46+.21*grain.z+.085*cos(phase));
+          collar+=1.-smoothstep(.083,.176,length(nozzle));
+          stir+=rim;
+        }
+        normal=normalize(normal);
+        vec3 ray=reflect(-eye,normal);
+        // All plumes see the same combined normal, including interference
+        // where waves from adjacent nozzles cross.
+        for(int i=0;i<3;i++){
+          vec2 nozzle=local.xz-jets[i].xy;
           float along=dot(-nozzle,ray.xz)/max(.01,dot(ray.xz,ray.xz));
           float ht=ray.y*along/jets[i].z;
           float plume=length(nozzle+ray.xz*along-.066*breeze*clamp(ht,0.,1.));
-          mirror+=smoothstep(0.,.12,ht)*(1.-smoothstep(.87,1.17,ht))*exp(-6.8*plume)*
-            (.79+.21*sin(64.*radius+phase*1.2));
+          mirror+=smoothstep(0.,.08,ht)*(1.-smoothstep(.77,1.09,ht))*exp(-plume*(15.-6.*ht))*
+            (.19+.47*grain.b+.78*fleck.g);
         }
-        normal=normalize(normal);
-        vec3 reflected=reflection(local,reflect(-eye,normal));
-        float fresnel=.024+.976*pow(1.-clamp(dot(normal,eye),0.,1.),5.);
-        vec3 white=vec3(.74,.92,1.)*gardenAmbient+vec3(1.,.71,.46)*gardenNight;
-        // Trace the refracted view into a shallow lined basin. Caustic
-        // ribbons and the waterline stay registered when the camera pans.
+        vec4 shore=shoreView(waterPoint,ray);
+        vec3 reflected=shore.a>.999?shore.rgb:mix(reflection(local,ray),shore.rgb,shore.a);
+        float fresnel=waterFresnel(dot(normal,eye));
+        vec3 white=vec3(.78,.91,1.)*gardenAmbient+vec3(1.,.71,.46)*gardenNight;
+        // Refract into the lined basin and stop at the first side wall.
         vec3 through=refract(-eye,normal,.751);
-        vec2 bed=local.xz+through.xz*.38/max(.1,-through.y);
+        vec2 halfSize=vec2(1.705,5.21);
+        vec2 pos=local.xz-vec2(-7.27,8.62);
+        vec2 reach=(halfSize-sign(through.xz)*pos)/max(abs(through.xz),vec2(.0001));
+        float floorT=.38/max(.1,-through.y),depth=min(floorT,min(reach.x,reach.y));
+        vec2 bed=pos+through.xz*depth;
         float beam=exposure.x*gardenSunPower*(1.-gardenWeather.x)*(1.-gardenNight);
-        float caustic=sin(10.*bed.x+swell+2.*sin(6.*bed.y-tide))+
-                      cos(11.*bed.y+1.4*sin(4.*bed.x+1.6*tide));
-        vec2 edge=vec2(1.705,5.21)-abs(local.xz-vec2(-7.27,8.62));
-        float contact=.50+.50*smoothstep(.0,.21,min(edge.x,edge.y));
-        float focus=pow(max(0.,1.-abs(caustic)),8.)*(1.-smoothstep(.016,.09,footprint));
-        vec3 bottom=vec3(.032,.069,.067)*exposure.y*gardenAmbient*
-                    (.73+.50*beam+.91*focus*beam)*contact;
+        vec3 stone=current(bed*13.);
+        float caustic=sin(11.*bed.x+swell+2.*sin(6.*bed.y-tide)+1.73*grain.b)+
+                      cos(13.*bed.y+1.4*sin(4.*bed.x+1.6*tide)+grain.x);
+        vec2 edge=halfSize-abs(pos);
+        float wall=min(edge.x,edge.y);
+        float contact=(.36+.64*smoothstep(.0,.15,wall))*(1.-.7*collar);
+        float focus=pow(max(0.,1.-abs(caustic)),10.)*fine*(.24+1.38*grain.y);
+        vec2 joint=abs(fract(bed*vec2(1.76,1.73)+.5)-.5);
+        float grout=1.-.39*(1.-smoothstep(.002,.012+footprint,min(joint.x,joint.y)))*fine;
+        vec3 bottom=vec3(.026,.066,.061)*exposure.y*gardenAmbient*
+                    (.63+.49*beam+.93*focus*beam)*contact*grout*(.79+.41*stone.z);
+        bottom*=.24+.76*smoothstep(.89,1.,depth/floorT);
         vec3 pool=mix(bottom,reflected,fresnel);
-        float gleam=pow(clamp(dot(reflect(-eye,normal),gardenRay),0.,1.),260.);
-        pool+=gardenSun*beam*gleam*.87+white*rains.z*.14;
-        white*=mix(.6,1.,exposure.x);
-        pool+=white*(foam*.38+light*.116+mirror*(.086+.48*fresnel));
+        float gleam=pow(clamp(dot(ray,gardenRay),0.,1.),470.);
+        pool+=gardenSun*beam*gleam*1.28+white*rains.z*.14;
+        white*=mix(.54,1.,exposure.x);
+        float fizz=stir*fine*smoothstep(.81,.98,beads.z);
+        pool+=white*(foam*.61+fizz*.57+light*.092+mirror*(.043+.63*fresnel));
         pool+=vec3(.67,.47,.26)*light*light*gardenNight;
         gl_FragColor=vec4(pool,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
   });
+}
+
+// The pool and stream are in different parts of the grounds. Share a
+// single off-axis capture between them and keep the analytical reflection
+// for aerial views. Its projection spans the water, not the whole screen.
+export function waterMirror(T,renderer,scene,root,facade){
+  const compact=matchMedia("(pointer:coarse)").matches;
+  const camera=new T.PerspectiveCamera();
+  camera.rotation.x=Math.PI/2;
+  camera.name="shore-reflection";
+  const eyeAtCapture=new T.Vector3(),offset=new T.Vector3();
+  const sheets=["garden-reflecting-pool","garden-rill"].map(name=>{
+    const plane=root.getObjectByName(name);
+    const u=plane.material.uniforms;
+    const box=new T.Box3().setFromObject(plane);
+    const centre=box.getCenter(new T.Vector3()),span=box.getSize(new T.Vector3());
+    u.waterDomain.value.set(centre.x,centre.z,span.x+1.04,span.z+1.04);
+    return {plane,u,box,centre};
+  });
+  const omitted=[...sheets.map(s=>s.plane),...["garden-water-jets","garden-impact-rings","garden-spray"]
+    .map(name=>root.getObjectByName(name))].filter(Boolean);
+  const hide=omitted.map(()=>true);
+  let target,active,last=-Infinity;
+  const reset=()=>{last=-Infinity;};
+  renderer.domElement.addEventListener("webglcontextrestored",reset);
+  function render(eye,frustum,now){
+    const frame=renderer.info.render.frame;
+    facade.render(eye,frustum,now);
+    for(const sheet of sheets)sheet.u.waterWeight.value=0;
+    if(!frustum || !root.visible || eye.y>8.2)return;
+    const sheet=sheets.find(s=>s.box.distanceToPoint(eye)<12 && frustum.intersectsBox(s.box));
+    if(!sheet)return;
+    const {u,box,centre}=sheet;
+    const h=eye.y-centre.y;
+    if(h<.105)return;
+    const fade=(1-T.MathUtils.smoothstep(box.distanceToPoint(eye),6.2,12))*(1-T.MathUtils.smoothstep(h,4.4,8.2));
+    const step=eyeAtCapture.distanceToSquared(eye);
+    // On phones, prefer frames without a façade capture. Reproject from
+    // the previous eye while waiting, but never reuse after a jump.
+    const defer=compact && frame!==renderer.info.render.frame;
+    const interval=step<.001?(compact?580:390):(compact?(defer?196:126):65);
+    if(sheet===active && step<(compact?.23:.071) && now-last<interval){
+      u.waterWeight.value=fade;return;
+    }
+    if(!target){
+      if(compact){
+        // These are below a reflected texel at 256px or outside the two
+        // gardens. Leave the actual crowns, banks and their shadows in.
+        const skip=new Set(["garden-insects","nearby-grasses","prehistoric-ridge",
+          "garden-orchard","garden-deer","flowering-walks","conservatory-plants"]);
+        root.traverse(o=>{if(skip.has(o.name))omitted.push(o);});
+      }
+      const size=compact?256:448;
+      target=new T.WebGLRenderTarget(size,size,{stencilBuffer:false});
+      target.texture.name="garden-shore-view";target.texture.colorSpace=T.SRGBColorSpace;
+    }
+    offset.subVectors(centre,eye);
+    const width=u.waterDomain.value.z*.5,length=u.waterDomain.value.w*.5;
+    camera.position.set(eye.x,centre.y-h,eye.z);
+    camera.updateMatrixWorld();
+    camera.near=h;camera.far=460;
+    camera.projectionMatrix.makePerspective(offset.x-width,offset.x+width,offset.z+length,offset.z-length,h,460);
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+    const prior=renderer.getRenderTarget();
+    for(let i=0;i<omitted.length;i++){
+      hide[i]=omitted[i].visible;omitted[i].visible=false;
+    }
+    try{
+      renderer.setRenderTarget(target);renderer.clear();renderer.render(scene,camera);
+      u.waterEye.value.copy(camera.position);
+      u.waterImage.value=target.texture;u.waterWeight.value=fade;
+      eyeAtCapture.copy(eye);active=sheet;last=now;
+    }finally{
+      renderer.setRenderTarget(prior);
+      for(let i=0;i<omitted.length;i++)omitted[i].visible=hide[i];
+    }
+  }
+  return {render,dispose(){
+    renderer.domElement.removeEventListener("webglcontextrestored",reset);
+    for(const {u} of sheets)u.waterImage.value=null;
+    target?.dispose();facade.dispose();
+  }};
 }

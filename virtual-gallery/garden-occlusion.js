@@ -1,4 +1,4 @@
-import {waterExposure} from "./water-response.js?v=pace122";
+import {waterExposure} from "./water-response.js?v=light142";
 // Reuse the same bending functions in the visible and depth passes. Both
 // atlases are cut out with the plant's own opacity threshold.
 export const treeSway=`

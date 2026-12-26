@@ -55,6 +55,7 @@ try{
         const group=[];
         for(let p=o;p;p=p.parent)if(p.name)group.unshift(p.name);
         const name=group.join("/");
+        if(o.name==="entry-letter-shadow")return; // Cycles casts this from the raised letters.
         if(/park-sky|celestial|panorama|park-cloud|shadow|contact|on-ground|park-star|motes|hit$|waypoint|park-haze|outline|reflection-back/i.test(name))return;
         if(m.transparent && !m.depthWrite && m.blending===T.AdditiveBlending)return;
         if(!geometries[g.id]){

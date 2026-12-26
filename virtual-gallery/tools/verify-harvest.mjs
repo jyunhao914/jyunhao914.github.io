@@ -109,7 +109,7 @@ try{
     assert.equal(ids.flat().length,new Set(ids.flat()).size,"Fruit IDs must uniquely identify a harvest");
   };
   const shot=async id=>key&&page.screenshot({path:"../../"+key+"-"+id+".jpg",scale:"css",quality:90});
-  await page.goto(base+"?entry=grounds&view=orchard&v=field141",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=grounds&view=orchard&v=light142",{waitUntil:"domcontentloaded"});
   await ready();
   assert.deepEqual(await state(),[]);
   const banana=await target(crops[0]),initial=await fruit(banana.id);

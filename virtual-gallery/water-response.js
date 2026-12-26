@@ -33,3 +33,53 @@ export const waterResponse=`
 export const waterExposure=`
   vec2 waterExposure(vec3 p){return vec2(1.);}
 `;
+
+// Off-axis water captures share one target. Domain is in world metres,
+// including a filter border beyond the coping and the sides of the stream.
+export function waterView(T){
+  return {waterImage:{value:null},waterDomain:{value:new T.Vector4(0,0,1,1)},
+    waterEye:{value:new T.Vector3()},waterWeight:{value:0}};
+}
+export const waterOptics=`
+  uniform sampler2D waterImage;
+  uniform vec4 waterDomain;
+  uniform vec3 waterEye;
+  uniform float waterWeight;
+  vec4 shoreView(vec3 p,vec3 r){
+    if(waterWeight<.001)return vec4(0.);
+    // Intersect a short segment along the perturbed reflection ray, then
+    // project it back from the last capture eye. This keeps architecture
+    // registered during a pan and limits stretching at grazing angles.
+    float reach=mix(2.4,6.5,smoothstep(.03,.64,r.y));
+    vec3 q=p+reach*r;
+    float rise=max(.04,q.y-waterEye.y);
+    vec2 uv=(waterEye.xz+(q.xz-waterEye.xz)*(p.y-waterEye.y)/rise-waterDomain.xy)/waterDomain.zw+.5;
+    vec2 edge=abs(uv-.5);
+    float valid=1.-smoothstep(.44,.495,max(edge.x,edge.y));
+    vec3 sampleRGB=texture2D(waterImage,uv).rgb;
+    return vec4(sampleRGB,valid*waterWeight*smoothstep(-.03,.08,r.y));
+  }
+  float waterFresnel(float cosine){
+    // Unpolarised reflectance at an air/water interface, including the
+    // change in viewing angle for the transmitted ray.
+    float c=clamp(cosine,0.,1.),q=sqrt(.777+c*c);
+    float s=(c-q)/(c+q);
+    float p=(1.777*c-q)/(1.777*c+q);
+    return .5*(s*s+p*p);
+  }
+`;
+export const waterCurrent=`
+  vec3 currentNoise(vec2 p){
+    vec3 q=fract(p.xyx*vec3(.1031,.11369,.13787));
+    q+=dot(q,q.yzx+19.19);
+    return fract((q.xxy+q.yzz)*q.zyx);
+  }
+  // Continuous value noise, advected with the flow. The three channels
+  // are independent so foam patches do not repeat along each wave crest.
+  vec3 current(vec2 p){
+    vec2 i=floor(p),f=fract(p);
+    f=f*f*(3.-2.*f);
+    return mix(mix(currentNoise(i),currentNoise(i+vec2(1,0)),f.x),
+      mix(currentNoise(i+vec2(0,1)),currentNoise(i+vec2(1)),f.x),f.y);
+  }
+`;

@@ -96,121 +96,268 @@ function dovecote(T,materials,textures){
   return house;
 }
 
-// A single indexed mesh per bird, in pigeon metres, with five shared
-// deformation channels. The hands fan out from the coverts, the fingers
-// rotate below them, and the toes tuck up against the belly in flight.
+// One surface and one draw per bird. Wings retain their folded outline,
+// overlap and feather grain throughout the transition to a fully spread fan.
+// The foot offsets are independent, so an advancing bird can plant one foot
+// in world space while swinging the other through.
+const OPEN=0,STROKE=1,FOLD=2,WRIST=3,PECK=4,LOOK=5,REACH=6,PADS=7,SQUAT=13;
 function birdShape(T,kind){
   const brown=kind==="sparrow",raptor=kind==="eagle";
-  const colors=[],positions=[],uv=[],indices=[],change=Array.from({length:5},()=>[]);
-  const dark=raptor?0x30251d:brown?0x3c291f:0x303641;
-  const breast=raptor?0x744c2e:brown?0xd9bc99:0xb1b5bf;
-  const head=raptor?0xb58b56:brown?0x8e5130:0x525764;
-  const wing=raptor?0x624533:brown?0x936141:0x858c9b;
-  const foot=raptor?0xbe8932:brown?0x87563a:0xb85851;
-  const paint=new T.Color();
+  const colors=[],positions=[],uv=[],indices=[],plume=[],change=Array.from({length:14},()=>[]);
+  const dark=raptor?0x2b211d:brown?0x3b281f:0x28303b;
+  const breast=raptor?0x765137:brown?0xe1c9a6:0xa6adba;
+  const head=raptor?0xb48a54:brown?0x874a2e:0x4f5667;
+  const wing=raptor?0x624533:brown?0xa16d42:0x828b9d;
+  const foot=raptor?0xc3914b:brown?0x996a4d:0xa95450;
+  const {smoothstep}=T.MathUtils,paint=new T.Color();
   function vertex(x,y,z,c,part,shade=1,open){
     const id=positions.length/3;
-    positions.push(x,y,z);paint.set(c).multiplyScalar(shade);colors.push(paint.r,paint.g,paint.b);
-    const v=open||[x,y,z],leg=part==="leg";
-    // Keep the feather field attached as the folded primaries spread.
-    if(part==="wing"||part==="tail")uv.push((v[0]+v[2]*.34)*3,v[2]*3.9);
-    else if(part==="chest"||part==="neck")uv.push(x*5,(z+y*.58)*3.65);
+    const leg=part==="leg",side=Math.sign(x);
+    const v=open||[x,y,z],feather=part==="wing"||part==="tail";
+    const neck=part==="neck"||part==="body";
+    const face=part==="face",tilt=face?1:neck?smoothstep(y,.12,.178):0;
+    const reach=face?1:neck?smoothstep(y,.123,.19):0;
+    const gloss=part==="neck"&&!brown&&!raptor?1:0;
+    const wingSide=part==="wing"?side:0;
+    plume.push(wingSide,tilt,gloss);
+    positions.push(x,y,z);
+    paint.set(c).multiplyScalar(shade);colors.push(paint.r,paint.g,paint.b);
+    if(feather)uv.push((v[2]+.21*abs(v[0]))*3.2,abs(v[0])*6.2);
+    else if(neck)uv.push((x+.7*z)*8.7,y*9.8);
     else uv.push(0,0);
-    const lift=leg?max(0,1-y/.092):0;
-    change[0].push(v[0]-x,v[1]-y+.066*lift,v[2]-z-.082*lift);
-    const span=open?max(0,abs(v[0])-.037):0;
-    change[1].push(0,span*(.62+span*.79),-.09*span);
-    change[2].push(-Math.sign(v[0])*span*.324,0,.035*span);
-    const tilt=part==="face"?1:part==="neck"?max(0,min(1,(y-.14)*13)):part==="chest"?.23:0;
-    const a=1.414*tilt,h=y-.118,d=z-.017;
-    change[3].push(0,h*(cos(a)-1)-d*sin(a),d*(cos(a)-1)+h*sin(a));
-    change[4].push(0,0,Math.sign(x)*lift*.032);
+    const pad=leg?1-smoothstep(y,.018,.089):0;
+    const flightPitch=neck||face?reach:0;
+    change[OPEN].push(v[0]-x,v[1]-y+.063*pad-.036*flightPitch,v[2]-z-.084*pad+.049*flightPitch);
+    const span=wingSide?max(0,abs(v[0])-.04):0;
+    const wrist=max(span-.121,0);
+    change[STROKE].push(0,span,-.054*span);
+    change[FOLD].push(-side*span,0,-span*.075);
+    change[WRIST].push(-side*.23*wrist,-wrist,-wrist*.22);
+    // Keep a curved breast when the bill dips. Its tip is at floor height
+    // at full extension. The tail tips counterbalance the neck.
+    const a=1.58*tilt,h=y-.115,d=z-.031;
+    const counter=feather?max(0,-z)*.155:0;
+    change[PECK].push(0,h*(cos(a)-1)-d*sin(a)+counter,d*(cos(a)-1)+h*sin(a)+.031*reach);
+    change[LOOK].push((z-.053)*reach,0,-x*reach);
+    change[REACH].push(0,0,reach*.023);
+    for(const s of [-1,1]){
+      const w=side===s?pad:0,k=PADS+(s===1?3:0);
+      change[k].push(w,0,0);
+      change[k+1].push(0,w,0);
+      change[k+2].push(0,0,w);
+    }
+    change[SQUAT].push(0,(pad-1)*.023,(1-pad)*.007);
     return id;
   }
-  function sections(rows,part,n=10){
-    for(const [j,[z,y,w,h,color]] of rows.entries()){
+  function ring(k,i,n){
+    const next=i===n-1?k-n+1:k+1;
+    indices.push(k-n,k,next-n,next-n,k,next);
+  }
+  // Join the crop to the neck and crown in a single profile. The contrasting
+  // throat, chin patch and sparrow bib follow the moving rings.
+  const profile=[
+    [.048,-.004,.003,.005,breast],[.054,-.006,.025,.050,breast],
+    [.067,-.010,.044,.081,breast],[.083,-.016,.054,.104,breast],
+    [.102,-.012,.059,.112,breast],[.119,-.005,.058,.109,breast],
+    [.132,.005,.053,.098,breast],[.140,.022,.049,.079,wing],
+    [.148,.035,.043,.060,0x5d6373],[.157,.047,.039,.049,0x455262],
+    [.167,.057,.035,.044,0x384e47],[.178,.065,.032,.037,0x48405c],
+    [.188,.069,.032,.037,head],[.198,.072,.033,.038,head],
+    [.209,.073,.031,.036,head],[.219,.072,.026,.030,head],
+    [.227,.071,.016,.019,head],[.230,.070,.001,.001,head]
+  ];
+  for(const [j,[y,z,w,d,tint]] of profile.entries()){
+    const n=22;
+    for(let i=0;i<n;i++){
+      const a=tau*i/n,u=cos(a),front=sin(a);
+      let color=tint;
+      if(raptor)color=j>10?head:j>8?0x8f633b:j>6?wing:breast;
+      else if(brown){
+        color=j<9?breast:j===9?0xf1e1c7:j<14?0xf0deb9:head;
+        if(j>7&&j<14&&front>.64)color=dark;
+        if(j>=13&&j<=14&&front>-.28)color=dark;
+      }else if(j>7&&j<12)color=front<-.53?0x485260:tint;
+      const val=(.76+.24*smoothstep(y,.048,.127))*(1+.047*sin(j*5+i*9));
+      const k=vertex(w*u,y,z+d*front,color,j>7&&j<12?"neck":"body",val);
+      if(j)ring(k,i,n);
+    }
+  }
+  // Ellipsoids, oriented tapered toes and articulated tarsi.
+  function oval(x,y,z,w,h,d,c,part="face",n=9){
+    for(let j=0;j<=6;j++)for(let i=0;i<n;i++){
+      const b=PI*j/6,a=tau*i/n;
+      const k=vertex(x+w*cos(a)*sin(b),y+h*sin(a)*sin(b),z-d*cos(b),c,part,.93+.07*sin(a));
+      if(j)ring(k,i,n);
+    }
+  }
+  function limb(s,rows){
+    const n=6;
+    for(const [j,[x,y,z,r,c=foot]] of rows.entries()){
+      const prev=rows[max(0,j-1)],next=rows[min(rows.length-1,j+1)];
+      const angle=atan2(next[2]-prev[2],next[1]-prev[1]);
       for(let i=0;i<n;i++){
-        const a=tau*i/n,d=sin(a);
-        const c=typeof color==="function"?color(cos(a),d):color;
-        const k=vertex(cos(a)*w,y+h*d,z,c,part,.89+.11*d);
-        if(j){
-          const b=i===n-1?k-n+1:k+1;
-          indices.push(k-n,b-n,k,b-n,b,k);
-        }
+        const a=tau*i/n,across=r*sin(a);
+        const k=vertex(s*x+cos(a)*r,y-sin(angle)*across,z+cos(angle)*across,c,"leg",.85+.15*cos(a));
+        if(j)ring(k,i,n);
       }
     }
   }
-  function oval(x,y,z,w,h,d,c,part){
-    for(let j=0;j<5;j++)for(let i=0;i<7;i++){
-      const b=PI*j/4,a=tau*i/7;
-      const k=vertex(x+w*cos(a)*sin(b),y+h*sin(a)*sin(b),z-d*cos(b),c,part);
-      if(j){const l=i===6?k-6:k+1;indices.push(k-7,l-7,k,l-7,l,k);}
+  const bill=raptor?0xe7ba52:brown?0x4a362b:dark;
+  const beak=raptor?[
+    [.094,.192,.014,.013,bill],[.112,.194,.012,.011,bill],[.126,.194,.009,.009,bill],
+    [.135,.191,.007,.006,0xbf8533],[.141,.186,.005,.004,0x61422c],
+    [.144,.179,.0038,.003,0x37281f],[.143,.172,.002,.002,dark],[.138,.166,.0002,.0002,dark]
+  ]:[[.095,.193,.012,.011,bill],[.109,.193,.012,.009,bill],
+    [.12,.192,.009,.007,bill],[.133,.191,.005,.005,dark],[.145,.187,.0004,.0005,dark]];
+  for(const [j,[z,y,w,h,c]] of beak.entries()){
+    const prev=beak[max(0,j-1)],next=beak[min(beak.length-1,j+1)];
+    const pitch=atan2(prev[1]-next[1],next[0]-prev[0]);
+    for(let i=0;i<10;i++){
+      const a=tau*i/10;
+      const k=vertex(cos(a)*w,y+h*sin(a)*cos(pitch),z+h*sin(a)*sin(pitch),c,"face",sin(a)<0?.64:1);
+      if(j){const l=i===9?k-9:k+1;indices.push(k-10,l-10,k,l-10,l,k);}
     }
   }
-  const top=(x,y)=>y>.35?wing:breast;
-  sections([[-.131,.133,.001,.001,dark],[-.069,.117,.038,.036,top],
-    [-.016,.113,.051,.052,top],[.035,.116,.054,.057,top],[.078,.127,.041,.049,breast],[.099,.148,0,0,breast]],"chest",14);
-  const collar=raptor?0x805a36:brown?0xe4d2ae:0x285854;
-  sections([[.022,.136,.037,.041,breast],[.034,.162,.045,.044,collar],
-    [.064,.176,.042,.045,brown?0x452e20:raptor?0x96734d:0x50394d],[.081,.183,.031,.04,collar],
-    [.091,.184,.022,.013,dark]],"neck",12);
-  const cheek=(x,y)=>brown && y<.16?0xe8cea7:head;
-  sections([[.025,.192,.001,.001,head],[.05,.204,.034,.033,cheek],
-    [.078,.207,.038,.038,cheek],[.101,.204,.029,.029,head],[.117,.201,.009,.012,dark]],"face",12);
-  const bill=raptor?0xe3b543:dark;
-  sections([[.097,.197,.012,.010,bill],[.116,.199,.012,.011,bill],
-    [.136,.196,.006,.006,raptor?dark:bill],[.145,raptor?.182:.194,0,0,dark]],"face",7);
-  if(!brown&&!raptor)oval(0,.211,.116,.011,.006,.012,0xdfd2bd,"face");
   for(const s of [-1,1]){
-    if(brown)oval(.036*s,.20,.067,.003,.012,.012,dark,"face");
-    oval(.033*s,.214,.09,.005,.009,.009,brown?0x352717:0xcb8c36,"face");
-    oval(.036*s,.214,.09,.004,.006,.006,0x131211,"face");
-    oval(.039*s,.216,.092,.0014,.0016,.0015,0xeee6d3,"face");
-    const leg=(x,y,z,w,h,d)=>oval(s*x,y,z,w,h,d,foot,"leg");
-    leg(.023,.039,.001,.004,.041,.005);
-    leg(.023,.005,.007,.004,.004,.025);
-    leg(.031,.005,.011,.003,.004,.017);
-    // Fanned primaries, dark terminal bands and shorter overlapping
-    // coverts. Shoulder and wrist keep their distinct folded outlines.
-    for(let row=0;row<3;row++)for(let i=0;i<12;i++){
-      const u=i/11,l=[1,.68,.405][row],a=.036+.045*u;
-      const long=(raptor?.383:.329)*(1-.43*u*u)*l;
-      const sweep=.043-.188*u-(raptor?.024:.044)*(1-u);
-      const tipX=.034+long,tipZ=sweep*l+.032*(1-l);
-      const w=(.022+.012*u)*(raptor?.79:1);
-      let last;
-      for(const q of [0,.42,.72,.88,1]){
-        const breadth=w*(q===1?.05:q===.88?.78:1);
-        const col=q===1?dark:row===0?(raptor||q>.42?dark:wing):
-          (brown?((i+row)%3===0?dark:wing):raptor?wing:q>.72&&i>4?dark:wing);
-        const pair=[];
-        for(const side of [-1,1]){
-          const x=.041+.016*sin(PI*q)-.019*q*q+.003*row-.006*u;
-          const y=.158-.077*u+.006*row-.016*q;
-          const z=a-.052*u-(.206-.063*u)*l*q+side*breadth*.13;
-          const open=[s*(.039+(tipX-.039)*q+side*breadth*u),.161+.017*sin(PI*q)+.004*row,.043+(tipZ-.043)*q-side*breadth];
-          pair.push(vertex(s*x,y+side*breadth*.259,z,col,"wing",.84+.16*sin(13*i+row)+.12*row,open));
+    if(!brown&&!raptor)oval(.0046*s,.200,.113,.006,.0045,.010,0xede3d1);
+    if(brown)oval(.032*s,.191,.066,.0018,.007,.008,dark);
+    oval(.029*s,.204,.087,.0038,.0078,.0079,brown?0x927453:0x795844);
+    oval(.031*s,.204,.087,.0035,.006,.006,brown?0x271d18:0xd49950);
+    oval(.033*s,.204,.087,.0027,.0043,.0043,0x100e0f);
+    oval(.0352*s,.2059,.088,.0011,.00122,.00122,0xffffff);
+    limb(s,[[.020,.089,.005,.013,breast],[.020,.057,-.017,.010,breast],
+      [.020,.043,-.016,.0046],[.020,.036,-.013,.0035],[.020,.007,.002,.0033],
+      [.020,.003,.004,.0041]]);
+    for(const k of [-1,0,1,2]){
+      const z=k===2?-.018:k===0?.031:.022,tip=.02+(k===2?-.002:.013*k);
+      limb(s,[[.020,.004,.003,.0028],[(tip+.02)*.5,.0021,z*.6,.0021],
+        [tip,.0017,z,.0017],[tip,.001,z*1.13,.0007,dark]]);
+    }
+    // The closed wing is a teardrop wrapped onto the flank. The same
+    // overlapping vanes spread from a rounded shoulder into a cambered fan.
+    for(let row=0;row<3;row++){
+      const count=(raptor?[16,13,10]:[12,10,8])[row];
+      for(let i=0;i<count;i++){
+        const u=i/(count-1),length=[1,.761,.531][row]*(1+.012*sin(i*1.78+row));
+        // Hand primaries are long and splayed. The shorter secondaries
+        // form a much rounder, overlapping trailing edge under the arm.
+        const finger=raptor&&row===0&&i<5;
+        const span=(raptor?.385:.323)*(1-.723*u**1.53-.066*(1-u)**15);
+        const tipZ=.092-(raptor?.256:.222)*(1-(1-u)**2.3)+.014*u**6;
+        let last;
+        for(const q of [0,.21,.45,.68,.84,.94,.985,1]){
+          const v=length*q,curve=sin(PI*q);
+          const cap=max(0,(q-(finger?.78:.88))/(finger?.22:.12));
+          const width=Math.sqrt(max(.004,1-cap*cap));
+          const band=!brown&&!raptor&&row>0&&q>.75&&i>1;
+          const shade=(.98+.076*sin(i*15+row)+.052*cos(i*9))*(q>.98?.90:1);
+          const col=brown?(q>.94?(row===1?0xe1c9a5:0xb5865f):row===0?0x573c2c:i%3===0?0x835c3e:wing):
+            row===0?(v>.28?dark:wing):band?0x424957:wing;
+          const pair=[];
+          for(const side of [-1,1]){
+            // Both vane edges lie on the same convex flank, not on flat
+            // strips. Taper the outline separately from the rounded tips.
+            const m=u+side*.644*width/(count-1);
+            const profile=sin(PI*m);
+            const x=.044+.021*profile-.026*v*v-.025*(1-v)**13+.0021*row+.00042*i;
+            const y=.121+(.5-m)*(.067-.046*v)+.011*v+.008*curve+.0022*row;
+            const z=.064-.07*(m-.5)**2-v*(.233-.103*u*u-.037*(1-u)**10)+.002*side*width;
+            const sep=(finger?.022:.026)*width*side;
+            const open=[s*(.031+v*span-sep*u),.136+.022*curve+.005*row-.013*u+.0013*i,
+              .059+v*(tipZ-.059)-sep*(1-u*.69)+.009*curve];
+            pair.push(vertex(s*x,y,z,col,"wing",shade*(.91+.079*side),open));
+          }
+          if(last)indices.push(last[0],last[1],pair[0],pair[0],last[1],pair[1]);
+          last=pair;
         }
-        if(last)indices.push(last[0],last[1],pair[0],pair[0],last[1],pair[1]);
-        last=pair;
       }
     }
     for(let i=0;i<5;i++){
       const u=i*.25,b=positions.length/3;
-      for(const q of [0,.74,1])for(const e of [-1,1]){
-        const x=(u*.028*q+e*.009)*s,z=-.065-q*(.139-.016*u);
-        vertex(x,.123+.018*q-.004*u,z,q>.75?dark:wing,"tail",1,[x*(1+q*1.65),.119-.017*q,z]);
+      for(const q of [0,.38,.75,.94,1])for(const e of [-1,1]){
+        const x=(u*.028*q+e*.008)*s,z=-.065-q*(.143-.017*u);
+        vertex(x,.113+.019*q-.006*u,z,q>.8?dark:wing,"tail",1,[x*(1+q*1.68),.104-.019*q,z]);
       }
-      for(let j=b;j<b+4;j+=2)indices.push(j,j+1,j+2,j+2,j+1,j+3);
+      for(let j=b;j<b+8;j+=2)indices.push(j,j+1,j+2,j+2,j+1,j+3);
     }
   }
   const g=new T.BufferGeometry();
-  g.setAttribute("position",new T.Float32BufferAttribute(positions,3));
-  g.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
-  g.setAttribute("color",new T.Float32BufferAttribute(colors,3));g.setIndex(indices);
-  g.computeVertexNormals();g.morphTargetsRelative=true;
+  for(const [key,data,size] of [["position",positions,3],["uv",uv,2],["color",colors,3],["plume",plume,3]])
+    g.setAttribute(key,new T.Float32BufferAttribute(data,size));
+  g.setIndex(indices);g.computeVertexNormals();g.morphTargetsRelative=true;
   g.morphAttributes.position=change.map(a=>new T.Float32BufferAttribute(a,3));
+  g.boundingSphere=new T.Sphere(new T.Vector3(0,.123,0),.48);
   return g;
+}
+
+// Use the same baked Blender down relief on folded and open wings. Blend
+// the feather normals towards their new span and rotate the neck sheen.
+function featherFinish(material){
+  material.onBeforeCompile=s=>{
+    s.vertexShader="attribute vec3 plume;\nvarying float gorget;\n"+s.vertexShader.replace(
+      "#include <beginnormal_vertex>",`#include <beginnormal_vertex>
+       gorget=plume.z;
+       float arc=morphTargetInfluences[4]*plume.y*1.58;
+       objectNormal.yz=mat2(cos(arc),sin(arc),-sin(arc),cos(arc))*objectNormal.yz;
+       if(abs(plume.x)>.5){
+         float wave=morphTargetInfluences[1]-.44*morphTargetInfluences[3];
+         vec3 extended=normalize(vec3(-wave*plume.x,1.-morphTargetInfluences[2],.12))*plume.x;
+         objectNormal=mix(objectNormal,extended,morphTargetInfluences[0]);
+       }`);
+    s.fragmentShader="varying float gorget;\n"+s.fragmentShader.replace(
+      "#include <normal_fragment_maps>",`#include <normal_fragment_maps>
+       #ifdef USE_BUMPMAP
+         float barb=texture2D(bumpMap,vBumpMapUv).r;
+         diffuseColor.rgb*=.65+.65*barb;
+       #endif
+       float sheen=abs(dot(normal,normalize(vViewPosition)));
+       diffuseColor.rgb+=gorget*mix(vec3(.069,.005,.072),vec3(.005,.066,.056),smoothstep(.28,.89,sheen));`);
+  };
+}
+// The same acceleration and flare drive both the visible flight and the
+// short, time-stamped forecasts. Only construct one forecast per launch.
+function alongFlight(t,duration){
+  const left=duration-t;
+  return (t<.23?.5*t*t/.23:left<.43?duration-.33-.5*left*left/.43:t-.115)/(duration-.33);
+}
+function departureSlot(curve,duration,bird,start,routes,point){
+  // Predict overlapping corridors, including the start and finish of a
+  // neighbour's trip. Wait on solid ground rather than nudging a moving
+  // bird off its arc, which could send it through the roof on approach.
+  const tick=.04,steps=Math.ceil(duration/tick),lane=new Float32Array((steps+1)*4);
+  const size=bird.scale.x;
+  for(let i=0;i<=steps;i++){
+    const t=min(duration,i*tick);
+    curve.getPointAt(alongFlight(t,duration),point);
+    lane[4*i]=point.x;lane[4*i+1]=point.y+size*.12;lane[4*i+2]=point.z;
+    lane[4*i+3]=size*(.155+.20*min(1,t/.19,(duration-t)/.21));
+  }
+  let wait=0,best=-1;
+  for(let lag=0;lag<=18;lag++){
+    let score=1;
+    for(const other of routes.values()){
+      const shift=(start-other.start)/tick+lag*2;
+      const offset=Math.floor(shift),mix=shift-offset,path=other.lane;
+      // Interpolate the other bird at the same instant instead of assuming
+      // that frame rate or individual reaction times are identical.
+      for(let j=0;j<=steps;j++){
+        const at=offset+j,k=4*max(0,min(other.steps,at));
+        const l=at>=0&&at<other.steps?k+4:k;
+        const r=lane[4*j+3]+path[k+3]+.035;
+        const dx=lane[4*j]-path[k]-mix*(path[l]-path[k]);
+        if(abs(dx)>r)continue;
+        const dz=lane[4*j+2]-path[k+2]-mix*(path[l+2]-path[k+2]);
+        const dy=lane[4*j+1]-path[k+1]-mix*(path[l+1]-path[k+1]);
+        score=min(score,(dx*dx+dy*dy+dz*dz)/(r*r));
+        if(score<=best)break;
+      }
+      if(score<=best)break;
+    }
+    if(score>best){best=score;wait=lag*2*tick;}
+    if(score>=1)break;
+  }
+  routes.set(bird,{start:start+wait,steps,lane});
+  return wait;
 }
 
 export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight,lightField,invalidate}){
@@ -227,7 +374,7 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
     if(!shapes.has(kind))shapes.set(kind,birdShape(T,kind));
     if(!coats.has(tone)){
       const m=new T.MeshStandardMaterial({color:tone,vertexColors:true,roughness:.84,side:T.DoubleSide});
-      finish?.surface(m,"down",.017);
+      finish?.surface(m,"down",.013);featherFinish(m);
       materials.push(m);coats.set(tone,m);lightField?.receive(m,false);
     }
     const mesh=new T.Mesh(shapes.get(kind),coats.get(tone));
@@ -237,92 +384,228 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
   }
   const eagle=bird("eagle",0xffffff,2.79);
   eagle.userData.behavior="soar";
-  const flock=[],small=[];
+  const flock=[],small=[],routes=new Map();
+  let localTime=0;
   const eye=V(),tangent=V(),next=V();
+  const shade=contactShadows(T,group,materials,textures);
+  let alarm=-Infinity;
   function add(i,x,z,sparrow){
-    const size=sparrow ? .45+.026*sin(i) : .974+.083*cos(3*i);
-    const tones=[0xc7c3bd,0xfffffa,0xb9aba2,0xeee5db,0x939599,0xd3ced2];
+    const size=sparrow ? .43+.024*sin(i) : .974+.083*cos(3*i);
+    const tones=[0xe7dfd6,0xfafcff,0xb9bfca,0xf2f3f9,0x939599,0xe0d7c7];
     const mesh=bird(sparrow?"sparrow":"pigeon",tones[i],size);
     small.push(mesh);
     const angle=(i%3-1)*step+(sparrow?PI:0);
-    const landing=V(cx+.571*sin(angle),i<3?1.493:1.946,cz+.571*cos(angle));
-    const feeding=V(x,-.001,z);
-    const weights=mesh.morphTargetInfluences,offset=i*2.419+(sparrow?3.71:0);
-    const side=i%3===0?-1:1;
-    let perched=!sparrow && i%2===0,travel,progress=0;
-    let rest=2.5+i*3.43,phase=offset;
-    const p=mesh.position;
-    p.copy(perched?landing:feeding);mesh.rotation.y=perched?angle:offset;
+    const radial=(r,y)=>V(cx+r*sin(angle),y,cz+r*cos(angle));
+    const landing=radial(.560,i<3?1.492:1.945),feeding=V(x,-.001,z);
+    const w=mesh.morphTargetInfluences,offset=i*2.419+(sparrow?3.71:0);
+    const side=sparrow||x<cx?-1:1;
+    let perched=!sparrow && i%2===0,travel,progress=0,round=0,duration=0,pending=false;
+    let rest=(sparrow?6.7:2.7)+i*2.13,phase=offset,settle=0;
+    const p=mesh.position,rot=mesh.rotation;
+    p.copy(perched?landing:feeding);rot.set(0,perched?angle:offset,0,"YXZ");
     lightField?.castMoving(mesh);
-    function depart(){
-      const rise=3.6+1.75*sin(offset)**2;
-      const apron=V(x+.57*side,1.34+.43*cos(offset),z+.41);
-      const pass=V(cx+3.28*side,rise,cz+2.08+.37*i);
-      const approach=V(cx+1.71*sin(angle),landing.y+.08,cz+1.71*cos(angle));
-      const arc=V(cx+2.36*sin(angle),rise*.83,cz+2.6*cos(angle));
-      // Pass around the roof rather than through it on the way to a
-      // rear sparrow bay. Keep the last approach nearly level.
-      const path=[feeding,apron,pass];
-      if(sparrow)path.push(V(cx+3.7*side,rise-.27,cz-1.35));
-      path.push(arc,approach,landing);
-      if(perched)path.reverse();
-      path[0]=p.clone();
+    const contacts=shade.allocate();
+    const feet=[{s:-1},{s:1}];
+    let stepping=0,pause=.32+.46*sin(3*offset);
+    function target(f,ahead=0){
+      const lateral=f.s*.020*size;
+      f.goalX=p.x+cos(rot.y)*lateral+sin(rot.y)*ahead;
+      f.goalZ=p.z-sin(rot.y)*lateral+cos(rot.y)*ahead;
+    }
+    function resetFeet(){
+      for(const f of feet){
+        target(f);f.x=f.goalX;f.z=f.goalZ;
+      }
+    }
+    resetFeet();
+    function turn(a,amount){
+      const d=a-rot.y;
+      rot.y+=clamp(atan2(sin(d),cos(d)),-amount,amount);
+    }
+    function depart(dt){
+      // Separate lanes uphill and back to the ledges. The outside birds
+      // sweep wider, the smaller flock skirts the roof before lining up.
+      const wave=offset+round++*1.93;
+      const rise=3.08+.32*i+.62*sin(wave)**2;
+      const path=[perched?feeding:p.clone(),V(x+.48*side,.41,z+.5),
+        V(x+1.53*side,1.59,z+1.16+.22*cos(wave)),
+        V(cx+side*(3.31+.11*i),rise,cz+2.67+.37*i)];
+      if(sparrow){
+        path.push(V(cx-4.15-.26*cos(wave),rise+.29,cz-1.21-.29*i));
+        if(sin(angle)>-.35)path.push(V(cx-1.31,rise,cz-3.79));
+      }else if(abs(sin(angle))<.1){
+        path.push(V(cx+side*1.81,rise-.19,cz+4.62));
+      }
+      path.push(radial(3.13,landing.y+.88),radial(1.69,landing.y+.24),
+        radial(1.05,landing.y+.098),landing);
+      if(perched){
+        // Opposing traffic leaves the roost along the high, outer arc.
+        // A delay alone cannot separate two birds on a shared centreline.
+        for(let j=2;j<path.length-3;j++){
+          path[j].x+=side*.71;path[j].y+=.61;
+        }
+        path.reverse();
+      }
       travel=new T.CatmullRomCurve3(path);
-      travel.arcLengthDivisions=55;
-      progress=0;
+      travel.arcLengthDivisions=96;
+      duration=travel.getLength()/(sparrow?4.66:4.02)+(sparrow?.028:.055)*i;
+      const preload=.20+.052*sin(wave);
+      progress=-preload-departureSlot(travel,duration,mesh,localTime+preload-dt,routes,next);
       mesh.userData.behavior="flight";
+    }
+    // Give the bird a short look ahead. A neighbour in the next step
+    // makes it hesitate or turn back towards seed, never slide sideways.
+    function clearStep(heading,length){
+      const x=p.x+length*sin(heading),z=p.z+length*cos(heading);
+      for(const other of small){
+        if(other===mesh||other.position.y>.22)continue;
+        const dx=x-other.position.x,dz=z-other.position.z;
+        const radius=.299*(size+other.scale.x);
+        if(dx*dx+dz*dz<radius*radius)return false;
+      }
+      return true;
+    }
+    function walk(t,dt){
+      const at=t+offset,perchTurn=perched?angle:rot.y;
+      const delta=perchTurn-rot.y;
+      const rotating=perched && abs(atan2(sin(delta),cos(delta)))>.035;
+      const radius=hypot(p.x-x,p.z-z);
+      let speed=0,hop=0;
+      // Short, separate bouts rather than moonwalking against a radius
+      // clamp. Sparrows propel both feet from the same point.
+      if(!perched){
+        const moving=pending?0:smoothstep(cos(1.74*at+sin(.68*at)),.08,.73);
+        if(sparrow){
+          pause-=dt;
+          if(pause<0 && !stepping){
+            let a=radius>.146?atan2(x-p.x,z-p.z):rot.y+.88*cos(2.2*at);
+            if(!clearStep(a,.118))a=atan2(x-p.x,z-p.z);
+            if(clearStep(a,.118)){
+              stepping=.001;
+              phase=atan2(sin(a-rot.y),cos(a-rot.y));
+            }
+            pause=.226+(cos(2.61*at)>.01?.14:1.25+.42*sin(at));
+          }
+          if(stepping){
+            const u=min(1,stepping+dt/.174),change=u-stepping;
+            hop=4*u*(1-u);
+            rot.y+=phase*change;
+            const dist=.088*change;
+            p.x+=sin(rot.y)*dist;p.z+=cos(rot.y)*dist;
+            p.y=feeding.y+.033*hop;
+            stepping=u===1?0:u;
+            resetFeet();
+          }
+        }else{
+          const clear=clearStep(rot.y,.094);
+          const heading=!clear||radius>.202?atan2(x-p.x,z-p.z):offset+.72*sin(1.41*at);
+          turn(heading,dt*3.22*moving);
+          speed=(clear?.198:0)*size*moving;
+          p.x+=speed*dt*sin(rot.y);p.z+=speed*dt*cos(rot.y);
+          phase+=dt*moving*10.7;
+        }
+      }else if(rotating){
+        turn(angle,dt*3.34);
+      }
+      const moving=smoothstep(speed,.008,.148);
+      const lean=sparrow?hop:moving;
+      // Stagger isolated pecks, press the neck forward and pause to look
+      // up between pecks. A short recoil follows the landing.
+      settle=max(0,settle-dt*4.35);
+      w[SQUAT]=.67*sin(PI*settle)+.21*lean*(1-cos(phase));
+      w[LOOK]=(.34*sin(1.74*at)+.16*sin(4.17*at))*smoothstep(cos(at*1.27),-.94,.51);
+      const peck=smoothstep(cos((sparrow?12.4:8.3)*at+.51*sin(at)),.16,.96);
+      w[PECK]=perched?.035+.023*sin(at*2):min(1,.065+.038*sin(3.14*at)+.954*peck*
+        (1-lean)*smoothstep(cos(at*1.29),-.61,.19))*(1-settle);
+      w[REACH]=.34*sin(2*phase)*moving+.14*sin(2.3*at);
+      if(sparrow&&!perched)return;
+      for(const [i,f] of feet.entries()){
+        target(f);
+        const reach=hypot(f.goalX-f.x,f.goalZ-f.z);
+        if(!pending && !stepping && reach>(speed>.02?.014:.008)*size){
+          stepping=i+1;
+          f.u=0;f.startX=f.x;f.startZ=f.z;
+        }
+        if(stepping===i+1){
+          f.u=min(1,f.u+dt/(rotating?.114:.144));
+          const u=smoothstep(f.u,0,1);
+          target(f,speed*.116);
+          f.x=f.startX+(f.goalX-f.startX)*u;
+          f.z=f.startZ+(f.goalZ-f.startZ)*u;
+          if(f.u===1)stepping=0;
+        }
+        const dx=(f.x-p.x)/size,dz=(f.z-p.z)/size,k=PADS+i*3;
+        w[k]=cos(rot.y)*dx-sin(rot.y)*dz-f.s*.020;
+        w[k+1]=stepping===i+1?.017*sin(PI*f.u):0;
+        w[k+2]=sin(rot.y)*dx+cos(rot.y)*dz;
+      }
     }
     flock.push((t,dt,night,still,cats)=>{
       const near=u=>hypot(eye.x-u.x,eye.z-u.z)<(sparrow?1.36:1.73) && eye.y<3 ||
         cats?.children.some(cat=>cat.userData.companion && hypot(cat.position.x-u.x,cat.position.z-u.z)<1.46);
       if(!still){
         rest-=dt;
-        if(!travel && (perched ? rest<=0 && !night && !near(feeding) : night || near(p) || rest<=0))depart();
+        if(!travel && !perched && near(p) && t-alarm>1.5)alarm=t;
+        const warned=t-alarm<1.2 && t-alarm>.139*(1+sin(offset))+abs(x-eye.x)*.086;
+        if(!travel && (perched ? rest<=0 && !night && !near(feeding) : night || warned || rest<=0))pending=true;
+        // Finish the step or hop before waiting for an open lane.
+        if(pending && !stepping){pending=false;depart(dt);}
       }
-      const turn=a=>{
-        const d=a-mesh.rotation.y;
-        mesh.rotation.y+=clamp(atan2(sin(d),cos(d)),-dt*5,dt*5);
-      };
-      const at=t+offset;
-      if(travel){
-        progress=min(1,progress+dt*(sparrow?4.3:3.69)/travel.getLength());
-        const u=progress;
-        const f=u*u*(3-2*u);
-        travel.getPointAt(f,p);travel.getTangentAt(f,tangent);
-        travel.getTangentAt(min(1,f+.044),next);
-        const flight=smoothstep(u,0,.107)*(1-smoothstep(u,.878,1));
-        const bank=clamp(tangent.x*next.z-tangent.z*next.x,-.51,.51);
-        turn(atan2(tangent.x,tangent.z));
-        mesh.rotation.order="YXZ";
-        mesh.rotation.x=flight*(-.47*tangent.y-.55*smoothstep(u,.74,.92));
-        mesh.rotation.z=bank*flight;
-        const beat=sin(at*(sparrow?63:30)+sin(4*at))*flight;
-        weights[0]=flight;weights[1]=beat;weights[2]=beat*beat;
-        weights[3]=weights[4]=0;
-        if(u===1){
-          perched=!perched;travel=null;rest=(perched?7:10)+i*1.4+2.21*sin(t);
-        }
-      }else{
+      if(!travel){
         mesh.userData.behavior=perched?"perch":"forage";
-        const pace=perched||still?0:smoothstep(cos(1.42*at),.18,.72);
-        phase+=dt*pace*(sparrow?26:15);
-        const angleTo=perched?angle+.39*sin(.91*at):offset+.39*at+.53*sin(1.51*at);
-        turn(angleTo);
-        const move=dt*pace*(sparrow?.124:.185);
-        p.x+=move*sin(mesh.rotation.y);p.z+=move*cos(mesh.rotation.y);
-        const radius=hypot(p.x-feeding.x,p.z-feeding.z);
-        if(!perched && radius>.317){
-          p.x=feeding.x+(p.x-feeding.x)*.317/radius;
-          p.z=feeding.z+(p.z-feeding.z)*.317/radius;
+        walk(t,dt);
+      }else{
+        progress=min(duration,progress+dt);
+        if(progress<0){
+          // The preload and turn precede the first strong downstroke.
+          const weight=smoothstep(progress,-.22,0);
+          travel.getTangentAt(0,tangent);
+          turn(atan2(tangent.x,tangent.z),dt*11*smoothstep(weight,0,.28));
+          if(dt>0){w[LOOK]*=1-weight;w[PECK]*=1-weight;}
+          w[SQUAT]=.85*weight;w[OPEN]=.25*weight;w[STROKE]=.23*weight;
+        }else{
+          const u=progress/duration,toGo=duration-progress;
+          // Only brake at the ends. A long smoothstep over the entire
+          // arc left birds hanging in the air above the perch.
+          const f=alongFlight(progress,duration);
+          travel.getPointAt(clamp(f,0,1),p);travel.getTangentAt(clamp(f,0,1),tangent);
+          travel.getTangentAt(min(1,f+.031),next);
+          const opening=smoothstep(progress,0,.168),brake=smoothstep(toGo,0,.173);
+          const air=opening*brake,extend=(.25+.75*opening)*brake;
+          const bank=clamp(tangent.x*next.z-tangent.z*next.x,-.65,.65);
+          turn(atan2(tangent.x,tangent.z),dt*10);
+          const flare=1-smoothstep(toGo,.085,.47);
+          rot.x=air*(-.40*tangent.y-.46*flare);
+          rot.z=bank*air;
+          const glide=smoothstep(u,.23,.34)*(1-smoothstep(u,.51,.66));
+          const rate=(sparrow?64:33.6)+1.4*sin(offset);
+          const cycle=progress*rate+sin(7*progress+offset)*.38+1.31;
+          const power=1-(sparrow?.58:.92)*glide;
+          const above=(u<.5)===perched?landing:feeding;
+          const reach=clamp((p.y-above.y)*3.7,0,1);
+          const wave=sin(cycle)*power;
+          const stroke=wave*(wave<0?.72*reach:.89)+.09;
+          w[OPEN]=extend;
+          w[STROKE]=stroke*air+.23*(1-opening);
+          w[FOLD]=(1-Math.sqrt(max(.03,1-stroke*stroke)))*air;
+          w[WRIST]=max(0,cos(cycle))*air*power*.66*reach;
+          w[SQUAT]=.85*(1-opening);
+          w[REACH]=w[PECK]=w[LOOK]=0;
+          w.fill(0,PADS,SQUAT);
+          if(u===1){
+            routes.delete(mesh);
+            perched=!perched;travel=null;rest=(perched?7:10)+i*1.4+2.21*sin(t);
+            w.fill(0);stepping=0;resetFeet();settle=1;pause=.53;
+          }
         }
-        p.y=(perched?landing:feeding).y+pace*size*(sparrow?.034:.006)*abs(sin(phase));
-        weights[4]=pace*sin(phase);
-        weights[3]=perched?.12+.08*sin(2.8*at):(1-pace)*smoothstep(sin(8.9*at),-.4,.90);
       }
+      const floor=travel&&progress>duration*.5?!perched:perched;
+      contacts(p,rot.y,floor?landing.y:feeding.y,size,w);
     });
   }
   for(const [i,[x,z]] of [[.44,17.04],[1.32,16.82],[1.89,17.58],[2.71,17.02],[3.43,17.91],[4.16,16.98]].entries())add(i,x,z,false);
   for(const [i,[x,z]] of [[-.48,17.64],[-.76,16.82],[-1.89,16.38],[-2.36,15.88],[-2.9,16.21]].entries())add(i,x,z,true);
+  shade.update(false);
   group.traverse(o=>{o.userData.decorative=true;o.raycast=()=>{};});
   let last,time=0,cats;
   return function frame(position,now,reduced){
@@ -333,17 +616,77 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
     const far=hypot(eye.x-cx,eye.z-cz)>38 && eye.y<8;
     house.visible=!far;
     cats??=root.getObjectByName("garden-wildlife");
-    if(!far)for(const update of flock)update(time,dt,night,reduced,cats);
+    if(!far){
+      localTime+=dt;
+      for(const update of flock)update(time,dt,night,reduced,cats);
+    }
+    shade.update(!far && hypot(eye.x-cx,eye.z-cz)<15);
     for(const bird of small)bird.visible=!far;
     // Thermal soaring with a wide banking turn and intermittent power strokes.
     const a=.31*time+.8;
     eagle.visible=!night;
     eagle.position.set(22*sin(a),18.3+2.4*sin(a*2.2),7+14*cos(a));
     eagle.rotation.set(.067*sin(a),atan2(22*cos(a),-14*sin(a)),-.24-.15*cos(a*2),"YXZ");
-    const beat=.12+.84*sin(13*time)*smoothstep(cos(.67*time),.54,.94);
-    eagle.morphTargetInfluences[0]=1;
-    eagle.morphTargetInfluences[1]=beat;
-    eagle.morphTargetInfluences[2]=beat*beat;
+    const lift=smoothstep(cos(.67*time),.54,.94);
+    const beat=.12+.78*sin(13*time)*lift;
+    const w=eagle.morphTargetInfluences;
+    w[OPEN]=1;w[STROKE]=beat;w[FOLD]=1-Math.sqrt(1-beat*beat);
+    w[WRIST]=max(0,cos(13*time))*lift*.48;w[LOOK]=.21*cos(time*.86);
     return !reduced && (!night || !far);
   };
+}
+
+// The directional shadow map covers the whole museum. Add soft contact
+// at centimetre scale under resting feet, with a single shared draw.
+function contactShadows(T,parent,materials,textures){
+  const N=32,data=new Uint8Array(N*N*4);
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+    const radius=((x+.5)/16-1)**2+((y+.5)/16-1)**2;
+    data.set([255,255,255,255*max(0,1-radius)**3],4*(y*N+x));
+  }
+  const map=new T.DataTexture(data,N,N);
+  map.magFilter=map.minFilter=T.LinearFilter;map.needsUpdate=true;textures.push(map);
+  const g=new T.BufferGeometry(),mat=new T.MeshBasicMaterial({
+    map,transparent:true,depthWrite:false,vertexColors:true,side:T.BackSide,color:0x2b2014
+  });
+  materials.push(mat);
+  const mesh=new T.Mesh(g,mat);parent.add(mesh);mesh.frustumCulled=false;
+  mesh.name="flock-contact";
+  const uv=[],idx=[];
+  let total=0,points,color;
+  function allocate(){
+    const first=total;
+    for(let i=0;i<3;i++){
+      const k=total;
+      idx.push(k,k+1,k+2,k+2,k+1,k+3);
+      uv.push(0,0,1,0,0,1,1,1);
+      total+=4;
+    }
+    return (p,yaw,y,size,w)=>{
+      if(!points)return;
+      const c=cos(yaw),s=sin(yaw);
+      for(let j=0;j<3;j++){
+        const k=PADS+(j-1)*3;
+        const h=max(0,p.y-y)+(j?w[k+1]+w[OPEN]*.06:0);
+        const opacity=(j?.62:.36)*(1-T.MathUtils.smoothstep(h,0,(j?.029:.19)*size));
+        for(let i=0;i<4;i++){
+          const id=first+j*4+i;
+          const x=((j?(j===1?-.02:.02)+w[k]:0)+(i%2?1:-1)*(j?.026:.138))*size;
+          const z=((j?w[k+2]+.007:0)+(i<2?1:-1)*(j?.041:.171))*size;
+          points.setXYZ(id,p.x+x*c+z*s,y+.00055,p.z+z*c-x*s);
+          color.setW(id,opacity);
+        }
+      }
+    };
+  }
+  return {allocate,update(visible){
+    if(!points){
+      points=new T.BufferAttribute(new Float32Array(total*3),3);
+      color=new T.BufferAttribute(new Float32Array(total*4).fill(1),4);
+      g.setIndex(idx);g.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
+      g.setAttribute("position",points);g.setAttribute("color",color);
+    }
+    mesh.visible=visible;
+    if(visible)points.needsUpdate=color.needsUpdate=true;
+  }};
 }

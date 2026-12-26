@@ -3,7 +3,7 @@ import {buildAuditorium} from "./auditorium.js?v=walk120";
 import {buildArcade} from "./exhibition-arcade.js?v=open128";
 import * as T from "./vendor/three.module.js";
 import {passageWidth,passageHeight,passageLength} from "./gallery-passage.js?v=walk120";
-import {planter} from "./interior-planting.js?v=alive137";
+import {courtGarden} from "./court-garden.js?v=light142";
 
 // A shallow sound lock between the gallery and the shared underground arcade.
 // The view back into the arcade stays open at every distance.
@@ -176,7 +176,10 @@ export function lightCourt(scene,passage,texture,daylight){
   const count=Math.min(10,Math.max(2,Math.floor(span/2.18)));
   const spacing=span/count;
   const plaster=new T.MeshStandardMaterial({color:0x9cacae,map:texture("limestone-color.webp",true),roughness:.84});
+  const shadeMap=courtGarden(group,span,texture,daylight);
+  plaster.addEventListener("dispose",()=>shadeMap.dispose());
   plaster.onBeforeCompile=shader=>{
+    shader.uniforms.wellShade={value:shadeMap};
     shader.uniforms.level=daylight.skyLevel;
     shader.uniforms.outsideLight=daylight.windowRGB;
     shader.uniforms.courtSun=daylight.sunDir;
@@ -188,7 +191,7 @@ export function lightCourt(scene,passage,texture,daylight){
     const lights=T.ShaderChunk.lights_fragment_begin.replace(
       /directLight\.color \*= ([^;]+getShadow\( directionalShadowMap[^;]+);/,
       "directLight.color *= (wellVisibility = $1);");
-    shader.fragmentShader="varying vec3 well;uniform float level,courtDirect;uniform vec3 courtSun,outsideLight;\n"+shader.fragmentShader
+    shader.fragmentShader="uniform sampler2D wellShade;varying vec3 well;uniform float level,courtDirect;uniform vec3 courtSun,outsideLight;\n"+shader.fragmentShader
       .replace("#include <map_fragment>",`#include <map_fragment>
         diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*vec3(.62,.54,.41),.52);`)
       .replace("#include <lights_fragment_begin>","float wellVisibility=1.;\n"+lights)
@@ -198,6 +201,9 @@ export function lightCourt(scene,passage,texture,daylight){
       float joint=abs(fract(along/1.17)-.5);
       float corner=max(0.,${(span/2).toFixed(3)}-abs(along));
       float shade=(.43+.57*smoothstep(.33,1.58,well.y))*(.56+.44*smoothstep(.02,.69,corner));
+      float canopy=texture2D(wellShade,vec2(.5+along/${span.toFixed(4)},well.y/5.6)).r;
+      float wallDistance=well.x+${(w+3.42).toFixed(4)};
+      shade*=mix(1.,.31+.69*canopy,1.-smoothstep(.14,1.3,wallDistance));
       shade*=1.-.40*(1.-smoothstep(0.,.002+fwidth(joint),joint))*min(1.,.007/max(.001,fwidth(joint)));
       vec3 n=inverseTransformDirection(normal,viewMatrix);
       float rise=max(0.,5.605-well.y);
@@ -250,16 +256,4 @@ export function lightCourt(scene,passage,texture,daylight){
   });
   slats.name="light-court-baffles";slats.castShadow=slats.receiveShadow=true;
   slats.computeBoundingSphere();group.add(slats);
-  for(let i=0;i<count;i++){
-    // Set each root ball below the common bed, with an irregular understory.
-    const t=(i+.51+.12*Math.sin(i*4.9))*span/count-span/2;
-    const scale=1.57+.39*Math.cos(i*1.67+.88);
-    const place=(x,z,seed,k,tall)=>{
-      const tree=planter(T,group,x,.435-.44*k,z,seed,k,tall);
-      tree.mesh.castShadow=tree.mesh.receiveShadow=true;
-      return tree.group;
-    };
-    place(-2.62+.17*Math.cos(i*2.3),t,107+i*3,scale,true).rotation.y=i*1.78;
-    if(!study||i%2===0)place(-2.05,t+.54,77+i,1+.36*Math.sin(2.7*i+.72),false);
-  }
 }

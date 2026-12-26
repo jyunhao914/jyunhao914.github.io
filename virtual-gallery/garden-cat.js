@@ -365,16 +365,16 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
       [0, 229, -163, 61, 70],
       [0, 230, -132, 68, 80],
       [0, 227, -89, 62, 70],
-      [0, 221, -57, 58, 71],
-      [0, 217, -12, 64, 79],
-      [0, 216, 36, 68, 84],
-      [0, 219, 84, 63, 86],
-      [0, 230, 126, 60, 89],
-      [0, 243, 156, 54, 77],
-      [0, 255, 181, 52, 71],
-      [0, 271, 202, 48, 60],
-      [0, 284, 226, 38, 45],
-      [0, 296, 243, 0, 0],
+      [0, 224, -57, 58, 73],
+      [0, 219, -12, 61, 77],
+      [0, 219, 36, 64, 80],
+      [0, 221, 84, 63, 84],
+      [0, 228, 126, 59, 87],
+      [0, 239, 156, 54, 79],
+      [0, 257, 181, 49, 69],
+      [0, 275, 202, 43, 57],
+      [0, 293, 221, 31, 40],
+      [0, 302, 235, 0, 0],
     ],
     36,
     3,
@@ -420,6 +420,9 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     mesh.updateMorphTargets();
     return mesh.morphTargetInfluences;
   }
+  // The neck follows the occiput, not the muzzle. Share the translation
+  // progressively with the crest and brisket, leaving the rib cage still.
+  const nape = (y, z) => ramp((z - 91) / 131) * (.33 + .67 * ramp((y - 145) / 120));
   const spine = deformation(
     trunk.mesh("coat"),
     (out, i, x, y, z) => {
@@ -438,6 +441,24 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
       const rib = ramp((125 - abs(z - 42)) / 87);
       out[i] = rib * x * 0.022;
       out[i + 1] = (y - 249) * rib * 0.017;
+    },
+    (out,i,x,y,z) => {
+      const w=nape(y,z);
+      out[i]=w;
+      out[i+2]=-x*w*.006;
+    },
+    (out,i,x,y,z) => {
+      const w=nape(y,z);
+      out[i+1]=w;
+      out[i+2]=(264-y)*w*.005;
+    },
+    (out,i,x,y,z) => {out[i+2]=nape(y,z);},
+    (out,i,x,y,z) => {
+      // The scapula glides beneath the coat as the leading paw reaches.
+      const ridge=ramp((y-187)/109)*ramp(1-abs(z-103)/75);
+      out[i]=ridge*1.7;
+      out[i+1]=ridge*x*.115;
+      out[i+2]=ridge*x*.17;
     },
   );
 
@@ -866,6 +887,10 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
         weights[i]=1-blend((y-ankle)/(knee-ankle));
         weights[i+1]=blend((y-knee)/(top-knee));
       }
+      // Keep each cross section nearly perpendicular to its bone.
+      // A horizontal section would flatten the forearm in a long stride.
+      const span=19,sections=(fore?9:10)*3+1;
+      const centreY=new Float32Array(sections),centreZ=new Float32Array(sections);
       const paw = new T.Vector3();
       paws.push(paw);
       const foot=gait.feet[legs.length];
@@ -918,6 +943,25 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
           attr.array[i+1]=raw[i+1]+reach*pad+(hockZ-(fore?2:-22))*hock+kneeZ*joint
             +(shoulderZ+(fore?9:0))*blade+toe*(twistZ+tilt*(y-19));
         }
+        const P=attr.array;
+        for(let j=0;j<sections;j++){
+          const a=3*span*j;
+          centreY[j]=(P[a+1]+P[a+28])*.5;
+          centreZ[j]=(P[a+2]+P[a+29])*.5;
+        }
+        for(let j=1;j<sections-1;j++){
+          const index=3*span*j,height=raw[index+1];
+          const weight=ramp((height-(fore?39:75))/42)*ramp((230-height)/44);
+          if(!weight)continue;
+          const slope=weight*.84*Math.atan2(centreZ[j-1]-centreZ[j+1],
+            max(7,centreY[j-1]-centreY[j+1]));
+          const a=cos(slope)-1,b=sin(slope);
+          for(let i=index;i<index+span*3;i+=3){
+            const extent=P[i+2]-centreZ[j];
+            P[i+1]-=b*extent;
+            P[i+2]+=a*extent;
+          }
+        }
         attr.needsUpdate = true;
         g.computeVertexNormals();
         const normal=g.attributes.normal;
@@ -965,30 +1009,43 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     original = pos.array.slice();
   pos.setUsage(T.DynamicDrawUsage);
   geometry.boundingSphere = new T.Sphere(new T.Vector3(), 430);
-  function wag(time, walking, attention, greeting) {
-    let x = 0,
-      y = 0,
-      z = 0;
-    const curl = .6 + .25 * sin(.55 * time) + .3 * attention - .38 * walking;
-    tail.position.x = spine[1] * 6;
-    for (let i = 0; i <= segments; i++) {
-      const t = i / segments;
-      let pitch =
-        0.26 +
-        curl * 0.63 +
-        ramp(t * 3.7) * (0.88 * curl - 0.76) +
-        0.17 * sin(time * 1.55 - t * 4.6) +
-        ramp((t - 0.55) * 2.22) * (1.36 + 0.36 * sin(time * 1.1));
-      let yaw =
-        t * (.52 * sin(time * 1.05 - t * 2.55) + 0.27 * sin(time * 2.52 - t * 5)) +
-        0.09 * sin(time * 1.33 - t * 0.7)
-        + .42 * ramp((t-.66)/.34) * ramp(1-abs(time%6.4-2.8)/.81) * sin(time*9.21 - 3*t);
-      // An upright greeting with a loose, slightly quivering hook at the tip.
-      const tip = ramp((t - .72) / .28);
-      pitch += greeting * (1.17 + .38 * ramp(t * 3.5) + .074 * sin(time * 2.1 - t * 4)
-        + tip * (1.21 + .16 * sin(time * 3.8)) - pitch);
-      yaw += greeting * (.17 * sin(time * 1.53 - t * 2.36)
-        + tip * (.39 * sin(time * 2.51) + .07 * sin(time * 12.6)) - yaw);
+  // The base follows the pelvis while the middle and tip lag behind
+  // a turn. Integrate tangents at fixed arc length, including the hook.
+  let previousTime=0,previousYaw=0,balance=0,tipLag=0;
+  function wag(time,walking,trot,attention,greeting,still) {
+    const elapsed=time-previousTime;
+    const dt=still||elapsed<=0||elapsed>.38 ? 0 : elapsed;
+    const yawDelta=root.rotation.y-previousYaw;
+    const turn=dt?Math.atan2(sin(yawDelta),cos(yawDelta))/dt:0;
+    if(!dt)balance=tipLag=0;
+    balance+=(Math.tanh(turn*.68)-balance)*(1-Math.exp(-dt*8.6));
+    tipLag+=(balance-tipLag)*(1-Math.exp(-dt*4.7));
+    previousTime=time;previousYaw=root.rotation.y;
+    const wave=time+(ginger ? 0 : 1.6);
+    const curl=.23*sin(.84*wave)+.16*cos(1.35*wave);
+    const lift=.35+.4*attention-.32*walking-.12*trot+curl;
+    const flick=ramp(1-abs(wave%6.4-2.8)/.81);
+    tail.position.x=spine[1]*6;
+    let x=0,y=0,z=0;
+    for(let i=0;i<=segments;i++){
+      const t=i/segments;
+      const middle=ramp(t/.55);
+      const tip=ramp((t-.54)/.46);
+      const sway=sin(wave*1.57-t*4.8);
+      let pitch=.38+lift-.89*middle+.17*sway+.15*sin(wave*.78+t*5.74)
+        +tip*(1.61+.25*sin(wave*2.18));
+      let yaw=t*(.82*sin(wave*1.29-t*3.5)+.42*sin(wave*2.35-t*6))
+        +.13*sin(wave*1.5-t)+.48*tip*flick*sin(wave*9.21-t*3);
+      // During a cheek rub the lifted tail bends to one side before
+      // turning in over the back. It should never become a straight rod.
+      const reach=ramp(t/.46),hook=ramp((t-.58)/.42);
+      const hello=.61+1.27*reach-.54*middle+.11*sway+hook*(1.63+.24*cos(wave*2.2));
+      pitch+=greeting*(hello-pitch);
+      const bend=.69*sin(t*5.5+.88*sin(wave*1.45))
+        +.28*sin(wave*2.11-t*2.2)-.61*hook+.37*hook*cos(wave*1.78);
+      yaw+=greeting*(bend-yaw);
+      yaw+=.31*balance*(1-t)+.69*tipLag*t;
+      yaw=1.42*Math.tanh(yaw/1.42);
       const a = cos(pitch),
         b = sin(pitch),
         c = cos(yaw),
@@ -1012,6 +1069,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
   // Secondary short hair is attached only to the moving rig. Keep the
   // original Blender AO vertex order independent of this render layer.
   const brush=typeof document!=="undefined" ? comb(T,rig,body,limbs,tail,coatMat,random) : null;
+  let greetedAt;
   function pose(time, distance, speed, interest, still, lookUp = 0, vocal = 0, affection = 0) {
     const t = still ? 0 : time;
     const {walking,trot,phase}=gait.step(time,still,floor);
@@ -1022,7 +1080,20 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     const greeting = still ? 0 : clamp(affection);
     const beat = (t + (ginger ? .46 : 2.8) + .23 * sin(t * .67)) % 5.8;
     const settle = greeting * (1 - .70 * walking);
+    // Watch the route while moving. Look up in short glances, then
+    // transfer attention to the visitor's hands, lower legs or the path.
+    const glancePhase=(t+(ginger?1.79:3.23)+.28*sin(t*.93))%4.43;
+    const glance=ramp(1-abs(glancePhase-1.12)/(.73+.26*settle));
+    const alert=max(glance,voice,.48*ramp(1-abs(beat-.84)/.72));
+    if(greeting<.025||still)greetedAt=undefined;
+    else greetedAt??=t;
+    const arrival=greetedAt===undefined ? 0 : ramp(1-abs(t-greetedAt-.63)/.62);
+    const focusUp=lookUp*max(.62*arrival,(.18+.65*alert)*(1-.52*walking));
     const sniffDown=settle*ramp(1-abs(beat-4.31)/1.07);
+    const inspect=(1-settle)*ramp(1-abs(glancePhase-3.19)/.93);
+    const dip=.1*walking+.061*trot+(.175-.089*walking)*inspect+.46*sniffDown;
+    const lift=focusUp-dip;
+    const reach=walking*6-22*focusUp+7*inspect+5*sniffDown;
     // Close the eyes as the cheek presses toward the visitor. Roll the
     // shoulder after the head, then release and re-establish eye contact.
     const rub = settle * ramp(1 - abs(beat - 2.26) / 1.24);
@@ -1032,6 +1103,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     spine[0]=gait.front*.86;
     spine[1]=gait.back*.80;
     spine[2] = sin(t * 2.8);
+    spine[6] = walking*sin(step-.53);
     jaw[0] = voice;
     vocalMouth.visible = voice > 0.016;
     mouthPosition[0] = voice;
@@ -1040,9 +1112,9 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     body.rotation.x=gait.pitch+.012*(spine[1]-spine[0]);
     body.rotation.z = .016 * sin(t * 1.2) + .011 * spine[0] - lean * .002;
     face.position.set(
-      3 * walking * sin(step) + side * (rub * 26 + 7 * settle),
-      309 - 13 * walking - bob * 0.68 + 3.2 * sin(t * 1.83) + attention * 5 + 7 * settle - 19 * shoulder - 17 * sniffDown,
-      214 + walking * 8 + rub * 16 - shoulder * 8,
+      2.6*walking*sin(step)+side*(rub*23+6*settle)+14*sin(interest),
+      310-15*walking-bob*.76+3.2*sin(t*1.83)+31*focusUp+5*settle-13*shoulder-33*sniffDown-12*inspect,
+      214+reach+rub*11-shoulder*7-11*(1-cos(interest)),
     );
     // Brief paired sniffs while the cat is standing beside a visitor.
     const sniff = (t + (ginger ? 1.7 : 4.1)) % 7.14;
@@ -1051,16 +1123,20 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     const scan=.38*sin(1.5*t)+.32*Math.tanh(6*sin(2.28*t));
     whiskerMotion[0]=.42*snuffle+.13*sin(t*3.6)+.31*attention+.52*voice-.94*rub;
     face.rotation.set(
-      -0.014 - .61*gait.pitch + 0.051 * sin(t * 1.88) + 0.086 * walking - lookUp * (.98 + .23 * settle) - voice * .068 + .29 * shoulder + .055 * snuffle + .53 * sniffDown,
-      interest * (.83 + .16 * settle) + .12 * sin(t * 1.03) * (1 - attention * 0.75) - .42 * side * rub,
+      -.005-.79*gait.pitch+.038*sin(t*1.88)-lift-voice*.035+.15*shoulder+.055*snuffle,
+      interest*(.83+.16*settle-.28*walking)+.125*sin(t*1.03)*(1-attention*.75)-.42*side*rub,
       .029 * sin(t * 1.54) - .061 * interest + .064 * ramp(1-abs((t%11)-6.9)/.91) - side * (.39 * rub + .092 * settle),
       "YXZ",
     );
+    spine[3]=face.position.x-12*sin(face.rotation.y);
+    spine[4]=face.position.y-309+13*sin(face.rotation.x);
+    spine[5]=face.position.z-214+12*(1-cos(face.rotation.y));
     // The visitor draws the gaze before the head has fully turned.
     // Use one focus point for both eyes and let the head accommodate the
     // wider angle, preventing the pupils from drifting into the canthi.
     inverseHead.copy(face.quaternion).invert();
-    focus.set(sin(interest)*cos(lookUp),sin(lookUp),cos(interest)*cos(lookUp))
+    const aim=lift+.1*lookUp*alert-.035*inspect;
+    focus.set(sin(interest)*cos(aim),sin(aim),cos(interest)*cos(aim))
       .applyQuaternion(inverseHead);
     const depth=1650-790*attention-430*settle;
     const follow=.24+.72*attention;
@@ -1072,7 +1148,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
       const twitch = ramp(1 - abs(((t + delay + i * 2.35) % 5.56) - 0.21) / 0.21);
       const side = i * 2 - 1;
       ear.rotation.y = 0.088 * side + 0.06 * sin(t * 1.4 + i) - interest * 0.36 + 0.61 * side * twitch;
-      ear.rotation.x = -0.055 + 0.064 * sin(t * 2.1 + i) + lookUp * 0.35 - 0.18 * twitch;
+      ear.rotation.x = -0.055 + 0.064 * sin(t * 2.1 + i) + lift * 0.35 - 0.18 * twitch;
       ear.rotation.z = -side * (0.097 + 0.048 * sin(t * 1.16 + i) + 0.23 * twitch + .16 * rub);
     }
     const blink = (t + (ginger ? 1 : 2) + .31 * sin(.91 * t)) % 5.19;
@@ -1083,7 +1159,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     const close=1-(1-max(lid,slowBlink))*(1-relaxed-.14*squint-.076*voice-.12*settle);
     for(const weights of closing)weights[0]=close;
     for (const animate of legs) animate(bob,lean);
-    wag(t, walking, attention, greeting);
+    wag(t,walking,trot,attention,greeting,still);
     brush?.();
   }
   pose(0, 0, 0, 0, true);

@@ -1,10 +1,10 @@
 import {district,lakeRadius} from "./garden-districts.js?v=herds133";
-import {waterExposure,waterResponse} from "./water-response.js?v=pace122";
+import {waterExposure,waterResponse,waterView,waterOptics,waterCurrent} from "./water-response.js?v=light142";
 // All dimensions in garden metres. The porch sill is local z=0.
 // The same cross sections cut the ground, position the stones and reeds,
 // and keep walkers out of the water on either side of the footbridge.
 import {gardenShader} from "./garden-lighting.js?v=garden84";
-import {plunge} from "./water-features.js?v=pace122";
+import {plunge} from "./water-features.js?v=light142";
 
 const smooth=t=>(t=Math.min(1,Math.max(0,t)),t*t*(3-2*t));
 export function stream(x) {
@@ -353,13 +353,13 @@ function streamGarden(T,root,{materials,textures,daylight,surroundings,rand,d}) 
   }
   const mat=new T.ShaderMaterial({
     transparent:true,depthWrite:false,
-    uniforms:{...daylight.uniforms,panorama:{value:surroundings},front:{value:d},
+    uniforms:{...daylight.uniforms,...waterView(T),panorama:{value:surroundings},front:{value:d},
       waterfall:{value:new T.Vector2(plunge[0]-18,plunge[1]+27)}},
     vertexShader:`varying vec3 positionWorld; void main(){
       positionWorld=(modelMatrix*vec4(position,1.)).xyz;
       gl_Position=projectionMatrix*viewMatrix*vec4(positionWorld,1.);
     }`,
-    fragmentShader:gardenShader+waterExposure+waterResponse+`
+    fragmentShader:gardenShader+waterExposure+waterResponse+waterOptics+waterCurrent+`
     varying vec3 positionWorld; uniform sampler2D panorama; uniform float front;
     uniform vec2 waterfall;
     void main(){
@@ -375,7 +375,21 @@ function streamGarden(T,root,{materials,textures,daylight,surroundings,rand,d}) 
       vec2 exposure=waterExposure(positionWorld);
       slope+=drops.xy*.08;
       vec2 discharge=p-waterfall;
+      // Advect eddies along the actual meander. Quiet shallows and
+      // accelerating water through the narrow bridge use the bank cut.
+      float neck=exp(-.16*p.x*p.x);
+      float span=(3.43+.42*cos((p.x+18.)*2.13)-1.9*neck)*sqrt(max(0.,1.-p.x*p.x/67.24));
+      float inset=span-abs(y);
+      float deep=smoothstep(-.05,.94,inset);
+      float fine=1.-smoothstep(.003,.042,length(fwidth(p)));
+      vec3 eddy=current(vec2(p.x*3.2-t*1.31,y*3.43+.46*sin(t*.85+p.x)));
+      vec3 spray=current(vec2(discharge.x*30.-t*11.,discharge.y*34.)+3.2*eddy.xy);
+      vec3 beads=current(mat2(103.,56.,-56.,103.)*discharge+3.8*spray.xy+vec2(-6.3,2.)*t);
+      vec2 chop=(eddy.xy-.5)+fine*(spray.xy-.5)*.53;
+      vec2 delta=vec2(discharge.x,sign(discharge.y)*max(0.,abs(discharge.y)-.48));
       float radius=length(discharge*vec2(1.,.66));
+      float churn=exp(-length(delta*vec2(4.1,3.3)));
+      slope=slope*mix(.33,.81,deep)+chop*(.037+.022*neck+.26*churn);
       float pulse=sin(26.*radius-11.8*t+ripples);
       slope+=discharge/max(.041,radius)*pulse*.056*exp(-radius*.59);
       vec3 normal=normalize(vec3(slope.x*flow,1.,slope.y*flow));
@@ -392,15 +406,19 @@ function streamGarden(T,root,{materials,textures,daylight,surroundings,rand,d}) 
           if(abs(facade.z)<9. && facade.y<7.8)reflected*=vec3(.41,.33,.25);
         }
       }
-      float catchlight=.16+.76*pow(1.-clamp(dot(eye,normal),0.,1.),3.);
-      float ray1=sin(14.*p.x+7.*y-1.7*t+2.7*ripples);
-      float ray2=cos(16.*y-6.*p.x+1.21*t-2.3*ripples);
+      vec4 shore=shoreView(positionWorld,r);
+      reflected=mix(reflected,shore.rgb,shore.a);
+      float catchlight=waterFresnel(dot(eye,normal));
+      // Diffuse light in the water column dims toward the bank. Leave
+      // some of the actual stones and koi visible on steep sight lines.
+      float ray1=sin(14.*p.x+7.*y-1.7*t+2.7*ripples+2.*eddy.y);
+      float ray2=cos(16.*y-6.*p.x+1.21*t-2.3*ripples+2.*eddy.z);
       float caustic=pow(max(0.,1.-abs(ray1+ray2)*.56),12.);
       float sun=pow(max(0.,dot(r,gardenRay)),260.)*gardenSunPower;
       float shadow=smoothstep(.8,1.54,abs(p.x+.28*gardenRay.x/max(.17,gardenRay.y)));
       vec3 water=mix(vec3(.011,.057,.053),vec3(.031,.11,.094),.54+.2*ripples);
       water+=vec3(.023,.032,.029)*caustic*gardenSunPower*exposure.x;
-      water*=exposure.y*mix(.68,1.,exposure.x);
+      water*=exposure.y*mix(.68,1.,exposure.x)*(.51+.49*deep);
       sun*=exposure.x;
       vec3 color=mix(water*gardenAmbient,reflected*vec3(.85,.91,.93),catchlight)+sun*gardenSun;
       // Shielded linear lights under both bridge beams graze the water.
@@ -414,14 +432,16 @@ function streamGarden(T,root,{materials,textures,daylight,surroundings,rand,d}) 
         *(1.-smoothstep(0.,7.,p.x+8.))*(1.-smoothstep(1.1,3.,abs(y)));
       vec3 poolLight=vec3(.033,.085,.09)*(.48+.41*shadow+.27*caustic)+
         vec3(1.,.60,.23)*(.21*lamp*(.73+.23*ripples)+.50*beam+.42*projection);
-      float foam=exp(-length(discharge*vec2(3.7,1.97)))*(.67+.24*pulse+.26*caustic);
+      float foam=churn*(.19+.12*pulse+.49*eddy.g+.27*caustic+
+          fine*(.52*smoothstep(.66,.93,spray.g+.29*eddy.x+.73*(beads.x-.5))+.42*beads.z-.43));
+      foam+=.115*exp(-radius*1.71)*smoothstep(.69,.94,eddy.z+.37*spray.z+.85*(beads.g-.5))*fine;
       vec3 bubbles=vec3(.79,.92,1.)*gardenAmbient+vec3(1.,.72,.48)*gardenNight;
       // Preserve the under-bridge lights. Across the unlit pool the dark
       // bed absorbs most skylight, leaving the broken blue surface reflection.
       float moon=gardenNight*smoothstep(1.35,4.6,p.x);
       vec3 pool=(color+(foam+.17*drops.z)*bubbles)*(.37+.63*shadow)+poolLight*gardenNight;
       pool=mix(pool,pool*vec3(.031,.046,.085)+reflected*vec3(.04,.115,.245),moon);
-      gl_FragColor=vec4(pool,mix(min(.97,.46+catchlight*.48+foam),.90,moon));
+      gl_FragColor=vec4(pool,mix(min(.97,.34+.18*deep+catchlight*.56+foam),.90,moon));
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`

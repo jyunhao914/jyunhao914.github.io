@@ -29,11 +29,11 @@ try{
       window.traces.push({z:c.position.z-s.getObjectByName("museum-grounds").position.z,gap:Math.abs(leaf.position.x)-.6});
     };
   },base);
-  await page.goto(base+"?entry=grounds&v=field141",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=grounds&v=light142",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.survey && window.passes && !document.querySelector(".garden-opening"));
   const qa=await page.evaluate(async ({base,mobile})=>{
-    const {canopyReflection}=await import(new URL("museum-glazing.js?v=field141",base));
-    const {gardenDoors}=await import(new URL("entrance-doors.js?v=field141",base));
+    const {canopyReflection}=await import(new URL("museum-glazing.js?v=light142",base));
+    const {gardenDoors}=await import(new URL("entrance-doors.js?v=light142",base));
     const {r,s,T}=window.survey;
     const facade=s.getObjectByName("museum-facade"),doors=s.getObjectByName("portico-sliding-doors");
     const pane=facade.getObjectByName("museum-reflective-glazing"),u=pane.material.uniforms;
