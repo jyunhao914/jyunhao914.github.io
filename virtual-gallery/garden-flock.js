@@ -4,17 +4,20 @@ const tau=2*PI,cx=1.6,cz=14.86,step=PI/3;
 
 // Six cedar bays face the path and the clearing. The entrances are arched
 // openings with recessed reveals and dark backing, not painted circles.
-function dovecote(T,materials,textures){
+function dovecote(T,materials,textures,invalidate){
   const pos=[],uv=[],paint=[],index=[];
   let angle=0;
   const V=(x,y,z)=>[x*cos(angle)+z*sin(angle),y,z*cos(angle)-x*sin(angle)];
-  const color=new T.Color(),wood=0xb57a4c,edge=0x694027,slate=0x384e4b,brass=0xbf9150;
+  const color=new T.Color(),wood=0x986e50,edge=0x694027,slate=0x384e4b,brass=0xbf9150;
   function quad(a,b,c,d,tint,grain=false){
     const start=pos.length/3;
     color.set(tint);
     for(const v of [a,b,c,d]){
       pos.push(...v);paint.push(color.r,color.g,color.b);
-      uv.push(grain?(v[0]+v[2]*.49)*3:0,grain?v[1]*.86:0);
+      // Run the grain along the upright boards and across each shelf.
+      const x=v[0]*cos(angle)-v[2]*sin(angle),z=v[0]*sin(angle)+v[2]*cos(angle);
+      const upright=grain && c[1]!==a[1] && Math.abs(c[1]-a[1])>.046;
+      uv.push(grain?(upright?v[1]:x)*.84:0,grain?(upright?x+.45*z:z+.26*v[1])*4.6:0);
     }
     index.push(start,start+1,start+2,start,start+2,start+3);
   }
@@ -30,7 +33,7 @@ function dovecote(T,materials,textures){
     const a=base*tan(step/2),b=top*tan(step/2);
     quad(V(-a,y,base),V(a,y,base),V(b,y+h,top),V(-b,y+h,top),tint,grain);
     quad(V(-a,y,base),V(0,y,0),V(0,y,0),V(a,y,base),tint);
-    quad(V(-b,y+h,top),V(b,y+h,top),V(0,y+h,0),V(0,y+h,0),tint);
+    quad(V(-b,y+h,top),V(b,y+h,top),V(0,y+h,0),V(0,y+h,0),tint,grain);
   }
   for(let i=0;i<6;i++){
     angle=step*i;
@@ -76,16 +79,11 @@ function dovecote(T,materials,textures){
     band(2.945,.105,.079,.023,slate);
     band(3.05,.042,.03,.001,brass);
   }
-  const N=128,pixels=new Uint8Array(N*N*4);
-  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
-    const a=tau*x/N,b=tau*y/N;
-    const u=a+.058*sin(b+.47*sin(a*3))+.021*sin(b*2+a*5);
-    const v=225+7*sin(6*u)+11*cos(21*u+.61*sin(9*u))+9*sin(39*u+sin(4*b+u));
-    pixels.set([v,v,v,255],4*(y*N+x));
-  }
-  const grain=new T.DataTexture(pixels,N,N);
-  grain.wrapS=grain.wrapT=T.RepeatWrapping;grain.magFilter=T.LinearFilter;
-  grain.minFilter=T.LinearMipmapLinearFilter;grain.generateMipmaps=true;grain.needsUpdate=true;
+  const grain=typeof document!=="undefined" ? new T.TextureLoader().load(
+    new URL("./materials/mount/ash-color.webp",import.meta.url).href,()=>invalidate?.()
+  ) : new T.Texture();
+  grain.colorSpace=T.SRGBColorSpace;grain.anisotropy=4;
+  grain.wrapS=grain.wrapT=T.RepeatWrapping;
   textures.push(grain);
   const g=new T.BufferGeometry();
   for(const [key,values,size] of [["position",pos,3],["color",paint,3],["uv",uv,2]])g.setAttribute(key,new T.Float32BufferAttribute(values,size));
@@ -100,10 +98,10 @@ function dovecote(T,materials,textures){
 // overlap and feather grain throughout the transition to a fully spread fan.
 // The foot offsets are independent, so an advancing bird can plant one foot
 // in world space while swinging the other through.
-const OPEN=0,STROKE=1,FOLD=2,WRIST=3,PECK=4,LOOK=5,REACH=6,PADS=7,SQUAT=13,TUCK=14,DIP=15,BLINK=16,TOES=17,WRIST_WIDTH=21;
+const OPEN=0,STROKE=1,FOLD=2,WRIST=3,PECK=4,LOOK=5,REACH=6,PADS=7,SQUAT=13,TUCK=14,DIP=15,BLINK=16,TOES=17,WRIST_WIDTH=21,LOAD=22,TAIL=23;
 function birdShape(T,kind){
   const brown=kind==="sparrow",raptor=kind==="eagle";
-  const colors=[],positions=[],uv=[],indices=[],plume=[],vane=[],change=Array.from({length:WRIST_WIDTH+1},()=>[]);
+  const colors=[],positions=[],uv=[],indices=[],plume=[],vane=[],change=Array.from({length:TAIL+1},()=>[]);
   const dark=raptor?0x2b211d:brown?0x3b281f:0x28303b;
   const breast=raptor?0x765137:brown?0xe1c9a6:0xa6adba;
   const head=raptor?0xb48a54:brown?0x874a2e:0x4f5667;
@@ -163,6 +161,13 @@ function birdShape(T,kind){
       change[j+1].push(dx*w,0,z*w);
     }
     change[SQUAT].push(0,(pad-1)*.023,(1-pad)*.007);
+    // Roll the crop over the loaded leg, attenuating the roll from the
+    // nape upwards. The eyes stabilise while the torso passes beneath.
+    const balance=(1-pad)*(1-.9*reach);
+    change[LOAD].push(balance*(.008+.046*(y-.11)),.058*x*balance,0);
+    // The fan swivels about the rump independently of the flight feathers.
+    const fan=part==="tail"?max(0,-z-.065):0;
+    change[TAIL].push(x*fan*4.1,fan*.27,fan*.016);
     return id;
   }
   function ring(k,i,n){
@@ -190,13 +195,17 @@ function birdShape(T,kind){
       if(raptor)color=j>10?head:j>8?0x8f633b:j>6?wing:breast;
       else if(brown){
         color=j<9?breast:j===9?0xf1e1c7:j<14?0xf0deb9:head;
-        if(j>7&&j<14&&front>.64)color=dark;
-        if(j>=13&&j<=14&&front>-.28)color=dark;
+        if(j>7&&j<14&&front>.62+.18*cos(1.3*j))color=dark;
+        if(j>=13&&j<=14&&front>-.28)color=0x493124;
       }else if(j>7&&j<12)color=front<-.53?0x485260:tint;
       const val=(.74+.26*smoothstep(y,.048,.127))*(1+.027*sin(j*5+i*9));
       // Taper the rump under the tail and fill out the crop.
       const taper=smoothstep(-front,.1,1)*(1-smoothstep(y,.069,.124));
       const k=vertex(w*u,y+.019*taper,z+d*front+.013*taper+.011*max(0,front)*(1-smoothstep(y,.106,.16)),color,j>7&&j<12?"neck":"body",val);
+      // Across and down the feather tracts, anchored to the resting
+      // surface so pecks and neck stretches carry the pattern with them.
+      vane[3*k]=Math.acos(front)*5.4+.19*sin(y*32);
+      vane[3*k+1]=(y-.14*d*front)*84;
       if(j)ring(k,i,n);
     }
   }
@@ -328,7 +337,7 @@ function featherFinish(material){
       "#include <normal_fragment_maps>",`#include <normal_fragment_maps>
        #ifdef USE_BUMPMAP
          float barb=texture2D(bumpMap,vBumpMapUv).r;
-         diffuseColor.rgb*=.82+.35*barb;
+         diffuseColor.rgb*=.87+.253*barb;
        #endif
        // A pale shaft, fine inclined barbs and a narrow shaded overlap.
        // Derivatives suppress the high frequencies in distant views.
@@ -336,6 +345,15 @@ function featherFinish(material){
        float filament=along*91.-across*3.5+pennon.z*.67;
        float fine=1.-smoothstep(.24,.62,fwidth(filament));
        float detail=1.-smoothstep(.025,.37,fwidth(across));
+       float scale=1.-smoothstep(.07,.47,fwidth(pennon.x)+fwidth(pennon.y));
+       if(pennon.z<-.5){
+         // Stagger soft down tips, with a different length in each row.
+         float row=floor(along),cell=pennon.x+.5*row;
+         float seed=fract(sin(dot(vec2(floor(cell),row),vec2(34.4,17.8)))*2483.28);
+         float arc=fract(along)-.32*pow(abs(fract(cell)-.5)*2.,2.)-.23*seed;
+         float tip=smoothstep(-.21,.12,arc)*(1.-smoothstep(.13,.44,arc));
+         diffuseColor.rgb*=1.+scale*((.5-seed)*.069+.11*(tip-.29));
+       }
        if(pennon.z>.5){
          float shaft=1.-smoothstep(.008,.062,across);
          float rim=smoothstep(.76,.99,across);
@@ -408,7 +426,7 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
   const V=(...v)=>new T.Vector3(...v);
   const {smoothstep,clamp}=T.MathUtils;
   const group=new T.Group();group.name="garden-flock";root.add(group);
-  const house=dovecote(T,materials,textures);
+  const house=dovecote(T,materials,textures,invalidate);
   group.add(house);lightField?.receive(house.material,false);lightField?.castMoving(house);
   if(barrier)barrier(cx,cz,.69,.69,2.91);
   else barriers?.push({x:cx,z:cz,width:.69,depth:.69,height:2.91});
@@ -451,6 +469,8 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
     const contacts=shade.allocate();
     const feet=[{s:-1},{s:1}];
     let stepping=0,hopHeading=0,pause=.32+.46*sin(3*offset);
+    let thrust=0,bankAngle=0;
+    const hopTime=.174;
     function target(f,ahead=0){
       const lateral=f.s*.020*size;
       f.goalX=p.x+cos(rot.y)*lateral+sin(rot.y)*ahead;
@@ -514,7 +534,7 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
       const delta=perchTurn-rot.y;
       const rotating=perched && abs(atan2(sin(delta),cos(delta)))>.035;
       const radius=hypot(p.x-x,p.z-z);
-      let speed=0,hop=0;
+      let speed=0,hop=0,progression=0;
       // Short, separate bouts rather than moonwalking against a radius
       // clamp. Sparrows propel both feet from the same point.
       if(!perched){
@@ -531,13 +551,16 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
             pause=.226+(cos(2.61*at)>.01?.14:1.25+.42*sin(at));
           }
           if(stepping){
-            const u=min(1,stepping+dt/.174),change=u-stepping;
+            const u=min(1,stepping+dt/hopTime),change=u-stepping;
+            progression=u;
             hop=4*u*(1-u);
             rot.y+=phase*change;
             const dist=.088*change;
             // Body can yaw in the air, but takeoff determines momentum.
             p.x+=sin(hopHeading)*dist;p.z+=cos(hopHeading)*dist;
-            p.y=feeding.y+.033*hop;
+            // Ballistic arc between two flat landing points. Feet and
+            // tail retract and redeploy without lifting the whole body.
+            p.y=feeding.y+.5*9.81*hopTime*hopTime*u*(1-u);
             if(u===1)settle=1;
             stepping=u===1?0:u;
             resetFeet();
@@ -548,7 +571,7 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
           turn(heading,dt*3.22*moving);
           speed=(clear?.198:0)*size*moving;
           p.x+=speed*dt*sin(rot.y);p.z+=speed*dt*cos(rot.y);
-          phase+=dt*moving*10.7;
+
         }
       }else if(rotating){
         turn(angle,dt*3.34);
@@ -559,19 +582,24 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
       // up between pecks. A short recoil follows the landing.
       settle=max(0,settle-dt*4.35);
       const gather=sparrow&&!perched&&!stepping&&!pending?1-smoothstep(pause,0,.093):0;
-      w[SQUAT]=.58*sin(PI*settle)+.51*gather+(sparrow?0:.17*lean*(1-cos(2*phase)));
-      w[TUCK]=sparrow?.21*hop:0;
+      const impact=1-settle;
+      const absorb=sin(PI*impact)*(1.38-.94*impact);
+      w[SQUAT]=.63*absorb+.57*gather;
+      w[TUCK]=sparrow?.49*hop:0;
+      w[TAIL]=sparrow?.62*gather+.82*hop*(1-2*progression)-.49*absorb:-.26*absorb;
+      w[LOAD]=0;
       w[LOOK]=(.34*sin(1.74*at)+.16*sin(4.17*at))*smoothstep(cos(at*1.27),-.94,.51);
       const peck=smoothstep(cos((sparrow?12.4:8.3)*at+.51*sin(at)),.16,.96);
       w[PECK]=perched?.035+.023*sin(at*2):min(1,.065+.038*sin(3.14*at)+.954*peck*
         (1-lean)*smoothstep(cos(at*1.29),-.61,.19))*(1-settle)*(1-gather);
-      // Pigeons hold their gaze while the body catches up, then
-      // thrust the head forward. Match the hold to metres per stride.
-      const stepCycle=phase/PI-Math.floor(phase/PI);
-      const nod=.198*PI/10.7*(.29-stepCycle+smoothstep(stepCycle,.58,1));
-      w[REACH]=sparrow?.14*sin(2.3*at):nod/.023*moving+.14*sin(2.3*at)*(1-moving);
+      const scanning=.14*sin(2.3*at);
+      w[REACH]=scanning+.29*hop;
       w[LOOK]*=1-.81*w[PECK];
       if(sparrow&&!perched)return;
+      // Stabilise the head during the single-support phase. Advance it
+      // as the free foot reaches forward, with a short double-support
+      // interval. Timing follows real leg motion including a slow pivot.
+      thrust=max(-.61,thrust-speed*dt/(size*.023));
       for(const [i,f] of feet.entries()){
         target(f);
         const reach=hypot(f.goalX-f.x,f.goalZ-f.z);
@@ -580,21 +608,34 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
           f.u=0;f.startX=f.x;f.startZ=f.z;f.startYaw=f.yaw;
         }
         if(stepping===i+1){
-          f.u=min(1,f.u+dt/(rotating?.114:.144));
+          const previous=f.u;
+          f.u=min(1,f.u+dt/(rotating?.134:.16));
+          if(f.u>.97)f.u=1;
+          const thrustPhase=smoothstep(f.u,.31,.95);
+          const thrustDelta=thrustPhase-smoothstep(previous,.31,.95);
+          thrust+=(.53-thrust)*thrustDelta/max(.0001,1-thrustPhase+thrustDelta);
+          const lift=sin(PI*f.u);
+          w[LOAD]=-f.s*lift;
+          w[SQUAT]+=.22*lift;
+          w[TAIL]+=.35*lift;
           const u=smoothstep(f.u,0,1);
           target(f,speed*.116);
           f.x=f.startX+(f.goalX-f.startX)*u;
           f.z=f.startZ+(f.goalZ-f.startZ)*u;
           f.yaw=f.startYaw+(rot.y-f.startYaw)*u;
+          // Clear the planted claws as the toes pass the load bearing foot.
+          const arc=.005*size*sin(PI*f.u)*f.s;
+          f.x+=arc*cos(rot.y);f.z-=arc*sin(rot.y);
           if(f.u===1)stepping=0;
         }
         const twist=f.yaw-rot.y;
         w[TOES+2*i]=sin(twist);w[TOES+2*i+1]=cos(twist)-1;
         const dx=(f.x-p.x)/size,dz=(f.z-p.z)/size,k=PADS+i*3;
         w[k]=cos(rot.y)*dx-sin(rot.y)*dz-f.s*.020;
-        w[k+1]=stepping===i+1?.017*sin(PI*f.u):0;
+        w[k+1]=stepping===i+1?.0185*sin(PI*f.u):0;
         w[k+2]=sin(rot.y)*dx+cos(rot.y)*dz;
       }
+      w[REACH]=thrust*moving+scanning*(1-moving);
     }
     flock.push((t,dt,night,still,cats)=>{
       const near=u=>hypot(eye.x-u.x,eye.z-u.z)<(sparrow?1.36:1.73) && eye.y<3 ||
@@ -621,6 +662,7 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
             const lift=Math.exp(-dt*weight*45);
             w[REACH]*=lift;w[LOOK]*=lift;w[PECK]*=lift;
           }
+          w[TAIL]=.62*weight;w[LOAD]=0;
           w[SQUAT]=.86*weight;w[OPEN]=.25*weight;w[STROKE]=.23*weight;
         }else{
           const u=progress/duration,toGo=duration-progress;
@@ -635,7 +677,10 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
           turn(atan2(tangent.x,tangent.z),dt*10);
           const flare=1-smoothstep(toGo,.085,.47);
           rot.x=air*(-.40*tangent.y-.46*flare);
-          rot.z=bank*air;
+          // Smooth banking into the bends rather than snapping from one
+          // curve tangent to the next at the top of the climbing turn.
+          bankAngle+=(bank-bankAngle)*(1-Math.exp(-dt*12));
+          rot.z=bankAngle*air;
           const glide=smoothstep(u,.23,.34)*(1-smoothstep(u,.51,.66));
           const rate=(sparrow?64:33.6)+1.4*sin(offset);
           const cycle=progress*rate+sin(7*progress+offset)*.38+1.31;
@@ -649,6 +694,8 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
           flap(w,stroke,flex*(flex>0?.99:.19)*power*reach,air);
           w[STROKE]+=.23*(1-opening);
           w[SQUAT]=.86*(1-smoothstep(progress,0,.08));
+          w[TAIL]=.62*(1-opening)+air*(.56*flare+.22*abs(bankAngle)+.06*wave);
+          w[LOAD]=0;
           w[TUCK]=smoothstep(progress,.027,.23)*smoothstep(toGo,.086,.35);
           w[REACH]=w[PECK]=w[LOOK]=0;
           if(dt>0){
@@ -659,12 +706,13 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
           if(u===1){
             routes.delete(mesh);
             perched=!perched;travel=null;rest=(perched?7:10)+i*1.4+2.21*sin(t);
-            w.fill(0);stepping=0;resetFeet();settle=1;pause=.53;
+            w.fill(0);stepping=0;thrust=bankAngle=0;resetFeet();settle=1;pause=.53;
           }
         }
       }
       // Limit the dip during a low stance so the bill stays above paving.
       w[PECK]=min(w[PECK],1-.23*w[SQUAT]-.33*w[OPEN]);
+      w[TAIL]+=.48*w[PECK];
       w[DIP]=4*w[PECK]*(1-w[PECK]);
       const lid=(t+offset)%(2.7+.49*cos(offset));
       w[BLINK]=1-smoothstep(abs(lid-.73),.012,.079);
@@ -676,7 +724,7 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
   for(const [i,[x,z]] of [[-.48,17.64],[-.76,16.82],[-1.89,16.38],[-2.36,15.88],[-2.9,16.21]].entries())add(i,x,z,true);
   shade.update(false);
   group.traverse(o=>{o.userData.decorative=true;o.raycast=()=>{};});
-  let last,time=0,cats;
+  let last,time=0,cats,posed=false;
   return function frame(position,now,reduced){
     const dt=reduced?0:clamp((now-(last??now))*.001,0,.09);
     last=now;time+=dt;
@@ -685,9 +733,10 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
     const far=hypot(eye.x-cx,eye.z-cz)>38 && eye.y<8;
     house.visible=!far;
     cats??=root.getObjectByName("garden-wildlife");
-    if(!far){
+    if(!far && (dt>0 || !posed)){
+      posed=true;
       localTime+=dt;
-      for(const update of flock)update(time,dt,night,reduced,cats);
+      for(const update of flock)update(localTime,dt,night,reduced,cats);
     }
     shade.update(!far && hypot(eye.x-cx,eye.z-cz)<15);
     for(const bird of small)bird.visible=!far;
@@ -717,7 +766,10 @@ function contactShadows(T,parent,materials,textures){
   const map=new T.DataTexture(data,N,N);
   map.magFilter=map.minFilter=T.LinearFilter;map.needsUpdate=true;textures.push(map);
   const g=new T.BufferGeometry(),mat=new T.MeshBasicMaterial({
-    map,transparent:true,depthWrite:false,vertexColors:true,side:T.BackSide,color:0x2b2014
+    // UV row zero lies along +Z. The triangles face up towards the
+    // visitor, including when the wing shadow map is outside its range.
+    map,transparent:true,depthWrite:false,vertexColors:true,side:T.FrontSide,color:0x170f09,
+    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1
   });
   materials.push(mat);
   const mesh=new T.Mesh(g,mat);parent.add(mesh);mesh.frustumCulled=false;
@@ -738,11 +790,17 @@ function contactShadows(T,parent,materials,textures){
       for(let j=0;j<3;j++){
         const k=PADS+(j-1)*3;
         const h=max(0,p.y-y)+(j?(w[k+1]+w[TUCK]*.063)*size:0);
-        const opacity=(j?.62:.36)*(1-T.MathUtils.smoothstep(h,0,(j?.029:.19)*size));
+        const opacity=(j?.78:.42)*(1-T.MathUtils.smoothstep(h,0,(j?.026:.16)*size));
+        const twist=TOES+(j-1)*2,sd=j?w[twist]:0,cd=j?1+w[twist+1]:1;
+        const cast=j?1+h*16:1+h*3;
         for(let i=0;i<4;i++){
           const id=first+j*4+i;
-          const x=((j?(j===1?-.02:.02)+w[k]:0)+(i%2?1:-1)*(j?.026:.138))*size;
-          const z=((j?w[k+2]+.007:0)+(i<2?1:-1)*(j?.041:.171))*size;
+          // Follow each toe spread during turns, and soften the shadow
+          // as its foot lifts. The body lobe follows the centre of mass.
+          const du=(i%2?1:-1)*(j?.028:.138)*cast;
+          const dv=(i<2?1:-1)*(j?.046:.171)*cast+(j?.007:-.012);
+          const x=((j?(j===1?-.02:.02)+w[k]:.008*w[LOAD])+cd*du+sd*dv)*size;
+          const z=((j?w[k+2]:0)+cd*dv-sd*du)*size;
           points.setXYZ(id,p.x+x*c+z*s,y+.00055,p.z+z*c-x*s);
           color.setW(id,opacity);
         }

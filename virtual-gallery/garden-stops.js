@@ -18,4 +18,4 @@ export const gardenStops=[
   ["dragonfly","蜻蜓",[18.81,1.52,-26.4],[20.86,.87,-26.25]],
   ["beetles","獨角仙與鍬形蟲",[17.10,1.36,-26.45],[16.79,1.09,-26.56]]
 ];
-export const isGardenView=id=>["ridge","forecourt"].includes(id) || gardenStops.some(([key])=>key===id);
+export const isGardenView=id=>["ridge","forecourt","highlands"].includes(id) || gardenStops.some(([key])=>key===id);

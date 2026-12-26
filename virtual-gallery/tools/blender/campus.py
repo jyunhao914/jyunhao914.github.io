@@ -109,7 +109,7 @@ def surface(a,record,has_color):
     bs=nodes.get('Principled BSDF')
     rgba=[*a['color'],1]
     # Distant hill colours came from a procedural shader in the visitor app.
-    if a['name']=='woodland-foothills':rgba=[.12,.175,.14,1.]
+    if a['name']=='woodland-foothills':rgba=[.021,.047,.022,1.]
     if 'courseTurn' in a:rgba=[.264,.278,.286,1.]
     mat.diffuse_color=rgba
     bs.inputs['Base Color'].default_value=rgba
@@ -158,9 +158,9 @@ def surface(a,record,has_color):
         output.location=(580,420)
         link(blend.outputs[0],output.inputs['Surface'])
         return mat
-    foliage=a['name'] in ('woodland-canopy','court-canopy','court-understory')
+    foliage=a['name'] in ('woodland-canopy','court-canopy','court-understory','distant-timber')
     src=None
-    if a.get('file'):
+    if a.get('file') and a['name'] not in ('central-highlands','woodland-foothills'):
         tex=new('ShaderNodeTexImage',-905,174)
         img=bpy.data.images.load(str(record.root/a['file']),check_existing=True)
         if foliage:
@@ -233,6 +233,58 @@ def surface(a,record,has_color):
             link(pigment,bs.inputs['Emission Color'])
             bs.inputs['Emission Strength'].default_value=.46
             bs.inputs['Specular IOR Level'].default_value=.07
+    if a['name'] in ('woodland-foothills','central-highlands','pavilion-standing-seam'):
+        # Foliage on the slope and subtle surface roll on the roof use
+        # object-space distances, never the bounds of the complete scene.
+        zinc=a['name']=='pavilion-standing-seam'
+        coord=new('ShaderNodeTexCoord',-1540,-320)
+        noise=new('ShaderNodeTexNoise',-1300,-320)
+        link(coord.outputs['Object'],noise.inputs['Vector'])
+        noise.inputs['Scale'].default_value=3.0 if zinc else .34
+        noise.inputs['Detail'].default_value=4.5
+        noise.inputs['Roughness'].default_value=.63
+        bump=new('ShaderNodeBump',-734,-320)
+        bump.inputs['Strength'].default_value=.21 if zinc else .44
+        bump.inputs['Distance'].default_value=.0036 if zinc else .48
+        link(noise.outputs['Fac'],bump.inputs['Height'])
+        link(bump.outputs[0],bs.inputs['Normal'])
+        if zinc:
+            link(noise.outputs['Fac'],bs.inputs['Roughness'])
+            bs.inputs['Metallic'].default_value=.41
+        else:
+            bs.inputs['Roughness'].default_value=.92
+            bs.inputs['Specular IOR Level'].default_value=.04
+            tint=new('ShaderNodeMixRGB',-962,-362)
+            tint.inputs[1].default_value=(.13,.18,.21,1.)
+            tint.inputs[2].default_value=(1.12,1.31,1.05,1.)
+            link(noise.outputs['Fac'],tint.inputs[0])
+            base=bs.inputs['Base Color']
+            pigment=multiply(-459,tint.outputs[0],base.links[0].from_socket if base.is_linked else None)
+            link(pigment,base)
+    if a['name'] in ('central-highlands','woodland-foothills','distant-timber'):
+        # Fade into scattered skylight by actual path length. Keep the
+        # transparent parts of leaf cards clear, including in reflections.
+        ray=new('ShaderNodeLightPath',-980,950)
+        depth=new('ShaderNodeMath',-692,950)
+        depth.operation='MULTIPLY'
+        depth.inputs[1].default_value=-.00113
+        link(ray.outputs['Ray Length'],depth.inputs[0])
+        reach=new('ShaderNodeMath',-452,950)
+        reach.operation='EXPONENT'
+        link(depth.outputs[0],reach.inputs[0])
+        mist=new('ShaderNodeMixRGB',-193,935)
+        link(reach.outputs[0],mist.inputs[0])
+        mist.inputs[1].default_value=(.22,.33,.465,1.)
+        mist.inputs[2].default_value=(0,0,0,1.)
+        link(mist.outputs[0],bs.inputs['Emission Color'])
+        bs.inputs['Emission Strength'].default_value=1.
+        base=bs.inputs['Base Color']
+        color=new('ShaderNodeMixRGB',-167,646)
+        link(reach.outputs[0],color.inputs[0])
+        color.inputs[1].default_value=(0,0,0,1.)
+        if base.is_linked:link(base.links[0].from_socket,color.inputs[2])
+        else:color.inputs[2].default_value=rgba
+        link(color.outputs[0],base)
     return mat
 
 def build(folder,title,scene):
@@ -356,7 +408,7 @@ def build(folder,title,scene):
         data.sensor_fit='VERTICAL'
         data.angle_y=math.radians(angle)
         data.clip_start=.035
-        data.clip_end=950.
+        data.clip_end=3500.
         obj=bpy.data.objects.new(name,data)
         place(obj,'鏡位')
         obj.matrix_world=matrix
@@ -376,7 +428,8 @@ def build(folder,title,scene):
         eye=up.to_3x3()@Vector((6.52,1.6,13.2))
         axis=up.to_3x3()@Vector((3.69,2.65,7.13))-eye
         camera('迎賓門廊',Matrix.Translation(eye)@axis.to_track_quat('-Z','Y').to_matrix().to_4x4(),52)
-        for label,pos,aim,fov in [('大廳石材',(.22,1.58,4.58),(-.7,1.5,-4.11),61),
+        for label,pos,aim,fov in [('山林與展館',(1,14,40.9),(0,7.75,-18.1),49),
+                                  ('大廳石材',(.22,1.58,4.58),(-.7,1.5,-4.11),61),
                                   ('閱讀角',(3.83,1.09,2.42),(5.17,.5,1.71),45)]:
             eye=up.to_3x3()@Vector(pos)
             axis=up.to_3x3()@Vector(aim)-eye
@@ -399,7 +452,7 @@ for screen in bpy.data.screens:
         space=area.spaces.active
         space.overlay.show_overlays=False
         space.shading.color_type='TEXTURE'
-        space.clip_end=1000
+        space.clip_end=3500
         view=space.region_3d
         view.view_perspective='CAMERA'
         view.view_camera_zoom=9

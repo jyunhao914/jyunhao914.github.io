@@ -1,3 +1,4 @@
+import {parkFar} from "./highlands.js?v=range148";
 import {gardenShader} from "./garden-lighting.js?v=garden84";
 // Pavilion coordinates are measured from the garden elevation. The front
 // follows an oblique line while the upper roof rises gently towards the lawn.
@@ -95,6 +96,73 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
     };
   }
   for(const mat of [metal,flashing,roof,lead])folded(mat);
+
+  // The return at each standing seam shades the adjacent zinc sheet. Work in
+  // local metres, both on the skewed upper storey and on the porch roof.
+  const cap=pavilionProfile(w);
+  const upperLeft=cap.left-.38,upperPitch=(cap.right-cap.left+.76)/36;
+  const porchHalf=5.595,porchPitch=porchHalf/10;
+  const foldedFinish=roof.onBeforeCompile;
+  roof.name="pavilion-standing-seam";
+  roof.customProgramCacheKey=()=>"pavilion-standing-seam";
+  roof.onBeforeCompile=s=>{
+    foldedFinish(s);
+    s.uniforms.rollLayout={value:new T.Vector4(upperLeft,upperPitch,-porchHalf,porchPitch)};
+    s.fragmentShader=`
+      uniform vec4 rollLayout,gardenWeather;
+      float zincHash(vec2 p){
+        vec3 p3=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
+        p3+=dot(p3,p3.yzx+33.33);
+        return fract((p3.x+p3.y)*p3.z);
+      }
+      float patina(vec2 p){
+        vec2 i=floor(p),uv=fract(p);uv=uv*uv*(3.-2.*uv);
+        return mix(mix(zincHash(i),zincHash(i+vec2(1,0)),uv.x),
+                   mix(zincHash(i+vec2(0,1)),zincHash(i+1.),uv.x),uv.y);
+      }
+    `+s.fragmentShader.replace("#include <roughnessmap_fragment>",`
+      #include <roughnessmap_fragment>
+      bool upper=sheet.y>6.,porch=sheet.y>3.94&&sheet.y<4.1;
+      vec2 rollBasis=upper?rollLayout.xy:rollLayout.zw;
+      float alongFold=upper?sheet.z-.34*sheet.x:sheet.z;
+      float panel=(sheet.x-rollBasis.x)/rollBasis.y;
+      float seed=zincHash(vec2(floor(panel),3.));
+      vec2 run=vec2(sheet.x,alongFold+3.7*seed);
+      float age=.48*patina(run*vec2(2.,1.8))+.32*patina(run*vec2(18.,4.))+.20*patina(run*vec2(111.,21.));
+      float dFold=fract(panel)*rollBasis.y;
+      float joint=min(dFold,rollBasis.y-dFold);
+      float filterWidth=max(.0001,fwidth(sheet.x));
+      float soft=1.-smoothstep(.08,.29,filterWidth);
+      float contact=(1.-smoothstep(.008,.062+.35*filterWidth,joint))*soft;
+      float runOff=patina(run*vec2(56.,.86));
+      float wet=gardenWeather.y*(.53+.30*runOff+.17*age);
+      float depthFold=upper?.043:.028;
+      float nearLine=gardenRay.x<0.?dFold:rollBasis.y-dFold;
+      float projected=min(.43,depthFold*abs(gardenRay.x)/max(.08,gardenRay.y));
+      float blocked=(1.-smoothstep(projected-filterWidth,projected+filterWidth,nearLine))*soft;
+      if(!upper&&!porch){contact=0.;blocked=0.;}
+      diffuseColor.rgb*=vec3(.89,.96,1.06)*(.76+.13*seed+.31*age+.075*runOff)*(1.-.31*contact-.22*wet);
+      roughnessFactor=mix(.41+.22*age+.064*seed,.235,wet);
+    `).replace("#include <normal_fragment_maps>",`
+      #include <normal_fragment_maps>
+      // The slight bow in each pan redirects a strip of reflected sky as
+      // the camera travels across the roof. Filter out the subpixel folds.
+      float bow=(.061+.033*seed)*sin(6.283185*panel+.78*age);
+      vec3 tilt=vec3(bow+.051*(runOff-.5),0.,.065*(age-.5))*soft;
+      normal=normalize(normal+(viewMatrix*vec4(tilt,0.)).xyz);
+    `).replace("#include <lights_fragment_end>",`
+      #include <lights_fragment_end>
+      reflectedLight.directDiffuse*=1.-.57*blocked;
+      reflectedLight.directSpecular*=1.-.8*blocked;
+      vec3 R=reflect(-normalize(vViewPosition),normal);
+      vec3 reflected=inverseTransformDirection(R,viewMatrix);
+      float glint=pow(max(0.,dot(reflected,gardenRay)),mix(18.,70.,wet));
+      float skyWeight=smoothstep(-.1,.61,reflected.y);
+      float open=porch?smoothstep(-.18,.85,reflected.z):1.;
+      reflectedLight.indirectSpecular+=(1.-.74*contact)*open*skyWeight*
+        (gardenSky*gardenAmbient*(.046+.11*wet)+gardenSun*gardenSunPower*glint*(.17+.49*wet)*(1.-blocked));
+    `);
+  };
 
   // One reflection sample per window fragment. Schlick reflectance changes with the viewing
   // angle. The close soffit and paving intercept reflected rays before the distant tree line.
@@ -304,6 +372,25 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
     mat.side=T.DoubleSide;
     polygon(piece(mat),[ruleA(a),ruleA(b),ruleB(b),ruleB(a)]);
   }
+  // Porch deck above the original 3.938 m fascia. Its 1:72 fall terminates
+  // in a recessed slot rather than at the leading edge over the visitor.
+  const porchZ=z=>3.999-z/72;
+  const pan=(x,z,h=0)=>[x,porchZ(z)+h,z];
+  strip(roof,-porchHalf,porchHalf,x=>pan(x,3.49),x=>pan(x,.026));
+  for(let i=1;i<20;i++){
+    const x=-porchHalf+i*porchPitch;
+    strip(edge,.046,3.48,z=>pan(x-.011,z),z=>pan(x-.004,z,.028));
+    strip(flashing,.046,3.48,z=>pan(x-.004,z,.028),z=>pan(x+.004,z,.028));
+    strip(edge,.046,3.48,z=>pan(x+.004,z,.028),z=>pan(x+.011,z));
+  }
+  for(const x of [-porchHalf,porchHalf]){
+    strip(edge,.026,3.49,z=>[x,3.926,z],z=>pan(x,z,.032));
+    strip(flashing,.026,3.49,z=>pan(x-.021,z,.032),z=>pan(x+.021,z,.032));
+  }
+  for(const z of [.026,3.49])strip(edge,-porchHalf,porchHalf,x=>[x,3.928,z],x=>pan(x,z));
+  block(black,0,3.943,3.544,11.18,.007,.097);
+  block(edge,0,3.944,3.603,11.208,.035,.022);
+  for(let i=-9;i<=9;i++)block(flashing,i*porchPitch,3.954,3.544,.014,.005,.105);
   const roofAt=(x,z)=>top(x)-.018*z;
   // Two thin roof folds overhang the curtain wall on three sides.
   for(const [baseFn,thickness,projection,skin] of [[low,.32,.32,soffit],[roofAt,.12,.40,black]]){
@@ -521,8 +608,8 @@ function porticoMirror(T,renderer,scene,facade,compact){
     }
     cam.position.set(eye.x,eye.y,span.z-gap);
     cam.updateMatrixWorld();
-    cam.near=gap;cam.far=460;
-    cam.projectionMatrix.makePerspective(eye.x-span.x,eye.x+span.x,span.y-span.w-eye.y,-span.w-eye.y,gap,460);
+    cam.near=gap;cam.far=parkFar;
+    cam.projectionMatrix.makePerspective(eye.x-span.x,eye.x+span.x,span.y-span.w-eye.y,-span.w-eye.y,gap,parkFar);
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     const prior=renderer.getRenderTarget(),a=windows.visible,b=doors.visible;
     doors.visible=windows.visible=false;
@@ -582,8 +669,8 @@ export function canopyReflection(T,renderer,scene,facade,compact){
     camera.position.copy(eye).addScaledVector(normal,-2*gap);
     camera.updateMatrixWorld();
     const x=offset.dot(along);
-    camera.near=gap;camera.far=460;
-    camera.projectionMatrix.makePerspective(x-right*scale,x-left*scale,8.90-eye.y,4.96-eye.y,gap,460);
+    camera.near=gap;camera.far=parkFar;
+    camera.projectionMatrix.makePerspective(x-right*scale,x-left*scale,8.90-eye.y,4.96-eye.y,gap,parkFar);
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     const prior=renderer.getRenderTarget(),visible=band.visible;
     band.visible=false;

@@ -1,3 +1,4 @@
+import {parkFar} from "./highlands.js?v=range148";
 import {waterExposure,waterResponse,waterView,waterOptics,waterCurrent} from "./water-response.js?v=light142";
 import {gardenShader} from "./garden-lighting.js?v=garden84";
 import {sprays} from "./water-features.js?v=surface146";
@@ -289,8 +290,8 @@ export function waterMirror(T,renderer,scene,root,facade){
     const width=u.waterDomain.value.z*.5,length=u.waterDomain.value.w*.5;
     camera.position.set(eye.x,centre.y-h,eye.z);
     camera.updateMatrixWorld();
-    camera.near=h;camera.far=460;
-    camera.projectionMatrix.makePerspective(offset.x-width,offset.x+width,offset.z+length,offset.z-length,h,460);
+    camera.near=h;camera.far=parkFar;
+    camera.projectionMatrix.makePerspective(offset.x-width,offset.x+width,offset.z+length,offset.z-length,h,parkFar);
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     const prior=renderer.getRenderTarget();
     for(let i=0;i<omitted.length;i++){

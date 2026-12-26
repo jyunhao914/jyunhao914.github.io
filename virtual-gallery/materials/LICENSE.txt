@@ -1,3 +1,13 @@
+臺灣中部遠山 · materials/highlands.bin
+Terrain Tiles was accessed on 2026-12-27 from https://registry.opendata.aws/terrain-tiles/
+Mapzen / Tilezen Skadi N24E121 · https://s3.amazonaws.com/elevation-tiles-prod/skadi/N24/N24E121.hgt.gz
+Global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.
+Global ETOPO1 terrain data courtesy of NOAA.
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+A fictional landscape centred on a sample at 24.163 N, 121.142 E.
+Orientation, radial distances, elevation scale and the inner transition have been adapted.
+Rebuild with python3 tools/bake-highlands.py N24E121.hgt.gz
+
 Gallery surface textures
 
 Stone: Marble 01, Poly Haven

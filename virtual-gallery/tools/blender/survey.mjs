@@ -37,6 +37,7 @@ try{
     await page.waitForFunction(id=>window.survey?.r.domElement.parentElement?.id===id&&!document.querySelector(".garden-opening"),campus?"lobbyStage":"stage");
     await page.waitForTimeout(2600);
     if(campus){
+      await page.waitForFunction(()=>window.survey.s.getObjectByName("central-highlands")!==undefined);
       // Visit the stream once. Its fish and dragonflies are positioned
       // lazily and otherwise have identity matrices at the entrance.
       const focus=page.locator("select.garden-focus");

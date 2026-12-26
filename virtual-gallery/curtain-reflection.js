@@ -1,3 +1,4 @@
+import {parkFar} from "./highlands.js?v=range148";
 // A unit is a continuous wall, not an individual pane. The mirror camera
 // clips the scene at its outside face. Its horizontal basis is reversed
 // relative to a visitor looking at that wall.
@@ -102,7 +103,7 @@ export function curtainViews(T,depth){
       cam.rotation.y=Math.atan2(-n.x,-n.z);
       cam.updateMatrixWorld();
       const x=eye.dot(tangent),a=bounds.min.dot(tangent),b=bounds.max.dot(tangent);
-      cam.near=gap;cam.far=460;
+      cam.near=gap;cam.far=parkFar;
       cam.projectionMatrix.makePerspective(x-Math.max(a,b)-.15,x-Math.min(a,b)+.15,
         bounds.max.y-eye.y+.12,bounds.min.y-eye.y-.12,gap,cam.far);
       cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();

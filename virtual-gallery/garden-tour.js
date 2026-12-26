@@ -1,4 +1,4 @@
-import {gardenStops} from "./garden-stops.js?v=court144";
+import {gardenStops} from "./garden-stops.js?v=range148";
 // The ground camera follows the centreline of the perimeter promenade.
 // Air and ground tours are deliberately separate from the gallery's walking rig.
 export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate,reset,locked,reduced,call,blocked,land,play}){
@@ -26,6 +26,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     {id:"forecourt",label:"前庭水景",x:-.5,y:1.28,z:6,angle:-.47,pitch:.68,radius:24},
     {label:"溪橋茶亭",x:17.7,y:.8,z:-25,angle:-.78,pitch:.94,radius:18},
     {label:"二樓天窗",x:-.74,y:5.1,z:-43.3,angle:2.58,pitch:.68,radius:23},
+    {id:"highlands",label:"山林與展館",x:0,y:7.75,z:-24,angle:.017,pitch:.106,radius:59.34},
     {id:"ridge",label:"史前山林",x:0,y:10.6,z:-84,angle:-.16,pitch:.4,radius:51}
   ];
   const focus=document.createElement("select");
@@ -231,7 +232,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   }
   function adjust(dx,dy){
     if(auto)setAuto(false);
-    angle-=dx;pitch=clamp(pitch+dy,views[focus.selectedIndex].eye ? -.32 : views[focus.selectedIndex].animal ? .08 : overlook ? .25 : .29,1.54);
+    angle-=dx;pitch=clamp(pitch+dy,views[focus.selectedIndex].eye ? -.32 : views[focus.selectedIndex].animal ? .08 : overlook ? .25 : views[focus.selectedIndex].id==="highlands" ? .095 : .29,1.54);
     invalidate();
   }
   function magnify(scale){
@@ -261,7 +262,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     go.hidden=!view.eye||view.id==="eagle";
     go.textContent=view.id==="sports"?"進入運動中心":"從這裡散步";
     if(view.id==="orchard")showCrop(view,0);
-    if((view.id==="ridge"||view.animal||view.eye) && auto)setAuto(false);
+    if((view.id==="ridge"||view.id==="highlands"||view.animal||view.eye) && auto)setAuto(false);
     message(view.id==="ridge"?"輕點動物，近看牠的反應":
       view.id==="eagle"&&!view.subject.visible?"鷹在白天出沒":"");
     angle=portrait ? .42 : view.angle;pitch=portrait ? .87 : view.pitch;zoom=1;

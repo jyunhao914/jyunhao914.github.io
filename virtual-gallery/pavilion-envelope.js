@@ -1,4 +1,4 @@
-import {curtainViews} from "./curtain-reflection.js?v=court144";
+import {curtainViews} from "./curtain-reflection.js?v=range148";
 import {lights} from "./roof-lantern.js?v=lantern143";
 import {lowerStairs} from "./lower-stairs.js?v=walk120";
 import {gardenShader} from "./garden-lighting.js?v=garden84";

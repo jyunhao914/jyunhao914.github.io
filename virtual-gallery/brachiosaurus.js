@@ -120,8 +120,11 @@ export function makeBrachiosaurus(T,materials){
     const throat=ease((y-5.65)*.58)*ease(-v*1.6);
     const wrinkle=.23*ease((flank-.1)*1.5);
     const vein=.068*cos(23*v+.71*sin(s*1.02))*ease((y-5.1)*.7)*ease(1.1-abs(v));
+    const dorsal=ease((v-.19)*2.4);
+    const mottling=sin(s*2.19+v*3+.82*side)+.64*sin(s*3.44-v*7)+.32*flank;
+    const mask=ease(1.29-abs(mottling)*1.76)*dorsal;
     const spot=ease((cos(6.82*s+v*6)+sin(17*v+1.62*s)+.58*sin(s*3.8)-.87)*2);
-    return hide(x,y,z,v).multiplyScalar((1-wrinkle*(throat+.28))*(1-.32*ease((v-.76)*6)+vein+.24*spot));
+    return hide(x,y,z,v).multiplyScalar((1-wrinkle*(throat+.28))*(1-.39*ease((v-.76)*6)+vein+.28*spot-.27*mask));
   },10,(s,v,x,y)=>{
     const alongNeck=ease((y-6)*.52)*ease((14-y)*.65);
     const sternum=.107*ease(-v*2.6-1.25)*alongNeck;
@@ -193,6 +196,7 @@ export function makeBrachiosaurus(T,materials){
     [1.446,-.2,0,0,0]
   ],39,24,(x,y,z,v)=>hide(x,y,z,v).multiplyScalar(
     1-.49*ease(1.26-((x-.32)/.21)**2-((y-.14)/.13)**2)+.21*cos(x*23+y*8)*ease(-v+.38)
+    -.36*ease(1.22-((x-1.14)/.123)**2-((y+.026)/.089)**2)
     -.52*ease((-v-.85)*7)+.16*ease((.07-x)*3)
   ),4,null,0);
   jaw.position.set(.245,-.232,0);
@@ -205,14 +209,14 @@ export function makeBrachiosaurus(T,materials){
   for(const s of [-1,1]){
     skull.oval(.313,.137,s*.313,.122,.094,.054,0x3a332a);
     const first=skull.count;
-    skull.oval(.328,.144,s*.364,.055,.053,.027,0x875021);
+    skull.oval(.328,.144,s*.36,.055,.049,.027,0x704624);
     skull.oval(.338,.148,s*.38,.041,.042,.018,0x151716);
-    skull.oval(.354,.166,s*.395,.011,.011,.006,0xd2c7a7,8);
+    skull.oval(.354,.166,s*.396,.008,.007,.005,0xd2c7a7,8);
     iris.push({first,end:skull.count,s});
-    skull.surface([[.11,.179,s*.301,0,0],[.247,.221,s*.322,.031,.037],
-      [.342,.216,s*.34,.032,.037],[.481,.16,s*.317,0,0]],12,8,0x5f5642);
-    skull.oval(1.141,-.026,s*.271,.072,.041,.022,0x29261f);
-    skull.oval(.033,-.043,s*.316,.032,.051,.018,0x453e34,8);
+    skull.surface([[.11,.179,s*.301,0,0],[.247,.221,s*.323,.038,.04],
+      [.342,.216,s*.34,.049,.047],[.481,.16,s*.317,0,0]],12,8,0x5f5642);
+    skull.oval(1.141,-.026,s*.269,.059,.028,.017,0x29261f);
+    skull.oval(.033,-.043,s*.316,.024,.041,.012,0x534632,8);
   }
   const face=skull.mesh("brachiosaurus-head",head);
   morphs(face,1,(x,y,z,i)=>{
@@ -251,7 +255,8 @@ export function makeBrachiosaurus(T,materials){
       bend(mid[i]),bend(low[i]),
       [.13*tail**2,.36*tail**3,1.23*tail**3],
       [.052*ribs*z,.049*ribs*z*x,.037*ribs*(y-4)],
-      [.04*sin(PI*neck),.13*sin(PI*neck),.49*sin(PI*neck)]
+      [.04*sin(PI*neck),.13*sin(PI*neck),.49*sin(PI*neck)],
+      [.06*sin(PI*neck),-.16*sin(PI*neck),.039*z*ribs]
     ];
   }
   const atlas=[9.052,14.169,0];
@@ -290,7 +295,7 @@ export function makeBrachiosaurus(T,materials){
       parts.set(instance,rig);
     }
     const {trunk,skull,mandible,legs}=rig;
-    const alert=ease(reaction),feed=(motion.feed??0)*(1-.34*alert),walk=motion.walk??0;
+    const alert=ease(reaction),feed=motion.feed??0,walk=motion.walk??0;
     const phase=tau*(motion.phase??0),curve=motion.curve??0,look=motion.look??0;
     const sway=motion.weight??walk*sin(phase),bob=walk*sin(2*phase-.4);
     skull.children[1].morphTargetInfluences[0]=motion.blink??0;
@@ -301,9 +306,14 @@ export function makeBrachiosaurus(T,materials){
       plant(legs[i],f,trunk,motion.step?.(f.x,f.z,f.offset));
     }
     const browse=ease((sin(.39*t-.82)+.35)*.82);
-    const bite=sin(3.43*t+.52*sin(t));
+    // A bite closes as the cropped frond recoils. Keep the jaws
+    // together while walking and let the heavy neck absorb footfall.
+    const bite=2*(motion.chew??.5)-1;
+    const shock=motion.impact??0;
+    motion.inertia??=0;
+    motion.inertia+=(shock-motion.inertia)*(1-Math.exp(-(motion.dt??0)*4));
     const weight=trunk.morphTargetInfluences;
-    weight[0]=(.9*browse+.21*sin(.73*t)-.29-.14*bob)*(1-feed);
+    weight[0]=(.9*browse+.21*sin(.73*t)-.29-.052*bob+.118*motion.inertia)*(1-feed);
     weight[0]+=(.6-weight[0])*alert;
     weight[1]=(.72*sin(.324*t+.47)+.26*cos(.776*t)+1.36*look+.46*curve)*(1-.91*feed);
     weight[1]+=(.86-weight[1])*alert;
@@ -321,6 +331,9 @@ export function makeBrachiosaurus(T,materials){
     weight[5]=motion.breath??sin(t*1.16);
     weight[8]=.44*sin(.66*t-1.3)-.38*walk*sin(phase-1.36);
     weight[9]=sway;
+    // Compression of the lower neck on contact fades towards the
+    // atlas. The lower ribs expand as weight transfers to the forefeet.
+    weight[11]=.7*motion.inertia+.16*shock+.29*feed*(.7-.3*bite);
     weight[10]=.46*sin(.43*t-.57)+.28*walk*sin(phase-1.09)+.54*look-.48*sway+.27*(weight[1]-aim);
     weight[6]=4*feed*(1-feed);
     weight[7]=feed*(2*feed-1);
@@ -334,9 +347,112 @@ export function makeBrachiosaurus(T,materials){
     const pitch=(.084-.25*browse+.063*sin(.84*t))*(1-feed)-(.48+.035*bite)*feed-.095*alert;
     skull.rotation.set(.044*sin(.964*t),yaw,pitch,"YXZ");
     skull.quaternion.premultiply(trunk.quaternion);
-    mandible.rotation.z=-.019-(.017+.06*browse+.132*feed)*(.5+.5*bite)-alert*(.16+.026*cos(6*t));
-    mandible.rotation.y=.042*feed*cos(3.43*t+.52*sin(t));
+    mandible.rotation.z=-.011-(.011+.187*feed)*ease(.5+.5*bite)-alert*(.16+.026*cos(6*t));
+    mandible.rotation.y=.027*feed*sin(3.21*t+.62*sin(.79*t));
   }
   pose(0);
   return {root,pose};
+}
+
+// Physical browsable fronds at both stops on each of the two tracks.
+// Each crown is one indexed draw, bending from its trunk towards the bite.
+// The little leaflets share a rachis, but the tips have more freedom to flex.
+export function browseCanopy(T,parent,materials,ridge,surface,pair){
+  const {sin,cos,max,min,hypot}=Math;
+  const vec=(...v)=>new T.Vector3(...v);
+  let seed=8471;
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  const foliage=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+  materials.push(foliage);
+  const crowns=[
+    [0,15.8,-87.7,14.96,12.67,-85.62],
+    [0,-15.64,-99.55,-13.85,16.36,-100.94],
+    [1,-6,-80.49,-6.76,11.15,-81.66],
+    [1,7.03,-107.75,6.24,10.91,-106.58]
+  ].map(([j,x,z,bx,by,bz])=>{
+    const positions=[],colors=[],faces=[],pull=[];
+    const size=j?.68:1,dy=surface(x,z)-by;
+    const tip=vec(bx-x,0,bz-z),len=tip.length();
+    const base=new T.Color(0x79634a),light=new T.Color(0x91a14a),dark=new T.Color(0x26432a);
+    function vertex(p,c,lightness){
+      positions.push(...p.toArray());
+      colors.push(c.r*lightness,c.g*lightness,c.b*lightness);
+      const flex=T.MathUtils.smoothstep(p.y,-1.85*size,.03)*T.MathUtils.smoothstep(p.dot(tip)/(len*len),.08,1);
+      pull.push(.085*tip.x*flex,-.6*flex,.085*tip.z*flex);
+      return positions.length/3-1;
+    }
+    // Irregular taper, flared roots and ragged, overlapping old leaf bases.
+    const sides=14;
+    const tint=Array.from({length:sides},()=>.64+rand()*.7);
+    for(let i=0;i<=36;i++){
+      const t=i/36,r=size*(.19+.19*(1-t)**8+.018*sin(i*2.61)+.05*(i%2));
+      for(let k=0;k<sides;k++){
+        const a=k*2*Math.PI/sides;
+        const m=vertex(vec(r*cos(a)+.18*sin(3.2*t),(dy-.24)*(1-t)-.37*size*t,r*sin(a)),base,tint[k]*(.68+.32*t)*(.53+.52*rand()+.46*(i%2)));
+        const n=k===sides-1?m-k:m+1;
+        if(i)faces.push(m-sides,m,n,n,n-sides,m-sides);
+      }
+    }
+    for(let i=0;i<21;i++){
+      const a=Math.atan2(tip.z,tip.x)+i*2.4;
+      const v=vec(cos(a),0,sin(a)),w=vec(-v.z,0,v.x);
+      const tier=i/21,r=i?size*(1.63+.72*rand()-.28*tier):len*1.1;
+      const arch=size*(i?1.07+2*tier:.88),fall=size*(i?1.91-.48*tier:1.46);
+      const tone=dark.clone().lerp(light,.13+rand()*.22+.45*tier);
+      const joints=j?14:18;
+      for(let k=0;k<=joints;k++){
+        const t=k/joints;
+        const p=v.clone().multiplyScalar(r*t);
+        p.y=-.48*size+arch*sin(1.85*t)-fall*t*t;
+        if(!i)p.y=size*(-.47+1.19*t-.74*t*t);
+        const h=size*.031*(1-.83*t);
+        const l=vertex(p.clone().addScaledVector(w,-h),tone,.94);
+        vertex(p.clone().addScaledVector(w,h),tone,1.2);
+        if(k)faces.push(l-12,l-11,l,l,l-11,l+1);
+        const spread=size*(.06+.37*sin(Math.PI*t)**.6)*(.78+.36*rand());
+        for(const sign of [-1,1]){
+          const end=p.clone().addScaledVector(w,sign*spread).addScaledVector(v,.2*size*(1+t));
+          end.y+=spread*(rand()*.68-.55);
+          // Paired leaflets arch upward, rolling away from the shaft.
+          const broad=p.clone().lerp(end,.33),outer=p.clone().lerp(end,.68);
+          const width=(.043+.024*rand())*size;
+          const glint=rand()*.36;
+          broad.y+=spread*.18;outer.y+=spread*.21;
+          const m=vertex(broad.clone().addScaledVector(v,-width),tone,.52+glint);
+          vertex(broad.addScaledVector(v,width),tone,.81+glint);
+          outer.y-=width*.44;
+          vertex(outer.clone().addScaledVector(v,-width*.67),tone,.79+glint);
+          outer.y+=width*.72;
+          vertex(outer.addScaledVector(v,width*.67),tone,1+glint);
+          vertex(end,tone,1.12+glint);
+          faces.push(l,m,m+1,m,m+2,m+1,m+1,m+2,m+3,m+2,m+4,m+3);
+        }
+      }
+    }
+    const g=new T.BufferGeometry().setIndex(faces);
+    g.setAttribute("position",new T.Float32BufferAttribute(positions,3));
+    g.setAttribute("color",new T.Float32BufferAttribute(colors,3));
+    g.computeVertexNormals();
+    g.morphTargetsRelative=true;
+    g.morphAttributes.position=[new T.Float32BufferAttribute(pull,3)];
+    const mesh=new T.Mesh(g,foliage);
+    mesh.name="cycad-browse-"+j;
+    mesh.position.set(x-ridge.x,by-ridge.y,z-ridge.z);
+    mesh.raycast=()=>{};
+    parent.add(mesh);
+    const {root,motion}=pair[j];
+    return {mesh,root,motion,head:root.getObjectByName("brachiosaurus-atlas"),target:tip.add(mesh.position)};
+  });
+  const mouth=vec();
+  return dt=>{
+    for(const {mesh,root,head,motion,target} of crowns){
+      mouth.set(1.24,-.33,0).applyQuaternion(head.quaternion).add(head.position)
+        .multiply(root.scale).applyQuaternion(root.quaternion).add(root.position);
+      const range=hypot(mouth.x-target.x,mouth.z-target.z);
+      const contact=1-T.MathUtils.smoothstep(range,.34,1.07);
+      const force=motion.feed*contact*min(1,max(0,(target.y-mouth.y+.22)*1.61+.14*motion.chew));
+      const w=mesh.morphTargetInfluences;
+      w[0]+=(force-w[0])*(1-Math.exp(-dt*(force>w[0]?11:5)));
+    }
+  };
 }

@@ -21,14 +21,16 @@ try{
       if(r.getRenderTarget()||r.domElement.parentElement?.id!=="lobbyStage")return;
       const root=s.getObjectByName("museum-grounds");
       if(!root)return;
+      const residents=root.getObjectByName("prehistoric-ridge").children;
+      const plants=residents.filter(o=>o.name.startsWith("cycad-browse-")).length;
       window.frameData={pos:c.position.toArray(),n:(window.frameData?.n||0)+1,
-        gl:r.getContext().getError(),species:root.getObjectByName("prehistoric-ridge").children.length};
+        gl:r.getContext().getError(),animals:residents.length-plants,plants};
     };
   },base);
   page.setDefaultTimeout(25000);
   const click=q=>phone?page.locator(q).tap():page.locator(q).click();
   const shot=async id=>key&&page.screenshot({path:"../../"+key+"-"+id+".jpg",scale:"css",quality:90});
-  await page.goto(base+"?entry=grounds&view=orchard&v=atrium147",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=grounds&view=orchard&v=range148",{waitUntil:"domcontentloaded"});
   await page.waitForSelector("#lobbyStage:not(.garden-opening) .garden-go");
   await page.waitForFunction(()=>window.frameData?.n>2);
   const data=()=>page.evaluate(()=>window.frameData);
@@ -36,7 +38,8 @@ try{
     await page.waitForFunction(n=>window.frameData.n>n+2,(await data()).n);
     assert.equal((await data()).gl,0);
   }
-  assert.equal((await data()).species,20);
+  assert.equal((await data()).animals,20);
+  assert.equal((await data()).plants,4);
   for(const name of ["香蕉","酪梨","柳丁","草莓","椰子","鳳梨","葡萄","蘋果","西瓜","蕃茄"]){
     assert((await page.textContent(".garden-go")).includes(name));
     await next();await shot(name);await click('[data-garden="next"]');

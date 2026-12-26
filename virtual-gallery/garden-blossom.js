@@ -10,13 +10,18 @@ export function blossomTrees(T,root,{materials,textures,ground,barriers,daylight
   // trees and defines their collision footprints.
   let growth=9631;
   const detail=()=>((growth=Math.imul(1664525,growth)+1013904223>>>0)/4294967296);
+  // A separate stream keeps the growth of the small branches independent
+  // of camera quality, season, and the surveyed trunk locations.
+  let spurSeed=16833;
+  const botany=()=>((spurSeed=Math.imul(1664525,spurSeed)+1013904223>>>0)/4294967296);
+  const compact=matchMedia("(max-width:700px), (pointer:coarse) and (max-height:550px)").matches;
   const kinds=[
     {name:"cherry",z:6,first:22.9,count:6,space:4.81,setback:2.55,petal:0xffbacd,
-      hues:["#fff1ef","#fad0d4","#eba4bb","#d97898"],shade:"#82344c"},
+      hues:["#fff5f2","#ffdfe6","#fbbccd","#eb8faa"],shade:"#82344c"},
     {name:"trumpet",z:-46,first:22.6,count:6,space:4.96,setback:2.62,petal:0xffcd38,
-      hues:["#fff178","#ffdb35","#f6b21a","#e59322"],shade:"#a64c09"},
+      hues:["#fff68e","#ffe044","#ffc022","#ffae16"],shade:"#a64c09"},
     {name:"plum",z:-33,first:33.4,count:4,space:3.62,setback:1.92,petal:0xffe9ea,
-      hues:["#fffdfa","#ffeff2","#f6dadd","#ffbecf"],shade:"#ae4050"}
+      hues:["#fffef7","#fff7e6","#fff8f3","#ffdede"],shade:"#ae4050"}
   ];
   const group=new T.Group();group.name="flowering-walks";root.add(group);
   function tile(w,h,paint){
@@ -56,7 +61,7 @@ export function blossomTrees(T,root,{materials,textures,ground,barriers,daylight
   const size=448;
   const flowers=tile(size*3,size*2,c=>{
     function bud(kind,x,y,r,layer){
-      const gold=kind===kinds[1],tint=kind.hues[Math.floor(1.65*rand()+layer)];
+      const gold=kind===kinds[1],plum=kind===kinds[2],tint=kind.hues[Math.floor(1.65*rand()+layer)];
       c.save();c.translate(x,y);c.rotate(rand()*tau);c.scale(r,r*(.31+.69*rand()));
       // Oblique views reveal a fused, tapering throat on the yellow
       // trumpets. A notched free petal with a pale lip frames each cherry.
@@ -75,8 +80,10 @@ export function blossomTrees(T,root,{materials,textures,ground,barriers,daylight
       for(let i=0;i<petals;i++){
         c.rotate(tau/petals+.17*(detail()-.5));
         c.beginPath();c.moveTo(-.1,0);
-        c.bezierCurveTo(-.76,-.47,-.54,-1.1,0,-.87);
-        c.bezierCurveTo(.29,-1.18,.78,-.64,.07,.045);
+        if(plum)c.bezierCurveTo(-.83,-.47,-.53,-1.,0,-1.);
+        else c.bezierCurveTo(-.76,-.47,-.54,-1.1,0,-.87);
+        if(plum)c.bezierCurveTo(.49,-1.,.86,-.52,.07,.045);
+        else c.bezierCurveTo(.29,-1.18,.78,-.64,.07,.045);
         c.fill();
         line(c,-.12,-.02,.07,-.72,.061,gold?"#f48b2372":"#932e4a51");
       }
@@ -107,8 +114,8 @@ export function blossomTrees(T,root,{materials,textures,ground,barriers,daylight
           line(c,bx,by,tx,ty,1.32,"#774231");
           if(rand()<.38){
             c.fillStyle=rand()<.43?"#788647":"#384826";
-            c.beginPath();c.ellipse(tx,ty,5.5,13,rand()*3,0,tau);c.fill();
-            c.beginPath();c.ellipse(tx-5,ty+2,4,10,detail()*3,0,tau);c.fill();
+            c.beginPath();c.ellipse(tx,ty,k===2?2.6:4.8,k===2?6:12,rand()*3,0,tau);c.fill();
+            c.beginPath();c.ellipse(tx-5,ty+2,k===2?2:4,k===2?4.5:10,detail()*3,0,tau);c.fill();
           }
           const count=k===2?2:k===1?5:4;
           for(let b=0;b<count;b++){
@@ -122,31 +129,51 @@ export function blossomTrees(T,root,{materials,textures,ground,barriers,daylight
       c.restore();
     }
   });
-  const bark=new T.MeshStandardMaterial({map:barkMap,bumpMap:barkMap,bumpScale:.004,vertexColors:true,roughness:.95});
-  flowers.premultiplyAlpha=true;flowers.anisotropy=2;
+  const bark=new T.MeshStandardMaterial({map:barkMap,bumpMap:barkMap,bumpScale:.0019,vertexColors:true,roughness:.95});
+  flowers.premultiplyAlpha=true;flowers.anisotropy=4;
   bark.onBeforeCompile=s=>{
     s.uniforms.gardenAmbient=daylight.uniforms.gardenAmbient;
     s.fragmentShader="uniform float gardenAmbient;\n"+s.fragmentShader.replace("#include <opaque_fragment>",
-      "outgoingLight+=.105*diffuseColor.rgb*gardenAmbient;\n#include <opaque_fragment>");
+      "outgoingLight+=.21*diffuseColor.rgb*gardenAmbient;\n#include <opaque_fragment>");
   };
   const blossoms=new T.MeshLambertMaterial({map:flowers,vertexColors:true,side:T.DoubleSide,alphaTest:.29});
+  const details=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
   const clock={value:0};
-  blossoms.onBeforeCompile=s=>{
+  function bloomLight(s,cutout){
     // Use the same wind field in the colour and sun-depth passes.
     s.uniforms.parkWind=daylight.uniforms.parkWind;
     s.vertexShader="attribute float bend;uniform vec4 parkWind;\n"+s.vertexShader.replace(
       "#include <begin_vertex>","#include <begin_vertex>\n"+treeSway);
     s.uniforms.gardenAmbient=daylight.uniforms.gardenAmbient;
-    s.fragmentShader="uniform float gardenAmbient;\n"+s.fragmentShader.replace("#include <map_fragment>",`
+    s.uniforms.gardenRay=daylight.uniforms.gardenRay;
+    s.uniforms.gardenSun=daylight.uniforms.gardenSun;
+    s.uniforms.gardenSunPower=daylight.uniforms.gardenSunPower;
+    s.fragmentShader=`uniform vec3 gardenRay,gardenSun;
+      uniform float gardenAmbient,gardenSunPower;\n`+s.fragmentShader;
+    if(cutout)s.fragmentShader=s.fragmentShader.replace("#include <map_fragment>",`
       vec4 flower=texture2D(map,vMapUv);
       vec2 dx=dFdx(vMapUv),dy=dFdy(vMapUv);
       float face=abs(dx.x*dy.y-dx.y*dy.x)/max(.000000001,dot(dx,dx)+dot(dy,dy));
       flower.rgb/=max(.04,flower.a);
-      flower.a*=.22+.78*smoothstep(.018,.135,face);
+      flower.a*=.09+.91*smoothstep(.049,.215,face);
       diffuseColor*=flower;
-    `).replace("#include <opaque_fragment>",
-      "outgoingLight += (.017+.177*gardenAmbient)*diffuseColor.rgb;\n#include <opaque_fragment>");
-  };
+    `);
+    // Petals scatter daylight through their thin walls. The sun depth
+    // pass has already accounted for shade from the overlying branches.
+    s.fragmentShader=s.fragmentShader.replace("#include <opaque_fragment>",`
+      vec3 litSide=inverseTransformDirection(normal,viewMatrix);
+      float sunBack=max(0.,-dot(gardenRay,litSide));
+      float thin=smoothstep(.25,.75,max(diffuseColor.r,diffuseColor.g));
+      float rim=max(0.,-dot(normalize(vViewPosition),mat3(viewMatrix)*gardenRay));
+      float transmitted=(.34+.47*rim*rim)*sunBack*gardenSunPower;
+      vec3 through=(.19+.32*thin)*gardenAmbient*vec3(.97,.98,1.02)+
+        gardenSun*transmitted*(.27+.93*thin);
+      outgoingLight+=diffuseColor.rgb*(.009+through);
+      #include <opaque_fragment>`);
+  }
+  blossoms.onBeforeCompile=s=>bloomLight(s,true);
+  details.onBeforeCompile=s=>bloomLight(s,false);
+  materials.push(details);
   const shadeMap=tile(192,192,c=>{
     for(let i=0;i<310;i++){
       const a=rand()*tau,d=rand()**.67*74,x=96+d*cos(a),y=96+d*sin(a);
@@ -161,11 +188,12 @@ export function blossomTrees(T,root,{materials,textures,ground,barriers,daylight
   function finish(data,mat,name){
     const g=new T.BufferGeometry();
     g.setAttribute("position",new T.Float32BufferAttribute(data.p,3));
-    g.setAttribute("uv",new T.Float32BufferAttribute(data.uv,2));
+    if(data.uv.length)g.setAttribute("uv",new T.Float32BufferAttribute(data.uv,2));
     g.setAttribute("color",new T.Float32BufferAttribute(data.rgb,3));
     if(data.bend.length)g.setAttribute("bend",new T.Float32BufferAttribute(data.bend,1));
     g.setIndex(data.idx);g.computeVertexNormals();
-    if(mat===blossoms){
+    if(data.normals)g.setAttribute("normal",new T.Float32BufferAttribute(data.normals,3));
+    if(mat===blossoms||mat===details){
       g.computeBoundingSphere();g.boundingSphere.radius+=.22;
     }
     const o=new T.Mesh(g,mat);
@@ -173,22 +201,39 @@ export function blossomTrees(T,root,{materials,textures,ground,barriers,daylight
     return o;
   }
   function branch(g,points,radii,n){
+    // Smooth the bent growth joints without moving the actual attachments.
+    // Interpolating the original samples also conserves the placement seed.
+    const shades=points.map(()=>Array.from({length:n+1},rand));
+    const div=compact||n===4?1:2,sides=compact?n:n===4?5:n+1;
+    const steps=(points.length-1)*div;
+    const knots=div===1?points:new T.CatmullRomCurve3(points).getPoints(steps);
     const axis=new V(),lateral=new V(),binormal=new V(),up=new V(0,0,1);
+    const normal=new V();
+    g.normals??=[];
     let length=0;
-    for(let j=0;j<points.length;j++){
-      const p=points[j],prev=points[j-1];
-      axis.subVectors(points[j+1]??p,prev??p).normalize();
+    for(let j=0;j<=steps;j++){
+      const p=knots[j],prev=knots[j-1],t=j/div;
+      const q=Math.min(points.length-2,Math.floor(t)),f=t-q;
+      axis.subVectors(knots[j+1]??p,prev??p).normalize();
       lateral.crossVectors(j?binormal:up,axis).normalize();
       binormal.crossVectors(axis,lateral);
       if(j)length+=p.distanceTo(prev);
-      for(let i=0;i<=n;i++){
-        const a=tau*i/n,r=radii[j]*(1+.081*sin(5*a+.38*j)+.05*cos(3*a+j));
-        const v=p.clone().addScaledVector(lateral,r*cos(a)).addScaledVector(binormal,r*sin(a));
-        const b=g.p.length/3,value=(.54+.19*rand()+.11*sin(a*3))*(j?.92:.51);
-        g.p.push(v.x,v.y,v.z);
-        g.uv.push(i/n,length*.83);
-        g.rgb.push(value,value*.89,value*.9);
-        if(j&&i)g.idx.push(b-n-2,b-n-1,b-1,b-n-1,b,b-1);
+      const radius=radii[q]*(1-f)+radii[q+1]*f;
+      // Tilt surface normals at flared roots, and join the two sides of
+      // the bark UV seam in the same transported frame.
+      const taper=(radii[q]-radii[q+1])/max(.01,points[q].distanceTo(points[q+1]));
+      for(let i=0;i<=sides;i++){
+        const a=tau*i/sides;
+        const r=radius*(1+.053*sin(5*a+.38*t)+.049*cos(3*a+t));
+        normal.copy(lateral).multiplyScalar(cos(a)).addScaledVector(binormal,sin(a));
+        const b=g.p.length/3,id=Math.round(i/sides*n)%n;
+        const value=(.60+.17*(shades[q][id]*(1-f)+shades[q+1][id]*f)+.096*sin(a*3))*(t>1?.94:.63+t*.31);
+        g.p.push(p.x+normal.x*r,p.y+normal.y*r,p.z+normal.z*r);
+        normal.addScaledVector(axis,taper).normalize();
+        g.normals.push(normal.x,normal.y,normal.z);
+        g.uv.push(i/sides,length*.81);
+        g.rgb.push(value,value*.91,value*.9);
+        if(j&&i)g.idx.push(b-sides-2,b-sides-1,b-1,b-sides-1,b,b-1);
       }
     }
   }
@@ -199,7 +244,7 @@ export function blossomTrees(T,root,{materials,textures,ground,barriers,daylight
       const a=spin+j*1.47,w=u.clone().multiplyScalar(cos(a)).addScaledVector(v,sin(a));
       const start=g.p.length/3,variant=rand()>.5?1:0;
       const end=p.clone().addScaledVector(axis,length).addScaledVector(w,vary()*.24);
-      const fold=(detail()<.5?-1:1)*(.09+.17*detail());
+      const fold=(detail()<.5?-1:1)*(.12+.24*detail());
       const skew=length*(detail()-.5)*.46;
       // Give each twig a bowed cross-section and its own terminal
       // direction. The fans share a bud but part as they extend.
@@ -209,11 +254,141 @@ export function blossomTrees(T,root,{materials,textures,ground,barriers,daylight
         pt.addScaledVector(cross,fold*abs(x)*length*(y?1.27:.68)+skew*y);
         g.p.push(pt.x,pt.y,pt.z);
         g.uv.push((index+.5+.493*x)/3,(variant+.007+.986*y)/2);
-        const br=shade*(y?1.36:.56)*(x?.83:1.1);
+        const br=shade*(y?1.14:.79)*(x?.83:1.1);
         g.rgb.push(br,br*(.94+.06*(x?rand():detail())),br*(.97+.08*(x?rand():detail())));
         g.bend.push(y*.74);
       }
       for(const n of [0,1,3,3,1,4,1,2,4,4,2,5])g.idx.push(start+n);
+    }
+  }
+
+  // The low spurs which lean over the edge of each path resolve into
+  // actual pedicels, petals and stamens. Use one mesh per walk, receiving
+  // the same wind and casting into the same sun atlas as the high sprays.
+  function floweringSpur(g,root,end,kind){
+    const trumpet=kind===1,plum=kind===2;
+    const sides=compact?3:5;
+    let weight=0;
+    const tint=new T.Color();
+    function put(p,color,b=1,sway=weight){
+      const id=g.p.length/3;
+      g.p.push(p.x,p.y,p.z);g.bend.push(sway);
+      tint.setHex(color);
+      g.rgb.push(tint.r*b,tint.g*b,tint.b*b);
+      return id;
+    }
+    function frame(axis){
+      const a=new V(0,0,1).cross(axis).normalize();
+      return [a,new V().crossVectors(axis,a)];
+    }
+    function rod(a,b,r,R,colour,bendStart=weight){
+      const direction=new V().subVectors(b,a).normalize();
+      const [u,v]=frame(direction),first=g.p.length/3;
+      const n=r>.006?sides:3;
+      for(let j=0;j<n;j++){
+        const angle=tau*j/n;
+        const arm=u.clone().multiplyScalar(cos(angle)).addScaledVector(v,sin(angle));
+        const i=first+2*j,h=first+2*((j+1)%n);
+        put(a.clone().addScaledVector(arm,r),colour,.78,bendStart);
+        put(b.clone().addScaledVector(arm,R),colour);
+        g.idx.push(i,h,i+1,h,h+1,i+1);
+      }
+    }
+    function flower(p,axis,angle){
+      const [u,v]=frame(axis);
+      const r=(plum?.0195:trumpet?.033:.022)*(.79+.43*botany());
+      const depth=trumpet?1.40:.26;
+      const open=.80+.27*botany();
+      const petal=trumpet?0xffd337:plum?0xfff9eb:botany()<.48?0xffdfeb:0xffbecd;
+      const throat=trumpet?0xe48802:plum?0xd4755c:0xda6b81;
+      function pos(x,y,z){return p.clone().addScaledVector(u,r*x).addScaledVector(v,r*y).addScaledVector(axis,r*z);}
+      function polar(a,d,h){return pos(d*cos(a),d*sin(a),h);}
+      // The five golden lobes share a tapered tube; the other flowers
+      // have distinct petals with a raised lip and a shallow centre.
+      const base=put(p,throat,.57);
+      const rings=trumpet?[[.16,.03,.48],[.235,.57,.82],[.31,.82,1.14],[.66,1,.76]]:[[.18,.46,.85],[.26,1,.76]];
+      const n=trumpet?10:5;
+      for(const [i,[width,hue,b]] of rings.entries()){
+        const ring=g.p.length/3;
+        for(let j=0;j<n;j++){
+          const a=angle+tau*j/n-.2*PI;
+          const tip=put(polar(a,width,depth*hue),i===rings.length-1?petal:throat,b);
+          const next=ring+(j+1)%n;
+          if(i)g.idx.push(tip-n,next-n,tip,tip,next-n,next);
+          else g.idx.push(base,next,tip);
+        }
+      }
+      const lips=g.p.length/3-n;
+      for(let i=0;i<5;i++){
+        const a=angle+tau*i/5;
+        const tone=.88+.24*botany(),width=trumpet?.655:plum?.614:.583;
+        const y=depth+.06+botany()*.16,l=1.04*open;
+        const left=lips+i*n/5,right=lips+(i+1)%5*n/5;
+        const mid=put(polar(a,trumpet?.81:.57,y-.127),petal,tone);
+        const A=put(polar(a-width,.73,y+.047),petal,tone*.91);
+        const B=put(polar(a-.40,l*.915,y+.055),petal,tone*1.11);
+        const C=put(polar(a-.18,l,y+.028),petal,tone*1.27);
+        const D=put(polar(a,plum?l*1.026:l*(trumpet?.983:.895),y),petal,tone*1.08);
+        const E=put(polar(a+.20,l,y-.049),petal,tone*1.21);
+        const F=put(polar(a+.42,l*.919,y-.045),petal,tone*1.12);
+        const G=put(polar(a+width,.71,y+.079),petal,tone*.97);
+        if(trumpet)g.idx.push(left,mid,left+1,left+1,mid,right);
+        else g.idx.push(left,mid,right);
+        g.idx.push(left,A,mid,A,B,mid,B,C,mid,C,D,mid,D,E,mid,E,F,mid,F,G,mid,G,right,mid);
+      }
+      // The throat of a trumpet flower is open, narrowing down to the
+      // calyx. In the other two species a tuft of fine stamens emerges
+      // from the central disc, with a separate ochre pollen sac.
+      if(trumpet)return;
+      const core=put(pos(0,0,depth+.026),plum?0xf3ce67:0xe08a76,1.16);
+      for(let i=0;i<5;i++)g.idx.push(core,lips+i,lips+(i+1)%5);
+      for(let j=0;j<(compact?5:11);j++){
+        const a=j*2.4+angle,d=.17+.24*botany(),h=depth+.19+.17*botany();
+        const tip=put(polar(a,d,h),0xffd03d,1.21);
+        const r1=put(polar(a-.105,d+.021,h-.051),0xfff7c4);
+        const r2=put(polar(a+.094,d-.027,h-.045),0xfff2b4);
+        const m=put(polar(a+.15,d+.01,h-.019),0xe49021);
+        g.idx.push(core,r1,r2,r1,tip,r2,r2,tip,m);
+      }
+    }
+    const axis=end.clone().sub(root),swivel=botany()>.5?1:-1;
+    const elbow=root.clone().lerp(end,.38);
+    elbow.y+=plum?.033:.102;
+    elbow.x+=.093*swivel;
+    const curve=new T.CatmullRomCurve3([root,elbow,end]);
+    const knots=curve.getPoints(7);
+    for(let s=1;s<knots.length;s++){
+      const f=s/7,older=weight;
+      weight=.14*f*f;
+      const a=knots[s-1],b=knots[s];
+      rod(a,b,.011-.0074*f,.010-.0074*f,0x7c4733,older);
+      if(s<3)continue;
+      const spin=s*2.39+axis.z;
+      const shoot=b.clone().add(new V(.063*cos(spin),plum?.033:trumpet?.08:-.027,.071*sin(spin)));
+      rod(b,shoot,.0034,.0022,0x814530);
+      // Slim bronze-green leaves, folded along a midrib.
+      const leaf=b.clone().lerp(shoot,.85);
+      leaf.x+=.033*sin(spin);
+      leaf.y+=.021;
+      const left=put(b,0x455721),right=put(leaf,0x929c42);
+      const centre=b.clone().lerp(leaf,.49);
+      centre.y+=.008;
+      const keel=put(centre,0x8b973d);
+      const wing=new V(-sin(spin),-.47,cos(spin));
+      for(const sign of [-1,1]){
+        const rim=put(centre.clone().addScaledVector(wing,.016*sign),0x536b31);
+        const lo=put(b.clone().lerp(leaf,.27).addScaledVector(wing,.012*sign),0x4e622b);
+        const hi=put(b.clone().lerp(leaf,.79).addScaledVector(wing,.009*sign),0x607934);
+        g.idx.push(left,lo,keel,lo,rim,keel,rim,hi,keel,keel,hi,right);
+      }
+      const number=(plum?2:trumpet?6:4)-(compact?1:0);
+      for(let j=0;j<number;j++){
+        const az=spin+j*2.4;
+        const direction=new V(cos(az),botany()*1.33-(plum?.64:trumpet?.62:1.01),sin(az)).normalize();
+        const anchor=shoot.clone().addScaledVector(direction,(plum?.018:trumpet?.043:.036)*(.71+.5*botany()));
+        rod(shoot,anchor,.0019,.0027,plum?0x9d343f:0x81703e);
+        flower(anchor,direction,az);
+      }
     }
   }
 
@@ -231,9 +406,34 @@ export function blossomTrees(T,root,{materials,textures,ground,barriers,daylight
       c.restore();
     }
   });
+  // Accumulate windblown petals mostly along the margins, with fewer
+  // in the middle where people walk. Each fragment actually cups above
+  // the stone, so edge light and the dark reverse change as you pass.
+  const litter=batch();
+  let debrisSeed=763859;
+  const scatter=()=>((debrisSeed=Math.imul(1664525,debrisSeed)+1013904223>>>0)/4294967296);
+  function fallen(x,z,side,half,kind){
+    const gold=kind===1,plum=kind===2;
+    const n=compact?52:88;
+    for(let j=0;j<n;j++){
+      const phase=tau*scatter(),len=(gold?.020:.013)*(.51+scatter());
+      const pitch=x+(scatter()-.5)*4.1;
+      const band=half-.062-(half-.073)*scatter()**2.8;
+      const delta=z+side*band;
+      const shade=.50+.81*scatter(),tint=gold?0xffc234:plum?0xfff5dc:scatter()>.4?0xffbbcb:0xfff4ef;
+      const sx=sin(phase),cx=cos(phase),i=litter.p.length/3;
+      const c=new T.Color(tint),curve=.0018+.005*scatter();
+      for(const [u,v,h] of [[-1,0,.35],[0,-.64,.86],[0,0,0],[0,.67,.7],[.84,-.39,.93],[.87,.37,1]]){
+        const br=shade*(.76+.44*h);
+        litter.p.push(pitch+len*(u*cx+v*sx),-.001+curve*h,delta+len*(u*sx-v*cx));
+        litter.rgb.push(br*c.r,br*c.g,br*c.b);
+      }
+      for(const m of [0,1,2,0,2,3,1,4,2,2,4,5,2,5,3])litter.idx.push(i+m);
+    }
+  }
   const zones=[];
   for(const [k,kind] of kinds.entries()){
-    const wood=batch(),crown=batch(),roots=batch(),buds=[];
+    const wood=batch(),crown=batch(),roots=batch(),buds=[],spurs=batch();
     const plum=k===2,gold=k===1;
     const half=plum?1.1:1.6,color=new T.Color(kind.petal);
     for(const side of [-1,1])for(let j=0;j<kind.count;j++){
@@ -261,6 +461,7 @@ export function blossomTrees(T,root,{materials,textures,ground,barriers,daylight
         branch(wood,[trunk[1],point(base,a,.21,.023),point(base,a+.25,.28+.24*detail(),-.065)],
           [.088,.048+.05*detail(),.013],5);
       }
+      const nodes=[];
       const limbs=(plum?5:6)+Math.floor(rand()*3);
       for(let i=0;i<limbs;i++){
         const a=heading+i*2.40+vary()*.63,r=(i<3?1.37:1.94)+.66*rand();
@@ -273,6 +474,7 @@ export function blossomTrees(T,root,{materials,textures,ground,barriers,daylight
         const path=new T.CatmullRomCurve3([start,elbow,bend,end]);
         const joints=path.getPoints(6);
         branch(wood,joints,[.084,.073,.059,.043,.031,.014,.004].map(r=>r*scale),6);
+        nodes.push(...joints.slice(2,6));
         const bough=[joints[2],joints[4],joints[6]];
         for(let m=0;m<6;m++){
           const start=bough[Math.floor(m/2)];
@@ -283,7 +485,7 @@ export function blossomTrees(T,root,{materials,textures,ground,barriers,daylight
           const girth=(m<2?.034:m<4?.022:.009)*scale;
           branch(wood,[start,knob,tip],[girth,girth*.47,.002],4);
           if(tip.y>2.45&&abs(tip.z-kind.z)<half+1.27)buds.push(tip);
-          const shade=(.61+rand()*.52)*(.57+.62*T.MathUtils.smoothstep(tip.y,1.5,4.6));
+          const shade=(.68+rand()*.39)*(.71+.54*T.MathUtils.smoothstep(tip.y,1.5,4.6));
           for(let f=0;f<3;f++){
             const dir=theta+f*1.49+vary();
             const fall=!gold && m>2 && f===2 && start.y>2.95;
@@ -291,6 +493,20 @@ export function blossomTrees(T,root,{materials,textures,ground,barriers,daylight
             spray(crown,f?tip:knob,vector,scale*(.66+rand()*.56),k,shade);
           }
         }
+      }
+      fallen(x,kind.z,side,half,k);
+      // Select a real lower bough on either side of the trunk. Outlying
+      // shoots reach towards the light at the edge of the pedestrian path.
+      for(const dir of [-1,1]){
+        const lift=gold?2.73:plum?1.91:2.12;
+        const target=new V(x+dir*(.98+.58*botany()),lift+.33*botany(),kind.z+side*(half+.12));
+        const score=p=>p.distanceToSquared(target)+.53*max(0.,lift-p.y);
+        const bud=nodes.reduce((a,b)=>score(a)<score(b)?a:b);
+        const spur=bud.clone().lerp(target,.52);
+        spur.x+=dir*(.34+.21*botany());
+        spur.y=gold?max(2.28,spur.y-.26):max(1.63,spur.y-.27);
+        if((spur.z-kind.z)*side<half*.87)spur.z=kind.z+side*half*.87;
+        floweringSpur(spurs,bud,spur,k);
       }
       for(let i=0;i<7;i++){
         const reach=.23+.29*detail(),angle=detail()*tau;
@@ -314,6 +530,7 @@ export function blossomTrees(T,root,{materials,textures,ground,barriers,daylight
       }
       roots.idx.push(first,first+2,first+1,first+1,first+2,first+3);
     }
+    const fine=finish(spurs,details,kind.name+"-spur-blossoms");
     finish(wood,bark,kind.name+"-branches");
     finish(crown,blossoms,kind.name+"-blossoms");
     finish(roots,shadow,kind.name+"-contact");
@@ -361,9 +578,12 @@ export function blossomTrees(T,root,{materials,textures,ground,barriers,daylight
     const width=(kind.count-1)*kind.space;
     petals.geometry.boundingSphere=new T.Sphere(new V(kind.first+width*.5,2,kind.z),width*.5+5);
     petals.userData.bounds=petals.geometry.boundingSphere.clone().translate(root.position);
-    zones.push({petals,center:new V(kind.first+width*.5,2,kind.z+root.position.z),range:width*.5+18});
+    zones.push({petals,fine,center:new V(kind.first+width*.5,2,kind.z+root.position.z),range:width*.5+18});
   }
 
+  const spent=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.91});
+  materials.push(spent);
+  finish(litter,spent,"fallen-corollas");
   const groundPetals=new T.MeshStandardMaterial({map:drifts,vertexColors:true,alphaTest:.31,roughness:.88});
   // Keep the colour of subpixel petals separate from their coverage to
   // avoid dark edges against a sunlit stone. The map encodes coverage.
@@ -381,7 +601,8 @@ export function blossomTrees(T,root,{materials,textures,ground,barriers,daylight
     last=now;
     let active=false;
     flowerPlots.visible=gardenCenter.distanceToSquared(position)<48*48;
-    for(const {petals,center,range} of zones){
+    for(const {petals,fine,center,range} of zones){
+      fine.visible=center.distanceToSquared(position)<(range+6)**2;
       petals.visible=!reduced&&center.distanceToSquared(position)<range*range
         &&(!frustum||frustum.intersectsSphere(petals.userData.bounds));
       active=active||petals.visible;

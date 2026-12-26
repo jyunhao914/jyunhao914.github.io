@@ -96,6 +96,7 @@
         <div class="touch-motion" id="lobbyMotion"><button type="button" id="lobbyGyro" aria-pressed="false">陀螺儀轉向</button> <span id="lobbyGyroStatus" role="status"></span></div>
         <details class="museum-office" id="lobbyOffice">
           <summary>館務資訊</summary>
+          <a href="materials/LICENSE.txt?v=range148" target="_blank" rel="noopener">地形與素材來源 ↗</a>
           <a id="lobbyAdminLink" href="admin/" data-office-home>進入策展後臺</a>
         </details>
       </dialog>
@@ -353,7 +354,7 @@
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=atrium147";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=range148";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -397,5 +398,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=glow129"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=atrium147"></script>
+  <script type="module" src="app.js?v=range148"></script>
 </html>

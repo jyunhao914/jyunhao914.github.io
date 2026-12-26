@@ -1,3 +1,4 @@
+import {buildHighlands} from "./highlands.js?v=range148";
 import {leafBlades} from "./leaf-blades.js?v=lantern143";
 import {paintFlora} from "./flora-atlas.js?v=alive137";
 import {district} from "./garden-districts.js?v=herds133";
@@ -142,11 +143,11 @@ const forestAir=`
     float inland=max(abs(point.x)-flank,max(-point.z-103.,point.z-32.));
     float distanceFog=mix(.22,1.,smoothstep(-3.,22.,inland));
     float mist=smoothstep(47.,130.,depth)*hollow;
-    float density=distanceFog*(range*(.00167+range*.000020)+mist*(.072+.38*weather.y));
+    float density=distanceFog*(range*(.00137+range*.0000025)+mist*(.072+.38*weather.y));
     float fog=depth*weather.w*.024;
     float haze=1.-exp(-density-fog*fog);
     vec3 air=mix(sky,vec3(.58,.68,.74),.19*(1.-night));
-    return vec4(air*vec3(.52,.67,.79),haze*.92);
+    return vec4(air*vec3(.42,.57,.73),haze*.94);
   }
 `;
 const shared=new WeakMap();
@@ -904,7 +905,7 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
   // quadrants so the aerial view requires no extra materials or calls.
   const bole=new T.Color(0x2e271f),slopeTint=new T.Color(0x385743);
   const treeColours=[0x566e44,0x617c47,0x446143,0x707340,0x808742,0x5e7541,0x4c6348];
-  foothills(T,root,materials,textures,daylight,ground,soil,(base,rnd,layer,moisture)=>{
+  foothills(T,root,materials,textures,daylight,ground,soil,invalidate,(base,rnd,layer,moisture)=>{
     const {frame,crown}=section(base.x,base.z);
     const coat=new T.Color(treeColours[Math.floor(rnd()*treeColours.length)]);
     coat.lerp(slopeTint,.14+.34*moisture);
@@ -1088,7 +1089,7 @@ function crownRelief(T,rand){
   return tex;
 }
 
-function foothills(T,root,materials,textures,daylight,ground,soil,plant){
+function foothills(T,root,materials,textures,daylight,ground,soil,invalidate,plant){
   // Keep the distant ridges independent of changes to the paths and trees.
   let state=20364;
   const rand=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};
@@ -1100,6 +1101,7 @@ function foothills(T,root,materials,textures,daylight,ground,soil,plant){
   const rings=[17,22,26,30,34,38,42,46,50,54,58,62,66,70,74,78,82,86,90,95,101,107,114,121,128];
   const segments=256,smooth=T.MathUtils.smoothstep;
   const mobile=matchMedia("(pointer:coarse)").matches;
+  buildHighlands(T,root,materials,daylight,relief,mobile,invalidate);
   // Preserve the exact triangles used for placing the trees. Refine only
   // beyond them, where the former 30 m radial steps cut pyramids in the sky.
   const transition=rings.length;
@@ -1142,7 +1144,7 @@ function foothills(T,root,materials,textures,daylight,ground,soil,plant){
     // The same crowns that supply the shading also break up the silhouette.
     const ix=Math.floor(x*.028*256)&255,iz=Math.floor(z*.028*256)&255;
     const tuft=relief.image.data[4*(ix+iz*256)+2]/255;
-    return T.MathUtils.lerp(original,crest,.81*blend)+smooth(d,169,330)*19
+    return T.MathUtils.lerp(original,crest,.81*blend)-smooth(d,142,307)*(7+8*drain)
       +smooth(d,128,145)*((tuft-.5)*2.47+.39*terrain(u,v,2.6));
   }
   let previous=0,previousCount=0,timberStart=0;
@@ -1303,18 +1305,18 @@ function watershed(T,root,materials,textures,daylight,terrain,start,rand,mobile)
     ctx.beginPath();ctx.rect(4,4,pitch-8,pitch-8);ctx.clip();
     for(let i=0;i<63;i++){
       const t=(i+rand())/63,a=i*2.4;
-      const r=(pine?.06+.82*(1-t):.89*Math.sin(Math.PI*(.24+.75*t))**.35)*(.49+.58*rand());
+      const r=(pine?.028+.89*(1-t)**1.19:.92*Math.sin(Math.PI*(.24+.75*t))**(.38+.053*k))*(.49+.58*rand());
       const x=64+51*r*Math.sin(a)+(pine?2:9)*Math.cos(5*t+k);
-      const y=99-t*82+12*r*Math.cos(a);
+      const y=99-t*(pine?90:78+k*1.6)+12*r*Math.cos(a)+4*Math.sin(a*3+k);
       const light=(.54+.44*t)*(.54+.51*rand());
       for(let j=0;j<37;j++){
         const th=rand()*Math.PI*2,reach=Math.sqrt(rand());
-        const w=reach*(pine?.23+.94*(1-t):1);
+        const w=reach*(pine?.085+1.14*(1-t):.73+.31*r+.10*Math.sin(t*21));
         const u=x+Math.cos(th)*w*(pine?17:14);
         const v=y+Math.sin(th)*w*10+(pine?6.1*w*w:2*w);
         const lum=Math.min(255,Math.round(232*light*(.44+rand()*.54+.46*(.5-.71*Math.sin(th)))));
         ctx.fillStyle='rgb('+lum+','+lum+','+lum+')';
-        ctx.beginPath();ctx.ellipse(u,v,1.05+3.3*rand(),.83+rand()*2.56,.7*Math.sin(th),0,Math.PI*2);
+        ctx.beginPath();ctx.ellipse(u,v,.78+3.1*rand(),.61+rand()*2.14,.7*Math.sin(th),0,Math.PI*2);
         ctx.fill();
       }
     }
@@ -1379,9 +1381,9 @@ function watershed(T,root,materials,textures,daylight,terrain,start,rand,mobile)
       const aspect=Math.atan2(z+18.55,x);
       const batch=parts[Math.floor(4+aspect*4/Math.PI)&7],start=batch.p.length/3;
       const water=.5+.19*Math.cos(.17*x+.04*z)+.21*Math.sin(.21*z+.34*y)+.10*Math.sin(y*.49+x*.31);
-      const pine=rand()<.13+.32*water;
-      const h=(pine?1.34:1)*(2.92+rand()*3.18)*(.83+water*.35);
-      const radius=h*(pine?.313:.704)*(.66+rand()*.73);
+      const pine=rand()<.22+.33*water;
+      const h=(pine?1.26:1)*(2.92+rand()*3.18)*(.83+water*.35);
+      const radius=h*(pine?.439:.752)*(.66+rand()*.73);
       const heading=aspect+(rand()-.5)*1.55,dx=Math.sin(heading),dz=-Math.cos(heading);
       const turn=rand()<.5?-1:1;
       const glade=(.38+.46*water+.22*rand())*(pine?.62:1);

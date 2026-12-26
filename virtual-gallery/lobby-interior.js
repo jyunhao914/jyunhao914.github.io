@@ -1,3 +1,4 @@
+import {skyRadius} from "./highlands.js?v=range148";
 import {lobbyGranite,stripLighting,benchLight} from "./atrium-stone.js?v=atrium147";
 import {roofLighting,lampGLSL} from "./roof-lantern.js?v=lantern143";
 import {lobbyLightField} from "./lobby-light-field.js?v=alive137";
@@ -12,7 +13,7 @@ import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=atrium147"
 import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=lantern143";
 import {stairs,buildStairGallery} from "./lobby-stairs.js?v=lantern143";
 import {floorContacts} from "./lobby-contact.js?v=glide123";
-import {westWindow} from "./pavilion-envelope.js?v=court144";
+import {westWindow} from "./pavilion-envelope.js?v=range148";
 
 // Use the same solid envelope for a walking visitor and a planned route.
 function walkingPlan(w,d,obstacles){
@@ -1034,7 +1035,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     if(batch.mat===stone)reflectionFloor=mesh;
   }
   batches.clear();
-  const radius=370;
+  const radius=skyRadius;
   const panorama=texture("garden-canopy.webp",true,false);
   // Tree crowns now have real depth. The sky moves with the observer so
   // walking beyond the rear facade or flying over it can never cross the dome.
