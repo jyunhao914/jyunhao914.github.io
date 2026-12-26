@@ -1,3 +1,4 @@
+import {lightGallery} from "./light-gallery.js?v=fold150";
 import {parkFar} from "./highlands.js?v=air148";
 import {gardenShader} from "./garden-lighting.js?v=garden84";
 // Pavilion coordinates are measured from the garden elevation. The front
@@ -9,7 +10,7 @@ export function pavilionProfile(width) {
 }
 // The parent group is centred on the south wall: local +z faces the garden.
 // The grounds own the shared panorama, the materials array and all child geometries.
-export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,materials,daylight}){
+export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,stone,materials,daylight}){
   const w=width, group=new T.Group();
   group.name="museum-facade";
   root.add(group);
@@ -248,6 +249,14 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
           float edge=rimLine(d,.008);
           float rail=rimLine(abs(d-.011),.0016);
           float etch=rimLine(abs(abs(worldPoint.y-1.145)-.025),.0055);
+          // Screen-printed dots between the etched lines. Fade the
+          // subpixel pattern before it can shimmer in a distant view.
+          vec2 mark=vec2(trim.x,worldPoint.y-1.145);
+          vec2 aaMark=fwidth(mark);
+          float fadeMark=1.-smoothstep(.003,.013,max(aaMark.x,aaMark.y));
+          float radiusMark=.0036+.003*(1.-smoothstep(.0,.34,min(trim.x,trim.z)));
+          mark.x=mod(mark.x,.028)-.014;
+          etch=max(etch,fadeMark*rimLine(length(mark),radiusMark));
           finish=mix(finish,vec3(.014,.016,.014),edge)+rail*vec3(.16,.152,.137);
           finish=mix(finish,vec3(.51,.49,.41)*(.95-.60*gardenNight),.78*etch);
           gl_FragColor=vec4(finish,mix(alpha,.97,max(edge,.59*etch)));
@@ -487,10 +496,14 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
 
       `);
   };
-  strip(lantern,L,R,x=>[x,low(x)+.31,face(x)-2.62],x=>[x,top(x),face(x)-2.62]);
+  const bayWidth=(R-L)/13,from=L+bayWidth*4,to=L+bayWidth*10;
+  for(const [a,b] of [[L,from],[to,R]])
+    strip(lantern,a,b,x=>[x,low(x)+.31,face(x)-2.62],x=>[x,top(x),face(x)-2.62]);
+  lightGallery(T,group,{pavilion,daylight,stone,finish,block,strip,metal,black});
   for(let i=0;i<=13;i++){
     const x=L+(R-L)*i/13;
     // Set the two end fins behind the return panes rather than across their faces.
+    if(i>3 && i<11)continue;
     const setback=i===0?.118:i===13?-.118:0;
     block(black,x+setback,(top(x)+low(x)+.30)/2,face(x)-1.33,.061,top(x)-low(x)-.30,2.59);
   }
@@ -534,7 +547,9 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
         +exterior*mix(vec3(.23,.276,.302),vec3(.54,.60,.63),grazing);
       coated*=.91+.06*sin(88.*pane)+.08*smoothstep(5.,7.6,world.y);
       coated*=1.-.44*headShade-.31*footShade;
-      float alpha=mix(.81,.46,gardenNight)+.16*grazing;
+      float windowBay=step(3.5,pane)*step(pane,9.5)*step(.82,faceNormal.z);
+      float alpha=mix(.81,.46,gardenNight)+.16*grazing-windowBay*(.30-.055*gardenNight)*(1.-grazing);
+      coated*=1.+windowBay*.33;
       gl_FragColor=sealProfile(coated*cloud,alpha,incidence,gardenSky);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>

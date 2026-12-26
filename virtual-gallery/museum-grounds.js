@@ -7,24 +7,24 @@ import {gardenInsects} from "./garden-insects.js?v=herds133";
 import {blossomTrees} from "./garden-blossom.js?v=range148";
 import {openPark,lakeRadius} from "./garden-districts.js?v=herds133";
 import {buildWings} from "./garden-wings.js?v=range148";
-import {ridgeLife,ridgeShade} from "./ridge-life.js?v=lens149";
-import {gardenWildlife} from "./garden-wildlife.js?v=lens149";
+import {ridgeLife,ridgeShade} from "./ridge-life.js?v=fold150";
+import {gardenWildlife} from "./garden-wildlife.js?v=fold150";
 import {waterResponse} from "./water-response.js?v=light142";
 import {gardenOcclusion} from "./garden-occlusion.js?v=lantern143";
 import {buildEnvelope} from "./pavilion-envelope.js?v=air148";
 import {gardenCourts} from "./garden-courts.js?v=surface146";
 import {runningWater} from "./water-features.js?v=surface146";
 import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=surface146";
-import {buildGrove} from "./grove.js?v=air148";
+import {buildGrove} from "./grove.js?v=fold150";
 import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=atrium147";
 import {buildSculptures} from "./sculpture-garden.js?v=surface146";
-import {gardenDoors} from "./entrance-doors.js?v=field141";
-import {parkTrees,parkBirds} from "./park-life.js?v=air148";
+import {gardenDoors} from "./entrance-doors.js?v=fold150";
+import {parkTrees,parkBirds} from "./park-life.js?v=fold150";
 import {plantBanks} from "./forecourt.js?v=atrium147";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
 import {waterMaterial,waterMirror} from "./museum-water.js?v=air148";
-import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=air148";
+import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=fold150";
 
 // Exterior and foyer share metres, the same sun and the same eye height.
 // +z runs from the open south door out to the garden walk.
@@ -176,6 +176,12 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
           vec3 sediment=sampledDiffuseColor.rgb/max(mineral,.05);
           float pore=smoothstep(.12,.54,mineral);
           diffuseColor.rgb=${albedo}*mix(vec3(1.),sediment,.48)*(.41+.65*pore);
+          // Retain the individual cut's tint when replacing the raw scan
+          // with the calibrated limestone albedo. Colours also contain
+          // the dimmer tones of the bedding under the open joints.
+          #ifdef USE_COLOR
+            diffuseColor.rgb*=clamp(vColor.rgb,vec3(.56),vec3(1.16));
+          #endif
           float baseWet=exp(-max(0.,groundPoint.y)*10.)*(1.-abs(normalize(cross(dFdx(groundPoint),dFdy(groundPoint))).y));
           diffuseColor.rgb*=1.-baseWet*(.14+.10*(1.-pore));`);
         s.fragmentShader=s.fragmentShader.replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
@@ -232,6 +238,15 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
           normal=normalize(normal+tbn*vec3(dents*(.21+.26*cavity),0.));
           float joint=min(min(cutRun.x,cutRun.z),min(cutRun.y,cutRun.w));
           float dust=exp(-joint*78.);
+          // Moisture collects in the pores at the foot of each vertical
+          // return. Slight iron tones follow the bedding along the stone.
+          float upright=1.-abs(normalize(cross(dFdx(groundPoint),dFdy(groundPoint))).y);
+          float waterline=.12+.054*mineral+.048*fine;
+          float damp=upright*(1.-smoothstep(waterline-.04,waterline+.13,groundPoint.y));
+          float tint=cavity*smoothstep(.11,.65,mineral);
+          diffuseColor.rgb*=mix(vec3(1.),vec3(.95,.87,.78),tint);
+          diffuseColor.rgb*=1.-.19*damp-.08*upright*exp(-cutRun.w*23.);
+          roughnessFactor-=.12*damp;
           diffuseColor.rgb*=mix(.82,1.055,smoothstep(.02,.68,fine))*(1.-dust*.05);
           // The honed face exposes bedding, broken pores and small calcite veins.
           vec2 bedUV=vMapUv*vec2(1.14,5.37)+vec2(.15,.034);
@@ -586,7 +601,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   barrier(-w-8.41,.90,.27,4.60,1);
   barrier(w+2.47,-2.61,4.80,3.90);
   barrier(bar.right-1.40,bar.face(bar.right-1.40)-4.19,2.64,2.88);
-  const facade=buildFacade(T,root,{width:w,depth:d,panorama:surroundings,timberTexture:grain,materials,daylight});
+  const facade=buildFacade(T,root,{width:w,depth:d,panorama:surroundings,timberTexture:grain,stone:limestone,materials,daylight});
   const entrance=gardenDoors(T,root,materials,facade.getObjectByName("museum-reflective-glazing").material,daylight);
   const poolX=-7.27,poolZ=8.62,poolW=3.54,poolD=10.55;
   barrier(poolX,poolZ,poolW+.12,poolD+.12);

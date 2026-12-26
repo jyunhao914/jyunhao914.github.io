@@ -1,6 +1,6 @@
 import {connectSkin} from "./dino-skin.js?v=studio145";
 import {makeBrachiosaurus,browseCanopy} from "./brachiosaurus.js?v=range148";
-import {ridgeBiped} from "./ridge-bipeds.js?v=surface146";
+import {ridgeBiped} from "./ridge-bipeds.js?v=fold150";
 import {armoredHerbivore} from "./armored-herbivores.js?v=lens149";
 import {ridge,herd} from "./ridge-habitat.js?v=light138";
 
@@ -36,7 +36,7 @@ function meadowTrail(T,points,span){
 // Sample the actual pads and claws, including the space between the toes.
 // The shared limb geometry gets two extra morphs per sole, fading out at
 // the ankle, plus a rotation pair to keep claw tips planted during turns.
-function bindSoles(T,root,pose,stride,quadruped){
+function bindSoles(T,root,pose,stride){
   const pads=new Map(),legs=[];
   root.traverse(o=>{if(o.isMesh&&o.name.includes("leg"))legs.push(o);});
   pose(0,0,{step(x,z,bias){
@@ -48,6 +48,7 @@ function bindSoles(T,root,pose,stride,quadruped){
     // Two more horizontal components let a foot orient its whole
     // sole on the slope without skewing it as the hips turn.
     const shear=pitch.clone(),span=pitch.clone();
+    const curl=morphAttributes.position[leg.userData.toeFlex];
     const low=[],height=stride*.16;
     let rx=.01,rz=.01;
     for(let k=0;k<p.count;k++){
@@ -61,20 +62,13 @@ function bindSoles(T,root,pose,stride,quadruped){
       shear.setX(k,dz*blend);
       span.setZ(k,dz*blend);
       if(y>.27*height)continue;
-      low.push({dx,dz,y});
+      low.push(curl?{dx,dz,y,cx:curl.getX(k),cy:curl.getY(k),cz:curl.getZ(k)}:{dx,dz,y});
       rx=max(rx,abs(dx));rz=max(rz,abs(dz));
     }
-    // A ridge in a terrain triangle can hit the middle of a pad even
-    // when its entire perimeter is clear. Retain the lowest point in
-    // each occupied cell, with a finer grid for articulated toes.
-    const cells=new Map(),res=10;
-    if(!quadruped)for(const v of low){
-      const key=Math.round(v.dx*res/rx)*(2*res+1)+Math.round(v.dz*res/rz);
-      const prev=cells.get(key);
-      if(!prev||v.y<prev.y)cells.set(key,v);
-    }
-    // The broad heel and outward claws can touch on opposite banks of a crease.
-    const support=quadruped?low:Array.from(cells.values());
+    // Retain every ground-facing vertex. The curled digits are
+    // smaller than the old grid cells, which discarded claw tips at
+    // the same height as the neighbouring pad on a different slope.
+    const support=low;
     const channel=morphAttributes.position.length;
     morphAttributes.position.push(pitch,roll,yaw,radius,shear,span);
     // Three stores one position + normal pair per morph on these rigs.
@@ -97,8 +91,8 @@ export function ridgeHerds(T,habitat,materials,surface){
     const {root,pose:rig}=build(T,materials,site.id);
     const pose=connectSkin(T,root,rig);
     const giant=site===ridge,quadruped=four||giant;
-    const soles=bindSoles(T,root,pose,site.stride,quadruped);
-    const path=meadowTrail(T,site.trail,giant?16:four?10:1);
+    const soles=bindSoles(T,root,pose,site.stride);
+    const path=meadowTrail(T,site.trail,giant?16:four?10:Math.round(site.length*.9));
     const family={site,four,path,animals:[],progress:site.start,pace:site.speed,next:0,arrived:null,index:i,stop:0,alarmAt:-20,alarmUntil:-20};
     families.push(family);
     for(const [j,scale] of [1,...(site.young||[])].entries()){
@@ -149,8 +143,8 @@ export function ridgeHerds(T,habitat,materials,surface){
         // later than an adult's. Allow for that difference at each end.
         const lift=sin(PI*swing)**2*(1+.29*cos(PI*swing));
         const clearance=(four?.094:site.reach?.087:.118)*site.stride*m.walk*lift;
-        const sweep=quadruped?smooth(swing,.116,.878):smooth(swing,0,1);
-        if(swing>0&&m.walk>0&&(!quadruped||(sweep>0&&sweep<1&&clearance*scale>.009))){
+        const sweep=quadruped?smooth(swing,.116,.878):smooth(swing,.087,.905);
+        if(sweep>0&&sweep<1&&clearance*scale>.009){
           // Interpolate the remaining arc instead of restarting it when a
           // companion stops in mid-swing. Limit reach on the outside of a bend.
           sampleFoot((1-q+a.stance*.5)*(.55+.45*m.walk));
@@ -159,8 +153,8 @@ export function ridgeHerds(T,habitat,materials,surface){
           const mix=max(0,u-previous)/max(.00001,1-previous);
           const dx=foot.x-pad.x,dz=foot.z-pad.z;
           const travel=hypot(dx,dz);
-          const limit=quadruped?(m.dt??1)*site.speed*(3.8+1.6*scale)
-            :max((m.dt??1)*site.speed*5.2,(m.travel??0)*4.7);
+          const limit=quadruped?m.dt*site.speed*(3.8+1.6*scale)
+            :max(m.dt*site.speed*4.24,(m.travel??0)*4.71);
           const rate=min(mix,limit/max(.0001,travel));
           pad.x+=dx*rate;
           pad.z+=dz*rate;
@@ -171,20 +165,30 @@ export function ridgeHerds(T,habitat,materials,surface){
           pad.c/=len;pad.s/=len;
           pad.blend=u;
         }else if(!swing)pad.blend=0;
-        const Y=surface(pad.x,pad.z);
         const {rx,rz,channel,support}=pad.sole,e=basis.elements;
+        // Stance can last dozens of frames. Reuse the five fixed terrain
+        // samples while the toes keep the same position and direction.
+        // The ankle basis and individual rim contacts still change as the
+        // pelvis turns, so they must be solved on every step below.
+        if(pad.atX!==pad.x||pad.atZ!==pad.z||pad.atC!==pad.c||pad.atS!==pad.s){
+          pad.atX=pad.x;pad.atZ=pad.z;pad.atC=pad.c;pad.atS=pad.s;
+          const grade=(x,z)=>(surface(pad.x+x,pad.z+z)-surface(pad.x-x,pad.z-z))*.5;
+          const u=rx*scale,v=rz*scale;
+          pad.y=surface(pad.x,pad.z);
+          pad.along=grade(u*pad.c,u*pad.s)/u;
+          pad.across=grade(-v*pad.s,v*pad.c)/v;
+        }
+        const Y=pad.y;
         // Cap the twist in the ankle on a tight bend.
         let sine=max(-.47,min(.47,pad.s*p.c-pad.c*p.s)),cosine=sqrt(1-sine*sine);
-        const arch=sin(PI*(quadruped?sweep:swing))**2*(four?smooth(clearance*scale,.009,.024):1);
+        const arch=sin(PI*sweep)**2*(giant?1:smooth(clearance*scale,.009,.024));
         const flex=1-.79*arch*m.walk;
         let riseAlong,riseAcross,zx=-sine,zz=cosine;
         {
           // Solve the forward axis in world space. On a steep riverbank
           // a yaw-only correction lets the claws slide as the hips pitch.
           // Rotate the ground tangent back into the local ankle frame.
-          const grade=(x,z)=>(surface(pad.x+x,pad.z+z)-surface(pad.x-x,pad.z-z))*.5;
-          const u=rx*scale,v=rz*scale;
-          const h=grade(u*pad.c,u*pad.s)/u,r=grade(-v*pad.s,v*pad.c)/v;
+          const h=pad.along,r=pad.across;
           const norm=1/sqrt(1+h*h);
           const localX=(e[0]*pad.c+e[1]*h+e[2]*pad.s)*norm;
           const localZ=(e[8]*pad.c+e[9]*h+e[10]*pad.s)*norm;
@@ -205,8 +209,18 @@ export function ridgeHerds(T,habitat,materials,surface){
         pad.weights[channel+2]=sine;pad.weights[channel+3]=cosine-1;
         // A broad foot can straddle two terrain triangles. Match the local
         // tangent and solve the remaining vertical clearance at the rim.
-        const gap=(u,y,v)=>{
-          const x=cosine*u+zx*v,z=sine*u+zz*v;
+        // Toe flex is a local displacement after the ankle morph. Sample
+        // the curled, spread or extended claw that the visitor sees.
+        const fold=quadruped?0:smooth(q,.596,.719)*(1-smooth(q,.732,.922))*m.walk*
+          smooth(clearance*scale,.009,.031);
+        const gap=vertex=>{
+          const {dx:u,dz:v}=vertex;
+          let x=cosine*u+zx*v,z=sine*u+zz*v,y=vertex.y+u*pitch+v*roll;
+          if(fold){
+            x+=fold*vertex.cx;
+            y+=fold*vertex.cy;
+            z+=fold*vertex.cz;
+          }
           const X=pad.x+(e[0]*x+e[4]*y+e[8]*z)*scale;
           const Z=pad.z+(e[2]*x+e[6]*y+e[10]*z)*scale;
           return surface(X,Z)-Y-(e[1]*x+e[5]*y+e[9]*z)*scale;
@@ -218,16 +232,18 @@ export function ridgeHerds(T,habitat,materials,surface){
         const roll=flex*riseAcross;
         pad.weights[channel]=pitch;pad.weights[channel+1]=roll;
         let rise=-Infinity;
-        for(const v of support)rise=max(rise,gap(v.dx,v.y+v.dx*pitch+v.dz*roll,v.dz));
+        for(const v of support)rise=max(rise,gap(v));
         point.set(pad.x-p.x,Y+rise-.002*scale-p.y,pad.z-p.z).applyQuaternion(inv).divideScalar(scale);
         const load=smooth(q,0,.075)*(1-smooth(q,a.stance-.12,a.stance));
         // On a bank a lift along the shoulder's local Y drags a toe
         // downhill. Transform world up into the same frame as the sole.
-        pad.dx=point.x-x+(four?e[1]*clearance:0);
-        pad.dy=point.y+(four?e[5]:1)*clearance;
-        pad.dz=point.z-z+(four?e[9]*clearance:0);
+        const height=clearance*(1-.49*fold);
+        pad.dx=point.x-x+(giant?0:e[1]*height);
+        pad.dy=point.y+(giant?1:e[5])*height;
+        pad.dz=point.z-z+(giant?0:e[9]*height);
         pad.load=load*m.walk;
         pad.roll=lift*m.walk*sin(PI*(swing-.5));
+        pad.fold=fold;
         return pad;
       };
       a.contact=new T.Vector4();
@@ -282,7 +298,17 @@ export function ridgeHerds(T,habitat,materials,surface){
         // Ease into motion after watching the leader depart, then close
         // the gap. Lateral wandering advances only with a real footstep.
         const catchUp=f.pace+.86*(gap-site.speed*(.28+.13*a.index));
-        const desired=min(site.speed*1.45,sqrt(gap*2.6),max(catchUp,gap*1.05));
+        // A juvenile on the outside of a sharp bend can travel twice
+        // as far as the leader. Budget actual ground metres per step
+        // ahead of the corner, instead of making a leg stretch to catch up.
+        let pace=1.45;
+        if(!f.four&&site!==ridge){
+          path.sample(a.progress,a.side,behind);
+          path.sample(a.progress+.7,a.side,ahead);
+          const laneSpeed=hypot(ahead.x-behind.x,ahead.z-behind.z)/.7;
+          pace=min(pace,1.22/max(.5,laneSpeed));
+        }
+        const desired=min(site.speed*pace,sqrt(gap*2.6),max(catchUp,gap*1.05));
         a.pace+=max(-dt*1.85,min(dt*(1.16+.19*a.index),desired-a.pace));
         a.progress+=min(gap,dt*a.pace);
         const drift=sin(a.progress*.39+a.seed)*.24+.091*sin(a.progress*.7+a.seed*2);
@@ -304,7 +330,7 @@ export function ridgeHerds(T,habitat,materials,surface){
         const arc=max(distance,.39*distance+.20*a.length*turnRate);
         // Predict a planted toe by distance travelled in one stride,
         // including the turn. A shorter arc on the inside needs less reach.
-        if((site===ridge||f.four)&&a.progress-old>.00001)a.rate=max(.38,arc/(a.progress-old));
+        if(a.progress-old>.00001)a.rate=max(.38,arc/(a.progress-old));
         m.travel=arc;
         m.phase=(m.phase+arc/a.stride)%1;
       }else if(lastX===undefined)m.walk=1;

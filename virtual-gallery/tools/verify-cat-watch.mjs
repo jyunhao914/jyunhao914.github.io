@@ -30,7 +30,7 @@ try{
     if(mobile)await btn.tap();else await btn.click();
     await page.waitForFunction(f=>window.outside.frame>f,(await pose()).frame);
   }
-  await page.goto(base+"?entry=grounds&view=tabby&v=lens149",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=grounds&view=tabby&v=fold150",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.outside?.mode==="air" && !document.querySelector(".garden-opening"));
   const choice=page.locator(".garden-focus"),land=page.locator(".garden-go");
   async function check(coat){

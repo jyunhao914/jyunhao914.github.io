@@ -9,7 +9,8 @@ from survey_io import Survey
 
 root, target = [Path(s).resolve() for s in sys.argv[sys.argv.index('--')+1:]]
 bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.context.preferences.filepaths.save_version=0
+# Keep the previous editable file if a later survey reuses an export path.
+bpy.context.preferences.filepaths.save_version=1
 initial=bpy.context.scene
 up=Matrix.Rotation(math.pi/2,4,'X')
 def world(a):
@@ -343,6 +344,16 @@ def build(folder,title,scene):
         return data
     light('午後陽光','SUN',3.8 if scene==initial else 1.1,(0,0,16),(-.55,.72,-1),.08,(1,.91,.75))
     if scene==initial:
+        # Six overlapping asymmetric washes behind the brass installation.
+        # Keep the emitters under the rake of the south roof.
+        for i in range(6):
+            x=-13.95+(4.5+i)*21.7/13
+            y=7.46+1.36*(4.5+i)/13
+            z=5.90+.34*x+.64
+            light('南窗背牆洗光','AREA',21,(x,2.39-z,y-.14),(.055,.29,-1),.31,(1,.76,.52))
+            fill=light('南窗黃銅反光','AREA',22,(x,.54-z,y-.19),(0,.65,-1),1.20,(1,.86,.71))
+            fill.shape='RECTANGLE'
+            fill.size_y=.07
         light('大廳天光','AREA',468,(0,.6,3.56),(0,0,-1),5,(1,.94,.88))
         for x,z,aim in ((2.72,4.35,(2.86,.68,-1.81)),(2.72,6.98,(-2.15,.21,-1.87)),
                         (2.77,9.13,(0,1.1,-2.42))):
@@ -423,6 +434,9 @@ def build(folder,title,scene):
     if scene==initial:
         vista=Matrix.Translation((22,-38,31)) @ Vector((-22,47,-30)).to_track_quat('-Z','Y').to_matrix().to_4x4()
         scene.camera=camera('綠廊與前庭',vista,44)
+        eye=up.to_3x3()@Vector((-3.54,3.58,15.5))
+        axis=up.to_3x3()@Vector((-2.24,5.89,5.45))-eye
+        camera('南側展窗',Matrix.Translation(eye)@axis.to_track_quat('-Z','Y').to_matrix().to_4x4(),58)
         camera('入口前庭',up@Matrix.Translation((0,1.6,14)),55)
         camera('大廳入口',up@Matrix.Translation((0,1.6,3)),61)
         eye=up.to_3x3()@Vector((2.8,5.24,-35))

@@ -149,6 +149,41 @@ const forestAir=`
     return vec4(air*vec3(.42,.57,.73),haze*.94);
   }
 `;
+// A repeatable bark height field. Each long, irregular plate owns its
+// own pigment. Dark fissures are the gap to the next plate, not a second
+// unrelated colour texture. A single small tile serves the whole park.
+function corkTile(T){
+  const n=matchMedia("(pointer:coarse)").matches?256:512;
+  const bytes=new Uint8Array(4*n*n),rnd=generator(98732);
+  const columns=19,rows=4,centres=[];
+  for(let i=0;i<columns*rows;i++)centres.push([.07+.86*rnd(),.08+.84*rnd(),rnd()]);
+  for(let y=0,k=0;y<n;y++){
+    const v=y/n,b=rows*v,iy=Math.floor(b);
+    for(let x=0;x<n;x++){
+      const u=x/n,a=columns*u,ix=Math.floor(a);
+      let near=8,second=8,shade=0;
+      for(let j=iy-1;j<=iy+1;j++)for(let i=ix-1;i<=ix+1;i++){
+        const centre=centres[(j+rows)%rows*columns+(i+columns)%columns];
+        const d=(a-i-centre[0])**2+(b-j-centre[1])**2;
+        if(d<near){second=near;near=d;shade=centre[2];}
+        else if(d<second)second=d;
+      }
+      const gap=Math.sqrt(second)-Math.sqrt(near);
+      const ramp=Math.min(1,gap*(1.78+2.75*shade));
+      bytes[k++]=255*ramp*(2-ramp);
+      bytes[k++]=255*shade;
+      bytes[k++]=255*Math.max(0,1-near*1.35);
+      bytes[k++]=255*rnd();
+    }
+  }
+  const texture=new T.DataTexture(bytes,n,n);
+  texture.wrapS=texture.wrapT=T.RepeatWrapping;
+  texture.magFilter=T.LinearFilter;
+  texture.minFilter=T.LinearMipmapLinearFilter;
+  texture.generateMipmaps=true;texture.needsUpdate=true;
+  return texture;
+}
+
 const shared=new WeakMap();
 function treeMaterials(T,root,materials,daylight,parkShadows){
   if(shared.has(root))return shared.get(root);
@@ -156,6 +191,8 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
   const leaves=new T.MeshBasicMaterial({map:atlas,alphaTest:.36,vertexColors:true,side:T.DoubleSide});
   leaves.addEventListener("dispose",()=>atlas.dispose());
   const bark=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+  const cork=corkTile(T);
+  bark.addEventListener("dispose",()=>cork.dispose());
   const detail=leafBlades(T);
   const individual=new T.MeshBasicMaterial({map:detail,alphaTest:.28,vertexColors:true,side:T.DoubleSide});
   individual.addEventListener("dispose",()=>detail.dispose());
@@ -184,10 +221,13 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
         woodlandMist=woodlandAir(length(toEye),position,gardenWeather,gardenSky,gardenNight);
       `);
       if(mat===bark){
-        s.vertexShader="attribute vec3 woodAxis; varying vec3 grainPoint,stemView;\n"+s.vertexShader.replace("#include <begin_vertex>",
-          "#include <begin_vertex>\ngrainPoint=woodAxis;stemView=(modelViewMatrix*vec4(position,1.)).xyz;");
+        s.uniforms.corkMap={value:cork};
+        s.vertexShader="attribute vec3 woodAxis; varying vec3 grainPoint,stemView; varying float wrapCount;\n"+s.vertexShader.replace("#include <begin_vertex>",
+          "#include <begin_vertex>\ngrainPoint=woodAxis;wrapCount=max(1.,floor(length(woodAxis.xz)*12.+.5));stemView=(modelViewMatrix*vec4(position,1.)).xyz;");
         s.fragmentShader=`
           varying vec3 grainPoint,stemView;
+          varying float wrapCount;
+          uniform sampler2D corkMap;
           varying float lamp;
           uniform float gardenNight;
           float seedWood(vec2 p){
@@ -208,35 +248,69 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
           float scale=length(fwidth(p));
           float patches=grain(knot*3.);
           float lichen=grain(vec2(p.z-.47*p.x,p.y)*5.2+patches*1.3);
-          float bend=grain(vec2(p.x-p.z,p.y*.39)*14.);
-          vec2 channels=p.xz*71.+2.39*patches+.95*lichen+.78*bend;
-          float fibre=grain(vec2(channels.x+.46*channels.y,p.y*12.9));
-          float split=grain(vec2(channels.y-.52*channels.x,p.y*10.1));
-          float ridges=(.76*fibre+.62*split-.69)*(1.-smoothstep(.009,.055,scale));
-          float flecks=grain(channels*2.06+vec2(p.y*94.,-p.y*109.))-.5;
-          ridges+=flecks*(1.-smoothstep(.003,.014,scale))*.83;
-          float moss=smoothstep(.54,.77,lichen+.20*flecks);
-          float scute=grain(knot*vec2(26.,9.)+patches*.75+fibre*.09);
-          float lowBark=1.-smoothstep(.4,2.4,-stemView.z);
-          float etched=(smoothstep(.47,.69,scute)-.47)*lowBark;
-          float fine=1.-smoothstep(.002,.017,scale);
-          float cork=grain(knot*vec2(193.,41.)+patches*3.2);
-          float grooves=smoothstep(.52,.78,split+.26*lichen);
-          diffuseColor.rgb*=1.+(.19-.33*grooves+.31*(cork-.5)*fine)*(1.-smoothstep(.017,.092,scale));
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.167,.186,.113),moss*.64);
-          diffuseColor.rgb*=.82+.29*patches+.13*lichen+.81*ridges+.38*etched;
+          // The angle is unwrapped only at sampling time. Correct the
+          // derivatives there as well, or the mip chain draws a vertical
+          // streak all the way up the side facing the visitor.
+          float width=length(p.xz);
+          float closeUp=1.-smoothstep(.006,.046,scale);
+          float strength=smoothstep(.014,.19,width);
+          float twist=grain(vec2(p.x-p.z,p.y*.39)*14.);
+          vec2 uv=vec2(atan(p.z,p.x)*.159154943*wrapCount,p.y*1.37);
+          // A sealed branch scar bends the grain around its rim. Rounding
+          // the horizontal offset keeps the knot continuous over the seam.
+          float band=floor(uv.y*.67);
+          vec2 eye=vec2(uv.x+.44*sin(band*27.1+wrapCount),fract(uv.y*.67)-.47);
+          eye.x-=round(eye.x);
+          eye.x+=eye.y*.19;
+          eye.y*=1.48;
+          float radial=length(eye);
+          float mature=strength*smoothstep(.26,.76,patches+.14*twist);
+          vec2 du=dFdx(uv),dv=dFdy(uv);
+          du.x-=round(du.x);dv.x-=round(dv.x);
+          uv+=vec2(.056*patches+.047*twist,.081*lichen);
+          float fine=1.-smoothstep(.002,.012,scale);
+          vec2 rake=vec2(p.z-p.x*.68,p.y);
+          float tear=grain(knot*vec2(95.,74.)+patches*3.1);
+          float jag=grain(rake*vec2(143.,48.)+twist);
+          float knotEdge=grain(knot*vec2(23.,16.)+lichen);
+          float throat=radial+.007*(tear+jag-1.)+.013*(knotEdge-.5);
+          float wound=1.-smoothstep(.032,.047,throat);
+          float swelling=smoothstep(.03,.067,throat)*(1.-smoothstep(.072,.123,throat));
+          uv-=eye*mature*(1.-smoothstep(.015,.24,radial))*vec2(.66,.34);
+          uv+=vec2(.007,.021)*(tear+jag-1.)*closeUp;
+          uv+=vec2(.019,.08)*(knotEdge-.5)*closeUp;
+          vec4 plate=textureGrad(corkMap,uv,du,dv);
+          vec2 pitch=vec2(2.,2.37);
+          vec4 chip=textureGrad(corkMap,uv*pitch+vec2(.19,.1)+.008*tear,du*pitch,dv*pitch);
+          vec4 pore=textureGrad(corkMap,uv*6.,du*6.,dv*6.);
+          float ridgeMix=smoothstep(.21,.74,twist*.51+patches*.38+.29*(tear-.5));
+          float ridges=mix(plate.r-.53,chip.r-.57,ridgeMix)+.26*(pore.r-.5)*fine;
+          float splinters=grain(knot*vec2(247.,42.)+lichen+tear*.49)-.5;
+          float split=grain(rake*vec2(137.,19.)+twist*3.14+splinters*.23);
+          ridges=(.38+.56*strength)*ridges+.28*(jag-.5)*fine-.35*smoothstep(.59,.82,split);
+          float freckles=.28*chip.g+.23*pore.g+.26*tear+.18*jag;
+          float moss=smoothstep(.59,.78,lichen*.72+freckles*.57);
+          float patina=smoothstep(.61,.89,.7*patches+.39*pore.g+.31*plate.a+.11*(pore.b-.5));
+          vec3 aged=diffuseColor.rgb*mix(vec3(.62,.51,.49),vec3(1.04,1.02,.94),plate.g);
+          aged*=.8+.38*patches+.34*(chip.g-.5)+.57*fine*splinters;
+          aged=mix(aged,vec3(.078,.127,.039),moss*.76);
+          aged=mix(aged,vec3(.228,.243,.18),patina*.63);
+          aged*=clamp(.91+.91*ridges+.22*(plate.b-.35)+.44*(plate.a-.5),.16,1.72);
+          aged=mix(aged,vec3(.044,.025,.011),wound*mature*.9);
+          aged*=1.+mature*(swelling*.25-wound*.38);
+          diffuseColor.rgb=mix(diffuseColor.rgb,aged,.26+.74*closeUp);
         `).replace("#include <normal_fragment_maps>",`
           #include <normal_fragment_maps>
-          // Follow the same cork furrows in relief as in colour. Attenuate
-          // sub-pixel detail before differentiating to avoid glitter in motion.
-          float relief=(.0031*ridges-.0027*grooves+.0014*cork+.002*etched)*fine;
+          float relief=closeUp*(.0016+.003*strength)*(ridges+.16*(plate.b+plate.g)+
+            (.113*chip.g+.09*splinters+.13*plate.a)*fine);
+          relief+=closeUp*mature*(swelling*.007-wound*.004);
           vec3 dx=dFdx(stemView),dy=dFdy(stemView);
           vec3 sx=cross(dy,normal),sy=cross(normal,dx);
           float det=dot(dx,sx);
           vec3 gradient=dFdx(relief)*sx+dFdy(relief)*sy;
           normal=normalize(normal-sign(det)*gradient/max(1e-9,abs(det)));
         `).replace("#include <opaque_fragment>",`
-          outgoingLight+=diffuseColor.rgb*vec3(.117,.129,.14)*(1.-gardenNight);
+          outgoingLight+=diffuseColor.rgb*vec3(.183,.186,.183)*(1.-gardenNight);
           outgoingLight+=vec3(.007,.010,.015)*gardenNight;
           outgoingLight+=diffuseColor.rgb*vec3(1.,.65,.37)*lamp*1.84;
           #include <opaque_fragment>
@@ -272,14 +346,18 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
           float through=pow(max(0.,dot(-eye,gardenRay)),4.);
           float rim=pow(1.-min(1.,abs(dot(normal,eye))),3.);
           vec3 ambient=mix(vec3(.82,.9,1.),gardenSky,.37)*(.79+.38*top)*gardenAmbient;
-          vec3 sun=gardenSun*gardenSunPower*(.115+.89*light);
+          vec3 sun=gardenSun*gardenSunPower*(.15+.86*light);
+          // Broad lower boughs screen the sky. Underneath them the green
+          // component of leaf transmission is more visible than blue.
+          ambient+=gardenAmbient*vec3(.16,.20,.15)*(.61+.39*sky);
+          sun+=vec3(1.12,.97,.43)*gardenSunPower*max(0.,-ndl)*.57;
           // Light transmitted through thin leaves is warmer than light
           // reflected from their waxy surface. Keep the interior cool.
           sun+=vec3(1.47,1.16,.49)*gardenSunPower*through*(.42+1.08*top);
           sun*=.21+1.22*sky;
           ambient*=mix(vec3(.62,.72,.84),vec3(1.04,1.05,1.04),sky);
           pigment=mix(pigment,vec3(.7,.77,.83),gardenWeather.z*top*.66);
-          vColor.rgb=pigment*(ambient+sun)*(.86-.37*gardenNight);
+          vColor.rgb=pigment*(ambient+sun)*(.91-.41*gardenNight);
           vColor.rgb+=vec3(.061,.066,.053)*rim*light*gardenSunPower*(.31+.7*gardenWeather.y);
           vColor.rgb+=gardenNight*vec3(.024,.043,.059)*(.55+.68*top)*(.67+.55*light);
           vColor.rgb+=pigment*vec3(1.,.72,.46)*lamp*(1.17-.57*normal.y);
@@ -290,7 +368,13 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
             float lit=abs(ndl);
             float opposite=smoothstep(-.1,.26,-ndl*facing);
             float exposure=gardenSunPower*(.26+.74*sky);
-            vec3 filterLight=vec3(1.39,1.04,.36)*pigment;
+            vec3 filterLight=vec3(1.41,1.17,.42)*pigment;
+            float veinLight=.25+.75*sky;
+            float bronze=smoothstep(1.08,2.,color.r/max(.003,color.g));
+            vec3 outer=vec3(1.08,1.01,.76);
+            vec3 core=mix(vec3(.52,.81,1.03),vec3(.93,.44,.58),bronze);
+            vColor.rgb*=mix(core,outer,veinLight);
+            vColor.rgb+=pigment*gardenAmbient*vec3(.56,.64,.79)*(.14+.21*top);
             vColor.rgb+=filterLight*opposite*lit*exposure*(.61+through*.77);
             vec3 halfRay=normalize(eye+gardenRay+vec3(.0001));
             float spec=pow(clamp(abs(dot(halfRay,normal)),0.,1.),22.);
@@ -301,7 +385,17 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
         if(mat===individual)s.fragmentShader=s.fragmentShader.replace("#include <map_fragment>",`
           vec4 blade=texture2D(map,vMapUv);
           vec3 tissue=blade.rgb/max(.01,blade.a);
-          diffuseColor*=vec4(tissue*1.18,blade.a);
+          // The pale chlorophyll between the secondaries and waxy edges
+          // respond separately from the darker interior of each blade.
+          vec2 local=fract(vMapUv*vec2(3.,2.));
+          float dry=abs(local.x-.5)*1.18+local.y*.43;
+          float mottling=sin(local.x*64.+4.*sin(local.y*17.))*cos(local.y*61.);
+          float detail=1.-smoothstep(.011,.055,length(fwidth(local)));
+          tissue*=mix(vec3(.89,1.,1.03),vec3(1.35,1.15,.91),smoothstep(.24,.97,dry));
+          float dryVein=smoothstep(.79,.94,tissue.g)*detail;
+          tissue*=1.+detail*(mottling*.096+.47*(tissue.g-.63));
+          tissue+=dryVein*vec3(.11,.087,.041);
+          diffuseColor*=vec4(tissue*1.07,blade.a);
         `);
         if(mat===leaves)s.fragmentShader=s.fragmentShader.replace("#include <map_fragment>",`
           vec4 twig=texture2D(map,vMapUv);
@@ -445,7 +539,7 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
   // midrib. Maples carry opposing palmate blades, willows alternate.
   const growth=generator(361415);
   const compact=matchMedia("(pointer:coarse)").matches;
-  function youngShoot(frame,origin,end,flex,coat,wood,tone,kind){
+  function youngShoot(frame,origin,end,flex,coat,wood,tone,kind,random=growth,midpoint=null){
     const g=section(origin.x,origin.z).blades;
     const maple=kind==="maple",willow=kind==="willow";
     const axis=end.clone().sub(origin);
@@ -458,7 +552,7 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
     const tipFlex=flex+(1-flex)*(willow?.86:.69);
     const joints=[[origin,.0044,flex]];
     const segments=willow?4:2;
-    const lift=len*(.055+.073*growth());
+    const lift=len*(.055+.073*random());
     for(let i=1;i<=segments;i++){
       const t=i/segments;
       const node=origin.clone().lerp(end,willow?t*(2-t):t);
@@ -466,39 +560,45 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       joints.push([node,.0044-.0034*t,flex+(tipFlex-flex)*t]);
     }
     limb(frame,joints,3,wood);
+    if(midpoint)midpoint.copy(joints[segments/2][0]);
     const count=maple?(compact?4:8):willow?(compact?8:15):compact?5:7;
     for(let l=0;l<count;l++){
       const sign=l%2?1:-1;
       const t=maple?(.39+.61*Math.floor(l*.5)/Math.floor((count-1)*.5)):(l+.7)/count;
       const p=limbPoint(joints,t*segments);
       const baseFlex=flex+(tipFlex-flex)*t;
-      const a=bearing+(willow?l*2.4:sign*(1.37-.55*t))+.51*(growth()-.5);
+      const a=bearing+(willow?l*2.4:sign*(1.37-.55*t))+.51*(random()-.5);
       const dir=horizontal(a);
-      dir.y=willow?-.57-1.04*growth()-.61*t:growth()*.86-.31+.18*axis.y/len;
+      dir.y=willow?-.57-1.04*random()-.61*t:random()*.86-.31+.18*axis.y/len;
       dir.normalize();
-      const fold=horizontal(a+Math.PI*.5).applyAxisAngle(dir,(growth()-.5)*1.73);
+      const fold=horizontal(a+Math.PI*.5).applyAxisAngle(dir,(random()-.5)*1.73);
       const n=fold.clone().cross(dir).normalize();
       const cedar=kind==="cedar";
-      const size=(maple?.094:willow?.181:cedar?.12:.11)*(.67+.54*growth());
-      const tint=tone*(.74+.52*growth()+t*.27);
-      const variant=growth(),skew=variant-.5;
+      const size=(maple?.094:willow?.181:cedar?.12:.11)*(.67+.54*random());
+      const tint=tone*(.74+.52*random()+t*.27);
+      const variant=random(),skew=variant-.5;
       const w=maple?.45+.065*skew:willow?.068+.017*variant:cedar?.193:.18+.071*variant;
       const tile=maple?(variant>.5?2:5):willow?3:cedar?1:variant<.55?0:4;
       // Distinguish the cooler older leaves from the yellow-green
       // translucent tips even on a single twig, independently of the sun.
       const leaf=coat.clone();
+      if(maple&&coat.r>coat.g){
+        const tip=variant*.56+t*.44;
+        leaf.lerp(new T.Color(tip>.67?0xd96123:0x6f1c27),.49);
+      }
       const flush=variant*.63+.37*t;
       leaf.r*=.86+.38*flush;leaf.g*=.91+.17*flush;
       leaf.b*=1.48-.77*flush;
       const start=g.bend.length;
       // Pinch a willow blade at each end. At equal triangle cost we
       // can bend it over three intervals instead of one sharp crease.
-      for(const u of willow?[0,.32,.65,1]:[0,.5,1]){
+      const whorl=maple&&!compact;
+      for(const u of willow?[0,.32,.65,1]:whorl?[0,.33,.67,1]:[0,.5,1]){
         const narrow=willow && (u===0 || u===1);
         for(const v of narrow?[0]:[-1,0,1]){
           const arch=.075*4*u*(1-u)-(.07+.095*variant)*u*u;
-          const roll=skew*v*(u-.27);
-          const h=arch+w*(roll-.29*Math.abs(v));
+          const roll=skew*v*(u-.27)+v*.17*Math.sin(u*6.+variant*8.);
+          const h=arch+w*(roll-(.18+.23*variant)*Math.abs(v));
           const pos=p.clone().addScaledVector(dir,u*size).addScaledVector(fold,(v+.26*skew*u*u)*w*size).addScaledVector(n,h*size);
           const normal=n.clone().addScaledVector(fold,v*.49-skew*(u-.27)).addScaledVector(dir,1.01*u-.38).normalize();
           const flutter=u*(.042+.041*variant+.029*v);
@@ -510,7 +610,7 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       if(willow){
         for(const i of [0,1,2,0,2,3,1,4,2,4,5,2,2,5,3,5,6,3,4,7,5,5,7,6])
           g.idx.push(start+i);
-      }else for(const j of [0,1,3,4]){
+      }else for(const j of whorl?[0,1,3,4,6,7]:[0,1,3,4]){
         const i=start+j;
         g.idx.push(i,i+1,i+3,i+3,i+1,i+4);
       }
@@ -544,7 +644,7 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       const dir=horizontal(angle+i*2.4),end=base.clone().addScaledVector(dir,gaugeBase*(3.9+branch()*2));
       end.y-=.045;
       const mid=base.clone().lerp(end,.46);mid.y+=.015;
-      limb(frame,[[trunk[1][0],.054,0],[mid,.03,0],[end,.01,0]],5,wood);
+      bole(frame,[[trunk[1][0],.054,0],[mid,.03,0],[end,.01,0]],7,wood);
     }
     // Bearing, spread and terminal height are independent. This creates
     // cantilevered boughs instead of a ball repeated at every trunk.
@@ -554,11 +654,11 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       [8,-1.28,.42,.859],[9,2.4,.32,.937],[9,.04,.31,.965]];
     // Copper Japanese maple at the rock basin. A shaded branch carries
     // older olive leaves while the exposed tips flush a much lighter bronze.
-    const palette=front?[0x854336,0xa6442c,0x935239,0x7d4936,0x916133]:
+    const palette=front?[0xa33221,0xae422d,0x9c3128,0x6f3a29,0xc75724]:
       west?[0x708048,0x8b8945,0x728e58,0x567446,0x748547]:
         [0x637a40,0x7d8646,0x90843d,0x577248,0x898340];
-    const lightTip=new T.Color(front?0xc67132:0x9db753);
-    const basal=new T.Color(front?0x685137:0x3d6a42);
+    const lightTip=new T.Color(front?0xe28338:0xa6bf52);
+    const basal=new T.Color(front?0x612d35:0x3d6a42);
     for(const [joint,bearing,reach,rise] of arms){
       const [start,gauge,flex]=trunk[joint];
       const direction=angle+bearing+(branch()-.5)*.38;
@@ -646,6 +746,45 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
     }
     return rest.addScaledVector(up,.042);
   }
+  // Side branches of the garden conifer form descending fans with
+  // upturned tips. Build along the actual stem, keeping the lower trunk
+  // visible between the tiers and resampling the trunk's wind weights.
+  function coniferTiers(frame,rings,r,wood,coat){
+    const needle=generator(6317172);
+    const lower=rings.length-2;
+    for(let j=0;j<16;j++){
+      const t=(j+.12*needle())/16;
+      const a=2.39*j+.47*needle();
+      const heading=horizontal(a),side=horizontal(a+1.57);
+      const [base,,start]=rings[lower], [tip,,end]=rings[lower+1];
+      const p=base.clone().lerp(tip,t);
+      const flex=start+(end-start)*t;
+      const len=r*(.88-.57*t)*(.78+.24*needle());
+      const hinge=p.clone().addScaledVector(heading,len*.54);
+      hinge.y+=len*(.14*t-.12);
+      const bud=p.clone().addScaledVector(heading,len);
+      bud.y+=len*(.31*t-.09+.15*needle());
+      const forks=[[p,.034*(1.-.7*t),flex],[hinge,.016,flex+.19],[bud,.004,flex+.39]];
+      limb(frame,forks,5,wood);
+      const count=compact?6:10;
+      for(let i=0;i<count;i++){
+        const u=(i+.82)/count;
+        const node=limbPoint(forks,2*u);
+        const weight=flex+(u>.5?.19+.2*(u*2-1):u*.38);
+        const width=len*(1.-u*.69)*(.36+.13*needle());
+        const toe=node.clone().addScaledVector(side,(i%2?1:-1)*width);
+        toe.addScaledVector(heading,len*.18);
+        toe.y+=width*(needle()*.56-.44);
+        const shade=coat.clone().lerp(new T.Color(0x98ab55),needle()*.31+.15*u);
+        const brightness=.65+.47*t+.31*needle();
+        const mid=new V();
+        youngShoot(frame,node,toe,weight,shade,wood,brightness,"cedar",needle,mid);
+        const pivot=mid.clone().addScaledVector(heading,.13);
+        pivot.y+=.054;
+        youngShoot(frame,mid,pivot,weight+(1-weight)*.345,shade,wood,brightness,"cedar",needle);
+      }
+    }
+  }
   function plant(x,y,z,h,r,kind,depth,food=null){
     const specimen=forecourt,near=depth<8,far=depth>21,cedar=kind==="cedar",willow=kind==="willow";
     if(splitSpecimens)specimenId++;
@@ -653,7 +792,7 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
     const phase=rand()*tau,thick=h*(specimen?.033:.015+rand()*.008);
     const base=new V(x,y,z),foot=new V(x,y-(far?1:.35),z);
     const wood=new T.Color(specimen?0x746c5d:0x685d4c).multiplyScalar(.76+rand()*.36);
-    const coat=new T.Color(cedar?0x526c4c:willow?0x7a904d:specimen?0x648043:palette[Math.floor(rand()*palette.length)]);
+    const coat=new T.Color(cedar?0x557d54:willow?0x719441:specimen?0x65813c:palette[Math.floor(rand()*palette.length)]);
     coat.multiplyScalar(.81+rand()*.37);
     const lean=horizontal(phase),normal=horizontal(phase+Math.PI*.5);
     const crotch=specimen?.28+rand()*.086:cedar?.19:.12+.22*rand();
@@ -674,11 +813,23 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
         const hip=swell.clone().lerp(fork,.14*rand());
         const mid=base.clone().addScaledVector(dir,.42*span);
         const end=base.clone().addScaledVector(dir,span);end.y-=.11;
-        limb(frame,[[hip,thick*.61,0],[mid,thick*.46,0],[end,.027,0]],specimen?7:4,wood);
+        if(specimen){
+          const heel=hip.clone().lerp(mid,.58).addScaledVector(normal,.18*thick);
+          heel.y-=thick*.19;
+          const ankle=mid.clone().lerp(end,.61);
+          ankle.y+=.04;
+          bole(frame,[[hip,thick*.61,0],[heel,thick*.53,0],[mid,thick*.39,0],
+            [ankle,thick*.23,0],[end,.021,0]],10,wood);
+          const off=mid.clone().lerp(end,.76).addScaledVector(horizontal(phase+i*2.4+1.57),.23*span);
+          off.y=-.052+base.y;
+          const neck=mid.clone().lerp(off,.32);
+          neck.y+=.03;
+          bole(frame,[[mid,thick*.22,0],[neck,thick*.16,0],[off,.009,0]],6,wood);
+        }else limb(frame,[[hip,thick*.61,0],[mid,thick*.46,0],[end,.027,0]],4,wood);
       }
     }
     const leaders=cedar||far?1:specimen?3:rand()<.6?2:1;
-    let firstShoulder;
+    let firstRings;
     const skew=.68+.34*rand();
     for(let k=0;k<leaders;k++){
       const angle=phase+k*2.4;
@@ -692,9 +843,8 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       // split farther up it rather than meeting at a single joint.
       const waist=thick*(k===0?1:.58);
       const trunk=k===0?collar:[];
-      if(k===0)firstShoulder=shoulder;
       const offset=specimen ? .24*k : 0;
-      const start=offset?fork.clone().lerp(firstShoulder,offset):fork;
+      const start=offset?limbPoint(firstRings,firstRings.length-6+offset*4):fork;
       trunk.push([start,waist,.08*offset]);
       if(specimen){
         const haunch=start.clone().lerp(shoulder,.42).addScaledVector(normal,waist*.34);
@@ -706,7 +856,11 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
         const dist=(x-9.15)**2+(z-21.06)**2;
         if(!host || dist<host.dist)host={base,stem:trunk,wood,coat,frame,crown,dist};
       }
-      if(specimen)bole(frame,trunk,k===0?19:11,wood,true);
+      if(specimen){
+        const rings=bole(frame,trunk,k===0?19:11,wood,true);
+        if(!k)firstRings=rings;
+        if(cedar)coniferTiers(frame,rings,r,wood,coat);
+      }
       else limb(frame,trunk,near?7:4,wood);
       if(food && !k){
         // Keep the limb behind the bite point. Only flexible leaf tips

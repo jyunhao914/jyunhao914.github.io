@@ -29,15 +29,31 @@ try{
       window.traces.push({z:c.position.z-s.getObjectByName("museum-grounds").position.z,gap:Math.abs(leaf.position.x)-.6});
     };
   },base);
-  await page.goto(base+"?entry=grounds&v=light142",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=grounds&v=fold150",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.survey && window.passes && !document.querySelector(".garden-opening"));
   const qa=await page.evaluate(async ({base,mobile})=>{
-    const {canopyReflection}=await import(new URL("museum-glazing.js?v=air148",base));
-    const {gardenDoors}=await import(new URL("entrance-doors.js?v=light142",base));
+    const {canopyReflection,pavilionProfile}=await import(new URL("museum-glazing.js?v=fold150",base));
+    const {gardenDoors}=await import(new URL("entrance-doors.js?v=fold150",base));
     const {r,s,T}=window.survey;
     const facade=s.getObjectByName("museum-facade"),doors=s.getObjectByName("portico-sliding-doors");
     const pane=facade.getObjectByName("museum-reflective-glazing"),u=pane.material.uniforms;
     const upper=facade.getObjectByName("museum-lifted-glass-gallery").material.uniforms;
+    // The new hanging is behind the glass and above the sill. Also
+    // check its clearance from the sloped roof along the entire length.
+    const bay=pavilionProfile(5.7);
+    const P=facade.getObjectByName("clerestory-folded-brass").geometry.attributes.position;
+    const clearances=[Infinity,Infinity,Infinity,Infinity];
+    for(let i=0;i<P.count;i++){
+      const x=P.getX(i),y=P.getY(i),z=P.getZ(i),d=bay.face(x)-z;
+      const gaps=[y-5.04,bay.top(x)-y,d,2.62-d];
+      for(let j=0;j<4;j++)clearances[j]=Math.min(clearances[j],gaps[j]);
+    }
+    const leaves=doors.children.filter(o=>o.name==="automatic-entry-glass");
+    const rails=leaves.map(o=>{
+      const g=o.getObjectByName("portico-seals").geometry;
+      g.computeBoundingBox();
+      return [o.position.z,g.boundingBox.min.y];
+    });
     const stored=[u.porticoView.value,u.porticoEye.value.clone(),u.porticoWeight.value,upper.frontView.value,upper.frontWeight.value];
     const span=u.porticoSize.value;
     const marker=new T.Mesh(new T.PlaneGeometry(.32,.32),new T.MeshBasicMaterial({
@@ -94,10 +110,16 @@ try{
       mock.traverse(o=>o.geometry?.dispose());
       for(const m of mats)m.dispose();
     }
-    return {count:window.passes-first,disabled,probe,sensor,gl:r.getContext().getError()};
+    return {clearances,rails,count:window.passes-first,disabled,probe,sensor,gl:r.getContext().getError()};
   },{base,mobile});
   console.log(JSON.stringify(qa));
   assert.equal(qa.gl,0);
+  assert(qa.clearances.every(gap=>gap>.12),"brass must clear both glass and lining");
+  assert.equal(qa.rails.length,4);
+  for(const [z,y] of qa.rails){
+    assert(Math.min(Math.abs(z-.098),Math.abs(z-.154))<.0001,"track centre");
+    assert(y>.006 && y<.01,"leaf guide runs in its groove");
+  }
   assert.equal(qa.count,2,"hold the same reflection when the eye is stationary");
   assert(qa.disabled,"restore render state and suppress the mirror from inside");
   for(const {rgba,other} of qa.probe){
