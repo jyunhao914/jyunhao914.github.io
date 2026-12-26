@@ -60,32 +60,56 @@ export function runningWater(T,root,{daylight,materials}){
       mist(x+r*Math.cos(a),.047,z+r*Math.sin(a),rand()-.5,.21+rand()*1.32,rand()-.5,.011+rand()*.016,.047);
     }
   }
-  function cascade(x,y,z,width,dx,drop){
-    // One veil with broken margins and narrow runs of bubbles. The lip
-    // starts level with the wet stone, then accelerates into the plunge pool.
-    const w=34,steps=12;
-    for(let i=0;i<=w;i++){
-      const s=i/w-.5,off=rand()*.022;
-      for(let j=0;j<=steps;j++){
-        const f=j/steps,k=p.length/3;
-        // Form a level tongue over the lip before the water starts to drop.
-        const lip=x<11?.14:.21,fall=Math.max(0,(dx*f-lip)/(dx-lip));
-        p.push(x+f*(dx+off),y-drop*fall*fall,z+s*width*(1-.081*fall));
-        u.push(f,s*2,fall,1);
-        if(i&&j)idx.push(k-steps-2,k-1,k,k-steps-2,k,k-steps-1);
+  // Keep the two sites independently cullable. Unlike the aerated jets,
+  // the continuous falls must write depth. Otherwise the contact lighting
+  // projects the back of the stone shelf through the front of the sheet.
+  function sheetGeometry(){
+    const g=new T.BufferGeometry();
+    g.setAttribute("position",new T.Float32BufferAttribute(p,3));
+    g.setAttribute("streamUV",new T.Float32BufferAttribute(u,4));
+    g.setIndex(idx);
+    g.computeBoundingSphere();g.boundingSphere.radius+=.15;
+    p.length=u.length=idx.length=0;
+    return g;
+  }
+  const curtain=sheetGeometry();
+  // The flat portions of the sheets are the wet tops of the two stone
+  // shelves. Time is zero at the lip, negative upstream, then ballistic.
+  // The same streamwise coordinate carries ripples through the bend.
+  function cascade(tier,start,lip,y,z,width,landing,level){
+    const lanes=64,run=12,air=18,stride=run+air+1;
+    const duration=Math.sqrt(2*(y-level)/9.81);
+    const velocity=(landing-lip)/duration;
+    for(let i=0;i<=lanes;i++){
+      const s=i/lanes-.5;
+      // An uneven sill gathers neighbouring threads into small tongues.
+      const pace=velocity*(1+.042*Math.sin(s*26+tier)+.016*Math.sin(s*61)+.012*(rand()-.5)-.37*s*s);
+      for(let j=-run;j<=air;j++){
+        const f=Math.max(j,0)/air,age=j<0?(lip-start)*j/(run*velocity):duration*f;
+        const x=lip+age*(j<0?velocity:pace);
+        const k=p.length/3;
+        p.push(x,y-4.905*(duration*f)**2,z+s*width*(1-.072*f));
+        u.push(age,s*width,f,tier);
+        if(i && j>-run)idx.push(k-stride-1,k-1,k,k-stride-1,k,k-stride);
+      }
+      // Drops torn from the free sheet inherit the velocity at separation.
+      for(let j=0;j<5;j++){
+        const t=duration*(.18+.62*rand()),x=lip+pace*t;
+        mist(x,y-4.905*t*t,z+s*width*(1-.072*t/duration),
+          pace+rand()*.43,-9.81*t,rand()*.33-.165,.005+rand()*.013,level);
       }
     }
-    for(let i=0;i<470;i++){
-      const offset=(rand()-.5)*width;
-      mist(x+dx,y-drop,z+offset,rand()*1.52-.21,rand()*1.53+.21,rand()-.5,.009+.022*rand(),y-drop);
+    // Most splash stays in the hydraulic jump, only the occasional drop
+    // escapes high above the foam. Keep both ends inside the wet shelf.
+    for(let i=0;i<680;i++){
+      const s=rand()-.5;
+      mist(landing-.17*s*s+(rand()-.5)*.074,level,z+s*width*.94,
+        rand()*1.17-.15,.28+rand()**1.6*1.77,(rand()-.5)*1.15,.009+.019*rand(),level);
     }
   }
-  cascade(10.68,.808,-26.99,.92,.461,.588);
-  cascade(11.24,.218,plunge[1],1.17,plunge[0]-11.24,.496);
-  const curtain=new T.BufferGeometry(),drops=new T.BufferGeometry();
-  curtain.setAttribute("position",new T.Float32BufferAttribute(p,3));
-  curtain.setAttribute("streamUV",new T.Float32BufferAttribute(u,4));
-  curtain.setIndex(idx);
+  cascade(1,10.07,10.82,.808,-26.96,1.025,11.15,.218);
+  cascade(2,10.86,11.45,.218,plunge[1],1.27,plunge[0],-.278);
+  const falls=sheetGeometry(),drops=new T.BufferGeometry();
   drops.setAttribute("position",new T.Float32BufferAttribute(src,3));
   drops.setAttribute("speed",new T.Float32BufferAttribute(motion,4));
   drops.setAttribute("size",new T.Float32BufferAttribute(size,2));
@@ -106,16 +130,9 @@ export function runningWater(T,root,{daylight,materials}){
       void main(){
         vec3 point=position;
         float t=parkWind.w,f=streamUV.x;
-        if(streamUV.w<.5){
-          float phase=streamUV.z*3.7-16.*t+f*8.;
-          point.y+=f*(.05*sin(phase*.38)+.021*cos(phase*1.943));
-          point.xz+=f*f*parkWind.xy*parkWind.z*.074+f*vec2(.034*sin(phase),.028*cos(phase*1.46));
-        }else{
-          float phase=streamUV.y*17.-14.*t+f*5.;
-          point.x+=streamUV.z*(.011*sin(phase)+.008*cos(phase*1.722));
-          point.z+=streamUV.z*.009*cos(phase*2.6);
-          point.y-=.014*streamUV.z*streamUV.z*(.83+.51*cos(phase));
-        }
+        float phase=streamUV.z*3.7-16.*t+f*8.;
+        point.y+=f*(.05*sin(phase*.38)+.021*cos(phase*1.943));
+        point.xz+=f*f*parkWind.xy*parkWind.z*.074+f*vec2(.034*sin(phase),.028*cos(phase*1.46));
         veil=streamUV;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(point,1.);
       }`,
@@ -124,30 +141,119 @@ export function runningWater(T,root,{daylight,materials}){
       void main(){
         float t=parkWind.w,f=veil.x,k=veil.z;
         float opacity,shine;
-        if(veil.w>.5){
-          // Broadband sheet splits into short aerated filaments as it
-          // accelerates. They advect with the water, not across the sill.
-          float v=f-t*1.72+.28*fract(veil.y*.5+.5);
-          vec3 body=current(vec2(7.3*veil.y,2.7*v));
-          vec3 strand=current(vec2(46.*veil.y+3.6*body.x,9.*v));
-          vec3 spray=current(vec2(105.*veil.y+2.*strand.z,22.*v));
-          float froth=smoothstep(.35,1.,k)*(.55*strand.g+.55*spray.z);
-          float bodyEdge=1.-smoothstep(.82,1.,abs(veil.y)+.14*(body.y-.5)+.09*(strand.z-.5));
-          shine=clamp(.08+.74*strand.x+.56*froth+.37*(spray.x-.5),.04,1.);
-          opacity=bodyEdge*clamp(.04+.31*body.b+.39*strand.r+.52*(spray.r-.5)+.39*froth,.04,.94);
-          opacity*=.63+.37*smoothstep(.0,.2,f);
-        }else{
-          vec3 filament=current(vec2(2.*veil.y+8.*k,f*8.-t*12.));
-          vec3 rim=current(vec2(5.*veil.y+17.*k,24.*f-t*36.)+filament.xy*1.8);
-          shine=clamp(.08+.62*filament.x+.79*(rim.y-.33),.04,1.);
-          opacity=(1.-smoothstep(.36,1.,abs(veil.y)))*(.078+.59*rim.g)*(.22+.91*filament.r);
-          opacity*=1.-smoothstep(.24,1.,f+.16*(filament.y-.5));
-        }
+        vec3 filament=current(vec2(2.*veil.y+8.*k,f*8.-t*12.));
+        vec3 rim=current(vec2(5.*veil.y+17.*k,24.*f-t*36.)+filament.xy*1.8);
+        shine=clamp(.08+.62*filament.x+.79*(rim.y-.33),.04,1.);
+        opacity=(1.-smoothstep(.36,1.,abs(veil.y)))*(.078+.59*rim.g)*(.22+.91*filament.r);
+        opacity*=1.-smoothstep(.24,1.,f+.16*(filament.y-.5));
         gl_FragColor=vec4(glint(shine),opacity);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
   });
+  const brook=root.getObjectByName("garden-rill")?.material.uniforms;
+  const sheet=new T.ShaderMaterial({
+    transparent:true,depthWrite:true,side:T.DoubleSide,forceSinglePass:true,
+    uniforms:{...uniforms,gardenSky:daylight.uniforms.gardenSky,gardenRay:daylight.uniforms.gardenRay,
+      panorama:brook?.panorama??{value:null}},
+    vertexShader:waterCurrent+`
+      attribute vec4 streamUV;
+      uniform vec4 parkWind;
+      varying vec4 veil;
+      varying vec3 world;
+      varying float exposure;
+      #ifdef GARDEN_SUN_MAP
+        uniform highp sampler2DShadow estateDepth;
+        uniform mat4 estateSun;
+      #endif
+      void main(){
+        vec3 point=position;
+        float t=parkWind.w;
+        float lower=streamUV.w-1.,age=streamUV.x,s=streamUV.y;
+        float air=streamUV.z;
+        // Displace a parcel in its normal direction, strongest where
+        // the upper fall entrains air and strikes the receiving shelf.
+        vec3 wave=current(vec2(s*8.+lower*10.,(age-t)*4.6))-.5;
+        float ripple=wave.x+.32*sin(57.*s+21.*(age-t)+wave.z);
+        float bore=lower*exp(-76.*(age+.24)*(age+.24))*(1.-smoothstep(.40,.63,abs(s-.06)));
+        point.y+=(1.-air)*(.009*ripple+bore*(.034+.056*wave.y+.013*ripple));
+        point.x+=air*(.028*ripple+.013*wave.z);
+        point.z+=air*(.018*wave.y+.005*ripple);
+        veil=streamUV;
+        world=(modelMatrix*vec4(point,1.)).xyz;
+        exposure=1.;
+        #ifdef GARDEN_SUN_MAP
+          vec3 uv=.5+.5*(estateSun*vec4(world,1.)).xyz;
+          if(all(lessThan(abs(uv-.5),vec3(.5))))exposure=texture(estateDepth,uv);
+        #endif
+        gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+      }`,
+    fragmentShader:light+waterCurrent+`
+      uniform sampler2D panorama;
+      uniform vec3 gardenSky,gardenRay;
+      uniform vec4 parkWind;
+      varying vec3 world;
+      varying float exposure;
+      varying vec4 veil;
+      void main(){
+        float t=parkWind.w,f=veil.x,k=veil.z;
+        float lower=veil.w-1.,s=veil.y;
+        // The two lips have different widths and flight times. Noise
+        // travels in seconds along each streamline, stretching as it falls.
+        float travel=f-t;
+        float side=s/mix(.5125,.635,lower);
+        vec3 body=current(vec2(9.2*s+4.8*lower,4.1*travel));
+        vec3 wake=current(vec2(33.*s+body.y*2.1,10.2*travel+.64*body.z));
+        vec3 grain=current(vec2(94.*s+2.*wake.x,24.*travel+1.8*body.y));
+        // Fade the smallest bubbles before they shimmer in the distance.
+        float footprint=length(fwidth(vec2(s,f)));
+        vec3 bead=mix(current(vec2(192.*s+grain.y,63.*travel+wake.z)),vec3(.5),
+                      smoothstep(.003,.012,footprint));
+        float freeEdge=abs(side)+.22*(body.x-.5)+.10*(wake.x-.5)+k*.16*(grain.y-.5);
+        float edge=1.-smoothstep(.88,1.02,freeEdge);
+        float offset=f+.24+.069*(body.g-.5);
+        float strike=lower*exp(-95.*offset*offset);
+        float entrained=strike*(1.-smoothstep(.71,.96,abs(side-.09)));
+        float whitewater=entrained+.54*lower*exp(-3.5*max(0.,f+.23))*smoothstep(-.39,-.20,f);
+        float fold=smoothstep(.0,.83,k+.22*(body.z-.5));
+        float bubbles=.46*body.z+.52*wake.y+.51*grain.x+.43*bead.g;
+        float air=smoothstep(.84,1.37,bubbles+.14*fold+.28*whitewater);
+        float froth=clamp(.46*whitewater+air*(.24+fold)+.90*smoothstep(.72,.99,k+.22*(wake.x-.5)),0.,1.);
+        // Reflect the same canopy as the brook. Fine ripples disturb
+        // the normals across the sheet as well as along its trajectory.
+        vec3 view=normalize(cameraPosition-world);
+        vec2 tilt=(body.xy-.5)*.57+(wake.yz-.5)*.71+(grain.xy-.5)*.40;
+        vec3 n=normalize(vec3(k*mix(3.68,2.55,lower)+tilt.x,1.+tilt.y,
+            (tilt.y+.48*(bead.x-.5))*(1.+2.*k)));
+        vec3 r=reflect(-view,n);
+        vec2 q=mat2(-.407,-.913,.913,-.407)*r.xz;
+        vec2 uv=vec2(fract(atan(q.y,-q.x)/6.283185),asin(clamp(r.y,-1.,1.))/3.141593+.5);
+        vec3 trees=texture2D(panorama,uv,-.5).rgb;
+        vec3 reflected=mix(trees,gardenSky,smoothstep(.36,.98,r.y))*gardenAmbient;
+        float grazing=pow(1.-clamp(abs(dot(view,n)),0.,1.),4.);
+        float sun=pow(clamp(dot(r,gardenRay),0.,1.),180.)*exposure*gardenSunPower;
+        vec3 white=vec3(.70,.84,.91)*gardenAmbient+gardenSun*(.39*exposure*gardenSunPower)
+                +vec3(.91,.57,.28)*gardenNight;
+        vec3 bodyColor=vec3(.018,.052,.048)*gardenAmbient+vec3(.048,.027,.013)*gardenNight;
+        vec3 surface=bodyColor+reflected*(.29+.91*grazing)+gardenSun*sun*.49;
+        vec3 color=mix(surface,white*(.35+.73*bead.z+.17*grain.b),froth);
+        float split=fold*(1.-smoothstep(.77,.96,k))*smoothstep(.51,.97,body.x*.52+wake.z*.69+grain.x*.21);
+        float opacity=edge*clamp(.87+.19*grazing+.33*froth-.59*split,.13,.98);
+        opacity*=smoothstep(-.46,-.32,f)*lower+(1.-lower)*smoothstep(-.79,-.53,f);
+        if(opacity<.08)discard;
+        gl_FragColor=vec4(color,opacity);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  });
+  // The garden's depth map is attached after the scene is assembled.
+  // Read it at vertex rate without adding another light or render pass.
+  sheet.onBeforeCompile=shader=>{
+    if(!brook?.estateDepth)return;
+    shader.vertexShader="#define GARDEN_SUN_MAP\n"+shader.vertexShader;
+    shader.uniforms.estateDepth=brook.estateDepth;
+    shader.uniforms.estateSun=brook.estateSun;
+  };
   const spray=new T.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms,
     vertexShader:`
@@ -237,8 +343,8 @@ export function runningWater(T,root,{daylight,materials}){
       }`
   });
   for(const [obj,name] of [[new T.Mesh(curtain,ribbons),"garden-water-jets"],[new T.Points(drops,spray),"garden-spray"],
-      [new T.Mesh(rings,crests),"garden-impact-rings"]]){
-    obj.name=name;obj.renderOrder=2;obj.userData.decorative=true;obj.raycast=()=>{};
+      [new T.Mesh(falls,sheet),"garden-cascade"],[new T.Mesh(rings,crests),"garden-impact-rings"]]){
+    obj.name=name;obj.renderOrder=obj.material===spray?3:2;obj.userData.decorative=true;obj.raycast=()=>{};
     if(obj.material===spray)obj.onBeforeRender=renderer=>renderer.getDrawingBufferSize(uniforms.screenSize.value);
     root.add(obj);materials.push(obj.material);
   }

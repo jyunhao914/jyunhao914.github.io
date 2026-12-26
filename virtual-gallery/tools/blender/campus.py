@@ -74,7 +74,9 @@ def surface(a,record,has_color):
         return n
     # These are single planes. Mix the clear path with a Fresnel reflection
     # so the air behind each one does not behave like a solid glass block.
-    if a['name'] in ('calligraphy-window-glass','ink-garden-glazing','frame-glazing'):
+    if (a['name'] in ('calligraphy-window-glass','ink-garden-glazing','frame-glazing',
+                       'museum-reflective-glazing','museum-lifted-glass-gallery')
+            or (a['name']=='lobby-corridor-door' and 'rough' not in a and a['alpha']==1)):
         bs.inputs['Base Color'].default_value=(.9,.94,.91,1)
         bs.inputs['Alpha'].default_value=1
         bs.inputs['Metallic'].default_value=1
@@ -266,6 +268,9 @@ def build(folder,title,scene):
         eye=up.to_3x3()@Vector((-3,1.56,-52.8))
         axis=up.to_3x3()@Vector((-1,3,-43))-eye
         camera('北側庭院',Matrix.Translation(eye)@axis.to_track_quat('-Z','Y').to_matrix().to_4x4(),65)
+        eye=up.to_3x3()@Vector((6.52,1.6,13.2))
+        axis=up.to_3x3()@Vector((3.69,2.65,7.13))-eye
+        camera('迎賓門廊',Matrix.Translation(eye)@axis.to_track_quat('-Z','Y').to_matrix().to_4x4(),52)
     elif folder=='calligraphy':
         # Track in Blender's Z-up world, after converting both endpoints.
         eye=up.to_3x3()@Vector((-1.8,1.64,3.8))

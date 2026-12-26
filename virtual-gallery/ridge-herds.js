@@ -1,6 +1,6 @@
 import {connectSkin} from "./dino-skin.js?v=studio145";
 import {makeBrachiosaurus} from "./brachiosaurus.js?v=studio145";
-import {ridgeBiped} from "./ridge-bipeds.js?v=field141";
+import {ridgeBiped} from "./ridge-bipeds.js?v=surface146";
 import {armoredHerbivore} from "./armored-herbivores.js?v=studio145";
 import {ridge,herd} from "./ridge-habitat.js?v=light138";
 
@@ -34,7 +34,7 @@ function meadowTrail(T,points){
 // Sample the actual pads and claws, including the space between the toes.
 // The shared limb geometry gets two extra morphs per sole, fading out at
 // the ankle, plus a rotation pair to keep claw tips planted during turns.
-function bindSoles(T,root,pose,stride){
+function bindSoles(T,root,pose,stride,biped){
   const pads=new Map(),legs=[];
   root.traverse(o=>{if(o.isMesh&&o.name.includes("leg"))legs.push(o);});
   pose(0,0,{step(x,z,bias){
@@ -43,6 +43,9 @@ function bindSoles(T,root,pose,stride){
     const p=attributes.position;
     const pitch=new T.BufferAttribute(new Float32Array(p.count*3),3);
     const roll=pitch.clone(),yaw=pitch.clone(),radius=pitch.clone();
+    // Two more horizontal components let a biped orient the entire
+    // fan of toes on the slope without skewing it as the hips turn.
+    const shear=biped?pitch.clone():null,span=biped?pitch.clone():null;
     const low=[],height=stride*.16;
     let rx=.01,rz=.01;
     for(let k=0;k<p.count;k++){
@@ -53,14 +56,18 @@ function bindSoles(T,root,pose,stride){
       pitch.setY(k,blend*dx);roll.setY(k,blend*dz);
       yaw.setXYZ(k,-dz*blend,0,dx*blend);
       radius.setXYZ(k,dx*blend,0,dz*blend);
+      if(biped){
+        shear.setX(k,dz*blend);
+        span.setZ(k,dz*blend);
+      }
       if(y>.27*height)continue;
       low.push({dx,dz,y});
       rx=max(rx,abs(dx));rz=max(rz,abs(dz));
     }
     // A ridge in a terrain triangle can hit the middle of a pad even
     // when its entire perimeter is clear. Retain the lowest point in
-    // each occupied cell of a sole-relative 13 by 13 grid.
-    const cells=new Map(),res=6;
+    // each occupied cell, with a finer grid for articulated toes.
+    const cells=new Map(),res=biped?10:6;
     for(const v of low){
       const key=Math.round(v.dx*res/rx)*(2*res+1)+Math.round(v.dz*res/rz);
       const prev=cells.get(key);
@@ -69,10 +76,12 @@ function bindSoles(T,root,pose,stride){
     const support=Array.from(cells.values());
     const channel=morphAttributes.position.length;
     morphAttributes.position.push(pitch,roll,yaw,radius);
+    if(biped)morphAttributes.position.push(shear,span);
     // Three stores one position + normal pair per morph on these rigs.
     if(morphAttributes.normal){
       const zero=new T.BufferAttribute(new Float32Array(p.count*3),3);
       morphAttributes.normal.push(zero,zero,zero,zero);
+      if(biped)morphAttributes.normal.push(zero,zero);
     }
     pads.set(bias,{name:leg.name,channel,rx,rz,support});
   }});
@@ -88,7 +97,8 @@ export function ridgeHerds(T,habitat,materials,surface){
     const build=site===ridge?makeBrachiosaurus:four?armoredHerbivore:ridgeBiped;
     const {root,pose:rig}=build(T,materials,site.id);
     const pose=connectSkin(T,root,rig);
-    const soles=bindSoles(T,root,pose,site.stride);
+    const biped=build===ridgeBiped;
+    const soles=bindSoles(T,root,pose,site.stride,biped);
     const path=meadowTrail(T,site.trail);
     const family={site,path,animals:[],progress:site.start,pace:site.speed,next:0,arrived:null,index:i,stop:0,alarmAt:-20,alarmUntil:-20};
     families.push(family);
@@ -157,22 +167,47 @@ export function ridgeHerds(T,habitat,materials,surface){
         const Y=surface(pad.x,pad.z);
         const {rx,rz,channel,support}=pad.sole,e=basis.elements;
         // Cap the twist in the ankle on a tight bend.
-        const sine=max(-.47,min(.47,pad.s*p.c-pad.c*p.s)),cosine=sqrt(1-sine*sine);
+        let sine=max(-.47,min(.47,pad.s*p.c-pad.c*p.s)),cosine=sqrt(1-sine*sine);
+        const flex=1-.79*sin(PI*swing)**2*m.walk;
+        let riseAlong,riseAcross,zx=-sine,zz=cosine;
+        if(biped){
+          // Solve the forward axis in world space. On a steep riverbank
+          // a yaw-only correction lets the claws slide as the hips pitch.
+          // Rotate the ground tangent back into the local ankle frame.
+          const grade=(x,z)=>(surface(pad.x+x,pad.z+z)-surface(pad.x-x,pad.z-z))*.5;
+          const u=rx*scale,v=rz*scale;
+          const h=grade(u*pad.c,u*pad.s)/u,r=grade(-v*pad.s,v*pad.c)/v;
+          const norm=1/sqrt(1+h*h);
+          const localX=(e[0]*pad.c+e[1]*h+e[2]*pad.s)*norm;
+          const localZ=(e[8]*pad.c+e[9]*h+e[10]*pad.s)*norm;
+          cosine+=flex*(localX-cosine);
+          sine+=flex*(localZ-sine);
+          riseAlong=(e[4]*pad.c+e[5]*h+e[6]*pad.s)*norm;
+          // Keep the foot width constant. Project the transverse
+          // ground tangent off the forward one before transforming it.
+          const dot=h*r*norm*norm;
+          const tx=-pad.s-dot*pad.c,ty=r-dot*h,tz=pad.c-dot*pad.s;
+          const across=1/hypot(tx,ty,tz);
+          zx+=flex*((e[0]*tx+e[1]*ty+e[2]*tz)*across-zx);
+          zz+=flex*((e[8]*tx+e[9]*ty+e[10]*tz)*across-zz);
+          riseAcross=(e[4]*tx+e[5]*ty+e[6]*tz)*across;
+          pad.weights[channel+4]=zx+sine;
+          pad.weights[channel+5]=zz-cosine;
+        }
         pad.weights[channel+2]=sine;pad.weights[channel+3]=cosine-1;
         // A broad foot can straddle two terrain triangles. Match the local
         // tangent and solve the remaining vertical clearance at the rim.
         const gap=(u,y,v)=>{
-          const x=cosine*u-sine*v,z=sine*u+cosine*v;
+          const x=cosine*u+zx*v,z=sine*u+zz*v;
           const X=pad.x+(e[0]*x+e[4]*y+e[8]*z)*scale;
           const Z=pad.z+(e[2]*x+e[6]*y+e[10]*z)*scale;
           return surface(X,Z)-Y-(e[1]*x+e[5]*y+e[9]*z)*scale;
         };
-        const flex=1-.79*sin(PI*swing)**2*m.walk;
         // Heel clears first, then the toes lift just before contact.
         // Include this rotation in the sole solve, so it cannot bury a claw.
         const rock=(four||site===ridge?.21:.13)*sin(PI*swing)**2*sin(PI*(swing-.56))*m.walk;
-        const pitch=rock+.69*clamp((gap(rx,0,0)-gap(-rx,0,0))/(2*rx*scale*.69))*flex;
-        const roll=.69*clamp((gap(0,0,rz)-gap(0,0,-rz))/(2*rz*scale*.69))*flex;
+        const pitch=rock+flex*(riseAlong??.69*clamp((gap(rx,0,0)-gap(-rx,0,0))/(2*rx*scale*.69)));
+        const roll=flex*(riseAcross??.69*clamp((gap(0,0,rz)-gap(0,0,-rz))/(2*rz*scale*.69)));
         pad.weights[channel]=pitch;pad.weights[channel+1]=roll;
         let rise=-Infinity;
         for(const v of support)rise=max(rise,gap(v.dx,v.y+v.dx*pitch+v.dz*roll,v.dz));

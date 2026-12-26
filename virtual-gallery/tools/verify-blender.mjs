@@ -37,7 +37,7 @@ try{
       return {active,neutral,missing,lime,atlasWidth,gl:r.getContext().getError()};
     };
   },base);
-  await page.goto(base+"?entry=grounds&v=light142",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=grounds&v=surface146",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.inspectBake?.().active>0);
   const state=await page.evaluate(()=>window.inspectBake());
   console.log(engine,state);
@@ -45,15 +45,43 @@ try{
   assert.equal(state.missing,0);
   assert.equal(state.atlasWidth,2048);
   assert.equal(state.gl,0);
+  // Inspect chart samples at the actual oak members. A grayscale export, a
+  // mismatched vertex signature or an accidental UV flip must fail this test.
+  const aperture=await page.evaluate(()=>{
+    const roots=window.pavilion.s.getObjectByName("museum-grounds");
+    let samples=0,sky=0,ground=0,contrast=0;
+    for(const o of roots.children){
+      if(!o.material?.map?.image?.src?.includes("white_oak_veneer_Diffuse")||!o.material.aoMap)continue;
+      const {uv1,position}=o.geometry.attributes;
+      const image=o.material.aoMap.image;
+      const canvas=document.createElement("canvas");
+      canvas.width=image.width;canvas.height=image.height;
+      const ctx=canvas.getContext("2d");
+      ctx.drawImage(image,0,0);
+      const pixels=ctx.getImageData(0,0,image.width,image.height).data;
+      for(let i=0;i<position.count;i++){
+        if(position.getZ(i)<.25||position.getZ(i)>3.62||position.getY(i)>3.7||!uv1.getX(i))continue;
+        const x=Math.floor(uv1.getX(i)*image.width),y=Math.floor(uv1.getY(i)*image.height);
+        const j=(y*image.width+x)*4;
+        if(pixels[j+1]<250)sky++;
+        if(pixels[j+2]<250)ground++;
+        if(Math.abs(pixels[j+2]-pixels[j+1])>20)contrast++;
+        samples++;
+      }
+    }
+    return {samples,sky,ground,contrast};
+  });
+  console.log(engine,"Oak entrance",aperture);
+  assert.ok(aperture.samples>300&&aperture.sky>24&&aperture.ground>24&&aperture.contrast>30);
   for(const asset of ["flora-grass.webp","flora-canopy.webp","flora-fronds.webp","fauna-surfaces.bin","fauna-down.webp","fauna-fur.webp"]){
     for(let n=0;n<60&&!resources.has(asset);n++)await page.waitForTimeout(100);
     assert.ok(resources.has(asset),asset);
   }
-  await page.goto(base+"?v=light142#calligraphy",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?v=surface146#calligraphy",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.inspectBake?.().lime>0);
   assert.equal((await page.evaluate(()=>window.inspectBake())).gl,0);
   await page.route("**/materials/pavilion-uv.json*",r=>r.abort());
-  await page.goto(base+"?entry=lobby&v=light142",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=lobby&v=surface146",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.inspectBake?.().neutral>0);
   const fallback=await page.evaluate(()=>window.inspectBake());
   assert.equal(fallback.active,0);assert.equal(fallback.missing,0);

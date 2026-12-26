@@ -36,6 +36,16 @@ try{
     await page.goto(base+(campus?"?entry=grounds&view=air":"?view=room#"+project),{waitUntil:"domcontentloaded"});
     await page.waitForFunction(id=>window.survey?.r.domElement.parentElement?.id===id&&!document.querySelector(".garden-opening"),campus?"lobbyStage":"stage");
     await page.waitForTimeout(2600);
+    if(campus){
+      // Visit the stream once. Its fish and dragonflies are positioned
+      // lazily and otherwise have identity matrices at the entrance.
+      const focus=page.locator("select.garden-focus");
+      const home=await focus.inputValue();
+      await focus.selectOption({label:"溪橋茶亭"});
+      await page.waitForFunction(()=>window.survey.s.getObjectByName("brook-koi")?.instanceMatrix.array[12]>10);
+      await focus.selectOption(home);
+      await page.waitForFunction(()=>!window.survey.s.getObjectByName("brook-koi").visible);
+    }
     const data=await page.evaluate(async campus=>{
       const {T,s,c}=window.survey;
       const save=(name,data)=>fetch("./__survey__/"+name,{method:"POST",body:data});
@@ -58,6 +68,11 @@ try{
         }
         const g=o.geometry,m=Array.isArray(o.material)?o.material[0]:o.material;
         if(!o.isMesh||!g?.attributes.position||!m?.visible||m.opacity<.025)return;
+        // Do not export an unplaced shader prototype at the origin.
+        // The two sedge banks have explicit root transforms, unlike the
+        // camera-local grass patches and the ripples on the water.
+        const tufts=g.attributes.tuft,axis=g.attributes.habit;
+        if(g.isInstancedBufferGeometry&&!(tufts&&axis))return;
         const group=[];
         for(let p=o;p;p=p.parent)if(p.name)group.unshift(p.name);
         const name=group.join("/");
@@ -86,7 +101,15 @@ try{
             alpha:m.opacity,cutout:m.alphaTest,emission:m.emissive?.toArray().map(v=>v*m.emissiveIntensity),file,repeat:t?.repeat.toArray(),vertex:m.vertexColors};
         }
         const instances=[];
-        if(o.isInstancedMesh)for(let i=0;i<o.count;i++){
+        if(tufts&&axis){
+          materials[m.id].color=[.092,.119,.038];
+          for(let i=0;i<tufts.count;i++){
+            const size=tufts.getW(i);
+            const matrix=new T.Matrix4().makeRotationY(-Math.atan2(axis.getY(i),axis.getX(i)));
+            matrix.scale(new T.Vector3(size,size,size)).setPosition(tufts.getX(i),tufts.getY(i),tufts.getZ(i));
+            instances.push(matrix.premultiply(o.matrixWorld).elements);
+          }
+        }else if(o.isInstancedMesh)for(let i=0;i<o.count;i++){
           const matrix=new T.Matrix4();o.getMatrixAt(i,matrix);instances.push(matrix.premultiply(o.matrixWorld).elements);
         }
         else instances.push(o.matrixWorld.toArray());

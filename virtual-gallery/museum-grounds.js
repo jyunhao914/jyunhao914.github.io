@@ -7,23 +7,23 @@ import {gardenInsects} from "./garden-insects.js?v=herds133";
 import {blossomTrees} from "./garden-blossom.js?v=lantern143";
 import {openPark,lakeRadius} from "./garden-districts.js?v=herds133";
 import {buildWings} from "./garden-wings.js?v=court144";
-import {ridgeLife,ridgeShade} from "./ridge-life.js?v=studio145";
-import {gardenWildlife} from "./garden-wildlife.js?v=studio145";
+import {ridgeLife,ridgeShade} from "./ridge-life.js?v=surface146";
+import {gardenWildlife} from "./garden-wildlife.js?v=surface146";
 import {waterResponse} from "./water-response.js?v=light142";
 import {gardenOcclusion} from "./garden-occlusion.js?v=lantern143";
 import {buildEnvelope} from "./pavilion-envelope.js?v=court144";
-import {gardenCourts} from "./garden-courts.js?v=grain139";
-import {runningWater} from "./water-features.js?v=light142";
-import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=light142";
+import {gardenCourts} from "./garden-courts.js?v=surface146";
+import {runningWater} from "./water-features.js?v=surface146";
+import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=surface146";
 import {buildGrove} from "./grove.js?v=studio145";
 import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=lantern143";
-import {buildSculptures} from "./sculpture-garden.js?v=light142";
+import {buildSculptures} from "./sculpture-garden.js?v=surface146";
 import {gardenDoors} from "./entrance-doors.js?v=field141";
-import {parkTrees,parkBirds} from "./park-life.js?v=studio145";
-import {plantBanks} from "./forecourt.js?v=lantern143";
+import {parkTrees,parkBirds} from "./park-life.js?v=surface146";
+import {plantBanks} from "./forecourt.js?v=surface146";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
-import {waterMaterial,waterMirror} from "./museum-water.js?v=light142";
+import {waterMaterial,waterMirror} from "./museum-water.js?v=surface146";
 import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=field141";
 
 // Exterior and foyer share metres, the same sun and the same eye height.
@@ -101,11 +101,11 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
         const rail=!upright && depth>width;
         const forward=upright?(ny?Z:Y):rail?(nz?X:Z):(nx?Z:X);
         const cross=upright?horizontal:ny?(rail?X:Z):Y;
-        if(m.userData.uprightOak){
+        if(m.userData.uprightOak||upright){
           const run=nx ? nx*(width*.5+depth*.5-p.getZ(i)) :
             nz<0 ? width+depth-p.getX(i) : p.getX(i);
           b.uv.push(run/(.83+.09*along)+across,forward/(3.17+.22*along)+along);
-        }else b.uv.push(cross/1.72+across,forward/(2.42+.21*along)+along);
+        }else b.uv.push(cross/(.94+.07*along)+across,forward/(2.83+.21*along)+along);
       }
       else if(m===ashlar||m.userData.cladding){
         // The veining turns the exposed corners of a slab without a jump
@@ -160,9 +160,13 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
       if(dressed.has(m)||m.userData.dressed)softenEdges(s,m);
       if(m===timber) {
         s.fragmentShader=s.fragmentShader.replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
-          roughnessFactor=.38+.43*roughnessFactor;
+          roughnessFactor=.24+.53*roughnessFactor;
           float fibres=dot(sampledDiffuseColor.rgb,vec3(.2126,.7152,.0722));
-          diffuseColor.rgb*=mix(.77,1.19,smoothstep(.10,.43,fibres));
+          // Rough earlywood and tighter latewood in a satin oil finish.
+          float latewood=smoothstep(.05,.49,fibres);
+          float capillary=texture2D(map,vMapUv*vec2(4.9,1.73)+vec2(.24,.012)).g;
+          diffuseColor.rgb*=mix(.91,1.21,latewood)*(.96+.22*capillary);
+          roughnessFactor=clamp(roughnessFactor+.074-.13*latewood,.34,.87);
         `);
       }
       if(m===pale || m===ashlar || m===concrete) {
@@ -228,7 +232,13 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
           normal=normalize(normal+tbn*vec3(dents*(.21+.26*cavity),0.));
           float joint=min(min(cutRun.x,cutRun.z),min(cutRun.y,cutRun.w));
           float dust=exp(-joint*78.);
-          diffuseColor.rgb*=mix(.79,1.055,smoothstep(.02,.68,fine))*(1.-dust*.072);
+          diffuseColor.rgb*=mix(.82,1.055,smoothstep(.02,.68,fine))*(1.-dust*.05);
+          // The honed face exposes bedding, broken pores and small calcite veins.
+          vec2 bedUV=vMapUv*vec2(1.14,5.37)+vec2(.15,.034);
+          float bed=texture2D(map,bedUV).g;
+          vec2 relief=texture2D(normalMap,bedUV).rg*2.-1.;
+          diffuseColor.rgb*=mix(vec3(.848,.842,.826),vec3(1.065,1.077,1.091),smoothstep(.09,.69,bed));
+          normal=normalize(normal+tbn*vec3(.18*relief,0.));
           roughnessFactor=clamp(roughnessFactor+.12*cavity-.058*(1.-dust),.45,1.);
         `);
       }
@@ -321,6 +331,28 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
           float daylightFill=(.038+.088*porchLight)*gardenSunPower;
           reflectedLight.indirectDiffuse+=diffuseColor.rgb*daylightFill*
             mix(vec3(.62,.77,1.),vec3(1.,.84,.63),toFloor);
+          #ifdef USE_AOMAP
+            // Blender resolves sky and paving separately on each side of the
+            // blade. Modulate these form factors with the live sun and weather.
+            vec2 aperture=1.-texture2D(aoMap,vAoMapUv).gb;
+            vec3 skyFill=mix(vec3(.57,.73,.98),vec3(.88,.92,1.),gardenWeather.x)*gardenAmbient;
+            vec3 bounceTint=mix(vec3(1.),gardenSun,.52)*vec3(1.,.89,.74);
+            vec3 reflectedSun=bounceTint*gardenSunPower*(.49+.83*max(0.,gardenRay.y));
+            vec3 returnLight=aperture.x*.71*skyFill+aperture.y*(.31*skyFill+reflectedSun);
+            reflectedLight.indirectDiffuse+=diffuseColor.rgb*returnLight*(1.-gardenNight);
+          #endif
+        `:""}
+        ${m===timber||m===bronze||m===fascia?`
+          // Grazing reflections of the open court on oiled wood and the
+          // anodised returns, including the softer vertical grain highlight.
+          vec3 look=normalize(cameraPosition-groundPoint);
+          vec3 reflectedView=reflect(-look,exteriorN);
+          float court=smoothstep(-.26,.27,reflectedView.z)*smoothstep(0.,.36,p.z)*(1.-smoothstep(3.62,3.81,p.z))
+            *(1.-smoothstep(5.54,5.66,abs(p.x)))*(1.-smoothstep(3.83,3.96,p.y));
+          float graze=pow(1.-clamp(dot(look,exteriorN),0.,1.),4.);
+          vec3 outside=mix(vec3(.45,.36,.27),vec3(.64,.8,1.),smoothstep(-.35,.46,reflectedView.y));
+          reflectedLight.indirectSpecular+=court*outside*gardenAmbient*(1.-gardenNight)*
+            (.027+.24*graze)*(1.-.78*roughnessFactor);
         `:""}
         ${m===ashlar?`
           float spill=exp(-2.4*abs(p.y-3.56))*step(-26.,p.x);
@@ -340,8 +372,13 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
           pierWash+=exp(-pow((p.x-px)/cone,2.))*exp(-3.*abs(p.z-pz)-.32*max(0.,p.y));
         }
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.57,.29)*(guide*.85+pierWash*1.12)*gardenNight;
-        float uplight=exp(-abs(abs(p.x)-5.03)*3.-abs(p.z-3.29)*1.65-.58*abs(p.y));
-        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.63,.36)*uplight*gardenNight*1.45;
+        vec2 toLamp=vec2(abs(p.x)-4.897,p.z-3.414);
+        float beamHeight=max(.0,p.y);
+        vec2 aim=toLamp-vec2(.17,-.08)*beamHeight;
+        vec2 beamSpread=aim/(vec2(.132,.141)+vec2(.212,.29)*beamHeight);
+        float uplight=exp(-.82*dot(beamSpread,beamSpread))/(1.+.47*beamHeight*beamHeight);
+        uplight+=.18*exp(-length(toLamp)*2.55-.63*beamHeight);
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.63,.36)*uplight*gardenNight*2.38;
         float apron=exp(-.13*abs(p.x)*abs(p.x)-.30*abs(p.z-.32));
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.57,.27)*apron*gardenNight*.92;
 
@@ -474,6 +511,9 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   block(fascia,0,3.835,1.792,11.24,.206,3.64);
   block(bronze,0,3.914,3.625,11.26,.027,.043);
   block(bronze,0,3.702,3.559,11.17,.059,.101);
+  // Folded edge and recessed drip. Keep the metal nose clear of the timber.
+  block(fascia,0,3.681,3.607,11.22,.068,.018);
+  block(bronze,0,3.651,3.586,11.21,.011,.028,1.32);
   block(dark,0,3.702,1.776,11.15,.061,3.49);
   for(let i=0;i<20;i++){
     block(timber,0,3.652,.294+i*.164,11.11,.068,.157,.90+rand()*.18);
@@ -481,30 +521,50 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   for(const center of [-4.53,-2.88,2.65,4.63]){
     for(const offset of [-.112,.112])
       block(timber,center+offset,3.574,1.866,.159,.119,3.30,.95,true);
+    block(bronze,center,3.607,1.864,.061,.036,3.25);
     block(lampLens,center,3.586,1.86,.029,.019,3.19);
+    for(const z of [.246,3.484])block(bronze,center,3.574,z,.405,.127,.055,1.08);
   }
   for(const x of [-3.6,-1.20,1.20,3.6]){
     for(const z of [1.12,2.88]){
-      block(bronze,x,3.617,z,.106,.017,.106);
-      block(lampLens,x,3.607,z,.062,.004,.062);
+      block(bronze,x,3.617,z,.124,.017,.124,1.58);
+      block(fascia,x,3.608,z,.093,.005,.093,.53);
+      block(lampLens,x,3.604,z,.062,.004,.062);
     }
   }
   for(const side of [-1,1]){
     block(bronze,side*5.04,3.566,1.79,.082,.142,3.5);
     block(bronze,side*4.958,3.476,3.31,.153,.046,.31);
-    block(lampLens,side*4.978,.022,3.34,.106,.012,.152);
+    // Flush asymmetric wall washer. The lens, louvres and trim all land
+    // on the flagstone, clear of the shadow gap at the base of the pier.
+    const lampX=side*4.897;
+    block(bronze,lampX,-.004,3.414,.161,.01,.207,1.46);
+    block(fascia,lampX,.001,3.414,.136,.003,.182,.57);
+    block(lampLens,lampX,.003,3.414,.109,.002,.157);
+    for(let i=-2;i<=2;i++)block(bronze,lampX,.005,3.414+.027*i,.117,.003,.004);
+    for(const sx of [-1,1])for(const sz of [-1,1])
+      block(bronze,lampX+.072*sx,.001,3.414+.095*sz,.006,.003,.006,2.26);
   }
   // Paired slab walls frame the recess. The porch and threshold are level.
   for(const side of [-1,1]){
     const x=side*5.29;
     // Recess the core behind both faces of the stone and its open joints.
-    block(concrete,x,1.81,1.68,.526,3.62,3.19,.64);
+    block(concrete,x,1.85,1.68,.526,3.54,3.19,.64);
+    // Set the foot back to leave a shadow gap above a bronze plinth.
+    block(bronze,x,.036,1.68,.528,.088,3.192);
+    block(bronze,x,.065,1.68,.535,.014,3.202,1.34);
     for(let i=0;i<5;i++)for(let j=0;j<2;j++){
-      block(ashlar,x,.36+i*.72,.881+j*1.61,.54,.714,1.604,.97+.055*rand());
+      const toe=i===0?.077:0;
+      block(ashlar,x,.36+i*.72+toe/2,.881+j*1.61,.54,.714-toe,1.604,.94+.095*rand());
     }
     barrier(x,1.68,.54,3.22,3.62);
+    // Separate shoes anchor each oak blade to the two supporting channels.
+    block(bronze,side*4.271,.023,.434,1.243,.056,.15);
+    block(bronze,side*4.271,3.596,.434,1.243,.041,.19);
     for(let i=0;i<9;i++){
       const rib=side*(3.695+.144*i);
+      block(bronze,rib,.082,.434,.061,.066,.204,1.39);
+      block(bronze,rib,3.565,.434,.06,.045,.201,1.19);
       block(timber,rib,1.841,.434,.054,3.493,.196,.9+rand()*.21,true);
     }
     barrier(side*4.28,.434,1.26,.196);

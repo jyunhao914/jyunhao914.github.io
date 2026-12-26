@@ -1,6 +1,6 @@
 import {waterExposure,waterResponse,waterView,waterOptics,waterCurrent} from "./water-response.js?v=light142";
 import {gardenShader} from "./garden-lighting.js?v=garden84";
-import {sprays} from "./water-features.js?v=light142";
+import {sprays} from "./water-features.js?v=surface146";
 // Pool and façade geometry share metres. Trace the first opaque architectural
 // surface in the reflected direction, then composite any glass in front of it.
 export function waterMaterial(T, panorama, front, halfWidth, daylight) {

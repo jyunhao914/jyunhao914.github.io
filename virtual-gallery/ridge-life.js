@@ -1,6 +1,6 @@
 import {ridgeWetland} from "./ridge-wetland.js?v=field141";
 import {dinoRelief} from "./dino-relief.js?v=studio145";
-import {ridgeHerds} from "./ridge-herds.js?v=studio145";
+import {ridgeHerds} from "./ridge-herds.js?v=surface146";
 import {makePteranodon} from "./pteranodon.js?v=alive137";
 import {ridge} from "./ridge-habitat.js?v=light138";
 

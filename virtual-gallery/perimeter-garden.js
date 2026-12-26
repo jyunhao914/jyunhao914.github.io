@@ -4,7 +4,7 @@ import {waterExposure,waterResponse,waterView,waterOptics,waterCurrent} from "./
 // The same cross sections cut the ground, position the stones and reeds,
 // and keep walkers out of the water on either side of the footbridge.
 import {gardenShader} from "./garden-lighting.js?v=garden84";
-import {plunge} from "./water-features.js?v=light142";
+import {plunge} from "./water-features.js?v=surface146";
 
 const smooth=t=>(t=Math.min(1,Math.max(0,t)),t*t*(3-2*t));
 export function stream(x) {

@@ -18,10 +18,10 @@ import { mobileControls } from "./mobile-controls.js?v=light138";
 import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=light138";
 import {buildingAcoustics} from "./building-acoustics.js?v=threshold130";
 import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=ridge132";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=studio145";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=surface146";
 import {gardenTour} from "./garden-tour.js?v=court144";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=alive137";
-import { applyPavilionBake } from "./pavilion-bake.js?v=court144";
+import { applyPavilionBake } from "./pavilion-bake.js?v=surface146";
 import { buildLobby } from "./lobby-interior.js?v=court144";
 import {westWindow} from "./pavilion-envelope.js?v=court144";
 

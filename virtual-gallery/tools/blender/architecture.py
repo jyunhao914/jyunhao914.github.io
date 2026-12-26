@@ -37,54 +37,73 @@ for node in data.nodes:
             if np.linalg.norm(normal)<1e-7:continue
             # Interior walls have more texels per metre than distant roofs.
             d=10 if node['bake']=='atrium' else 6
+            # Denser charts resolve the daylight falloff inside the entrance fins.
+            cx,cy,cz=(q+t)*.5
+            porch=node['bake']=='grounds' and abs(cx)<6.4 and -.15<cy<4.12 and 5.75<cz<10.
+            if porch:d=12
             width,height=[max(3,min(180,math.ceil(x*d)+1)) for x in (w,h)]
-            charts.append((width,height,uv,idx,Vector(q),Vector(U),Vector(V),Vector(normal).normalized()))
+            charts.append((width,height,uv,idx,Vector(q),Vector(U),Vector(V),Vector(normal).normalized(),porch))
     if not n.startswith(('museum-grounds','lobby-interior','exhibition-arcade')):continue
-    if len(node['instances'])!=1 or mat['alpha']<.91 or mat['cutout'] or 'glass' in n:continue
+    if len(node['instances'])!=1 or mat['alpha']<.91 or mat['cutout'] or 'glass' in n or 'glazing' in n:continue
     if any(k in n for k in ['pier-metal','garden-','orchard','ridge','bird','forest','woodland','herd','canopy','artwork','butterfly','wildlife','light-ray','insect','sky','graphic','pond']):continue
     if not node['bake'] and len(data.array(node,'pos'))>16000:continue
     tris.extend((data.faces(node)+len(verts)).tolist());verts.extend(data.world(node).tolist())
 tree=BVHTree.FromPolygons(verts,tris,all_triangles=True)
 print('Static triangles',len(tris),'charts',len(charts),'probes',sum(a*b for a,b,*_ in charts),flush=True)
-# All samples are non-directional, so the map works at every time of day.
-samples=28
-dirs=[]
-for i in range(samples):
-    v=(i+.5)/samples
-    dirs.append((math.sqrt(v)*math.cos(i*2.39996),math.sqrt(v)*math.sin(i*2.39996),math.sqrt(1-v)))
+# Cosine-weighted hemisphere, independent of the sun direction.
+def hemisphere(samples):
+    for i in range(samples):
+        v=(i+.5)/samples
+        yield math.sqrt(v)*math.cos(i*2.39996),math.sqrt(v)*math.sin(i*2.39996),math.sqrt(1-v)
+coarse=list(hemisphere(28))
+detailed=list(hemisphere(84))
 side=2048
-atlas=np.ones((side,side),np.float32)
+# R remains ordinary AO. Inverse G and B store cosine-weighted fractions
+# of the visible sky and illuminated paving. White means no extra light,
+# including uncharted surfaces and the placeholder used before loading.
+atlas=np.ones((side,side,3),np.float32)
 x=8;y=8;row=0
-for count,(w,h,uv,idx,o,u,v,n) in enumerate(sorted(charts,key=lambda q:-q[1])):
-    if x+w+5>=side:
-        x=8;y+=row+5;row=0
+for count,(w,h,uv,idx,o,u,v,n,porch) in enumerate(sorted(charts,key=lambda q:-q[1])):
+    if x+w+3>=side:
+        x=8;y+=row+4;row=0
     if y+h+3>=side:raise ValueError("atlas overflow")
     row=max(row,h)
     tangent=u.normalized();bitangent=n.cross(tangent)
+    dirs=detailed if porch else coarse
+    samples=len(dirs)
     rays=[tangent*i+bitangent*j+n*k for i,j,k in dirs]
     a=min(.07,.009/u.length);b=min(.07,.009/v.length)
     du=u*((1-2*a)/(w-1));dv=v*((1-2*b)/(h-1))
     start=o+n*.006+u*a+v*b
-    patch=np.empty((h,w),np.float32)
+    patch=np.ones((h,w,3),np.float32)
     for j in range(h):
         p=start+j*dv
         for i in range(w):
-            loss=0
+            loss=sky=apron=0
             for direction in rays:
-                distance=tree.ray_cast(p,direction,1.6)[3]
-                if distance is not None:loss+=(1-distance/1.6)**2/(1+distance*1.6)
-            patch[j,i]=max(.12,1-1.13*loss/samples)
+                hit,normal,_,distance=tree.ray_cast(p,direction,12. if porch else 1.6)
+                if distance is not None and distance<1.6:
+                    loss+=(1-distance/1.6)**2/(1+distance*1.6)
+                if not porch:continue
+                if hit is None:
+                    if direction.y>0:sky+=1
+                elif abs(hit.y)<.08 and normal.y>.86 and hit.z>6. and abs(hit.x)<5.12:
+                    # The light flagstones outside the shade line carry most
+                    # of the reflected sun. Keep the undercroft contribution.
+                    apron+=.29+.71*min(1,max(0,(hit.z-8.55)/1.75))
+            patch[j,i]=(max(.12,1-1.13*loss/samples),1-sky/samples,1-apron/samples)
             p=p+du
-    atlas[y-2:y+h+2,x-2:x+w+2]=np.pad(patch,2,mode='edge')
+    atlas[y-2:y+h+2,x-2:x+w+2]=np.pad(patch,((2,2),(2,2),(0,0)),mode='edge')
     uv[idx]=np.round((np.array([[x,y],[x+w-1,y],[x,y+h-1],[x+w-1,y+h-1]])+.5)*65535/side)
-    x+=w+5
+    x+=w+4
 # Store non-colour data as bytes to avoid a display transform.
 import tempfile,json
 with tempfile.TemporaryDirectory() as td:
     ppm=Path(td)/'ao.ppm'
-    pix=np.rint(atlas*255).astype('uint8')
-    ppm.write_bytes(f'P6\n{side} {side}\n255\n'.encode()+pix.repeat(3).tobytes())
-    subprocess.run(['cwebp','-quiet','-q','92','-m','6',str(ppm),'-o',str(Path(output)/'pavilion-ao.webp')],check=True)
+    # Preserve channel separation and tiny charts without chroma subsampling.
+    pix=np.rint(np.rint(atlas*63)*(255/63)).astype('uint8')
+    ppm.write_bytes(f'P6\n{side} {side}\n255\n'.encode()+pix.tobytes())
+    subprocess.run(['cwebp','-quiet','-lossless','-m','6',str(ppm),'-o',str(Path(output)/'pavilion-ao.webp')],check=True)
 dictuv={key:base64.b64encode(uv.tobytes()).decode() for key,uv in surfaces.items() if uv.any()}
 (Path(output)/'pavilion-uv.json').write_text(json.dumps(dictuv,separators=(',',':')))
 print('Baked',len(dictuv),'receivers, atlas fill',y+row,flush=True)

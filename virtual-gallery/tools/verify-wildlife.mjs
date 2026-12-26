@@ -55,7 +55,7 @@ try{
     };
   },base);
   const visit=async(view="")=>{
-    await page.goto(base+"?entry=grounds&v=studio145"+view,{waitUntil:"domcontentloaded"});
+    await page.goto(base+"?entry=grounds&v=surface146"+view,{waitUntil:"domcontentloaded"});
     await page.waitForFunction(()=>window.gardenActors?.length===3&&!document.querySelector(".garden-opening"));
   };
   const read=()=>page.evaluate(()=>window.gardenActors);
