@@ -1,4 +1,55 @@
 import {createSkyUniforms,skyGLSL} from "./sky-atmosphere.js?v=garden84";
+
+// Integrate the light crossing the solar disc once for the whole site. The
+// top half of the sky atlas holds the two cloud layers in R and G. One texel
+// at this resolution spans about 0.7 degrees, close to the disc's diameter.
+// Keep a small CPU copy so mirrors, foliage and glass need no extra GPU pass.
+function cloudTransmission(T,u){
+  const width=512,height=128,{smoothstep,lerp}=T.MathUtils;
+  let pixels;
+  function layer(channel,rate,dx,dz,drift){
+    const ray=u.msSunDir.value,shift=.22+.78*ray.y;
+    const cycle=(u.msTravel.value*rate+.5)%1;
+    function read(phase){
+      const x=ray.x-dx*phase*shift,z=ray.z-dz*phase*shift;
+      const a=(Math.atan2(z,x)/(2*Math.PI)+.5+drift)*width-.5;
+      const b=T.MathUtils.clamp(Math.atan2(Math.hypot(x,z),ray.y)*.31767*height*2-.5,0,height-1);
+      const i=Math.floor(a),j=Math.floor(b),left=i&(width-1),right=(i+1)&(width-1);
+      function row(y){
+        const start=y*width*4+channel;
+        return lerp(pixels[start+4*left],pixels[start+4*right],a-i);
+      }
+      return lerp(row(j),row(Math.min(j+1,height-1)),b-j)/255;
+    }
+    // Same overlapping drift cycles as museumSky, including the wrap.
+    return lerp(read((cycle+.5)%1-.5),read(cycle-.5),smoothstep(Math.min(cycle,1-cycle),.075,.425));
+  }
+  return ()=>{
+    const {x:cloud,y:mist,z:night}=u.msAir.value;
+    if(!u.msLoaded.value||night>=.9||cloud>=.9||pixels===null)return 1;
+    if(!pixels){
+      const image=u.msAtlas.value.image,canvas=document.createElement("canvas");
+      canvas.width=width;canvas.height=height;
+      try{
+        const ctx=canvas.getContext("2d");
+        ctx.imageSmoothingQuality="high";
+        ctx.drawImage(image,0,0,image.width,image.height/2,0,0,width,height);
+        pixels=ctx.getImageData(0,0,width,height).data;
+      }catch{pixels=null;return 1;}
+    }
+    const {x,y}=u.msFlow.value,drift=u.msDrift.value;
+    const fair=layer(0,.0125,x*.57,y*.57,drift+.08);
+    const thin=layer(1,.0058,(.963*x-.269*y)*.49,(.269*x+.963*y)*.49,.21-drift);
+    const low=(1-smoothstep(u.msSunDir.value.y,.17,.72))*(1-night);
+    const cover=smoothstep(fair,.025,.80)*(.47+.51*cloud);
+    const veil=thin*(.42+.27*low+.12*cloud);
+    // The weather sample already attenuates a solid cloud deck and fog.
+    // Only the passing banks modulate the remaining direct component.
+    const contrast=(.38+.51*smoothstep(cloud,.02,.48))*(1-smoothstep(cloud,.5,.9))*(1-mist)*(1-night);
+    return 1-contrast*(1-(1-.75*cover-.40*veil)**2);
+  };
+}
+
 // Reuse uniform cells across the garden, its reflected image and the glazed roof.
 export function gardenLighting(T,invalidate) {
   const atmosphere=createSkyUniforms(T,invalidate);
@@ -12,17 +63,30 @@ export function gardenLighting(T,invalidate) {
 
     gardenLeaf:{value:new T.Color()}, gardenWeather:{value:new T.Vector4()},
     gardenSky:{value:new T.Color()}, gardenSun:{value:new T.Color()}, gardenWindow:{value:new T.Color()},
-    gardenRay:{value:new T.Vector3()}, gardenSunPower:{value:1}, gardenAmbient:{value:1}, gardenNight:{value:0}
+    gardenRay:atmosphere.uniforms.msSunDir, gardenSunPower:{value:1}, gardenBeam:{value:1},
+    gardenAmbient:{value:1}, gardenNight:{value:0}
   };
-  return {uniforms,frame:atmosphere.frame,get ready(){return atmosphere.ready && maskState.value!==0;},dispose(){atmosphere.dispose();mask.dispose();}, update(sample) {
+  const transmission=cloudTransmission(T,uniforms);
+  let power=1;
+  function updateBeam(){
+    uniforms.gardenBeam.value=transmission();
+    uniforms.gardenSunPower.value=power*uniforms.gardenBeam.value;
+  }
+  function frame(now,still){
+    atmosphere.frame(now,still);
+    updateBeam();
+  }
+  return {uniforms,frame,get solarPower(){return power;},
+    get ready(){return atmosphere.ready && maskState.value!==0;},
+    dispose(){atmosphere.dispose();mask.dispose();}, update(sample) {
     atmosphere.update(sample);
     uniforms.gardenLeaf.value.setHex(sample.foliage??0x82915f);
     uniforms.gardenWeather.value.set(sample.cloud||0,sample.rain||0,sample.snow||0,sample.mist||0);
     uniforms.gardenSky.value.setHex(sample.sky);
     uniforms.gardenSun.value.setHex(sample.sun);
     uniforms.gardenWindow.value.setHex(sample.window);
-    uniforms.gardenRay.value.fromArray(sample.direction);
-    uniforms.gardenSunPower.value=sample.sunPower;
+    power=sample.sunPower;
+    updateBeam();
     uniforms.gardenAmbient.value=sample.ambientPower;
     uniforms.gardenNight.value=sample.night;
   }};

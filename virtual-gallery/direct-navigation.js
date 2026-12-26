@@ -81,9 +81,12 @@ export function directNavigation(getView,walkSpeed,delaySeconds,sensitivity) {
   function updateIdle(){
     const delay=delaySeconds()*1000;
     if(!delay || docked || quick.hidden || pointers.size || keys.size || press)return;
+    if(document.activeElement?.matches(":focus-visible") &&
+       document.activeElement.closest("#directNavigation,.walk-pad,#tourBar,.reading-hud"))return;
     const remaining=delay-(performance.now()-lastActivity);
     if(remaining<=0){
       document.body.dataset.navIdle="asleep";
+      quick.parentElement?.dispatchEvent(new Event("navigationidle"));
       return;
     }
     const hold=Math.min(2000,delay*.25);
@@ -243,6 +246,7 @@ export function directNavigation(getView,walkSpeed,delaySeconds,sensitivity) {
   function clearInput(){
     pointers.clear();keys.clear();cancelPress();hint();
   }
+  document.addEventListener("focusin",hint);
   window.addEventListener("blur",clearInput);
   window.addEventListener("pagehide",clearInput);
   window.addEventListener("focus",hint);

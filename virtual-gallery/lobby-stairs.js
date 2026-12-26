@@ -1,5 +1,5 @@
 import {lights,lampGLSL} from "./roof-lantern.js?v=lantern143";
-import {gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
+import {gardenUniformGLSL} from "./garden-lighting.js?v=touch157";
 // Lobby and gallery use one continuous plan. Negative Z leads upstairs.
 export const stairs=Object.freeze({
   centre:2.84,left:1.64,right:4.04,foyerLeft:-.60,foyerRight:5.70,lowerWall:-25.74,

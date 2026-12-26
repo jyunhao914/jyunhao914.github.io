@@ -1,29 +1,36 @@
-import {directNavigation,heldSpeed,walkMetres} from "./direct-navigation.js?v=walk156";
+import {directNavigation,heldSpeed,walkMetres} from "./direct-navigation.js?v=touch157";
 export {walkMetres};
 const storageKey="virtual-gallery.visitor-controls";
 const defaults={pace:2.5,turnSpeed:1,controlsDelay:3,dialSize:"small",layout:"dial",landmarks:true,welcomed:false,naturalWalk:true};
 export const preferences={...defaults};
-try {
-  const saved=JSON.parse(localStorage.getItem(storageKey) || "{}");
+function readPreferences(saved){
+  const state={...defaults};
   // Before size selection, dismissing the welcome hint also saved the old
   // pace and 15-second timeout. Adopt the new defaults once for those profiles.
   const legacy=saved?.dialSize===undefined;
-  if(["small","medium","large"].includes(saved?.dialSize))preferences.dialSize=saved.dialSize;
+  if(["small","medium","large"].includes(saved?.dialSize))state.dialSize=saved.dialSize;
   // Prefer a deliberately adjusted stick. If it was left at its old default,
   // carry forward a custom keyboard speed from the two-slider UI.
   const stick=!legacy && Number.isFinite(saved?.joystick) ? saved.joystick : defaults.pace;
   const keys=Number.isFinite(saved?.keyboard) ? saved.keyboard : 1;
   const prior=stick!==defaults.pace || keys===1 ? stick : keys;
-  preferences.pace=validPace(Number.isFinite(saved?.pace) ? saved.pace : prior);
-  if(Number.isFinite(saved?.turnSpeed))preferences.turnSpeed=validTurn(saved.turnSpeed);
-  if(["split","compact"].includes(saved?.layout))preferences.layout=saved.layout;
+  state.pace=validPace(Number.isFinite(saved?.pace) ? saved.pace : prior);
+  if(Number.isFinite(saved?.turnSpeed))state.turnSpeed=validTurn(saved.turnSpeed);
+  if(["split","compact"].includes(saved?.layout))state.layout=saved.layout;
   if(Number.isInteger(saved?.controlsDelay) && saved.controlsDelay>=0 && saved.controlsDelay<=3600 &&
      !(legacy && saved.controlsDelay===15))
-    preferences.controlsDelay=saved.controlsDelay;
+    state.controlsDelay=saved.controlsDelay;
   for(const name of ["welcomed","landmarks","naturalWalk"]) {
-    if(typeof saved?.[name]==="boolean")preferences[name]=saved[name];
+    if(typeof saved?.[name]==="boolean")state[name]=saved[name];
   }
-} catch {}
+  return state;
+}
+function load(saved){
+  Object.assign(preferences,readPreferences(saved));
+  if(saved?.beforeEasy && typeof saved.beforeEasy==="object")preferences.beforeEasy=readPreferences(saved.beforeEasy);
+  else delete preferences.beforeEasy;
+}
+try {load(JSON.parse(localStorage.getItem(storageKey)));} catch {}
 
 function validTurn(value){
   return Math.max(.5,Math.min(1.8,Math.round(value*10)/10));
@@ -123,7 +130,7 @@ export function visitorGuide(getView,startTour) {
       lastZone=zone;
     }
     const eye=controller?.eyeLevel;
-    height.disabled=pitch.disabled=byId("quickLevel").disabled=!eye;
+    height.disabled=pitch.disabled=byId("eyeReset").disabled=byId("quickLevel").disabled=!eye;
     byId("quickRoomActions").hidden=zone!=="room";
     byId("quickPoints").disabled=!controller?.showWaypoints;
     byId("quickNext").disabled=!controller?.next;
@@ -176,13 +183,37 @@ export function visitorGuide(getView,startTour) {
   window.addEventListener("storage",e=>{
     if(e.key!==storageKey)return;
     try{
-      const saved=JSON.parse(e.newValue);
-      if(typeof saved?.naturalWalk==="boolean"){preferences.naturalWalk=saved.naturalWalk;displayMotion();}
-      if(Number.isFinite(saved?.turnSpeed))displayTurn(saved.turnSpeed);
-      const value=saved?.pace;
-      if(Number.isFinite(value))displayPace(value);
+      load(JSON.parse(e.newValue));
+      layout.value=preferences.layout;
+      pins.checked=preferences.landmarks;
+      applyLayout();displaySize();displayDelay();displayMotion();
+      displayTurn(preferences.turnSpeed);displayPace(preferences.pace);paintEasy();direct.hint();
+      byId("visit").dispatchEvent(new Event("showhud"));
     }catch{}
   });
+  // The accessible preset can be undone after closing and reopening
+  // the panel, without resetting other preferences (audio, hand, etc.).
+  const easy=byId("easyWalk");
+  const gentle={pace:1,turnSpeed:.7,controlsDelay:0,dialSize:"large",layout:"dial",naturalWalk:false};
+  function paintEasy(){
+    const active=!!preferences.beforeEasy;
+    easy.setAttribute("aria-pressed",String(active));
+    easy.textContent=active?"還原設定":"輕鬆慢行";
+    byId("easyTip").textContent=active?"保留了先前設定，可隨時還原。":"大控制盤常駐，慢速轉向，穩定視角。";
+  }
+  paintEasy();
+  easy.onclick=()=>{
+    const target=preferences.beforeEasy||gentle;
+    if(preferences.beforeEasy)delete preferences.beforeEasy;
+    else preferences.beforeEasy=Object.fromEntries(Object.keys(gentle).map(k=>[k,preferences[k]]));
+    displayPace(target.pace);displayTurn(target.turnSpeed);
+    preferences.controlsDelay=target.controlsDelay;
+    preferences.dialSize=target.dialSize;
+    preferences.layout=layout.value=target.layout;
+    preferences.naturalWalk=target.naturalWalk;
+    displayMotion();applyLayout();displaySize();displayDelay();
+    paintEasy();save();direct.hint();
+  };
   const pins=byId("showLandmarks");
   pins.checked=preferences.landmarks;
   pins.onchange=()=>{preferences.landmarks=pins.checked;save();};
@@ -191,9 +222,10 @@ export function visitorGuide(getView,startTour) {
   function closeQuick(focus=false){
     if(panel.hidden)return;
     clearInterval(refreshTimer);
-    settings.insertBefore(fields,settings.querySelector(".guide-check"));
+    settings.append(fields);
     direct.dock(false);
     panel.hidden=true;
+    byId("visit").dispatchEvent(new Event("showhud"));
     if(focus)byId(getView().zone==="room"?"stage":"lobbyStage").querySelector("canvas")?.focus({preventScroll:true});
   }
   function mountQuick(){
@@ -207,21 +239,48 @@ export function visitorGuide(getView,startTour) {
   const routeWatch=new MutationObserver(mountQuick);
   for(const id of ["visit","hallEntrance"])routeWatch.observe(byId(id),{attributes:true,attributeFilter:["hidden","inert"]});
   mountQuick();
-  for(const button of document.querySelectorAll("[data-view-settings]"))button.onclick=event=>{
+  function setSteps(show){
+    byId("quickNavSlot").hidden=byId("stepActions").hidden=!show;
+    byId("stepToggle").setAttribute("aria-expanded",String(show));
+  }
+  byId("stepToggle").onclick=()=>setSteps(byId("quickNavSlot").hidden);
+  const pages=[...panel.querySelectorAll("[data-setting]")];
+  function selectPage(selected){
+    panel.dataset.page=selected;
+    for(const el of pages)el.setAttribute("aria-pressed",String(el.dataset.setting===selected));
+    byId("viewActions").hidden=selected!=="view";
+    byId("quickModes").hidden=byId("easyTip").hidden=selected!=="speed";
+    panel.querySelector("details").open=false;
+    setSteps(false);
+    byId("quickScroll").scrollTop=0;
+    sync();
+  }
+  for(const el of pages)el.onclick=()=>selectPage(el.dataset.setting);
+  function showQuick(keyboard){
     if(byId("lobbyDirectoryPanel").open)byId("lobbyDirectoryPanel").close();
     if(!byId("visitMenu").hidden)byId("menuButton").click();
     if(!panel.hidden){closeQuick(true);return;}
     getView().controller?.pauseTour?.(true);
     byId("quickFields").append(fields);
     direct.dock(true);
-    panel.hidden=false;displayDelay();panel.scrollTop=0;
-    sync();clearInterval(refreshTimer);refreshTimer=setInterval(sync,220);
-    if(event.detail===0)byId("quickClose").focus({preventScroll:true});
-  };
+    panel.hidden=false;displayDelay();selectPage("speed");
+    clearInterval(refreshTimer);refreshTimer=setInterval(sync,220);
+    if(keyboard)pages[0].focus({preventScroll:true});
+  }
+  for(const button of document.querySelectorAll("[data-view-settings]"))button.onclick=event=>showQuick(event.detail===0);
+  document.addEventListener("walksettings",e=>{
+    if(quick.hidden || !quick.parentElement.contains(e.target) || !panel.hidden || document.querySelector("dialog[open]"))return;
+    showQuick(e.detail?.keyboard===true);
+  });
   byId("quickClose").onclick=()=>closeQuick(true);
   for(const id of ["stage","lobbyStage"]){
     byId(id).addEventListener("pointerdown",()=>closeQuick(),true);
   }
+  byId("eyeReset").onclick=()=>{
+    const view=getView().controller;
+    if(view?.eyeLevel)view.setEyeLevel(Math.min(view.eyeLevel.max,1.6));
+    sync();
+  };
   byId("quickLevel").onclick=()=>{getView().controller?.setViewAngles(0);sync();};
   byId("quickPoints").onclick=()=>{
     const view=getView().controller;

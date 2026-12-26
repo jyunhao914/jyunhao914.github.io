@@ -1,11 +1,11 @@
 import {isGardenView} from "./garden-stops.js?v=water155";
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
 import {experience} from "./experience.js?v=stride152";
-import {lobbyId} from "./lobby-walls.js?v=sight151";
+import {lobbyId} from "./lobby-walls.js?v=touch157";
 import {relatedSections,wing} from "./sections.js?v=studio85";
 import {lobbyMusic} from "./lobby-music.js?v=threshold130";
-import {lobbyPage} from "./lobby-page.js?v=walk156";
-import {visitorGuide} from "./visitor-controls.js?v=walk156";
+import {lobbyPage} from "./lobby-page.js?v=touch157";
+import {visitorGuide,preferences} from "./visitor-controls.js?v=touch157";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=walk120";
 
 const $ = (id) => document.getElementById(id),
@@ -376,29 +376,28 @@ if(!tourLaunch.isConnected){
 }
 const touchUI=matchMedia("(any-pointer:coarse), (max-width:700px)");
 const activePointers = new Set();
-let idleTimer, stickPointer, revealOnWallTap=false, keyboardFocus=false;
+let stickPointer, revealOnWallTap=false, keyboardFocus=false;
 function fullView() {
   return !visit.hidden && (document.fullscreenElement === visit || document.fullscreenElement === document.documentElement || visit.classList.contains("expanded"));
 }
 function revealControls() {
-  clearTimeout(idleTimer);
   visit.classList.remove("controls-idle");
-  if(screening || touchUI.matches || activePointers.size || !$("visitMenu").hidden)return;
-  idleTimer=setTimeout(()=>{
-    if(keyboardFocus && visit.contains(document.activeElement) &&
-       document.activeElement.matches("button,input,select,summary,a"))return;
-    quietNavigation();
-  },2500);
 }
+visit.addEventListener("navigationidle",()=>{
+  if(screening || touchUI.matches || activePointers.size || !$("visitMenu").hidden)return;
+  if(keyboardFocus && visit.contains(document.activeElement) &&
+     document.activeElement.matches("button,input,select,summary,a"))return;
+  quietNavigation();
+});
+$("stage").addEventListener("viewerready",revealControls);
 function quietNavigation() {
   if($("visitMenu").contains($("lobbyMusicPanel")))music.close();
-  clearTimeout(idleTimer);
   if(document.activeElement?.closest("#visitMenu,.museum-head,#inspectControls"))
     $("stage").querySelector("canvas")?.focus({preventScroll:true});
   $("visitMenu").hidden=true;
   $("visitOffice").open=false;
   $("menuButton").setAttribute("aria-expanded","false");
-  visit.classList.toggle("controls-idle",!screening && !touchUI.matches);
+  visit.classList.toggle("controls-idle",preferences.controlsDelay>0 && !screening && !touchUI.matches);
 }
 visit.addEventListener("pointerdown",e=>{
   keyboardFocus=false;
@@ -649,7 +648,7 @@ let collectionReady=false;
 const doors=[];
 let incomingDoor;
 function loadRoomRenderer(show) {
-  return show?.id==="cinema"?import("./cinema.js?v=flora117"):import("./gallery.js?v=walk156");
+  return show?.id==="cinema"?import("./cinema.js?v=flora117"):import("./gallery.js?v=touch157");
 }
 // Reuse a small public wall response only for its own directory revision.
 // A directory refresh creates new row objects, so stale arrivals cannot replace new shows.

@@ -16,8 +16,8 @@ import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-came
 import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
 import {artworkDetails} from "./art-detail.js?v=transfer136";
 import {mountFields} from "./mount-fields.js?v=touch100";
-import {mobileControls} from "./mobile-controls.js?v=walk156";
-import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=walk156";
+import {mobileControls} from "./mobile-controls.js?v=touch157";
+import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=touch157";
 import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
@@ -907,8 +907,10 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     const index = obj ? works.indexOf(obj.userData.a) : -1;
     let gesture = "look";
     const onArt=obj?.userData.picture || obj?.userData.mountSurface;
-    if (!onMove && onArt) {
-      if (reading && index === guide) gesture = "pan";
+    // Until a work is selected, the entire room is a surface for looking
+    // around. Reserve swiping and close reading for the selected work.
+    if (!onMove && onArt && index === guide) {
+      if (reading) gesture = "pan";
       else if (!followsWall(works[index])) gesture = "switch";
     }
     drag = {
@@ -953,7 +955,9 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     if (!drag || e.pointerId !== drag.pointer) return;
     let dx = e.clientX - drag.x,
       dy = e.clientY - drag.y;
-    drag.dist += Math.abs(dx) + Math.abs(dy);
+    // A resting finger can move back and forth without leaving the tap radius.
+    if(onMove)drag.dist+=Math.abs(dx)+Math.abs(dy);
+    else drag.dist=Math.max(drag.dist,Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY));
     drag.x = e.clientX;
     drag.y = e.clientY;
     if(!onMove && (mobile?.held || dialTick) && !reading){

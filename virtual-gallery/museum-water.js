@@ -1,6 +1,6 @@
 import {parkFar} from "./highlands.js?v=air148";
 import {waterExposure,waterResponse,waterView,waterOptics,waterCurrent} from "./water-response.js?v=stride152";
-import {gardenShader} from "./garden-lighting.js?v=garden84";
+import {gardenShader} from "./garden-lighting.js?v=touch157";
 import {sprays,jetFlow} from "./water-features.js?v=water155";
 // Pool and façade geometry share metres. Trace the first opaque architectural
 // surface in the reflected direction, then composite any glass in front of it.

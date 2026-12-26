@@ -32,7 +32,7 @@ try{
   await page.goto(base+"?entry=grounds&v=fold150",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.survey && window.passes && !document.querySelector(".garden-opening"));
   const qa=await page.evaluate(async ({base,mobile})=>{
-    const {canopyReflection,pavilionProfile}=await import(new URL("museum-glazing.js?v=fold150",base));
+    const {canopyReflection,pavilionProfile}=await import(new URL("museum-glazing.js?v=touch157",base));
     const {gardenDoors}=await import(new URL("entrance-doors.js?v=fold150",base));
     const {r,s,T}=window.survey;
     const facade=s.getObjectByName("museum-facade"),doors=s.getObjectByName("portico-sliding-doors");

@@ -5,7 +5,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1,viewport-fit=cover"
   /><title>美術館園區｜虛擬策展工作室</title
-  ><link rel="stylesheet" href="style.css?v=walk156" />
+  ><link rel="stylesheet" href="style.css?v=touch157" />
   <link rel="stylesheet" href="museum.css?v=glow129">
   <link rel="stylesheet" href="typography.css?v=hall34">
   <link rel="stylesheet" href="lobby-music.css?v=stereo114">
@@ -214,8 +214,9 @@
     <dl class="guide-steps">
       <dt id="guideStep">從戶外入館</dt><dd id="guideDirection">點入口前的「進入大廳」，沿步道走進室內。</dd>
       <dt>移動</dt>
+      <dd>拖動搖桿移動，輕點中心調整速度與視角。</dd>
       <dd class="guide-key">↑ ↓ 前進後退，← → 轉身，A D 左右平移。</dd>
-      <dd class="guide-touch">一手推搖桿，另一手拖曳轉身。</dd>
+      <dd class="guide-touch">走動時，另一手可拖曳畫面轉身。</dd>
       <dt>看細節</dt>
       <dd class="guide-key">滾輪縮放，點兩側箭頭換件。</dd>
       <dd class="guide-touch">雙指縮放，左右滑動換件。</dd>
@@ -224,29 +225,31 @@
     <details id="guideSettings" hidden>
       <summary>視角、速度與控制鍵</summary>
       <div id="viewAdjustFields">
-        <div><label for="walkSpeed">行走速度 <output id="walkValue" for="walkSpeed"></output></label>
+        <div id="speedFields"><label for="walkSpeed">行走速度 <output id="walkValue" for="walkSpeed"></output></label>
           <input type="range" id="walkSpeed" aria-describedby="walkHint" min=".5" max="12" step=".5" value="2.5">
           <div class="pace-options" role="group" aria-label="快速設定行走速度">
             <button type="button" data-pace="1">慢行</button><button type="button" data-pace="2.5">一般</button>
             <button type="button" data-pace="5">快走</button><button type="button" data-pace="12">最快</button>
           </div>
-          <small id="walkHint">搖桿、鍵盤與長按共用，輕推可慢走。</small>
+          <small id="walkHint">搖桿、鍵盤和長按共用，輕推可慢走。</small>
           <label for="turnSpeed">轉向靈敏度 <output id="turnValue" for="turnSpeed"></output></label>
           <input type="range" id="turnSpeed" min="50" max="180" value="100" step="10">
+          <div class="idle-setting">
+            <label for="walkMotion">步行視角</label>
+            <select id="walkMotion"><option value="natural">隨腳步微動</option><option value="steady">穩定</option></select>
+          </div>
         </div>
-        <div class="idle-setting">
+        <div class="idle-setting" id="dialFields">
           <span id="dialSizeLabel">控制盤大小</span>
           <div class="size-options" role="group" aria-labelledby="dialSizeLabel">
             <button type="button" data-dial-size="small">小</button>
             <button type="button" data-dial-size="medium">中</button>
             <button type="button" data-dial-size="large">大</button>
           </div>
-          <label for="walkMotion">步行視角</label>
-          <select id="walkMotion"><option value="natural">隨腳步微動</option><option value="steady">穩定</option></select>
           <label for="controlLayout">控制配置</label>
           <select id="controlLayout"><option value="dial">圖示與文字</option><option value="compact">只顯示圖示</option><option value="split">雙手分區（含視角鍵）</option></select>
           <label for="controlsDelay">閒置隱藏</label>
-          <select id="controlsDelay" aria-label="下方控制鍵隱藏時間">
+          <select id="controlsDelay" aria-label="控制鍵隱藏時間">
             <option value="3" selected>3 秒後隱藏</option>
             <option value="5">5 秒後隱藏</option><option value="10">10 秒後隱藏</option>
             <option value="15">15 秒後隱藏</option><option value="30">30 秒後隱藏</option>
@@ -255,33 +258,55 @@
           </select>
           <label id="customDelayRow" hidden>閒置秒數 <input id="customDelay" type="number" min="1" max="3600" inputmode="numeric" step="1" value="3"></label>
         </div>
-        <div><label for="eyeHeight">觀看高度 <output id="eyeValue" for="eyeHeight"></output></label>
-          <input type="range" id="eyeHeight" min="18" max="300" step="1" value="160" disabled></div>
-        <div><label for="eyePitch">抬頭與低頭 <output id="pitchValue" for="eyePitch"></output></label>
-          <input type="range" id="eyePitch" min="-65" max="65" step="1" value="0" disabled></div>
+        <div id="angleFields">
+          <label for="eyeHeight">觀看高度 <output id="eyeValue" for="eyeHeight"></output></label>
+          <input type="range" id="eyeHeight" min="18" max="300" step="1" value="160" disabled>
+          <label for="eyePitch">抬頭與低頭 <output id="pitchValue" for="eyePitch"></output></label>
+          <input type="range" id="eyePitch" min="-65" max="65" step="1" value="0" disabled>
+        </div>
+        <label class="guide-check"><input type="checkbox" id="showLandmarks" checked> 輕點空牆時提示觀賞點</label>
       </div>
-      <label class="guide-check"><input type="checkbox" id="showLandmarks" checked> 輕點空牆時短暫提示觀賞點</label>
     </details>
   <button type="button" id="showPanels" hidden aria-keyshortcuts="Escape">顯示控制</button>
   <div id="quickControls" hidden>
-    <section id="quickPanel" role="region" aria-labelledby="quickHeading" hidden>
-      <div class="quick-head"><h2 id="quickHeading">視角與速度</h2><button type="button" id="quickClose">收起</button></div>
-      <div id="quickFields"></div>
-      <div id="quickNavSlot"></div>
-      <div class="quick-actions">
-        <button type="button" id="quickLevel">恢復平視</button>
-        <button type="button" id="hidePanels">純欣賞</button>
+    <section id="quickPanel" role="region" data-page="speed" aria-labelledby="quickHeading" hidden>
+      <div class="quick-head">
+        <h2 id="quickHeading">參觀設定</h2>
+        <div class="quick-tabs" role="group" aria-label="調整項目">
+          <button type="button" data-setting="speed" aria-pressed="true" aria-controls="speedFields">速度</button>
+          <button type="button" data-setting="view" aria-pressed="false" aria-controls="angleFields quickNavSlot">視角</button>
+          <button type="button" data-setting="dial" aria-pressed="false" aria-controls="dialFields">控制盤</button>
+        </div>
+        <button type="button" id="quickClose" aria-label="收起參觀設定"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
       </div>
-      <div class="quick-actions" id="quickRoomActions" hidden>
-        <button type="button" id="quickPoints">顯示觀賞點</button><button type="button" id="quickNext">下一觀賞點</button>
+      <div id="quickScroll">
+        <div id="quickFields"></div>
+        <div id="viewActions" hidden>
+          <div class="quick-actions">
+            <button type="button" id="quickLevel">恢復平視</button>
+            <button type="button" id="eyeReset">回到一般高度</button>
+          </div>
+          <button id="stepToggle" type="button" aria-controls="quickNavSlot stepActions" aria-expanded="false">移動與觀賞點</button>
+          <div id="quickNavSlot" hidden></div>
+          <div id="stepActions" hidden>
+            <div class="quick-actions" id="quickRoomActions" hidden>
+            <button type="button" id="quickPoints">顯示觀賞點</button><button type="button" id="quickNext">下一觀賞點</button>
+            </div>
+          </div>
+        </div>
+        <div id="quickModes" class="quick-actions">
+          <button type="button" id="easyWalk" aria-pressed="false" aria-describedby="easyTip">輕鬆慢行</button>
+          <button type="button" id="hidePanels">純欣賞</button>
+        </div>
+        <small id="easyTip">輕鬆慢行會放大控制盤、保持顯示並穩定視角。</small>
+        <details><summary>畫質、音效與慣用手</summary><div class="experience">
+          <label>畫質 <select id="quality"><option>自動</option><option>極致</option><option>高畫質</option><option>流暢</option></select></label>
+          <label><input type="checkbox" id="ambience" checked>環境音</label>
+          <label class="ambient-volume">音量 <input id="ambientVolume" aria-label="環境音量" type="range" min="0" max="100" value="50"></label>
+          <label><input type="checkbox" id="hand">右手搖桿</label>
+          <label><input type="checkbox" id="rememberVisit">記住參觀位置</label>
+        </div></details>
       </div>
-      <details><summary>畫質、音效與慣用手</summary><div class="experience">
-        <label>畫質 <select id="quality"><option>自動</option><option>極致</option><option>高畫質</option><option>流暢</option></select></label>
-        <label><input type="checkbox" id="ambience" checked>環境音</label>
-        <label class="ambient-volume">音量 <input id="ambientVolume" aria-label="環境音量" type="range" min="0" max="100" value="50"></label>
-        <label><input type="checkbox" id="hand">右手搖桿</label>
-        <label><input type="checkbox" id="rememberVisit">記住參觀位置</label>
-      </div></details>
     </section>
     <div id="directNavigation" role="group" aria-label="移動與相鄰作品" hidden>
       <button type="button" id="workLeft" aria-label="前往左側作品" hidden><span aria-hidden="true">‹</span><b>左側作品</b></button>
@@ -352,13 +377,13 @@
         visit.hidden=false;
         document.getElementById("roomWait").hidden=false;
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href=cinema?"./cinema.js?v=flora117":"./gallery.js?v=walk156";
+        preload.rel="modulepreload";preload.href=cinema?"./cinema.js?v=flora117":"./gallery.js?v=touch157";
         document.head.append(preload);
         stage.focus({preventScroll:true});
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=walk156";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=touch157";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -402,5 +427,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=glow129"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=walk156"></script>
+  <script type="module" src="app.js?v=touch157"></script>
 </html>

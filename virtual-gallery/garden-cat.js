@@ -1,4 +1,4 @@
-import {catGait} from "./cat-gait.js?v=landing154";
+import {catGait} from "./cat-gait.js?v=touch157";
 // Measurements in mm inside the rig. +Z follows the spine from rump to nose.
 export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
   const { sin, cos, abs, PI, max, min } = Math;

@@ -1306,3 +1306,70 @@ dialog.sport-house:has(.sport-directory[hidden]) {max-width:none;max-height:none
     left:auto;right:max(env(safe-area-inset-right),10px);max-width:36vw;transform:none;border-radius:14px;
   }
 }
+
+/* Keep the scene in sight while adjusting one group at a time. */
+#quickPanel {
+  --panel:#112628;--rule:#e2efea29;--accent:#f7dc9e;
+  background:linear-gradient(145deg,#1e3839f7,#0e2023fa);color:#fffcf2;
+  border:1px solid #d3e2d65c;border-radius:20px;box-shadow:0 14px 42px #0919194a;
+  padding:0;overflow:hidden;display:flex;flex-direction:column-reverse;
+  width:min(352px,calc(100% - 20px - env(safe-area-inset-right) - env(safe-area-inset-left)));
+  max-height:calc(100% - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  right:max(10px,env(safe-area-inset-right));color-scheme:dark;
+}
+#quickPanel #quickScroll {
+  padding:16px 16px 2px;overflow:auto;min-height:0;
+  overscroll-behavior:contain;scrollbar-width:thin;
+}
+#quickPanel .quick-head {
+  flex:none;position:static;margin:0;padding:4px 6px;gap:2px;
+  background:#142b2d;border-top:1px solid var(--rule);
+}
+#quickHeading {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+#quickPanel #quickClose {display:grid;place-items:center;width:44px;border-radius:50%;color:#fffcf2}
+#quickPanel #quickClose svg {width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+#quickPanel button:focus-visible,#quickPanel :is(summary,select,input):focus-visible {outline:3px solid #ffdf94;outline-offset:1px}
+#quickPanel .quick-tabs {display:flex;gap:2px;flex:1}
+#quickPanel .quick-tabs button {flex:1;position:relative;color:#c7d9d6;font-weight:600;white-space:nowrap;padding:0 3px}
+#quickPanel .quick-tabs button[aria-pressed=true] {color:var(--accent);background:#ffdc9421;border-radius:12px}
+#quickPanel #stepToggle {width:100%;text-align:left;padding:8px 0;color:#d2e4dd;border-top:1px solid var(--rule)}
+#stepToggle::before {display:inline-block;content:"";width:0;height:0;border:6px solid transparent;border-left:9px solid currentColor}
+#stepToggle[aria-expanded=true]::before {transform:rotate(90deg);transform-origin:4px 50%}
+#quickPanel:not([data-page="speed"]) #speedFields,
+#quickPanel:not([data-page="view"]) #angleFields,
+#quickPanel:not([data-page="dial"]) :is(#dialFields,.guide-check) {display:none}
+#quickPanel output {color:var(--accent);font-weight:650}
+#quickPanel input[type=range] {accent-color:var(--accent);min-height:40px;cursor:pointer}
+#quickPanel #viewAdjustFields :is(.size-options,.pace-options) {gap:5px;margin:0}
+#quickPanel #viewAdjustFields :is(.size-options,.pace-options) button {
+  border-radius:10px;background:#ffffff0a;border-color:var(--rule);font-weight:500
+}
+#quickPanel #viewAdjustFields :is(.size-options,.pace-options) button[aria-pressed=true],
+#quickPanel #easyWalk[aria-pressed=true] {background:var(--accent);color:#0d2827;font-weight:700;border-color:var(--accent)}
+#quickPanel :is(#walkHint,#easyTip) {display:block;margin:6px 0 14px;font-size:.875rem!important;line-height:1.5;color:#c5d6d2;opacity:1}
+#quickPanel #viewAdjustFields .idle-setting {gap:10px 12px;margin:4px 0 12px;grid-template-columns:auto minmax(0,1fr)}
+#quickPanel :is(.idle-setting,.experience) select {border:1px solid #ecf9ef40;border-radius:9px;background:#284346;color:#fff;padding:4px 7px}
+#quickPanel .guide-check {justify-content:flex-start;min-height:44px;margin-bottom:6px}
+#quickPanel input[type=checkbox] {width:20px;height:20px;accent-color:var(--accent);flex:none}
+#quickPanel .quick-actions {gap:6px;padding-block:8px;border-color:var(--rule)}
+#quickPanel .quick-actions button {background:#e6f4ed0d;border:1px solid var(--rule);border-radius:10px}
+#quickPanel #quickModes {padding:12px 0 0}
+#quickPanel #easyWalk {border-color:var(--accent);color:var(--accent)}
+#quickPanel details {border-top:1px solid var(--rule);padding-block:2px}
+#quickPanel details summary {cursor:pointer;line-height:1.5;padding:10px 0;color:#d2e4dd}
+#quickPanel details[open] {padding-bottom:14px}
+#quickPanel .experience {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#quickPanel .experience label {justify-content:flex-start;min-height:44px;font-size:1rem!important}
+#quickPanel .experience .ambient-volume {grid-column:1/-1}
+#quickPanel .experience select {min-height:44px;flex:1}
+#quickPanel .experience label:last-child {grid-column:1/-1}
+#quickNavSlot button {cursor:pointer}
+#quickNavSlot svg {color:var(--accent)}
+#quickPanel button:hover:not([aria-pressed=true]) {background:#ffffff17}
+@media(max-height:450px) {
+  #quickPanel .quick-head {padding-block:0}
+  #quickPanel #quickScroll {padding-top:10px}
+  #quickPanel #walkHint {display:none}
+  #quickPanel #speedFields label[for=turnSpeed] {margin-top:10px}
+  #quickPanel {right:max(6px,env(safe-area-inset-right));bottom:max(4px,env(safe-area-inset-bottom));max-height:calc(100% - 8px - env(safe-area-inset-bottom) - env(safe-area-inset-top))}
+}

@@ -116,6 +116,21 @@ export function catGait(root){
     const width=.054*(1-ease((along-.035)/.104));
     return side*max(0,width-across)*(1-ease((along-.099)/.078));
   }
+  // The hind toes follow the space just vacated by a forepaw. On a bend
+  // either wrist may still be in that track. Shorten only the moving
+  // step, leaving any supporting pads fixed as the shoulders advance.
+  function toeRoom(x,z,c,s){
+    let shorten=0;
+    for(let i=0;i<2;i++){
+      const dx=feet[i].x-x,dz=feet[i].z-z;
+      const along=dx*s+dz*c,across=abs(dx*c-dz*s);
+      if(across>=.052 || along>=.059)continue;
+      // The rounded pad and toes need more room lengthwise than across.
+      const gap=.059*(1-ease((across-.017)/.035));
+      shorten=max(shorten,gap-along);
+    }
+    return shorten;
+  }
   function step(now,still,floor){
     const p=root.position,yaw=root.rotation.y;
     const elapsed=last?now-last.time:0;
@@ -139,7 +154,7 @@ export function catGait(root){
     const duty=.645-.145*gait.trot;
     const cycles=path/stride;
     const subdivisions=reset?1:max(1,Math.ceil(cycles/.028),Math.ceil(abs(turn)/.07));
-    // In metres per substep. At a walk the wrist can extend more slowly
+    // In metres per substep. At a walk the leg can extend more slowly
     // than during a trot. Apply this rate through the last step as well.
     const drop=(.69+.93*pace)*dt/subdivisions;
     const travelSign=dx*sin(yaw)+dz*cos(yaw);
@@ -210,12 +225,13 @@ export function catGait(root){
         let goalX=x+padX*cc+padZ*ss,goalZ=z-padX*ss+padZ*cc;
         const margin=sidestep(goalX-other.x,goalZ-other.z,c,s,f.side);
         goalX+=margin*c;goalZ-=margin*s;
-        purchase(f,goalX,goalZ,targetYaw,floor);
+        const shorten=f.fore?0:toeRoom(goalX,goalZ,c,s);
+        purchase(f,goalX-s*shorten,goalZ-c*shorten,targetYaw,floor);
         const targetX=f.goalX,targetZ=f.goalZ;
         if(u===1){
           const lastY=f.y;
           support(f,targetX,targetZ,targetYaw,floor);
-          if(f.fore && f.fromY>f.y+.012 && lastY-f.y>drop)
+          if(f.fromY>f.y+.012 && lastY-f.y>drop)
             descend(f,f.y,lastY-drop);
         }else{
           // Limb recovery follows the arc of the swing, while contact
@@ -245,7 +261,7 @@ export function catGait(root){
           f.z-=avoid*s;
           f.heading=f.fromYaw+az*advance;
           const level=f.fromY+(landing-f.fromY)*ease(u+(front<0?.02:.19)*front*lift);
-          // Step down with a reaching forelimb. Clearance is still
+          // Reach down a little further with the trailing leg. Clearance is
           // enforced from the leading and trailing probes below.
           if(front<0)f.recovery*=1+front*(f.fore?.21:.32);
           // Probe ahead and behind the toes so a discontinuity is
@@ -263,14 +279,14 @@ export function catGait(root){
             }
           }
           // The riser itself already accounts for some of the lift.
-          // Ease out the redundant recovery while the wrist is over
-          // the upper lip. Otherwise the forepaw drops a second time
+          // Ease out the redundant recovery while the pad is over
+          // the upper lip. Otherwise the paw drops a second time
           // in a single frame as the last toe clears the corner.
-          if(front<0 && f.fore){
+          if(front<0){
             f.recovery*=1-.57*ease(-front)*ease((bridge-level)/.035);
           }
           const nextY=bridge+f.recovery;
-          f.y=f.fore && front<0?max(nextY,f.y-drop):nextY;
+          f.y=front<0?max(nextY,f.y-drop):nextY;
           f.lift=f.y-shore;
         }
       }

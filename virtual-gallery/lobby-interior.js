@@ -4,16 +4,16 @@ import {roofLighting,lampGLSL} from "./roof-lantern.js?v=lantern143";
 import {lobbyLightField} from "./lobby-light-field.js?v=clear153";
 import {lowerStairs,buildLowerStairs} from "./lower-stairs.js?v=walk120";
 import {indoorPlan,planter} from "./interior-planting.js?v=walk156";
-import {upperDisplays,installDisplays} from "./upper-displays.js?v=sight151";
+import {upperDisplays,installDisplays} from "./upper-displays.js?v=touch157";
 import {atriumLight,cutTravertine} from "./atrium-finish.js?v=glide123";
-import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
-import {buildSkylight} from "./lobby-skylight.js?v=pace122";
+import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=touch157";
+import {buildSkylight} from "./lobby-skylight.js?v=touch157";
 import {mountPierLetters} from "./pier-lettering.js?v=light142";
 import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=clear153";
-import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=lantern143";
-import {stairs,buildStairGallery} from "./lobby-stairs.js?v=lantern143";
+import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=touch157";
+import {stairs,buildStairGallery} from "./lobby-stairs.js?v=touch157";
 import {floorContacts} from "./lobby-contact.js?v=glide123";
-import {westWindow} from "./pavilion-envelope.js?v=clear153";
+import {westWindow} from "./pavilion-envelope.js?v=touch157";
 
 // Use the same solid envelope for a walking visitor and a planned route.
 function walkingPlan(w,d,obstacles){

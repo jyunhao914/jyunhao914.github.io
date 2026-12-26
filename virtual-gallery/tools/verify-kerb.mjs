@@ -10,7 +10,7 @@ try{
   await page.route(url,r=>r.fulfill({contentType:"text/html",body:"<!doctype html><body></body>"}));
   await page.goto(url);
   const data=await page.evaluate(async()=>{
-    const {catGait}=await import("./cat-gait.js?v=landing154");
+    const {catGait}=await import("./cat-gait.js?v=touch157");
     const results=[];
     for(const surface of ["kerb","riser","grade","gravel"])for(const fps of [15,30,60]){
       let count=0,peak=0,sum=0,contact=0;

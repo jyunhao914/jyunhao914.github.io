@@ -94,6 +94,7 @@ try{
   assert.equal(await get("#walkValue").textContent(),"4 倍");
   assert.equal(await get("#keyboardSpeed,#joystickSpeed").count(),0);
   for(const size of ["medium","large"]){
+    await click('[data-setting="dial"]');
     await click(sizeButton(size));
     await click("#quickClose");
     await checkDial("left","dial",size);
@@ -102,11 +103,14 @@ try{
   await click('[data-pace="12"]');
   assert.equal(await get("#walkSpeed").inputValue(),"12");
   assert.equal(await get('[data-pace="12"]').getAttribute("aria-pressed"),"true");
+  await click('[data-setting="view"]');
+  await click("#stepToggle");
   for(const [id,slider] of [["pitchUp","eyePitch"],["raiseEye","eyeHeight"]]){
     const before=Number(await get("#"+slider).inputValue());
     await click("#"+id);
     await page.waitForFunction(({slider,before})=>Number(document.getElementById(slider).value)>before,{slider,before});
   }
+  await click('[data-setting="dial"]');
   await get("#controlLayout").selectOption("compact");
   await get("#controlsDelay").selectOption("custom");
   await get("#customDelay").fill("4");
@@ -138,12 +142,14 @@ try{
   assert.equal(await get("#walkSpeed").inputValue(),"12");
   assert.equal(await get("#controlsDelay").inputValue(),"custom");
   assert.equal(await get("#customDelay").inputValue(),"4");
+  await click('[data-setting="dial"]');
   await get("#controlsDelay").selectOption("0");
   await get("#controlLayout").selectOption("split");
   await click(sizeButton("medium"));
   await click("#quickPanel summary");
   await click("#hand");
   await click("#quickClose");
+  await get("#lobbyStage .walk-stick").waitFor();
   await checkDial("right","split","medium");
   await click("#lobbyEnterDoor");
   await get('#hallEntrance[data-zone="lobby"]').waitFor();

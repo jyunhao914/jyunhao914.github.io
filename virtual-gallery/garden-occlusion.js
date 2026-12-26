@@ -85,9 +85,9 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
     sunView.updateMatrixWorld();
     matrix.multiplyMatrices(sunView.projectionMatrix,sunView.matrixWorldInverse);
   }
-  const {parkWind,gardenRay,gardenSunPower}=daylight.uniforms;
+  const {parkWind,gardenRay,gardenBeam}=daylight.uniforms;
   const cells={estatePitch:pitch,estateRay:gardenRay,estateSun:{value:matrix},estateDepth:{value:depth},estateAO:{value:atlas.texture},
-    estateStrength:{value:0},estateCentre:{value:centre}};
+    estateStrength:{value:0},estateBeam:gardenBeam,estateCentre:{value:centre}};
   const surfaces=new Set(),depths=new Map(),beds=[];
   const sharedDepth=new T.MeshDepthMaterial({side:T.DoubleSide,colorWrite:false});
   function casterMaterial(object){
@@ -109,7 +109,7 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
     uniform highp sampler2DShadow estateDepth;
     uniform sampler2D estateAO;
     uniform vec3 estateCentre;
-    uniform float estateStrength;
+    uniform float estateStrength,estateBeam;
     float estateSky(vec3 p){
       vec2 uv=.5+(p.xz-estateCentre.xz)*vec2(1.,-1.)/104.;
       float edge=1.-smoothstep(.465,.50,max(abs(uv.x-.5),abs(uv.y-.5)));
@@ -196,13 +196,16 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
         // Strong direct sun and cool hemispherical fill. Retain the
         // underlying albedo in penumbra and on overcast days.
         float clearSun=estateStrength*(1.-directLoss);
-        reflectedLight.directDiffuse*=(1.-.98*directLoss)*(1.+1.34*clearSun);
-        reflectedLight.directSpecular*=(1.-.98*directLoss)*(1.+.53*clearSun);
+        // A passing cloud cuts the sunlit side of a shadow boundary. Preserve
+        // the sky fill on the other side and light from the path fixtures.
+        float exposed=clearSun*(1.-estateBeam);
+        reflectedLight.directDiffuse*=(1.-.98*directLoss)*(1.+1.34*clearSun)*(1.-.87*exposed);
+        reflectedLight.directSpecular*=(1.-.98*directLoss)*(1.+.53*clearSun)*(1.-exposed);
         vec3 facingSky=inverseTransformDirection(normal,viewMatrix);
         float upward=max(facingSky.y,0.);
         // A sunlit lawn supplies a low warm secondary source to the lower
         // faces of rails, eaves and animals. In open shade the sky dominates.
-        float fieldBounce=(1.-upward)*estateStrength*(1.-skyLoss)*exp(-abs(estatePoint.y)*.22);
+        float fieldBounce=(1.-upward)*estateStrength*estateBeam*(1.-skyLoss)*exp(-abs(estatePoint.y)*.22);
         reflectedLight.indirectDiffuse=reflectedLight.indirectDiffuse*
           (1.-.49*skyLoss-.04*directLoss)*mix(vec3(1.),vec3(.73,.87,1.14),directLoss)
           +diffuseColor.rgb*vec3(.117,.103,.057)*fieldBounce;
@@ -269,8 +272,10 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
       const target=north?forest:centre;
       if(!root.visible||position.y<-.2)return false;
       const ray=gardenRay.value;
-      const sun=gardenSunPower.value>.07&&ray.y>.02;
-      cells.estateStrength.value=sun?T.MathUtils.smoothstep(gardenSunPower.value,.07,.67):0;
+      // Cloud transmission changes radiance, not the position of blockers.
+      const power=daylight.solarPower;
+      const sun=power>.07&&ray.y>.02;
+      cells.estateStrength.value=sun?T.MathUtils.smoothstep(power,.07,.67):0;
       // Behind the entrance glass and on high aerial passes, the eye resolves
       // considerably less foliage motion. Never throttle a new sun angle.
       const throughGlass=Math.abs(position.x)<5.5&&Math.abs(position.z)<root.position.z;

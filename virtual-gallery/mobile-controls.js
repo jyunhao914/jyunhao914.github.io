@@ -3,7 +3,7 @@ import * as T from "./vendor/three.module.js";
 export function mobileControls(host, turn, suspended, gyro = {}, getPace = () => 1) {
   const pad = document.createElement("div");
   pad.className = "pad walk-pad";
-  pad.innerHTML = '<button class="walk-stick" type="button" aria-label="移動搖桿"><span class="walk-knob"></span></button><span class="stick-feedback" aria-hidden="true" hidden></span>';
+  pad.innerHTML = '<button class="walk-stick" type="button" aria-label="移動搖桿" aria-description="拖曳移動，輕點調整速度與視角" aria-controls="quickPanel" title="拖曳移動，輕點調整速度與視角"><span class="walk-knob"></span></button><span class="stick-feedback" aria-hidden="true" hidden></span>';
   const stick = pad.firstElementChild, knob = stick.firstElementChild;
   const feedback=pad.lastElementChild;
   host.append(pad);
@@ -41,7 +41,7 @@ export function mobileControls(host, turn, suspended, gyro = {}, getPace = () =>
   function describe(){
     const pace=getPace();
     if(typeof pace==="string")return pace;
-    if(!throttle)return "拖曳移動";
+    if(!throttle)return "輕點開設定";
     // Hold the label across a narrow sector boundary, without adding
     // lag to the movement itself.
     const bearing=Math.atan2(input.y,input.x)*4/Math.PI;
@@ -51,7 +51,9 @@ export function mobileControls(host, turn, suspended, gyro = {}, getPace = () =>
     const speed=throttle*walkScale(pace);
     return direction+" · "+(speed<.1?"微調":Math.round(speed*10)/10+" 倍");
   }
+  let tapStarted=null, tapReady=false;
   function release() {
+    tapStarted=null;tapReady=false;
     const id=pointer;
     pointer = null;
     if(id!==null && stick.hasPointerCapture(id))stick.releasePointerCapture(id);
@@ -67,6 +69,7 @@ export function mobileControls(host, turn, suspended, gyro = {}, getPace = () =>
   function steer(e) {
     input.set(e.clientX-startX,e.clientY-startY);
     const distance=input.length();
+    if(distance>engage)tapStarted=null;
     throttle=!throttle && distance<=engage ? 0 : response(distance);
     if(throttle)guideAxis(distance);
     else {input.set(0,0);sector=null;}
@@ -94,7 +97,26 @@ export function mobileControls(host, turn, suspended, gyro = {}, getPace = () =>
     pad.classList.add("steering");
     return true;
   }
-  stick.onpointerdown=e=>{if(e.button===0)begin(e,e.clientX,e.clientY);};
+  function openControls(keyboard=false){
+    host.dispatchEvent(new CustomEvent("walksettings",{bubbles:true,detail:{keyboard}}));
+  }
+  stick.onpointerdown=e=>{
+    if(e.button===0 && begin(e,e.clientX,e.clientY) && e.isPrimary)tapStarted=e.timeStamp;
+  };
+  // Never convert a drag, second finger or cancelled hold into a tap.
+  function otherPointer(e){
+    tapReady=false;
+    if(pointer!==null && pointer!==e.pointerId)tapStarted=null;
+  }
+  window.addEventListener("pointerdown",otherPointer,true);
+  // Wait for the browser's click. Opening under the finger at pointerup
+  // lets WebKit send the same tap to a newly exposed panel control.
+  stick.onclick=e=>{
+    const keyboard=e.detail===0 && !e.pointerType;
+    const activate=keyboard || tapReady;
+    tapReady=false;
+    if(activate && pointer===null)openControls(keyboard);
+  };
   // A drag may start anywhere on the dial, even over a direction key.
   // Keep the initial thumb contact as the zero point during capture transfer.
   function takeDrag(e,x,y){
@@ -107,7 +129,13 @@ export function mobileControls(host, turn, suspended, gyro = {}, getPace = () =>
     if(e.pointerType==="mouse" && !(e.buttons&1))release();
     else steer(e);
   };
-  stick.onlostpointercapture=stick.onpointercancel=stick.onpointerup=e=>{if(pointer===e.pointerId) release()};
+  stick.onlostpointercapture=stick.onpointercancel=e=>{if(pointer===e.pointerId)release();};
+  stick.onpointerup=e=>{
+    if(e.pointerId!==pointer)return;
+    const tap=tapStarted!==null && e.timeStamp-tapStarted<420 && Math.hypot(e.clientX-startX,e.clientY-startY)<=engage;
+    release();
+    tapReady=tap;
+  };
   function onVisibility(){if(document.hidden)release()}
   document.addEventListener("visibilitychange",onVisibility);
 
@@ -159,6 +187,7 @@ export function mobileControls(host, turn, suspended, gyro = {}, getPace = () =>
     walkScale,
     get readingAxis() { return Math.sign(input.x)*response(Math.abs(input.x)); },
     dispose(){
+    window.removeEventListener("pointerdown",otherPointer,true);
     document.removeEventListener("visibilitychange",onVisibility);
     window.removeEventListener("pagehide",release);
     disposed=true;disable();release();window.removeEventListener("blur",release);

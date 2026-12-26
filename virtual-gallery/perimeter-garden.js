@@ -3,7 +3,7 @@ import {waterExposure,waterResponse,waterView,waterOptics,waterCurrent,waterBed}
 // All dimensions in garden metres. The porch sill is local z=0.
 // The same cross sections cut the ground, position the stones and reeds,
 // and keep walkers out of the water on either side of the footbridge.
-import {gardenShader} from "./garden-lighting.js?v=garden84";
+import {gardenShader} from "./garden-lighting.js?v=touch157";
 import {plunge} from "./water-features.js?v=water155";
 
 const smooth=t=>(t=Math.min(1,Math.max(0,t)),t*t*(3-2*t));

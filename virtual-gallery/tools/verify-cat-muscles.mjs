@@ -16,8 +16,9 @@ try{
     const rows=[];
     for(const coat of ["ginger","silver"]){
       const {root,pose,gait}=makeCat(T,{coat,materials:[],textures:[],floor:(_,z)=>z<1.85?0:-.089});
-      const back=root.getObjectByName("coat"),legs=[];
-      root.traverse(o=>{if(o.name.endsWith(" paw"))legs.push(o.geometry.attributes.position);});
+      const back=root.getObjectByName("coat"),paws=[];
+      root.traverse(o=>{if(o.name.endsWith(" paw"))paws.push(o);});
+      const legs=paws.map(o=>o.geometry.attributes.position);
       // Find a matched left/right pair of skin points at the scapular crests.
       const vertex=new T.Vector3(),{position:pos,uv}=back.geometry.attributes;
       // The longitudinal texture coordinate increases over the skin
@@ -46,14 +47,14 @@ try{
           if(p.getZ(i)<p.getZ(heel))heel=i;
         }
         const length=()=>vertex.fromBufferAttribute(p,toe).distanceTo(other.fromBufferAttribute(p,heel));
-        return {length,rest:length()};
+        return {length,rest:length(),heel,toe};
       });
       for(const fps of [15,30,60]){
         root.position.set(0,0,0);
         root.rotation.y=0;
         pose(0,0,0,0,true);
         let fore=Infinity,hind=Infinity,raised=0,lowered=0,stopped=0;
-        let stretch=0,elbow=0,knee=0,hock=0,dropSpeed=0,frameSpeed=0;
+        let stretch=0,elbow=0,knee=0,hock=0,dropSpeed=0,frameSpeed=0,hindSpeed=0,toeGap=Infinity;
         // Sample at the same 33 ms interval at 30 and 60 fps. Use
         // one full frame when the display rate drops below 30.
         const windowSize=Math.max(1,fps/30);
@@ -65,13 +66,22 @@ try{
           root.position.z+=Math.cos(root.rotation.y)*speed/fps;
           root.position.x+=Math.sin(root.rotation.y)*speed/fps;
           pose(t,0,speed,.07,false);
-          // Bound the speed of each descending wrist.
+          // Bound the speed of each descending paw.
           // A kerb must not add a second lift that vanishes all at once.
           const before=history[n%windowSize];
-          for(let k=0;k<2;k++){
+          if(t<4)for(let k=0;k<4;k++){
             const y=gait.feet[k].y;
-            if(t<4)dropSpeed=Math.max(dropSpeed,(before[k]-y)*fps/windowSize);
-            if(t<4)frameSpeed=Math.max(frameSpeed,(last[k]-y)*fps);
+            if(k<2){
+              dropSpeed=Math.max(dropSpeed,(before[k]-y)*fps/windowSize);
+              frameSpeed=Math.max(frameSpeed,(last[k]-y)*fps);
+            }else{
+              hindSpeed=Math.max(hindSpeed,(last[k]-y)*fps);
+              // On this straight walk the hind toes follow the front heel
+              // in the same track. Compare the skin in the rig's frame.
+              const front=legs[k-2].getZ(pads[k-2].heel)+paws[k-2].position.z;
+              const hind=legs[k].getZ(pads[k].toe)+paws[k].position.z;
+              toeGap=Math.min(toeGap,front-hind);
+            }
             last[k]=before[k]=y;
           }
           const shift=height()-neutral;
@@ -110,7 +120,7 @@ try{
             }
           });
         }
-        rows.push({coat,fps,fore,hind,dropSpeed,frameSpeed,stretch,elbow,knee,hock,raised,lowered,stopped,rest:gait.feet.every(f=>f.planted)});
+        rows.push({coat,fps,fore,hind,dropSpeed,frameSpeed,hindSpeed,toeGap,stretch,elbow,knee,hock,raised,lowered,stopped,rest:gait.feet.every(f=>f.planted)});
       }
     }
     return rows;
@@ -119,6 +129,8 @@ try{
   for(const r of results){
     assert(r.dropSpeed<1.65,"Forepaw dropped too abruptly on the kerb");
     assert(r.frameSpeed<1.55,"Single-frame forepaw snap");
+    assert(r.hindSpeed<1.55,"Single-frame hind paw snap");
+    assert(r.toeGap>0,"Hind toes crossed the heel of a forepaw");
     assert(r.stretch<.01,"Toe roll stretched the pad");
     assert(r.elbow<42&&r.knee<33&&r.hock<50,"Sharp fold at a limb joint");
     assert(r.fore>12&&r.hind>12,"A flexing limb collapsed");

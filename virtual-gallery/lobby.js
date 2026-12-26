@@ -10,24 +10,24 @@ import {buildAuditorium} from "./auditorium.js?v=court154";
 import {connectWalk,below,lowerLevel} from "./lower-walk.js?v=walk120";
 import {lowerStairs as descent} from "./lower-stairs.js?v=walk120";
 import {drawingRatio,atriumDust} from "./rendering.js?v=estate119";
-import {hangLobby} from "./lobby-art.js?v=stride152";
-import {wallPoint} from "./lobby-walls.js?v=sight151";
-import {corridor} from "./lobby-corridor.js?v=lantern143";
-import {stairs,floorAt} from "./lobby-stairs.js?v=lantern143";
+import {hangLobby} from "./lobby-art.js?v=touch157";
+import {wallPoint} from "./lobby-walls.js?v=touch157";
+import {corridor} from "./lobby-corridor.js?v=touch157";
+import {stairs,floorAt} from "./lobby-stairs.js?v=touch157";
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
-import { mobileControls } from "./mobile-controls.js?v=walk156";
-import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=walk156";
+import { mobileControls } from "./mobile-controls.js?v=touch157";
+import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=touch157";
 import {buildingAcoustics} from "./building-acoustics.js?v=threshold130";
 import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=stride152";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=walk156";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=touch157";
 import {gardenTour} from "./garden-tour.js?v=walk156";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=sight151";
 import { applyPavilionBake } from "./pavilion-bake.js?v=surface146";
-import { buildLobby } from "./lobby-interior.js?v=walk156";
-import {westWindow} from "./pavilion-envelope.js?v=clear153";
+import { buildLobby } from "./lobby-interior.js?v=touch157";
+import {westWindow} from "./pavilion-envelope.js?v=touch157";
 
-import {gardenLighting} from "./garden-lighting.js?v=garden84";
+import {gardenLighting} from "./garden-lighting.js?v=touch157";
 import {museumPassage,passageGaze,receptionView,outsidePath} from "./entrance-walk.js?v=orbit116";
 import {subscribeDaylight,localDaylight} from "./museum-daylight.js?v=daylight71";
 
@@ -1107,6 +1107,9 @@ export function createLobby(host, doors, onEnter, options = {}) {
     }
     canvas.focus({preventScroll: true});
     setPointerHighlight(null);
+    // Stop before picking so a new floor target cannot drift under the
+    // finger while the visitor decides whether to tap or turn.
+    if(looking?.floor)cancelApproach();
     canvas.setPointerCapture(e.pointerId);
     drag = {id:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,
       moved:!!(stick?.held || dialTick),action:stick?.held || dialTick?null:pick(e)};
@@ -1138,10 +1141,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     drag = null;
     canvas.style.cursor = "grab";
     if (!tap) return;
-    if(action===null){
-      if(looking?.floor)cancelApproach();
-      host.dispatchEvent(new Event("lobbyblanktap"));
-    }
+    if(action===null)host.dispatchEvent(new Event("lobbyblanktap"));
     else if(action.startsWith("ridge:") || action===pick(e))activate(action);
   }
   function resize() {
