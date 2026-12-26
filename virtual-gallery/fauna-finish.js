@@ -77,6 +77,35 @@ function expressions(T,mesh){
   g.morphAttributes.position=motions.map(a=>new T.BufferAttribute(a,3));
 }
 
+// The coat and feather scans are 512 px square. The first draw can
+// precede their downloads. Seed the shared source at its final dimensions
+// so transformed UV copies never upload an empty or differently sized map.
+// A failed request leaves the same fine, low-contrast relief in place.
+function fibreUnderlay(down){
+  const canvas=document.createElement("canvas");
+  canvas.width=canvas.height=512;
+  const ctx=canvas.getContext("2d");
+  ctx.fillStyle="#888";ctx.fillRect(0,0,512,512);
+  let seed=down?79:43;
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  for(let layer=0;layer<4;layer++){
+    ctx.beginPath();
+    ctx.strokeStyle=layer%2?"rgba(0,0,0,.18)":"rgba(255,255,255,.22)";
+    for(let i=0;i<700;i++){
+      const x=random()*512,y=random()*512,len=(down?8:13)+random()*28;
+      const slope=down?(x%72<36?-.43:.43):.14*Math.sin(x*Math.PI/64+y*Math.PI/128);
+      const dx=len*(slope+.14*random()-.07);
+      const ox=x+dx<0?512:x+dx>512?-512:0;
+      for(let j=0;j<=(ox?1:0);j++)for(let k=0;k<=(y+len>512?1:0);k++){
+        const a=x+j*ox,b=y-k*512;
+        ctx.moveTo(a,b);ctx.lineTo(a+dx,b+len);
+      }
+    }
+    ctx.stroke();
+  }
+  return canvas;
+}
+
 export function animalFinish(T,textures,invalidate){
   // The same rig builders run under Node to generate Blender's inputs.
   if(typeof document==="undefined")return;
@@ -90,9 +119,12 @@ export function animalFinish(T,textures,invalidate){
       const file=kind==="down"?"down":"fur";
       if(!sources.has(file)){
         const texture=new T.TextureLoader().load(asset(file+".webp"),base=>{
+          if(disposed)return;
           for(const map of maps.values())if(map.source===base.source)map.needsUpdate=true;
           update();
         });
+        texture.image=fibreUnderlay(file==="down");
+        texture.needsUpdate=true;
         texture.anisotropy=4;
         texture.wrapS=texture.wrapT=T.RepeatWrapping;
         texture.addEventListener("dispose",()=>{disposed=true;controller.abort();});
