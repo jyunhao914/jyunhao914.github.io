@@ -1,4 +1,4 @@
-import {vergeFlowers} from "./flora-understory.js?v=atrium147";
+import {vergeFlowers} from "./flora-understory.js?v=stride152";
 import {paintFlora} from "./flora-atlas.js?v=alive137";
 import {districtPath,lakeRadius} from "./garden-districts.js?v=herds133";
 // The underlayer is resolved at a fixed scale irrespective of how many

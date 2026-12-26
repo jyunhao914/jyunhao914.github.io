@@ -239,6 +239,8 @@
             <button type="button" data-dial-size="medium">中</button>
             <button type="button" data-dial-size="large">大</button>
           </div>
+          <label for="walkMotion">步行視角</label>
+          <select id="walkMotion"><option value="natural">隨腳步微動</option><option value="steady">穩定</option></select>
           <label for="controlLayout">控制配置</label>
           <select id="controlLayout"><option value="dial">圖示與文字</option><option value="compact">只顯示圖示</option><option value="split">雙手分區（含視角鍵）</option></select>
           <label for="controlsDelay">閒置隱藏</label>
@@ -348,13 +350,13 @@
         visit.hidden=false;
         document.getElementById("roomWait").hidden=false;
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href=cinema?"./cinema.js?v=flora117":"./gallery.js?v=sight151";
+        preload.rel="modulepreload";preload.href=cinema?"./cinema.js?v=flora117":"./gallery.js?v=stride152";
         document.head.append(preload);
         stage.focus({preventScroll:true});
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=sight151";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=stride152";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -398,5 +400,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=glow129"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=sight151"></script>
+  <script type="module" src="app.js?v=stride152"></script>
 </html>

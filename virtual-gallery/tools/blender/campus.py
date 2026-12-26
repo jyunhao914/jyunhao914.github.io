@@ -458,6 +458,9 @@ def build(folder,title,scene):
             axis=up.to_3x3()@Vector(aim)-eye
             camera(label,Matrix.Translation(eye)@axis.to_track_quat('-Z','Y').to_matrix().to_4x4(),fov)
     elif folder=='calligraphy':
+        eye=up.to_3x3()@Vector((2.63,3.26,-.30))
+        axis=up.to_3x3()@Vector((2.98,3.29,-.82))-eye
+        camera('掛軸與織錦',Matrix.Translation(eye)@axis.to_track_quat('-Z','Y').to_matrix().to_4x4(),52)
         eye=up.to_3x3()@Vector((2.12,1.65,4.54))
         axis=up.to_3x3()@Vector((1.88,2.60,1.05))-eye
         camera('燈下觀書',Matrix.Translation(eye)@axis.to_track_quat('-Z','Y').to_matrix().to_4x4(),54)

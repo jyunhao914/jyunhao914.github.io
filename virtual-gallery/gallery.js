@@ -1,3 +1,4 @@
+import {walkingRhythm,floorSeconds,floorProgress} from "./walking-rhythm.js?v=stride152";
 import {galleryMirror} from "./gallery-glass.js?v=light142";
 import {contactLight} from "./contact-light.js?v=light138";
 import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=light138";
@@ -5,22 +6,22 @@ import {galleryLighting} from "./gallery-lighting.js?v=studio145";
 import {galleryPassage,passageLength,passageWidth,passageHeight} from "./gallery-passage.js?v=walk120";
 import {drawingRatio} from "./rendering.js?v=estate119";
 import {roomPlanting} from "./interior-planting.js?v=sight151";
-import {footsteps} from "./soundscape.js?v=ridge132";
+import {footsteps} from "./soundscape.js?v=stride152";
 import {circulation} from "./space-model.js?v=museum98";
 import {furnishing} from "./space-scene.js?v=museum98";
 import {rollSurface,artworkSource,paperFinish} from "./art-surface.js?v=estate119";
-import {hangingSystem} from "./gallery-hanging.js?v=lens149";
+import {hangingSystem} from "./gallery-hanging.js?v=stride152";
 import {makeLabel,refreshLabel,placeLabels} from "./wall-label.js?v=estate119";
 import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-camera.js?v=estate119";
 import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
 import {artworkDetails} from "./art-detail.js?v=transfer136";
 import {mountFields} from "./mount-fields.js?v=touch100";
 import {mobileControls} from "./mobile-controls.js?v=light138";
-import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=light138";
+import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=stride152";
 import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
-import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=studio145";
+import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=stride152";
 import { architecture } from "./architecture.js?v=lens149";
 import { createFloorReflection } from "./lobby-floor-reflection.js?v=sight151";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
@@ -835,6 +836,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     if(reading)syncReadingTrack(destination);
     cam.updateMatrixWorld();
   }
+  const rhythm=walkingRhythm();
   const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
   function handleWheel(e) {
     if(e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || drag || fingers.size)return;
@@ -1129,6 +1131,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       const p=cam.position;
       const next=onMove ? resolveStep(p,p.x+dx,p.z+dz)
         : assistedStep(p,dx,dz,resolveStep,forward>0 && Math.abs(side)<forward*.3);
+      rhythm.travel(next.x-p.x,next.z-p.z);
       p.x=next.x;p.z=next.z;
       if(approachZ(p)>=sill-.0001)returnToArcade();
     }
@@ -1293,11 +1296,12 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       started: performance.now(),
       duration: look
         ? Math.min(2800, Math.max(750, distance*250))
-        : reducedMotion.matches ? 1 : T.MathUtils.clamp(280+distance*125/Math.sqrt(preferences.pace),400,1300),
+        : reducedMotion.matches ? 1 : 1000*floorSeconds(distance,walkMetres*preferences.pace),
       rotation: cam.quaternion.clone(),savedRotation,
     };
   }
   function resetView() {
+    rhythm.reset();
     remember();
     hideWaypoints();
     endTour();
@@ -1540,13 +1544,16 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
           0,
           1,
         ),
-        ease = t * t * (3 - 2 * t);
+        ease = travel.look ? t*t*(3-2*t) : floorProgress(t,travel.duration/1000);
       // Equal ratios of viewing distance feel like equal changes in magnification.
       const ratio = travel.readDistanceRatio ?? 1;
       const pathFraction = Math.abs(1-ratio)>.02 ? (ratio - Math.pow(ratio,1-ease))/(ratio-1) : ease;
+      const {x:startX,z:startZ}=cam.position;
       if (travel.curve.curves.length)
         cam.position.copy(travel.curve.getPoint(pathFraction));
       else cam.position.copy(travel.end);
+      if((!travel.look||travel.returning)&&travel.duration>1)
+        rhythm.travel(cam.position.x-startX,cam.position.z-startZ);
       if (travel.look) {
         const final = travel.savedRotation || new T.Quaternion().setFromRotationMatrix(
           new T.Matrix4().lookAt(cam.position, travel.look, cam.up),
@@ -1579,7 +1586,6 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       cam.position.y=Math.min(cam.position.y,clearance(cam.position));
     }
     if (!travel) marker.visible = false;
-    const cameraChanged=!cam.position.equals(reflectedPosition)||!cam.quaternion.equals(reflectedRotation);
     if(deferredWorks && !onMove && now>=nextDetailCheck && (walked || details.active)){
       nextDetailCheck=now+175;
       cam.updateMatrixWorld();
@@ -1596,30 +1602,36 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       }
       details.update(cam);
     }
-    const movingArtwork=animated.length || videos.some(video=>video.readyState>=2&&!video.paused);
-    if(surfaceReady)glassReflection?.render(cam,reflectionDirty || (movingArtwork && now-lastReflection>=42),now);
-    if (surfaceReady && (reflectionDirty || cameraChanged || (movingArtwork && now-lastReflection>=42))
-      && renderReflectiveFloor(now)) {
-      reflectedPosition.copy(cam.position);
-      reflectedRotation.copy(cam.quaternion);
-      lastReflection=now;
-      reflectionDirty=false;
-    }
-    if(!onMove){
-      if(!cam.position.equals(lastPose)||!cam.quaternion.equals(lastRotation)){
-        stillSince=now;lastPose.copy(cam.position);lastRotation.copy(cam.quaternion);
+    const stride=rhythm.frame(ms/1000,!onMove&&!tour&&!reading&&
+      (!travel||!travel.look||travel.returning),preferences.naturalWalk&&!reducedMotion.matches);
+    rhythm.apply(cam);
+    try{
+      const cameraChanged=!cam.position.equals(reflectedPosition)||!cam.quaternion.equals(reflectedRotation);
+      const movingArtwork=animated.length || videos.some(video=>video.readyState>=2&&!video.paused);
+      if(surfaceReady)glassReflection?.render(cam,reflectionDirty || (movingArtwork && now-lastReflection>=42),now);
+      if (surfaceReady && (reflectionDirty || cameraChanged || (movingArtwork && now-lastReflection>=42))
+        && renderReflectiveFloor(now)) {
+        reflectedPosition.copy(cam.position);
+        reflectedRotation.copy(cam.quaternion);
+        lastReflection=now;
+        reflectionDirty=false;
       }
-      const moving=now-stillSince<430;
-      // Resizing the WebGL buffer at both ends of a tap can flash a blank frame on mobile.
-      const ratio=drawingRatio(quality,compact,canvas.clientWidth,canvas.clientHeight,moving,budget);
-      if(now-lastAdjust>650 && Math.abs(ratio-renderer.getPixelRatio())>.065){
-        renderer.setPixelRatio(ratio);lastAdjust=now;invalidateReflection();
+      if(!onMove){
+        if(!cam.position.equals(lastPose)||!cam.quaternion.equals(lastRotation)){
+          stillSince=now;lastPose.copy(cam.position);lastRotation.copy(cam.quaternion);
+        }
+        const moving=now-stillSince<430;
+        // Resizing the WebGL buffer at both ends of a tap can flash a blank frame on mobile.
+        const ratio=drawingRatio(quality,compact,canvas.clientWidth,canvas.clientHeight,moving,budget);
+        if(now-lastAdjust>650 && Math.abs(ratio-renderer.getPixelRatio())>.065){
+          renderer.setPixelRatio(ratio);lastAdjust=now;invalidateReflection();
+        }
       }
-    }
-    if(!onMove)footsteps(cam.position,"gallery",0,cam.rotation.y,theme==="calligraphy" || design?.floor==="木地板" ? "wood":"stone");
-    paintWaypoints(now);
-    renderer.render(scene, cam);
-    contactPass?.draw(cam,false,quality);
+      if(!onMove)footsteps(cam.position,"gallery",0,cam.rotation.y,theme==="calligraphy" || design?.floor==="木地板" ? "wood":"stone",stride.beat);
+      paintWaypoints(now);
+      renderer.render(scene, cam);
+      contactPass?.draw(cam,false,quality);
+    }finally{rhythm.restore(cam);}
     if(surfaceReady && arrivalArtworkReady && markDrawn && !renderer.getContext().isContextLost()) {
       markDrawn();
       markDrawn=null;

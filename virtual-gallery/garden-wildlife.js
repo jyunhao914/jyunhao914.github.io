@@ -1,6 +1,6 @@
 import {animalFinish} from "./fauna-finish.js?v=grain139";
-import {wildlifeLevel} from "./soundscape.js?v=ridge132";
-import {makeCat} from "./garden-cat.js?v=sight151";
+import {wildlifeLevel} from "./soundscape.js?v=stride152";
+import {makeCat} from "./garden-cat.js?v=stride152";
 import {makeOwl} from "./garden-owl.js?v=atrium147";
 
 // Walk each side of a path and round the ends, using the distance along
@@ -219,14 +219,19 @@ function addContact(T,{root,paws},materials,floor){
         return v*v*v;
       }
       void main(){
-        float shade=.36*falloff(contactXZ/vec2(.29,.50));
+        vec2 hip=.5*(feet[2].xz+feet[3].xz);
+        vec2 chest=.5*(feet[0].xz+feet[1].xz);
+        float shade=.28*falloff(contactXZ/vec2(.29,.50));
+        shade+=(1.-shade)*.16*falloff((contactXZ-.45*chest)/vec2(.215,.255));
+        shade+=(1.-shade)*.13*falloff((contactXZ-.45*hip)/vec2(.208,.236));
         vec2 size=vec2(.067,.088);
         for(int i=0;i<FEET;i++){
           vec3 foot=feet[i];
-          float contact=.73*(1.-smoothstep(.0,.037,foot.y));
+          float contact=.73*(1.-smoothstep(.0,.042,foot.y));
           vec2 sole=contactXZ-foot.xz;
           shade+=(1.-shade)*.58*contact*falloff(sole/vec2(.036,.051));
-          shade+=(1.-shade)*contact*falloff((contactXZ-foot.xz)/size);
+          float near=1.-smoothstep(0.,.088,foot.y);
+          shade+=(1.-shade)*(.53*contact+.25*near)*falloff(sole/(size*(1.36-.36*near)));
         }
         gl_FragColor=vec4(0.,0.,0.,shade);
       }`
@@ -237,19 +242,102 @@ function addContact(T,{root,paws},materials,floor){
   patch.position.y=.001;
   patch.name="paw-contact";
   root.add(patch);
-  const pos=patch.geometry.attributes.position;
-  pos.setUsage(T.DynamicDrawUsage);
-  let x0=Infinity,y0=Infinity,z0=Infinity,a0=Infinity;
+  // A regular grid would connect the paving to the lawn with a
+  // sloping black sheet. Split only triangles that straddle a ledge.
+  // Two copies of each crossing keep each side at its own ground level.
+  const g=patch.geometry,grid=g.attributes.position,faces=g.index.array;
+  const xyz=new Float32Array(grid.array.length+3+4*faces.length+feet.length*27);
+  xyz.set(grid.array);
+  const pos=new T.BufferAttribute(xyz,3).setUsage(T.DynamicDrawUsage);
+  const indices=new T.BufferAttribute(new Uint16Array(3*faces.length+feet.length*18),1).setUsage(T.DynamicDrawUsage);
+  g.setAttribute("position",pos);g.setIndex(indices);
+  g.deleteAttribute("normal");g.deleteAttribute("uv");
+  g.boundingSphere=new T.Sphere(new T.Vector3(),.67);
+  const splits=new Map();
+  const {width,height:depth,widthSegments:nx,heightSegments:nz}=g.parameters;
+  const anchors=new Map();
+  let x0=Infinity,y0=Infinity,z0=Infinity,a0=Infinity,plain=false;
+  const lastPaws=feet.map(()=>new T.Vector3());
   return ()=>{
     const {x,y,z}=root.position,a=root.rotation.y;
-    if(x===x0&&Math.abs(y-y0)<.00005&&z===z0&&a===a0)return;
+    if(x===x0&&Math.abs(y-y0)<.00005&&z===z0&&a===a0
+      &&(plain||feet.every((f,i)=>f.equals(lastPaws[i]))))return;
     const c=Math.cos(a),s=Math.sin(a);
-    for(let i=0;i<pos.count;i++){
-      const u=pos.getX(i),v=-pos.getY(i);
-      pos.setZ(i,floor(x+u*c+v*s,z-u*s+v*c)-y);
+    const height=(u,v)=>floor(x+u*c-v*s,z-u*s-v*c)-y;
+    let count=grid.count,written=0,low=Infinity,high=-Infinity;
+    for(let i=0;i<count;i++){
+      const h=height(grid.getX(i),grid.getY(i));
+      low=Math.min(low,h);high=Math.max(high,h);pos.setZ(i,h);
     }
-    pos.needsUpdate=true;
     x0=x;y0=y;z0=z;a0=a;
+    if(high-low<.0001){
+      // Identical support on all four corners is the usual case.
+      if(!plain){
+        indices.array.set(faces);indices.needsUpdate=true;
+        g.setDrawRange(0,faces.length);
+      }
+      plain=true;
+      pos.clearUpdateRanges();pos.addUpdateRange(0,count*3);
+      pos.needsUpdate=true;
+      return;
+    }
+    plain=false;
+    for(let i=0;i<feet.length;i++)lastPaws[i].copy(feet[i]);
+    // Pin a surface sample to each paw on uneven ground. Otherwise
+    // the centre of the shadow can sink below a convex stepping stone.
+    anchors.clear();
+    for(const foot of feet){
+      const u=(foot.x/width+.5)*nx,v=(foot.z/depth+.5)*nz;
+      const col=Math.floor(u),row=Math.floor(v);
+      if(col<0||row<0||col>=nx||row>=nz||foot.y>.07)continue;
+      const i=row*(nx+1)+col;
+      const support=height(foot.x,-foot.z);
+      if(Math.abs(pos.getZ(i)-support)<.0003&&Math.max(Math.abs(pos.getZ(i)-pos.getZ(i+1)),Math.abs(pos.getZ(i)-pos.getZ(i+nx+1)),
+        Math.abs(pos.getZ(i)-pos.getZ(i+nx+2)))<.002)continue;
+      const triIndex=2*(row*nx+col)+(u-col+v-row>1?1:0);
+      anchors.set(3*triIndex,count);
+      pos.setXYZ(count++,foot.x,-foot.z,support);
+    }
+    splits.clear();
+    function edge(i,j){
+      const key=i*pos.count+j;
+      if(splits.has(key))return splits.get(key);
+      let u=pos.getX(i),v=pos.getY(i),w=pos.getZ(i);
+      let p=pos.getX(j),q=pos.getY(j),r=pos.getZ(j);
+      const ascending=w<r,half=.5*(w+r);
+      for(let k=0;k<7;k++){
+        const m=.5*(u+p),n=.5*(v+q),h=height(m,n);
+        if((h<half)===ascending){u=m;v=n;w=h;}
+        else{p=m;q=n;r=h;}
+      }
+      if(count%2)count++;
+      const first=count;
+      pos.setXYZ(count++,u,v,w);pos.setXYZ(count++,p,q,r);
+      splits.set(key,first);splits.set(j*pos.count+i,first+1);
+      return first;
+    }
+    function tri(i,j,k){indices.array[written++]=i;indices.array[written++]=j;indices.array[written++]=k;}
+    function cut(i,j,k){
+      const left=edge(i,j),right=edge(i,k);
+      tri(i,left,right);tri(left^1,j,k);tri(left^1,k,right^1);
+    }
+    function drape(i,j,k){
+      const m=pos.getZ(i),n=pos.getZ(j),l=pos.getZ(k);
+      const ij=Math.abs(m-n),jk=Math.abs(n-l),ki=Math.abs(l-m);
+      if(Math.max(ij,jk,ki)<.014)tri(i,j,k);
+      else if(jk<=ij&&jk<=ki)cut(i,j,k);
+      else if(ki<=ij)cut(j,k,i);
+      else cut(k,i,j);
+    }
+    for(let t=0;t<faces.length;t+=3){
+      const i=faces[t],j=faces[t+1],k=faces[t+2],anchor=anchors.get(t);
+      if(anchor===undefined)drape(i,j,k);
+      else{drape(i,j,anchor);drape(j,k,anchor);drape(k,i,anchor);}
+    }
+    g.setDrawRange(0,written);
+    pos.clearUpdateRanges();pos.addUpdateRange(0,count*3);
+    indices.clearUpdateRanges();indices.addUpdateRange(0,written);
+    pos.needsUpdate=indices.needsUpdate=true;
   };
 }
 

@@ -423,10 +423,11 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
   const muzzle=[[.243,-.113,0],[.253,-.108,0],[.264,-.1,0],[.268,-.092,-.016],[.268,-.092,.016],[.221,-.122,0]];
   let priorAngle=0,priorTime=-1,beat=0,effort=0,turning=0,progression=0;
   let foreSwing=0,hindSwing=0,pace=0,transfer=0,load=0;
+  let frontLoad=0,hindLoad=0,shift=0,settle=0;
   const angle=x=>atan2(sin(x),cos(x));
   function plant(f,size){
     f.airborne=false;f.lift=f.roll=0;
-    f.y=ground(f.x,f.z);
+    f.y=ground(f.x,f.z);f.down=0;
     // Sample the turf once at contact under both toes and the heel.
     // This plane stays fixed with the cloven hoof until the next step.
     const r=.036*size;
@@ -441,9 +442,14 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
     const reset=priorTime<0 || elapsed<0 || elapsed>.36 || distance>.48;
     const dt=reset?0:elapsed,speed=dt>0?distance/dt:0;
     const pivot=!reset && distance>1e-7?.47*abs(turn)/distance:0;
-    const stride=(.43+.18*ramp(speed/1.1))*(1-.55*pivot);
+    // A pivot already advances the cycle by the arc under the feet.
+    // Shortening the stride a second time made a turning fawn shuffle
+    // faster than it ran, particularly on the outside of the bend.
+    const stride=(.482+.244*ramp(speed/1.41))*(1-.16*pivot);
     const cycles=reset?0:distance/stride;
-    const steps=max(1,Math.ceil(cycles/.035),Math.ceil(dt/.021));
+    // A reduced-motion visitor can cross the detail boundary mid-step.
+    // Refresh the coat, but leave the foot solver frozen at zero dt.
+    const steps=reset?1:dt>0?max(1,Math.ceil(cycles/.035),Math.ceil(dt/.021)):0;
     effort+=(ramp(speed/.26)-effort)*(reset?1:1-Math.exp(-14*dt));
     for(let step=1;step<=steps;step++){
       const rem=1-step/steps,x=p.x-dx*rem,z=p.z-dz*rem,a=yaw-turn*rem;
@@ -469,16 +475,22 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
           const late=trailing && (separation>(starter?.04:.164) || lateral>(starter?.025:.078) || drift>.21);
           const due=trailing && u>=.64 && u<.64+cycles/steps;
           const adjust=speed<.045 && !settling && (separation>.071 || drift>.17);
-          if(pair.airborne || !(late || due || adjust))continue;
+          f.down+=dt/steps;
+          if(pair.airborne || (f.down<.093&&separation<.19) || !(late || due || adjust))continue;
           f.airborne=true;f.stepped=true;f.progress=0;f.settle=adjust;settling=true;
-          f.startX=f.x;f.startZ=f.z;f.startY=f.y;f.startYaw=f.yaw;
-          f.height=adjust?.032:.048+.05*ramp(speed/1.23);
+          f.startY=f.y;f.startYaw=f.yaw;
+          f.height=adjust?.036:.053+.041*ramp(speed/1.23)-.013*pivot;
+          // Keep the heel in place until even the smaller fawn has made
+          // clearance. Freeze both translation and twist before contact.
+          f.clear=Math.asin(sqrt(.0069/(size*f.height)))/PI;
+          f.weight=0;
         }
         const waiting=hypot((pair.x-x)/size-C*pair.rest-D*pair.stance,
           (pair.z-z)/size+D*pair.rest-C*pair.stance);
-        const rate=max(dt/(f.settle?.225:.34),cycles/.36)*(1+.66*ramp((waiting-.135)/.09));
+        const rate=min(dt*5.65,max(dt/(f.settle?.255:.352),cycles/.39)
+          *(1+.38*ramp((waiting-.144)/.105)));
         f.progress=min(1,f.progress+rate/steps);
-        const r=f.progress,k=ramp(r);
+        const r=f.progress,k=ramp((r-f.clear)/(1-2*f.clear));
         const advance=distance>1e-7?ramp(speed/.21)*stride*.279/distance:0;
         const yawLead=T.MathUtils.clamp(turn*advance,-.14,.14);
         const cx=cos(a+yawLead),sx=sin(a+yawLead);
@@ -498,7 +510,7 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
         // moving destination in the final few millimetres made the
         // toes skate horizontally even with zero vertical velocity.
         const predict=(1-r)*ramp((r-.24)/.39)/rate;
-        const landing=1-ramp((r-.59)/.19);
+        const landing=1-ramp((r-.42)/.25);
         const targetX=tx+predict*(dx+turn*(tz-z));
         const targetZ=tz+predict*(dz-turn*(tx-x));
         const targetYaw=angle(a+yawLead+predict*turn-f.startYaw);
@@ -508,10 +520,17 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
           f.landX+=landing*(targetX-f.landX);f.landZ+=landing*(targetZ-f.landZ);
           f.landYaw+=landing*angle(targetYaw-f.landYaw);
         }
-        f.x=f.startX+k*(f.landX-f.startX);f.z=f.startZ+k*(f.landZ-f.startZ);
+        // Approach the predicted touchdown by the remaining fraction of
+        // the arc. Do not snap to a new target if the visitor changes
+        // direction during the swing, or if the next step hits a barrier.
+        const txLeft=f.landX-f.x,tzLeft=f.landZ-f.z;
+        const stepLimit=dt*size*(f.settle?1.04:2.7+2.64*ramp(speed/1.3))/steps;
+        const move=min((k-f.weight)/max(.00001,1-f.weight),stepLimit/max(.00001,hypot(txLeft,tzLeft)));
+        f.x+=txLeft*move;f.z+=tzLeft*move;
+        f.weight=k;
         f.yaw=f.startYaw+k*f.landYaw;
         f.lift=f.height*sin(PI*r)**2;
-        f.roll=sin(tau*r)*.46*ramp(f.lift/.03);
+        f.roll=sin(tau*r)*(f.fore?.39:.33)*ramp((f.lift*size-.012)/.037);
         f.y=max(ground(f.x,f.z),f.startY+(ground(f.landX,f.landZ)-f.startY)*k);
         if(r===1)plant(f,size);
       }
@@ -536,17 +555,24 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
     const velocity=dt?hypot(dx,dz)/(dt*size):0;
     transfer+=(T.MathUtils.clamp((velocity-pace)*2.7,-1,1)-transfer)*follow;
     pace+=(velocity-pace)*(reset?1:1-Math.exp(-4.2*dt));
-    const sway=.012*drive*sin(tau*phase)-.026*turning;
-    const bob=.012*drive*sin(2*tau*phase-.74)+.0033*sin(t*2.2);
+
     // Blend the actual planes under the planted toes. A rising hoof
     // transfers its load to the other feet. This avoids inferring a
     // cross-slope from fore/hind feet staggered along the travel axis.
-    let total=0,gx=0,gz=0,rise=0,pressure=0;
+    let total=0,gx=0,gz=0,rise=0,pressure=0,front=0,rear=0,impact=0;
     for(const f of segments){
       const w=1-ramp(f.lift/.045);
       gx+=w*f.gradeX;gz+=w*f.gradeZ;total+=w;
       rise+=w*(f.y-p.y-f.gradeX*(f.x-p.x)-f.gradeZ*(f.z-p.z));
-      pressure+=w*f.s*(f.fore?.63:.37);
+      // Transfer the weight before the next hoof leaves the pasture.
+      // The shoulder and croup settle separately after each touchdown.
+      const liftOff=f.airborne?ramp(f.progress/.21)*(1-ramp((f.progress-.72)/.28)):0;
+      const weight=1-liftOff;
+      pressure+=weight*f.s*(f.fore?.63:.37);
+      if(f.fore)front+=weight*f.s;else rear+=weight*f.s;
+      const strike=f.airborne||!f.stepped?0:ramp(1-abs(f.down-.065)/.098);
+      f.compression=(f.compression??0)+(strike-(f.compression??0))*follow;
+      impact+=strike*(f.fore?.67:.33);
     }
     rise/=total*size;
     const pitch=T.MathUtils.clamp(atan2(c*gx-d*gz,total),-.19,.19);
@@ -554,16 +580,23 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
     // Turn around the rib cage, not a point on the ground. Lower the
     // shoulders and shift the weight towards the supporting foreleg to feed.
     load+=(pressure-load)*follow;
-    const bow=.026*grazing*grazing-.026*transfer+.017*(foreSwing**2-hindSwing**2);
+    frontLoad+=(front-frontLoad)*follow;
+    hindLoad+=(rear-hindLoad)*follow;
+    settle+=(impact-settle)*follow;
+    shift+=((.012*drive*sin(tau*phase)-.031*turning)-shift)*follow;
+    const bob=.008*drive*sin(2*tau*phase-.74)+.0033*sin(t*2.2)
+      -.016*settle+.006*drive*(abs(frontLoad)+abs(hindLoad));
+    const bow=.032*grazing*grazing-.026*transfer+.011*(foreSwing**2-hindSwing**2)
+      +.014*(abs(frontLoad)-abs(hindLoad));
     const roll=bank+.018*drive*cos(tau*phase)-.022*load+.022*turning;
     // Stance legs are phase-shifted by a quarter cycle. The rib cage
     // counter-rotates slightly as each shoulder passes over the carpus.
-    body.rotation.set(roll,.031*drive*sin(tau*phase-.2)-.025*turning,pitch-bow);
+    body.rotation.set(roll,.022*drive*sin(tau*phase-.2)-.025*turning+.024*(frontLoad-hindLoad),pitch-bow);
     body.scale.z=1+.012*sin(t*2.19)+.008*drive*sin(tau*2*phase);
     const pivotY=.73;
     body.position.set(.046*grazing-.017*transfer+pivotY*sin(pitch-bow),
       bob-.021*grazing+rise+pivotY*(1-cos(pitch-bow)*cos(roll)),
-      sway+.032*load-pivotY*sin(roll)*cos(pitch-bow));
+      shift+.038*load-pivotY*sin(roll)*cos(pitch-bow));
     body.updateMatrix();
     const m=body.matrix.elements;
     tailBase.rotation.z=.049*sin(2*t)+.32*sin(19*t)*ramp(1-abs(t%7.1-.57)/.46)-.28*attention;
@@ -576,14 +609,18 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
       const turnCos=cos(f.yaw-yaw)-1,turnSin=sin(f.yaw-yaw);
       const soleX=(f.gradeX*cos(f.yaw)-f.gradeZ*sin(f.yaw))*(1-ramp(lift/.03));
       const soleZ=(f.gradeX*sin(f.yaw)+f.gradeZ*cos(f.yaw))*(1-ramp(lift/.03));
-      const tuck=lift*(fore?.91:-.74);
+      const tuck=lift*(fore?1.09:-.89)+(fore?.014:-.017)*f.compression;
       const swing=(fore?foreSwing:hindSwing)*f.s;
-      const shoulder=.20*reach+(fore?.015:.009)*swing;
-      const muscleLift=swing*(fore?.016:-.012);
-      const joint=reach*.59+tuck;
-      const ankleHeight=lift+support+f.ankleX*soleX;
-      const spanX=f.boneX+joint-reach-turnCos*f.ankleX;
+      const shoulder=.24*reach+(fore?.017:.012)*swing;
+      const muscleLift=swing*(fore?.016:-.012)-.019*f.compression+.088*lift;
+      // Bound the bend before solving height. A sharp reversal can
+      // put a foot farther back than a normal stride for one frame.
       const spanZ=-side*.43+turnSin*f.ankleX;
+      const radius=sqrt(max(0,f.length2-spanZ*spanZ-.004));
+      const neutral=reach+turnCos*f.ankleX-f.boneX;
+      const joint=T.MathUtils.clamp(reach*.625+tuck,neutral-radius,neutral+radius);
+      const ankleHeight=lift+support+f.ankleX*soleX;
+      const spanX=joint-neutral;
       const jointHeight=ankleHeight+sqrt(max(.004,f.length2-spanX*spanX-spanZ*spanZ))-f.boneY;
       const flex=sin(roll),fold=cos(roll)-1;
       for(let i=first;i<end;i++){
@@ -600,7 +637,7 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
         attr.array[k]=x+dx+bx*(1-lower)+(curl+turnCos*(toeX+curl)+turnSin*toeZ)*foot;
         attr.array[k+1]=y+dy+by*(1-lower)+foot*(toeX*soleX+toeZ*soleZ-rx*flex+ry*fold);
         attr.array[k+2]=z+bz*(1-lower)+side*(.57*elbow+.43*foot)+
-          (turnCos*toeZ-turnSin*(toeX+curl))*foot+f.s*lift*.075;
+          (turnCos*toeZ-turnSin*(toeX+curl))*foot+f.s*max(0,lift-.013)*.154;
       }
     }
     attr.needsUpdate=true;g.computeVertexNormals();brush?.(m,range);
@@ -609,7 +646,7 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
     head.morphTargetInfluences[0]=ramp(1-abs(left-.6)/.3);
     head.morphTargetInfluences[1]=ramp(1-abs(right-.6)/.28);
     head.morphTargetInfluences[2]=ramp(1-abs(blink-.32)/.116);
-    const biteAngle=6.62*t+.65*sin(1.8*t)+.13*cos(3.7*t);
+    const biteAngle=(young?7.48:stag?5.96:6.62)*t+.65*sin(1.8*t)+.13*cos(3.7*t);
     const bite=.5+.5*sin(biteAngle);
     const chew=ramp(1-abs(t%9.31-3.3)/2.09)*(1-progression);
     if(head.userData.blenderSurface){
@@ -650,13 +687,139 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
         const h=ground(p.x+size*(c*tip.x+d*tip.z),p.z+size*(c*tip.z-d*tip.x));
         gap=min(gap,tip.y+(p.y-h)/size);
       }
-      const target=.019+.019*bite+.064*tug+.012*(1+sin(t*1.8))+.81*(1-f);
+      const target=.014+.012*bite+.057*tug+.006*(1+sin(t*1.8))+.72*(1-f);
       lift=T.MathUtils.clamp((target-gap)/m[5],-.105,.15)*ramp((f-.77)/.20);
     }
     skin.morphTargetInfluences[3]=lift;
     head.position.y+=lift;
   }
-  return {animal,pose};
+  return {animal,pose,segments,head};
+}
+
+// Ground the herd in the same local space as the walking surface. The
+// darkening below each hoof fades on lift, independently of sun angle.
+// All eighteen soft contacts share one mesh, even in overcast weather.
+function pasture(T,root,herd,ground,materials,lightField){
+  const count=herd.length*6,sides=14,rings=4,indices=[];
+  const geo=new T.BufferGeometry(),tip=new T.Vector3();
+  const pos=new T.BufferAttribute(new Float32Array(count*(1+rings*sides)*3),3);
+  const rgba=new T.BufferAttribute(new Float32Array(pos.count*4),4);
+  const radial=Array.from({length:sides},(_,j)=>[cos(j*tau/sides),sin(j*tau/sides)]);
+  for(let n=0;n<count;n++){
+    const i=n*(1+rings*sides);
+    for(let j=0;j<sides;j++){
+      let a=i+1+j,b=i+1+(j+1)%sides;
+      indices.push(i,b,a);
+      for(let k=1;k<rings;k++,a+=sides,b+=sides)
+        indices.push(a,b,b+sides,a,b+sides,a+sides);
+    }
+  }
+  geo.setAttribute('position',pos.setUsage(T.DynamicDrawUsage));
+  geo.setAttribute('color',rgba.setUsage(T.DynamicDrawUsage));
+  geo.setIndex(indices);
+  const shade=new T.MeshBasicMaterial({transparent:true,vertexColors:true,
+    color:0x14170c,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+  const shadow=new T.Mesh(geo,shade);
+  shadow.name='sika-ground-contact';
+  shadow.frustumCulled=false;
+  root.add(shadow);
+  materials.push(shade);
+  let cursor;
+  function pool(x,y,z,yaw,rx,rz,alpha,gx=0,gz=0){
+    const c=cos(yaw),s=sin(yaw);
+    pos.setXYZ(cursor,x,y+.001,z);rgba.setXYZW(cursor++,1,1,1,alpha);
+    for(let k=1;k<=rings;k++){
+      const r=k/rings,w=alpha*(1-r*r)**3;
+      for(const [u,v] of radial){
+        const dx=r*(rx*u*c+rz*v*s),dz=r*(rz*v*c-rx*u*s);
+        pos.setXYZ(cursor,x+dx,y+.001+dx*gx+dz*gz,z+dz);
+        rgba.setXYZW(cursor++,1,1,1,w);
+      }
+    }
+  }
+  // A single batch of bent blades. The root stays put as the upper
+  // half folds away from a hoof or a grazing mouth. Interpolate at the
+  // root of each blade, so its edges cannot separate on a sharp bend.
+  const zones=Array.from({length:herd.length*5},()=>new T.Vector4());
+  const blades=new T.BufferGeometry(),points=[],colors=[],stems=[],faces=[];
+  let seed=92015;
+  const random=()=>(seed=seed*16807%2147483647)/2147483647;
+  for(let k=0;k<1280;k++){
+    const cx=33.3+10.9*random(),cz=-17.65+6.34*random();
+    const y=ground(cx,cz);
+    const patch=.53+.5*random()+.16*sin(3*cx+cz)*cos(cz*4);
+    const tone=.62+random()*.52;
+    for(let j=0;j<9;j++){
+      const a=tau*random(),c=cos(a),s=sin(a);
+      const x=cx+.21*(random()-.5),z=cz+.21*(random()-.5);
+      const h=(.021+.052*random())*patch,l=h*(.32+random()*.65),w=.00145+.00235*random();
+      const i=points.length/3,red=.186+.109*random(),green=.259+.101*random();
+      function edge(dx,height,dz,t){
+        points.push(x+dx,y+height,z+dz);
+        colors.push(red*t*tone,green*t*tone,.066*t*tone);
+        stems.push(x,height,z);
+      }
+      edge(-s*w,-.004,c*w,.17);edge(s*w,-.004,-c*w,.17);
+      edge(.3*c*l-.64*s*w,.62*h,.3*s*l+.64*c*w,.49);
+      edge(.3*c*l+.64*s*w,.62*h,.3*s*l-.64*c*w,.49);
+      edge(l*c,h,l*s,.97);
+      faces.push(i,i+1,i+2,i+1,i+3,i+2,i+2,i+3,i+4);
+    }
+  }
+  blades.setAttribute('position',new T.Float32BufferAttribute(points,3));
+  blades.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  blades.setAttribute('stem',new T.Float32BufferAttribute(stems,3));
+  blades.setIndex(faces);blades.computeVertexNormals();
+  const grass=new T.MeshStandardMaterial({side:T.DoubleSide,vertexColors:true,roughness:.95});
+  grass.onBeforeCompile=s=>{
+    s.uniforms.contacts={value:zones};
+    // Backlit blades transmit some of the overhead light. Blend the
+    // two faces towards the turf normal to avoid black edge-on flicker.
+    s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_begin>',`
+      #include <normal_fragment_begin>
+      normal=normalize(normal*.31+mat3(viewMatrix)[1]);
+    `);
+    s.vertexShader='attribute vec3 stem; uniform vec4 contacts['+zones.length+'];\n'+
+      s.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        float bend=0.0;
+        for(int j=0;j<${zones.length};j++){
+          vec4 foot=contacts[j];
+          vec2 delta=stem.xz-foot.xy;
+          bend=max(bend,foot.w*(1.-smoothstep(.49,1.,dot(delta,delta)*foot.z)));
+        }
+        transformed.y-=max(0.,stem.y)*bend;
+        transformed.xz+=(position.xz-stem.xz)*(.31*bend);
+      `);
+  };
+  lightField?.receive(grass,false);
+  materials.push(grass);
+  const lawn=new T.Mesh(blades,grass);
+  lawn.name='sika-pasture';
+  root.add(lawn);
+  return (range)=>{
+    shadow.visible=range<22;
+    lawn.visible=range<25;
+    if(!lawn.visible)return;
+    cursor=0;
+    let zone=0;
+    for(const {animal,segments,head} of herd){
+      const p=animal.position,s=animal.scale.x,a=animal.rotation.y;
+      pool(p.x,p.y,p.z,a,.99*s,.48*s,.32);
+      for(const f of segments){
+        const height=f.lift*s;
+        pool(f.x,f.y,f.z,f.yaw,.131*s+height,.085*s+height,.79-.7*ramp(height/.074),f.gradeX,f.gradeZ);
+        zones[zone++].set(f.x,f.z,1/(.177+.081*s)**2,1-ramp((height-.032)/.127));
+      }
+      tip.set(.244,-.112,0).multiply(head.scale).applyQuaternion(head.quaternion)
+        .add(head.position).applyMatrix4(head.parent.matrix)
+        .multiplyScalar(s).applyQuaternion(animal.quaternion).add(p);
+      const y=ground(tip.x,tip.z),gap=tip.y-y;
+      pool(tip.x,y,tip.z,a,.265*s,.19*s,.48*(1-ramp(gap/.315)));
+      zones[zone++].set(tip.x,tip.z,1/(.088+.124*s)**2,1-ramp(gap/.143));
+    }
+    pos.needsUpdate=rgba.needsUpdate=true;
+  };
 }
 
 export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightField,invalidate}){
@@ -719,7 +882,7 @@ export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightFi
   const {clamp,smoothstep}=T.MathUtils;
   function add(x,z,size,angle,stag=false){
     const young=size<.8;
-    const {animal,pose}=sika(T,stag,fur,hide,ground,stocking,young,face);
+    const {animal,pose,segments,head}=sika(T,stag,fur,hide,ground,stocking,young,face);
     group.add(animal);
     // A static pose still needs its new baked keys and close-range coat
     // if reduced motion is enabled or the visitor approaches a resting deer.
@@ -734,7 +897,7 @@ export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightFi
     let heading=angle,speed=0,feed=index===1?1:0,look=0,lastPose=-1;
     let turnRate=0,attention=0,lastRange=-1,retreat=0;
     const signal={alarm:0,prior:0};
-    let ears=0,watch=0,glimpse=0;
+    let ears=0,watch=0,glimpse=0,returning=false;
     animal.rotation.y=-heading;
     const tick=(eye,t,dt)=>{
       const a=t+delay,dx=eye.x-p.x,dz=eye.z-root.position.z-p.z;
@@ -773,7 +936,12 @@ export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightFi
         // Rejoin the doe at her flank rather than walking to her centre.
         const mother=herd[1].animal;
         const alpha=-mother.rotation.y,side=.56*sin(.31*t);
-        follow=smoothstep(hypot(mother.position.x-p.x,mother.position.z-p.z),2.6,4.8);
+        // Stay with the doe after a scare. Distinct thresholds keep
+        // the fawn from starting and stopping at the edge of her range.
+        const distance=hypot(mother.position.x-p.x,mother.position.z-p.z);
+        if(distance>3.58-.91*watch)returning=true;
+        if(distance<2.24)returning=false;
+        follow=returning?smoothstep(distance,2.24,3.8):smoothstep(distance,2.6,4.8);
         X+=(mother.position.x-1.22*cos(alpha)+side*sin(alpha)-X)*follow;
         Z+=(mother.position.z-1.22*sin(alpha)-side*cos(alpha)-Z)*follow;
       }
@@ -828,21 +996,26 @@ export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightFi
         lastPose=t;
       }
     };
-    herd.push({p,tick,animal,signal});
+    herd.push({p,tick,animal,signal,segments,head});
   }
   add(36.74,-13.92,1.09,.44,true);
   add(39.44,-13.61,.93,2.75);
   add(38.22,-15.75,.72,1.06);
+  let field;
   lightField?.castMoving(group);
   let previous,time=0;
   return function frame(position,now,reduced){
     const dt=reduced?0:clamp((now-(previous??now))*.001,0,.095);
     previous=now;
-    group.visible=hypot(position.x-38,position.z-root.position.z+14)<49;
-    if(!group.visible)return false;
+    const range=hypot(position.x-38,position.z-root.position.z+14);
+    group.visible=range<49;
+    if(!group.visible){field?.(range);return false;}
     time+=dt;
     for(const deer of herd)deer.signal.prior=deer.signal.alarm;
     for(const deer of herd)deer.tick(position,time,dt);
+    // Defer the near-field patch until the visitor reaches the herd.
+    if(!field&&range<25)field=pasture(T,root,herd,ground,materials,lightField);
+    field?.(range);
     return !reduced;
   };
 }

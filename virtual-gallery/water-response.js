@@ -83,3 +83,27 @@ export const waterCurrent=`
       mix(currentNoise(i+vec2(0,1)),currentNoise(i+vec2(1)),f.x),f.y);
   }
 `;
+
+// A compact height strip in the water plane's UVs. Match the diagonals of
+// lawnGeometry, including the coarser metre squares at the cypress pond.
+// Ground is sampled on that lattice only once, never in the frame loop.
+export function waterBed(T,ground,x,z,w,d,level,step){
+  const width=Math.ceil(w*16),height=Math.ceil(d*16),data=new Uint8Array(width*height);
+  const x0=Math.floor((x-w/2)/step),z0=Math.floor((z-d/2)/step);
+  const cols=Math.ceil(w/step)+2,rows=Math.ceil(d/step)+2;
+  const terrain=new Float32Array(cols*rows);
+  for(let j=0;j<rows;j++)for(let i=0;i<cols;i++)
+    terrain[j*cols+i]=level-ground((x0+i)*step,(z0+j)*step);
+  for(let j=0;j<height;j++)for(let i=0;i<width;i++){
+    const u=(x+((i+.5)/width-.5)*w)/step-x0,v=(z+(.5-(j+.5)/height)*d)/step-z0;
+    const a=Math.floor(u),b=Math.floor(v),k=b*cols+a,s=u-a,t=v-b;
+    const h=s+t<1 ? terrain[k]*(1-s-t)+terrain[k+1]*s+terrain[k+cols]*t :
+      terrain[k+cols+1]*(s+t-1)+terrain[k+cols]*(1-s)+terrain[k+1]*(1-t);
+    // Keep both sides of the waterline in the filter; 1 unit = 3 mm.
+    data[j*width+i]=Math.max(0,Math.min(255,Math.round(h*333+40)));
+  }
+  const map=new T.DataTexture(data,width,height,T.RedFormat);
+  map.minFilter=map.magFilter=T.LinearFilter;
+  map.name="garden-water-depth";map.needsUpdate=true;
+  return map;
+}

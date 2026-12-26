@@ -1,7 +1,7 @@
 import {directNavigation,heldSpeed,walkMetres} from "./direct-navigation.js?v=light138";
 export {walkMetres};
 const storageKey="virtual-gallery.visitor-controls";
-const defaults={pace:2.5,controlsDelay:3,dialSize:"small",layout:"dial",landmarks:true,welcomed:false};
+const defaults={pace:2.5,controlsDelay:3,dialSize:"small",layout:"dial",landmarks:true,welcomed:false,naturalWalk:true};
 export const preferences={...defaults};
 try {
   const saved=JSON.parse(localStorage.getItem(storageKey) || "{}");
@@ -19,7 +19,7 @@ try {
   if(Number.isInteger(saved?.controlsDelay) && saved.controlsDelay>=0 && saved.controlsDelay<=3600 &&
      !(legacy && saved.controlsDelay===15))
     preferences.controlsDelay=saved.controlsDelay;
-  for(const name of ["welcomed","landmarks"]) {
+  for(const name of ["welcomed","landmarks","naturalWalk"]) {
     if(typeof saved?.[name]==="boolean")preferences[name]=saved[name];
   }
 } catch {}
@@ -147,10 +147,21 @@ export function visitorGuide(getView,startTour) {
   displayPace(preferences.pace);
   speed.oninput=()=>{displayPace(speed.valueAsNumber);save();};
   for(const button of presets)button.onclick=()=>{displayPace(Number(button.dataset.pace));save();};
+  const motion=byId("walkMotion"),reduced=matchMedia("(prefers-reduced-motion: reduce)");
+  function displayMotion(){
+    motion.value=reduced.matches||!preferences.naturalWalk?"steady":"natural";
+    motion.disabled=reduced.matches;
+    motion.options[1].textContent=reduced.matches?"穩定（系統減少動態）":"穩定";
+  }
+  displayMotion();
+  motion.onchange=()=>{preferences.naturalWalk=motion.value==="natural";save();};
+  reduced.addEventListener("change",displayMotion);
   window.addEventListener("storage",e=>{
     if(e.key!==storageKey)return;
     try{
-      const value=JSON.parse(e.newValue)?.pace;
+      const saved=JSON.parse(e.newValue);
+      if(typeof saved?.naturalWalk==="boolean"){preferences.naturalWalk=saved.naturalWalk;displayMotion();}
+      const value=saved?.pace;
       if(Number.isFinite(value))displayPace(value);
     }catch{}
   });

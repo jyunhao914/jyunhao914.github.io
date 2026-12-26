@@ -1,4 +1,4 @@
-import {waterCurrent} from "./water-response.js?v=light142";
+import {waterCurrent} from "./water-response.js?v=stride152";
 // Three low aerating jets and a pair of broad spillways. Coordinates here
 // are shared with the disturbance fields in the two receiving water shaders.
 export const sprays=[[-7.27,5.95,.79],[-7.27,8.62,1.32],[-7.27,11.29,.79]];
@@ -10,26 +10,43 @@ export function runningWater(T,root,{daylight,materials}){
   const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
   const tau=2*Math.PI;
   // Water emerges through the open core of each machined nozzle.
-  const lip=[[.102,.032],[.102,.049],[.099,.052],[.07,.052],[.066,.057],
-    [.066,.069],[.061,.073],[.052,.073],[.049,.069],[.049,.039]];
+  const lip=[[.102,.032],[.102,.048],[.100,.051],[.097,.052],[.082,.052],
+    [.079,.05],[.075,.05],[.072,.053],[.066,.057],[.066,.069],[.061,.073],
+    [.052,.073],[.049,.069],[.049,.039]];
   const nozzle=new T.InstancedMesh(new T.LatheGeometry(lip.map(r=>new T.Vector2(...r)),32),
     new T.MeshStandardMaterial({color:0x967b4d,emissive:0x362610,metalness:.48,roughness:.29}),sprays.length);
+  // A narrow turned edge picks up the sky even without an environment map.
+  nozzle.material.onBeforeCompile=shader=>{
+    shader.uniforms.nozzleLight=gardenAmbient;
+    shader.uniforms.nozzleNight=gardenNight;
+    shader.fragmentShader="uniform float nozzleLight,nozzleNight;\n"+shader.fragmentShader.replace(
+      "#include <lights_fragment_end>",`#include <lights_fragment_end>
+        float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+        float sky=inverseTransformDirection(normal,viewMatrix).y;
+        vec3 gloss=vec3(.58,.42,.25)*nozzleLight+vec3(.46,.25,.09)*nozzleNight;
+        reflectedLight.indirectSpecular+=gloss*(.047+.43*pow(1.-facing,4.))*(.4+.6*sky);
+      `);
+  };
   nozzle.name="garden-aerators";
   sprays.forEach(([x,z],i)=>nozzle.setMatrixAt(i,new T.Matrix4().makeTranslation(x,0,z)));
   root.add(nozzle);materials.push(nozzle.material);
-  const p=[],u=[],idx=[],src=[],motion=[],size=[],impacts=[],arc=[];
+  const p=[],u=[],idx=[],src=[],motion=[],size=[],impacts=[],arc=[],parentFlight=[];
   // A small stream leaves a nozzle radially and falls outward under gravity.
   // Most of its water stays coherent for less than half the arc. The rest
   // breaks into drops; the two phases use the same flight time.
-  function mist(x,y,z,dx,dy,dz,diameter,level){
+  function mist(x,y,z,dx,dy,dz,diameter,level,parent=-1){
     const seconds=(dy+Math.sqrt(Math.max(0,dy*dy+19.62*(y-level))))/9.81;
     const phase=rand();
     src.push(x,y,z);motion.push(dx,dy,dz,seconds);size.push(phase,diameter);
+    // Secondary droplets begin exactly when a larger drop lands. Store
+    // its phase and flight time to inherit the wind offset in the shader.
+    parentFlight.push(parent<0?0:size[2*parent],parent<0?0:motion[4*parent+3]);
     // Follow a sparse subset of large droplets through the exact end of
     // their trajectory. Leave out the upper spillway's intermediate shelf.
-    if(level<.1 && diameter>.018 && dy>1.2 && size.length%28===0){
+    const impactSpeed=9.81*seconds-dy;
+    if(parent<0 && level<.1 && diameter>.016 && impactSpeed>1.2 && size.length%28===0){
       impacts.push(x+dx*seconds,level+.002,z+dz*seconds);
-      arc.push(phase,seconds,diameter,dy);
+      arc.push(phase,seconds,diameter,impactSpeed);
     }
   }
   for(const [x,z,h] of sprays){
@@ -42,7 +59,7 @@ export function runningWater(T,root,{daylight,materials}){
         for(const side of [-1,1]){
           const drift=side*span*(.62+f);
           p.push(x+dx*r+dz*drift,.043+t*(lift-4.905*t),z+dz*r-dx*drift);
-          u.push(f,side,rand()*.05+i,0);
+          u.push(f,side,rand()*.05+i,t);
         }
         if(j){
           const k=first+j*2;
@@ -50,14 +67,16 @@ export function runningWater(T,root,{daylight,materials}){
         }
       }
     }
+    const firstDrop=src.length/3;
     for(let i=0;i<1640;i++){
       const a=rand()*tau,dx=Math.cos(a),dz=Math.sin(a);
       const scale=.68+.415*rand(),pace=v*(.3+1.74*rand());
       mist(x+dx*.041,.047,z+dz*.041,dx*pace,height*scale,dz*pace,.011+rand()*.016,.047);
     }
     for(let i=0;i<390;i++){
-      const a=rand()*tau,r=(.18+.33*rand())*h;
-      mist(x+r*Math.cos(a),.047,z+r*Math.sin(a),rand()-.5,.21+rand()*1.32,rand()-.5,.011+rand()*.016,.047);
+      const parent=firstDrop+4*i,age=motion[4*parent+3];
+      const px=src[3*parent]+age*motion[4*parent],pz=src[3*parent+2]+age*motion[4*parent+2];
+      mist(px,.047,pz,rand()-.5,.33+rand()*.94,rand()-.5,.010+rand()*.012,.047,parent);
     }
   }
   // Keep the two sites independently cullable. Unlike the aerated jets,
@@ -113,6 +132,7 @@ export function runningWater(T,root,{daylight,materials}){
   drops.setAttribute("position",new T.Float32BufferAttribute(src,3));
   drops.setAttribute("speed",new T.Float32BufferAttribute(motion,4));
   drops.setAttribute("size",new T.Float32BufferAttribute(size,2));
+  drops.setAttribute("parentFlight",new T.Float32BufferAttribute(parentFlight,2));
   drops.computeBoundingSphere();drops.boundingSphere.radius+=2;
   const light=`
     uniform float gardenAmbient,gardenNight,gardenSunPower;
@@ -130,9 +150,9 @@ export function runningWater(T,root,{daylight,materials}){
       void main(){
         vec3 point=position;
         float t=parkWind.w,f=streamUV.x;
-        float phase=streamUV.z*3.7-16.*t+f*8.;
-        point.y+=f*(.05*sin(phase*.38)+.021*cos(phase*1.943));
-        point.xz+=f*f*parkWind.xy*parkWind.z*.074+f*vec2(.034*sin(phase),.028*cos(phase*1.46));
+        float phase=streamUV.z*3.7-16.*(t-streamUV.w);
+        point.y+=f*(.03*sin(phase*.38)+.016*cos(phase*1.943));
+        point.xz+=.15*streamUV.w*streamUV.w*parkWind.xy*parkWind.z+f*vec2(.026*sin(phase),.021*cos(phase*1.46));
         veil=streamUV;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(point,1.);
       }`,
@@ -141,12 +161,16 @@ export function runningWater(T,root,{daylight,materials}){
       void main(){
         float t=parkWind.w,f=veil.x,k=veil.z;
         float opacity,shine;
-        vec3 filament=current(vec2(2.*veil.y+8.*k,f*8.-t*12.));
-        vec3 rim=current(vec2(5.*veil.y+17.*k,24.*f-t*36.)+filament.xy*1.8);
+        float age=veil.w-t;
+        vec3 filament=current(vec2(2.*veil.y+8.*k,age*12.));
+        vec3 rim=current(vec2(5.*veil.y+17.*k,age*36.)+filament.xy*1.8);
         shine=clamp(.08+.62*filament.x+.79*(rim.y-.33),.04,1.);
         opacity=(1.-smoothstep(.36,1.,abs(veil.y)))*(.078+.59*rim.g)*(.22+.91*filament.r);
-        opacity*=1.-smoothstep(.24,1.,f+.16*(filament.y-.5));
-        gl_FragColor=vec4(glint(shine),opacity);
+        opacity*=1.-smoothstep(.35,1.,f+.16*(filament.y-.5));
+        float core=(1.-smoothstep(.14,.76,f))*(1.-abs(veil.y));
+        opacity+=.30*core*(.55+.87*filament.b);
+        float sparkle=pow(smoothstep(.57,.92,rim.x),2.);
+        gl_FragColor=vec4(glint(shine+.31*sparkle),min(.84,opacity));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -257,16 +281,21 @@ export function runningWater(T,root,{daylight,materials}){
   const spray=new T.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms,
     vertexShader:`
-      uniform vec2 screenSize; uniform vec4 parkWind; attribute vec4 speed; attribute vec2 size;
+      uniform vec2 screenSize; uniform vec4 parkWind; attribute vec4 speed; attribute vec2 size,parentFlight;
       varying float sparkle;
       varying vec3 streak;
       void main(){
         float t=fract(size.x+parkWind.w/speed.w)*speed.w;
+        float parent=parentFlight.y;
+        if(parent>0.){
+          t=fract(parentFlight.x+parkWind.w/parent)*parent;
+          if(t>speed.w){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;}
+        }
         vec3 p=position+speed.xyz*t;
         p.y-=4.905*t*t;
-        p.xz+=.15*t*t*parkWind.xy*parkWind.z;
+        p.xz+=.15*(t*t+parent*parent)*parkWind.xy*parkWind.z;
         vec4 point=modelViewMatrix*vec4(p,1.);
-        sparkle=.51+.45*sin(size.x*61.+t*21.);
+        sparkle=.48+.33*sin(size.x*61.+t*18.);
         gl_Position=projectionMatrix*point;
         // Project instantaneous velocity through the same lens as the
         // scene. Keep falling drops streaked and apex drops nearly round.
@@ -274,8 +303,8 @@ export function runningWater(T,root,{daylight,materials}){
         vec4 v=projectionMatrix*modelViewMatrix*vec4(speed.xyz+vec3(wind.x,-9.81*t,wind.y),0.);
         float w=max(.01,gl_Position.w);
         vec2 velocity=(v.xy-gl_Position.xy*v.w/w)*.5*screenSize/w;
-        float span=min(12.,.008*length(velocity));
-        float width=clamp(size.y*.28*screenSize.y*projectionMatrix[1][1]/w,1.,4.);
+        float span=min(13.,.010*length(velocity));
+        float width=clamp(size.y*.23*screenSize.y*projectionMatrix[1][1]/w,1.,3.6);
         gl_PointSize=width+span;
         streak=vec3(normalize(vec2(velocity.x,-velocity.y)+vec2(.001)),gl_PointSize/width);
       }`,

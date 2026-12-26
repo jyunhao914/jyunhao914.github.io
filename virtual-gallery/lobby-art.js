@@ -1,6 +1,6 @@
 import * as T from "./vendor/three.module.js";
-import {cableShader,gripperGeometry} from "./gallery-hanging.js?v=lens149";
-import {mountRenderer,disposeMount} from "./mount-render.js?v=studio145";
+import {cableShader,gripperGeometry} from "./gallery-hanging.js?v=stride152";
+import {mountRenderer,disposeMount} from "./mount-render.js?v=stride152";
 import {artworkSource,paperFinish} from "./art-surface.js?v=estate119";
 import {makeLabel,placeLabels,refreshLabel} from "./wall-label.js?v=estate119";
 import {wallByName,wallPoint} from "./lobby-walls.js?v=sight151";

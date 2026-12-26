@@ -1,3 +1,4 @@
+import {hangCord} from "./scroll-rig.js?v=stride152";
 import {veneers,grainTile,railColor} from "./frame-material.js?v=touch100";
 import * as T from "./vendor/three.module.js";
 import {mountSpec,scrollBands,handscrollBands,albumPanels,mirrorBands,frameProfiles} from "./mount-spec.js?v=touch100";
@@ -24,7 +25,15 @@ function relief(kind,channel){
   let seed=1837;
   function noise(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;}
   const wrap=(x,y)=>(y & 255)*n+(x & 255);
-  if(kind==="hammer"){
+  if(kind==="braid"){
+    // Fine diagonal strands, continuous across both edges and mipmapped
+    // to a neutral tone when the hanging wire is subpixel.
+    for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+      const a=i*2*Math.PI/n,b=j*2*Math.PI/n;
+      heights[j*n+i]=1.54*Math.pow(.5+.5*Math.cos(4*a-6*b),5)
+        +.38*Math.cos(12*a-18*b)+.28*Math.sin(21*a+19*b)+noise()*.16;
+    }
+  }else if(kind==="hammer"){
     for(let i=0;i<260;i++){
       const x=noise()*n,y=noise()*n,r=7+noise()*10;
       for(let j=-17;j<=17;j++)for(let k=-17;k<=17;k++){
@@ -314,7 +323,7 @@ export function mountRenderer(renderer,onTextureLoad,westWindow,room) {
   const textures=new Map(), loader=new T.ImageLoader(), anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),8);
   function map(kind,channel) {
     const key=kind+"-"+channel;
-    if(!textures.has(key) && ["hammer","sand","reed"].includes(kind)){
+    if(!textures.has(key) && ["hammer","sand","reed","braid"].includes(kind)){
       const texture=relief(kind,channel);
       if(channel==="color")texture.colorSpace=T.SRGBColorSpace;
       texture.wrapS=texture.wrapT=T.RepeatWrapping;
@@ -716,7 +725,18 @@ export function mountRenderer(renderer,onTextureLoad,westWindow,room) {
     const shaft=new T.MeshPhysicalMaterial({...surface(copper ? "brush" : lacquer ? null : woodMaps[s.woodSpecies],.29),
       color:s.rodColor,roughness:copper ? .36 : lacquer ? .19 : .48,metalness:copper ? .84 : .03,
       clearcoat:lacquer ? .93 : .28,clearcoatRoughness:lacquer ? .12 : .37,envMapIntensity:1.25});
-    const crossbar=new T.CylinderGeometry(s.battenHeight/2,s.battenHeight/2,sw,20).rotateZ(Math.PI/2);
+    // Turn the spindle along the grain of the stock. Lathe defaults pack
+    // a whole plank into a few cm and stretch the texture at every bead.
+    function turnedUV(geo,r){
+      if(lacquer)return geo;
+      const {uv,position}=geo.attributes,[along,across]=period[copper?"brush":woodMaps[s.woodSpecies]]||period.walnut;
+      for(let i=0;i<uv.count;i++){
+        const u=uv.getX(i);
+        uv.setXY(i,.325+position.getY(i)/along,.47+(u-.5)*2*Math.PI*r/across);
+      }
+      return geo;
+    }
+    const crossbar=turnedUV(new T.CylinderGeometry(s.battenHeight/2,s.battenHeight/2,sw,20),s.battenHeight/2).rotateZ(Math.PI/2);
     const batten=putMesh(g,"scroll-batten",crossbar,shaft);
     batten.position.set(0,top,z+.001);
     // Seam at the back, match the warp and the pattern phase exactly at
@@ -731,27 +751,32 @@ export function mountRenderer(renderer,onTextureLoad,westWindow,room) {
     // The textile continues around the front of the roller.
     roller.position.set(0,foot,Math.max(s.backZ+radius,z-radius));
     const fittings=new T.MeshStandardMaterial({color:0xb39560,metalness:.69,roughness:.4});
-    const cords=new T.MeshStandardMaterial({color:0x94794c,roughness:.73});
+    const cords=new T.MeshStandardMaterial({...surface("braid",1.24),color:0xb59961,roughness:.62});
     const suspension=new T.Group();
     suspension.name="scroll-suspension";
+    suspension.visible=false;
     g.add(suspension);
-    const pinProfile=[[0,-.5],[.010,-.5],[.010,-.41],[.006,-.37],[.006,.15],[.01,.19],[.01,.43],[.008,.5],[0,.5]];
-    const hook=putMesh(suspension,"scroll-pin",new T.LatheGeometry(pinProfile.map(([r,t])=>new T.Vector2(r,t)),20),fittings);
+    const pinProfile=[[0,-.5],[.011,-.5],[.011,-.43],[.010,-.395],[.007,-.36],[.006,-.31],
+      [.006,.17],[.007,.205],[.0105,.24],[.011,.27],[.011,.32],[.01035,.35],[.011,.38],
+      [.011,.41],[.010,.46],[.007,.485],[.004,.49],[.003,.46],[.002,.436],[0,.436]];
+    const hook=putMesh(suspension,"scroll-pin",new T.LatheGeometry(pinProfile.map(([r,t])=>new T.Vector2(r,t)),32),fittings);
     hook.rotation.x=Math.PI/2;
     for(const side of [-1,1]){
       const ring=putMesh(g,"scroll-collar",new T.CylinderGeometry(radius*.845,radius*.845,Math.min(.005,.13*s.finialLength),24),fittings);
       ring.rotation.z=Math.PI/2;
       ring.position.set(side*(sw*.5+s.finialLength*.072),foot,roller.position.z);
-      const eyelet=putMesh(suspension,"scroll-eyelet",new T.TorusGeometry(.008,.0026,6,16),fittings);
+      const eyelet=putMesh(suspension,"scroll-eyelet",new T.TorusGeometry(.008,.0026,10,24),fittings);
       eyelet.position.set(side*sw*.31,top+s.battenHeight*.5+.006,z);
-      const cord=putMesh(suspension,"braided-cord",new T.CylinderGeometry(.0021,.0021,1,10),cords);
-      cord.userData.anchor=eyelet.position;
     }
+    const cord=putMesh(suspension,"braided-cord",new T.BufferGeometry(),cords);
+    cord.userData.eyes=suspension.children.filter(m=>m.name==="scroll-eyelet").map(m=>m.position);
     const contour=[[0,.0],[.73,0],[.81,.035],[.82,.14],[.74,.18],[.70,.22],
-      [.70,.36],[.82,.48],[.90,.69],[.90,.78],[.85,.83],[.85,.91],[.64,1],[0,1]];
+      [.69,.27],[.70,.36],[.82,.48],[.88,.59],[.90,.69],[.90,.76],[.89,.79],
+      [.82,.82],[.815,.845],[.856,.86],[.85,.91],[.81,.95],[.74,.984],[.64,1],
+      [.57,1],[.55,.972],[.52,.965],[.49,.988],[.45,.993],[0,.993]];
     for(const side of [-1,1]) {
-      const tip=putMesh(g,"scroll-finial-"+(side<0?"left":"right"),new T.LatheGeometry(
-        contour.map(([r,x])=>new T.Vector2(radius*r,x*s.finialLength)),32),shaft);
+      const tip=putMesh(g,"scroll-finial-"+(side<0?"left":"right"),turnedUV(new T.LatheGeometry(
+        contour.map(([r,x])=>new T.Vector2(radius*r,x*s.finialLength)),40),radius*.82),shaft);
       tip.rotation.z=-side*Math.PI/2;
       tip.position.set(side*sw/2,foot,roller.position.z);
     }
@@ -983,15 +1008,15 @@ export function mountRenderer(renderer,onTextureLoad,westWindow,room) {
     const rise=Math.min(.162,s.scrollWidth*.149,ceiling-a.y-s.head-.073);
     rig.visible=rise>.036 && Math.abs(a.rotate||0)<.1 && lift<.22;
     if(!rig.visible)return;
-    const pin=rig.getObjectByName("scroll-pin"),tip=new T.Vector3(0,s.head+rise,wallZ+.023);
-    pin.position.set(0,tip.y,wallZ+.016);
+    const pin=rig.getObjectByName("scroll-pin"),tip=new T.Vector3(0,s.head+rise,wallZ+.016);
+    pin.position.copy(tip);
     pin.scale.y=.032;
-    const up=new T.Vector3(0,1,0);
-    for(const child of rig.children)if(child.userData.anchor){
-      const base=child.userData.anchor, delta=tip.clone().sub(base);
-      child.position.copy(base).lerp(tip,.5);
-      child.scale.y=delta.length();
-      child.quaternion.setFromUnitVectors(up,delta.normalize());
+    const cord=rig.getObjectByName("braided-cord");
+    // Lights and lateral position may change without changing the rig.
+    if(!cord.userData.seat?.equals(tip)){
+      cord.geometry.dispose();
+      cord.geometry=hangCord(cord.userData.eyes,tip);
+      cord.userData.seat=tip;
     }
   }
   function build(a) {

@@ -16,7 +16,7 @@ try {
   await page.goto(url);
   const results=await page.evaluate(async ()=>{
     const T=await import('./vendor/three.module.js');
-    const {mountRenderer,disposeMount}=await import('./mount-render.js?v=studio145');
+    const {mountRenderer,disposeMount}=await import('./mount-render.js?v=stride152');
     const {mountChoices}=await import('./mount-fields.js');
     const shows=await (await fetch('./exhibitions.json',{cache:'no-store'})).json();
     const works=shows.flatMap(s=>s.works);
@@ -165,6 +165,24 @@ try {
       const mount=factory.build(a),s=mount.userData.spec;
       if(mount.userData.clearedFaces!==0)throw Error(a.title+' unexpectedly needed geometry repair '+mount.userData.clearedFaces);
       factory.align(mount,{...a,y:a.y??1.6},4,new T.Vector3(0,1.5,2));
+      const rig=mount.getObjectByName("scroll-suspension");
+      if(rig?.visible){
+        const cord=rig.getObjectByName("braided-cord"),pin=rig.getObjectByName("scroll-pin").position;
+        const points=cord.geometry.attributes.position;
+        let nearest=Infinity;
+        const loops=cord.userData.eyes.map(()=>false);
+        for(let i=0;i<points.count;i++){
+          const v=new T.Vector3().fromBufferAttribute(points,i);
+          if(!Number.isFinite(v.lengthSq()) || v.y<s.head)throw Error(a.title+" loose thread");
+          nearest=Math.min(nearest,Math.hypot(v.x-pin.x,v.y-pin.y));
+          cord.userData.eyes.forEach((eye,j)=>{
+            const r=Math.hypot(v.x-eye.x,v.y-eye.y);
+            if(Math.abs(v.z-eye.z)<.001 && r<.0054)loops[j]=true;
+          });
+        }
+        if(nearest<.0058||nearest>.0063||loops.length!==2||!loops.every(Boolean))
+          throw Error(a.title+" unseated cord "+nearest+" "+loops);
+      }
       for(const name of ['mount-contact','mount-cast','box-paper-shadow']){
         const shadow=mount.getObjectByName(name);
         if(shadow?.visible && shadow.position.z>=s.faceZ)throw Error(a.title+' shadow on print');

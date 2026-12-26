@@ -3,7 +3,7 @@ import {leafBlades} from "./leaf-blades.js?v=lantern143";
 import {paintFlora} from "./flora-atlas.js?v=alive137";
 import {district} from "./garden-districts.js?v=herds133";
 import {inClearing,verge,ridge} from "./ridge-habitat.js?v=light138";
-import {treeSway} from "./garden-occlusion.js?v=lantern143";
+import {treeSway} from "./garden-occlusion.js?v=stride152";
 // Build a small linear-colour atlas from individual twigs, leaf pairs and their
 // midribs. Each spray has open forks and a broken outline, even in its mipmaps.
 function generator(seed){

@@ -1,5 +1,6 @@
+import {waterView,waterOptics,waterCurrent,waterResponse,waterBed} from "./water-response.js?v=stride152";
 import {glasshousePlants} from "./garden-tropics.js?v=alive137";
-import {flowerBed} from "./garden-blossom.js?v=range148";
+import {flowerBed} from "./garden-blossom.js?v=stride152";
 import {gardenShader} from "./garden-lighting.js?v=garden84";
 
 // Both buildings use the same joinery, limestone and lighting as the museum.
@@ -40,29 +41,60 @@ export function buildWings(T,root,kit){
     block(bronze,x,.175,Z,.13,.48,.13);block(lampLens,x,.38,Z,.14,.069,.14);
     lamps.push([x,Z]);barrier(x,Z,.13,.13);
   }
-  // Reflect the moving sky on the recessed lake. The silhouette along
-  // the water's edge is cut by the actual irregular bank in the turf.
+  // Reflect the actual cypress stand and gallery deck. At aerial distances
+  // the shared capture fades to the same moving sky as the foreground pool.
+  const lakeBed=waterBed(T,kit.ground,40,-2,19,12,-.208,1);
+  textures.push(lakeBed);
   const pond=new T.ShaderMaterial({
-    uniforms:{...kit.daylight.uniforms,canopy:{value:kit.surroundings}},
-    vertexShader:`varying vec3 worldPoint;
-      void main(){worldPoint=(modelMatrix*vec4(position,1.)).xyz;
+    uniforms:{...kit.daylight.uniforms,...waterView(T),canopy:{value:kit.surroundings},bedMap:{value:lakeBed}},
+    vertexShader:`varying vec3 worldPoint;varying vec2 bankUv;
+      void main(){worldPoint=(modelMatrix*vec4(position,1.)).xyz;bankUv=uv;
         gl_Position=projectionMatrix*viewMatrix*vec4(worldPoint,1.);}`,
-    fragmentShader:gardenShader+`
+    fragmentShader:gardenShader+waterOptics+waterCurrent+waterResponse+`
       varying vec3 worldPoint;
-      uniform sampler2D canopy;
+      varying vec2 bankUv;
+      uniform sampler2D canopy,bedMap;
       void main(){
         vec3 eye=normalize(cameraPosition-worldPoint);
         vec2 p=worldPoint.xz;
-        float t=parkWind.w;
-        float f=sin(dot(p,vec2(3.6,10.2))+t*1.9)+.64*sin(dot(p,vec2(7.3,21.1))-t*1.4);
-        vec3 N=normalize(vec3(.014*cos(f+9.*p.x+.83*t),1.,.024*f));
+        float t=parkWind.w,footprint=length(fwidth(p));
+        float depth=max(0.,(texture2D(bedMap,bankUv).r*255.-40.)*.003);
+        float shelter=smoothstep(.004,.26,depth);
+        float fine=1.-smoothstep(.01,.11,footprint);
+        vec2 D=parkWind.xy;
+        float alongWind=dot(p,D);
+        vec2 drift=D*parkWind.z;
+        vec3 gust=current(.83*p-.25*t*drift);
+        vec3 ripple=current(mat2(6.2,4.6,-4.6,6.2)*(p-.39*t*drift)+gust.xy*1.71);
+        vec3 capillary=current(38.*p+1.53*ripple.xy-t*vec2(1.4,2.2));
+        float fetch=dot(p,vec2(2.3,3.9))+.92*gust.y;
+        float wake=dot(p,vec2(-7.,4.9))+2.4*gust.z;
+        vec2 slope=vec2(.42,.79)*.008*sin(fetch-4.6*t)+
+          vec2(-.86,.52)*.007*sin(wake-7.13*t)+D*.009*sin(alongWind*14.-t*9.3+ripple.z);
+        slope+=(ripple.xy-.5)*.021+fine*(capillary.xy-.5)*.016;
+        slope*=(.23+.77*shelter)*(.32+parkWind.z*1.12)*(.69+.57*gust.x);
+        vec3 rain=rainWave(p,footprint);
+        vec3 N=normalize(vec3(slope.x+.075*rain.x,1.,slope.y+.075*rain.y));
         vec3 ray=reflect(-eye,N);
-        vec2 uv=vec2(.5+atan(ray.z,ray.x)/6.283185,.5+asin(ray.y)/3.14159);
-        vec3 trees=gardenRadiance(texture2D(canopy,uv).rgb,ray,uv);
-        float glint=pow(max(0.,dot(ray,gardenRay)),170.);
-        float fr=.18+.78*pow(1.-max(.0,dot(N,eye)),3.);
-        vec3 water=vec3(.019,.067,.059)*gardenAmbient*(.85+.12*f);
-        gl_FragColor=vec4(mix(water,trees*vec3(1.04,.86,.66),fr)+gardenSun*.62*glint,1.);
+        vec2 q=mat2(-.407,-.913,.913,-.407)*ray.xz;
+        vec2 uv=crownRay(vec2(fract(atan(q.y,-q.x)/6.283185),asin(clamp(ray.y,-1.,1.))/3.141593+.5));
+        vec4 shore=shoreView(worldPoint,ray);
+        vec3 trees=shore.a>.999?shore.rgb:mix(gardenRadiance(texture2D(canopy,uv,.44).rgb,ray,uv),shore.rgb,shore.a);
+        float grazing=waterFresnel(dot(N,eye));
+        vec3 through=refract(-eye,N,.751);
+        float path=depth/max(.1,-through.y);
+        vec2 bottom=p+through.xz*path;
+        vec3 silt=current(bottom*14.5);
+        float fleck=.41+.44*silt.y+.34*gust.z+.25*fine*capillary.y;
+        float glint=pow(clamp(dot(ray,gardenRay),0.,1.),380.)*gardenSunPower;
+        float shallows=exp(-path*10.);
+        vec3 tint=mix(vec3(.014,.043,.036),vec3(.135,.097,.047)*fleck,shallows);
+        float contact=smoothstep(.001,.055,depth);
+        vec3 water=tint*gardenAmbient*(.52+.39*gust.z+.21*silt.z)*(.33+.67*contact);
+        float scatter=(.061+.068*gust.x)*shelter;
+        water=mix(water,trees*(.72+.28*contact),grazing+(1.-grazing)*scatter);
+        water+=gardenSun*.69*glint*contact+gardenAmbient*rain.z*vec3(.11,.15,.17);
+        gl_FragColor=vec4(water,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`

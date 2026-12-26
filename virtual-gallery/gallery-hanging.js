@@ -289,16 +289,19 @@ export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
       }
     }
   }
-  function wire(wall,x,y,z) {
+  function wire(wall,x,y,z,scroll=false) {
     const high=railY-.018;
     if(y>=high || Math.abs(x)>wallLength(wall)/2-.01)return;
-    const base=Math.min(high-.005,y+.012);
+    // The collet bears on the crown of the scroll pin. Recessing it in
+    // the centre would cut through both the polished face and the cord.
+    const grip=y+(scroll ? .023:.012);
+    const base=Math.min(high-.005,grip);
     put(socket,wall,x,railY-.019,.025,.031,.032,.031);
     put(cable,wall,x,(base+high)/2,.026,.0024,high-base,.0024);
     put(shade,wall,x+.006,(base+high)/2-.012,.0018,.008,high-base,.0008);
-    put(ferrule,wall,x,y+.012,.026,.014,.027,.014);
+    put(ferrule,wall,x,grip,.026,.014,.027,.014);
     put(ferrule,wall,x,railY-.039,.026,.013,.013,.013);
-    put(hook,wall,x,y,(z+.026)/2,.011,.009,Math.max(.01,Math.abs(z-.026)+.006));
+    if(!scroll)put(hook,wall,x,y,(z+.026)/2,.011,.009,Math.max(.01,Math.abs(z-.026)+.006));
   }
   function update() {
     for(const mesh of batches.values())mesh.count=0;
@@ -310,7 +313,7 @@ export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
       const hanging=mount.getObjectByName("scroll-suspension");
       if(hanging?.visible){
         const pin=hanging.getObjectByName("scroll-pin").position;
-        wire(wall,xw(pin.x,pin.y),yw(pin.x,pin.y),.023);
+        wire(wall,xw(pin.x,pin.y),yw(pin.x,pin.y),.026,true);
       }else{
         const count=a.width<3.4 ? 2 : Math.ceil(a.width/2)+1;
         const side=Math.min(.25,s.width*.15);

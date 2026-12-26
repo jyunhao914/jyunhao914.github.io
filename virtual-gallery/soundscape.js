@@ -8,7 +8,7 @@ const habitats=[
   [9.7,20.6],[-8.6,21.5],[-13.2,7.4],[13.8,8.6],
   [25.8,-25.5],[13.1,-29.6],[-14.1,-24.5],[-9.4,-51.2],[10.5,-52.1]
 ];
-let audio,enabled=false,previous,distance=0,lastStep=0,side=1;
+let audio,enabled=false;
 
 function buildAudio(){
   const ctx=new (window.AudioContext||window.webkitAudioContext)();
@@ -245,29 +245,34 @@ function buildAudio(){
     loops.clear();
   }
 
-  function foot(surface,indoor,t){
+  function foot(surface,indoor,t,{pace,side,grade}){
     const soft=surface==="grass",wood=surface==="wood";
     const panner=ctx.createStereoPanner();
     panner.pan.value=side*.115;
     panner.connect(master);
     if(indoor)panner.connect(room);
-    const variation=.92+Math.random()*.16;
+    const variation=.93+Math.random()*.14;
+    const load=.48+.48*pace+.12*grade;
     function contact(at,hz,level,decay){
       const src=ctx.createBufferSource(),amp=gain(.0001);
       src.buffer=noise;
       amp.gain.setValueAtTime(.0001,at);
-      amp.gain.exponentialRampToValueAtTime(level*variation,at+.009);
+      amp.gain.exponentialRampToValueAtTime(level*variation*load,at+.009);
       amp.gain.exponentialRampToValueAtTime(.0001,at+decay);
       src.connect(filter("lowpass",hz*variation)).connect(amp).connect(panner);
       src.start(at,Math.random()*4,decay+.01);
     }
     contact(t,soft?334:wood?545:823,soft ? .135 : .226,soft ? .23 : .17);
-    contact(t+.054,soft?1620:wood?770:1490,soft ? .045 : .058,.132);
+    // The rolling sole follows the heel. A quicker stride brings the
+    // secondary contact forward. Grass rustles on release.
+    const roll=.083-.025*pace;
+    contact(t+roll,soft?1620:wood?770:1490,soft ? .045 : .058,.132);
+    if(soft)contact(t+roll*2.1,3280,.016,.156);
     if(wood){
       const plank=ctx.createOscillator(),body=gain(.0001);
       plank.frequency.value=164*variation;
       body.gain.setValueAtTime(.0001,t);
-      body.gain.exponentialRampToValueAtTime(.026,t+.008);
+      body.gain.exponentialRampToValueAtTime(.026*load,t+.008);
       body.gain.exponentialRampToValueAtTime(.0001,t+.122);
       plank.connect(body).connect(panner);plank.start(t);plank.stop(t+.13);
     }
@@ -302,7 +307,6 @@ export function ridgeCall(voice,pan=0){
 
 export async function ambience(on){
   enabled=Boolean(on);
-  previous=null;distance=0;
   if(!enabled || document.hidden){
     if(!audio)return;
     audio.quiet();
@@ -331,21 +335,16 @@ function groundMaterial(x,z){
   return Math.abs(Math.hypot(dx,dz)-3)<1.28?"stone":"grass";
 }
 
-export function footsteps(pos,location,entrance=0,yaw=0,material="stone"){
+export function footsteps(pos,location,entrance=0,yaw=0,material="stone",beat=null){
   // On entering aerial mode fade ground sources once. Subsequent aerial
   // frames must let a visitor's selected ridge call finish playing.
   if(location==="air" ? view : location!=="grounds" && location!=="lobby")leaveGarden();
   entranceZ=entrance;
   if(!enabled || audio?.ctx.state!=="running" || document.hidden)return;
-  const t=audio.ctx.currentTime,z=pos.z-entrance;
-  if(previous && previous.location===location){
-    const step=Math.hypot(previous.x-pos.x,previous.z-pos.z);
-    // A jump to a viewpoint has no audible stride.
-    distance=step<.65?distance+step:0;
-  }else distance=0;
-  previous={x:pos.x,z:pos.z,location};
-  if(location==="air" || distance<.72 || t-lastStep<.31)return;
-  distance=0;lastStep=t;side=-side;
+  if(location==="air"||!beat)return;
   const outside=location==="grounds";
-  audio.foot(outside?groundMaterial(pos.x,z):material,!outside,t);
+  // Sample under the supporting foot at the edge of a path.
+  const x=pos.x+.092*Math.cos(yaw)*beat.side;
+  const z=pos.z-entrance-.092*Math.sin(yaw)*beat.side;
+  audio.foot(outside?groundMaterial(x,z):material,!outside,audio.ctx.currentTime,beat);
 }

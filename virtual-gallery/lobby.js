@@ -1,3 +1,4 @@
+import {walkingRhythm,floorSeconds,floorProgress} from "./walking-rhythm.js?v=stride152";
 import {parkFar} from "./highlands.js?v=air148";
 import {contactLight} from "./contact-light.js?v=light138";
 import {isGardenView} from "./garden-stops.js?v=lens149";
@@ -9,17 +10,17 @@ import {buildAuditorium} from "./auditorium.js?v=walk120";
 import {connectWalk,below,lowerLevel} from "./lower-walk.js?v=walk120";
 import {lowerStairs as descent} from "./lower-stairs.js?v=walk120";
 import {drawingRatio,atriumDust} from "./rendering.js?v=estate119";
-import {hangLobby} from "./lobby-art.js?v=sight151";
+import {hangLobby} from "./lobby-art.js?v=stride152";
 import {wallPoint} from "./lobby-walls.js?v=sight151";
 import {corridor} from "./lobby-corridor.js?v=lantern143";
 import {stairs,floorAt} from "./lobby-stairs.js?v=lantern143";
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=light138";
-import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=light138";
+import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=stride152";
 import {buildingAcoustics} from "./building-acoustics.js?v=threshold130";
-import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=ridge132";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=sight151";
+import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=stride152";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=stride152";
 import {gardenTour} from "./garden-tour.js?v=lens149";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=sight151";
 import { applyPavilionBake } from "./pavilion-bake.js?v=surface146";
@@ -119,6 +120,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   let drag = null, dirty = true, frame = 0, last = 0;
   let approach = null, hoverPosition=null, hovered=null;
   let stereoOrigin=null, stereoBlend=0;
+  const rhythm=walkingRhythm();
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
   function invalidate() {
@@ -290,7 +292,9 @@ export function createLobby(host, doors, onEnter, options = {}) {
     const progress=walkingProgress(t);
     // Cover the long forecourt efficiently and slow through the nearby casing and threshold.
     const covered=step.inbound ? 1-(1-progress)**1.56 : progress;
+    const {x,z}=camera.position;
     step.route.getPoint(covered,camera.position);
+    if(!step.reduced)rhythm.travel(camera.position.x-x,camera.position.z-z);
     camera.position.y=step.eye+elevation(camera.position);
     const aim=passageGaze(camera.position,mainDoor.z,step.reception,step.inbound);
     step.targetYaw+=shortestTurn(aim.yaw-step.targetYaw);
@@ -300,6 +304,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     dirty = true;
   }
   function resetView(outdoors,gardenView) {
+    rhythm.reset();
     walkingEye=undefined;
     stereoBlend=0;
     if(outdoors && gardenView==="fireflies"){
@@ -424,7 +429,9 @@ export function createLobby(host, doors, onEnter, options = {}) {
     const dz=-Math.sin(yaw)*side-Math.cos(yaw)*forward;
     const next=assistedStep(pos,dx,dz,resolveStep,forward>0 && Math.abs(side)<forward*.3);
     const low=zone==="lobby" && below(pos),travelX=next.x-pos.x;
-    pos.y+=elevation(next)-elevation(pos);
+    const climb=elevation(next)-elevation(pos);
+    rhythm.travel(next.x-pos.x,next.z-pos.z,climb);
+    pos.y+=climb;
     if(walkingEye!==undefined){
       // Recover the visitor's chosen eye level over actual travel. Pushing
       // into a wall should not raise the camera, even while a key is held.
@@ -632,7 +639,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if(!outdoor && z<stairs.start && z>stairs.top && z>start.z && Math.cos(camera.rotation.y)<-.6)
       target.setFromEuler(new T.Euler(Math.min(camera.rotation.x,-.25),camera.rotation.y,0,"YXZ"));
     looking={animal:hit.animalIndex,floor:true,route,start:camera.quaternion.clone(),target,time:0,
-      seconds:clamp(.25+.13*route.getLength(),.4,outdoor?5:1.55),instant:reducedMotion.matches};
+      seconds:floorSeconds(route.getLength(),walkMetres*preferences.pace,outdoor?5:2.35),stepRoute:true,instant:reducedMotion.matches};
     invalidate();
     return true;
   }
@@ -698,9 +705,15 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if(looking){
       const move=looking;
       move.time+=stereoOrigin?elapsed:Math.min(.09,elapsed);
-      const t=move.instant?1:T.MathUtils.smoothstep(move.time,0,move.seconds);
+      const t=move.instant ? 1 : move.stepRoute ? floorProgress(move.time/move.seconds,move.seconds)
+        : T.MathUtils.smoothstep(move.time,0,move.seconds);
       if(move.route.getLength()>.00001){
+        const {x,z}=camera.position;
         move.route.getPoint(t,camera.position);
+        if(!move.instant&&(move.floor||move.crossing)){
+          const p=camera.position;
+          rhythm.travel(p.x-x,p.z-z,elevation(p)-elevation({x,z}));
+        }
         camera.position.y+=elevation(camera.position);
       }
       camera.quaternion.slerpQuaternions(move.start,move.target,t);
@@ -804,7 +817,9 @@ export function createLobby(host, doors, onEnter, options = {}) {
     const flying=grounds.birds.frame(still);
     const raining=grounds.precipitation.frame(daylight.uniforms.parkWind.value.w*1000);
     const animated=!still && host.clientWidth>0;
-    if (dirty) {
+    const stride=rhythm.frame(elapsed,!options.editor&&!tour?.active&&
+      (!looking||looking.floor||looking.crossing),preferences.naturalWalk&&!still);
+    if (dirty||stride.changed||stride.beat) {
       dirty=false;
       adapt(now);
       if(zone==="grounds" && !tour?.active && grounds.hits.length && options.onEntranceBearing) {
@@ -841,40 +856,43 @@ export function createLobby(host, doors, onEnter, options = {}) {
       const sky=scene.background,hasDome=interior.garden.visible;
       // The exterior glazing always reflects the sky, even when the
       // pedestrian camera has risen above the upper floor.
-      grounds.reflection?.render(eye,zone==="grounds" && visibleSpace,now);
-      if(!grounds.root.visible || level>0){
-        interior.garden.visible=false;
-        scene.background=reflectionBacking;
-      }
+      rhythm.apply(camera);
       try{
-        const inArcade=basement && eye.x<descent.end+2;
-        doorReflection.render(eye,!basement && seeLobby && visibleSpace.intersectsBox(passage),now);
-        floorReflection?.render(camera,!inArcade && seeLobby && visibleSpace.intersectsObject(interior.reflectionFloor),now,level);
-        arcadeMirror?.render(camera,inArcade && visibleSpace.intersectsObject(arcade.floors[0]),now,lower.y);
-      }
-      finally{interior.garden.visible=hasDome;scene.background=sky;}
-      if(!options.editor){
-        footsteps(camera.position,tour?.air?"air":zone,mainDoor.z,camera.rotation.y);
-        if(!tour?.air){
-          acoustics??=buildingAcoustics(mainDoor,interior.partitions,grounds.shell);
-          const entry=zone==="lobby"?acoustics.entrance(eye,grounds.opening,basement):null;
-          wildlifeSound(eye,camera.rotation.y,daylight.uniforms.gardenNight.value,
-            grounds.wildlife.voices,chosenAnimal,acoustics,entry);
-          if(entry){
-            interior.stereo.hits[0].getWorldPosition(speaker);
-            options.onStereoDistance?.(eye.distanceTo(speaker),acoustics.throughWall(eye,speaker));
-          }
+        grounds.reflection?.render(eye,zone==="grounds" && visibleSpace,now);
+        if(!grounds.root.visible || level>0){
+          interior.garden.visible=false;
+          scene.background=reflectionBacking;
         }
-        chosenAnimal=-1;
-      }
-      renderer.render(scene,camera);
-      contactPass?.draw(camera,zone==="grounds",quality?.value);
+        try{
+          const inArcade=basement && eye.x<descent.end+2;
+          doorReflection.render(eye,!basement && seeLobby && visibleSpace.intersectsBox(passage),now);
+          floorReflection?.render(camera,!inArcade && seeLobby && visibleSpace.intersectsObject(interior.reflectionFloor),now,level);
+          arcadeMirror?.render(camera,inArcade && visibleSpace.intersectsObject(arcade.floors[0]),now,lower.y);
+        }
+        finally{interior.garden.visible=hasDome;scene.background=sky;}
+        if(!options.editor){
+          footsteps(camera.position,tour?.air?"air":zone,mainDoor.z,camera.rotation.y,"stone",stride.beat);
+          if(!tour?.air){
+            acoustics??=buildingAcoustics(mainDoor,interior.partitions,grounds.shell);
+            const entry=zone==="lobby"?acoustics.entrance(eye,grounds.opening,basement):null;
+            wildlifeSound(eye,camera.rotation.y,daylight.uniforms.gardenNight.value,
+              grounds.wildlife.voices,chosenAnimal,acoustics,entry);
+            if(entry){
+              interior.stereo.hits[0].getWorldPosition(speaker);
+              options.onStereoDistance?.(eye.distanceTo(speaker),acoustics.throughWall(eye,speaker));
+            }
+          }
+          chosenAnimal=-1;
+        }
+        renderer.render(scene,camera);
+        contactPass?.draw(camera,zone==="grounds",quality?.value);
+      }finally{rhythm.restore(camera);}
       if(openingFrame && (skyReady || interior.panorama.userData.loadFailed || approach || drag?.moved || keys.size || joy?.lengthSq() || zone==="lobby")){
         openingFrame=false;
         host.classList.remove("garden-opening");
       }
     }
-    const needsFrame=dirty || tour?.running || looking || (!stereoOrigin && stereoBlend) || approach || keys.size || joy?.lengthSq();
+    const needsFrame=dirty || stride.active || tour?.running || looking || (!stereoOrigin && stereoBlend) || approach || keys.size || joy?.lengthSq();
     frame = !disposed && !paused && !document.hidden && needsFrame ? requestAnimationFrame(tick) : 0;
     clearTimeout(weatherTimer);
     if(!frame && animated && !disposed && !paused && !document.hidden)

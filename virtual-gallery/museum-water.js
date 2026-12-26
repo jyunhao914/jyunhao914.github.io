@@ -1,7 +1,7 @@
 import {parkFar} from "./highlands.js?v=air148";
-import {waterExposure,waterResponse,waterView,waterOptics,waterCurrent} from "./water-response.js?v=light142";
+import {waterExposure,waterResponse,waterView,waterOptics,waterCurrent} from "./water-response.js?v=stride152";
 import {gardenShader} from "./garden-lighting.js?v=garden84";
-import {sprays} from "./water-features.js?v=surface146";
+import {sprays} from "./water-features.js?v=stride152";
 // Pool and façade geometry share metres. Trace the first opaque architectural
 // surface in the reflected direction, then composite any glass in front of it.
 export function waterMaterial(T, panorama, front, halfWidth, daylight) {
@@ -164,24 +164,42 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         vec3 beads=current(119.*local.xz+fleck.xy*3.2+vec2(2.8,3.1)*tide);
         vec2 chop=(grain.xy-.5)+fine*.56*(fleck.xy-.5);
         normal.xz+=chop*(.008+.013*parkWind.z);
-        float foam=0.,light=0.,mirror=0.,stir=0.,collar=0.;
+        float coarse=1.-smoothstep(.04,.18,footprint);
+        float breakUp=smoothstep(.34,.85,.39*grain.z+.32*fleck.x+.38*beads.y);
+        float foam=0.,light=0.,mirror=0.,stir=0.,collar=0.,jump=0.;
         for(int i=0;i<3;i++){
           vec2 nozzle=local.xz-jets[i].xy;
           float h=jets[i].z;
-          vec2 delta=nozzle-.094*h*breeze;
-          float radius=length(delta),landing=.29*pow(h,.72);
+          // Mean flight, launch radius, radial velocity and quadratic
+          // wind offset from the ballistic spray in water-features.
+          float flight=2.*sqrt(2.*h/9.81)*.8875;
+          float landing=.041+1.17*(.21+.10*h)*flight;
+          vec2 delta=nozzle-.15*flight*flight*breeze;
+          float radius=length(delta);
           float phase=radius*26.-tide*15.97+.73*swell+dot(chop,vec2(.78,1.26));
           float trail=radius*45.1-tide*21.06+grain.g*3.1+.72*swell;
-          float disturbed=exp(-radius*1.19);
-          float rim=exp(-6.4*abs(radius-landing+.081*chop.x));
-          float crest=.062*sin(phase)+.034*cos(trail)+fine*.025*sin(trail*1.8+3.*fleck.z);
-          normal.xz+=disturbed*(delta/max(.04,radius)*crest+(.109+.32*rim)*chop);
+          float disturbed=exp(-radius*1.12);
+          float rim=exp(-6.6*abs(radius-landing+.084*chop.x));
+          // Phase speed follows gravity-wave dispersion. Short capillary
+          // crests broaden, then vanish as they approach the pixel pitch.
+          float crest=coarse*(.078*sin(phase)+.04*cos(trail))+fine*.029*sin(trail*1.8+3.*fleck.z);
+          normal.xz+=disturbed*(delta/max(.04,radius)*crest+(.121+.36*rim)*chop);
+          jump+=rim*(.09+.63*breakUp)*(.81+.19*cos(phase))*fine;
           float flecks=mix(.18,smoothstep(.64,.93,fleck.z+.31*grain.z+.71*(beads.x-.5)),fine);
-          foam+=rim*(.055+.65*flecks)*(.48+.73*grain.g);
+          foam+=rim*(.066+.76*flecks)*(.55+.63*grain.g);
           light+=disturbed*(.46+.21*grain.z+.085*cos(phase));
           collar+=1.-smoothstep(.083,.176,length(nozzle));
           stir+=rim;
         }
+        vec2 halfSize=vec2(1.705,5.21);
+        vec2 pos=local.xz-vec2(-7.27,8.62);
+        vec2 edge=halfSize-abs(pos);
+        float wall=min(edge.x,edge.y);
+        // The wetting line climbs the coping. Damp the waves over its
+        // last few centimetres so they do not drag the rim across the basin.
+        vec2 inward=edge.x<edge.y?vec2(sign(pos.x),0.):vec2(0.,sign(pos.y));
+        normal.xz*=.16+.84*smoothstep(.0,.072,wall);
+        normal.xz-=inward*.10*exp(-wall*92.)*fine;
         normal=normalize(normal);
         vec3 ray=reflect(-eye,normal);
         // All plumes see the same combined normal, including interference
@@ -190,9 +208,13 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
           vec2 nozzle=local.xz-jets[i].xy;
           float along=dot(-nozzle,ray.xz)/max(.01,dot(ray.xz,ray.xz));
           float ht=ray.y*along/jets[i].z;
-          float plume=length(nozzle+ray.xz*along-.066*breeze*clamp(ht,0.,1.));
-          mirror+=smoothstep(0.,.08,ht)*(1.-smoothstep(.77,1.09,ht))*exp(-plume*(15.-6.*ht))*
-            (.19+.47*grain.b+.78*fleck.g);
+          // Reject points above the apex before evaluating attenuation.
+          // Looking almost straight down must not produce 0 * infinity.
+          if(ht>0. && ht<1.09){
+            float plume=length(nozzle+ray.xz*along-.066*breeze*min(ht,1.));
+            mirror+=smoothstep(0.,.08,ht)*(1.-smoothstep(.77,1.09,ht))*exp(-plume*(15.-6.*ht))*
+              (.19+.47*grain.b+.78*fleck.g);
+          }
         }
         vec4 shore=shoreView(waterPoint,ray);
         vec3 reflected=shore.a>.999?shore.rgb:mix(reflection(local,ray),shore.rgb,shore.a);
@@ -200,8 +222,6 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         vec3 white=vec3(.78,.91,1.)*gardenAmbient+vec3(1.,.71,.46)*gardenNight;
         // Refract into the lined basin and stop at the first side wall.
         vec3 through=refract(-eye,normal,.751);
-        vec2 halfSize=vec2(1.705,5.21);
-        vec2 pos=local.xz-vec2(-7.27,8.62);
         vec2 reach=(halfSize-sign(through.xz)*pos)/max(abs(through.xz),vec2(.0001));
         float floorT=.38/max(.1,-through.y),depth=min(floorT,min(reach.x,reach.y));
         vec2 bed=pos+through.xz*depth;
@@ -209,8 +229,6 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         vec3 stone=current(bed*13.);
         float caustic=sin(11.*bed.x+swell+2.*sin(6.*bed.y-tide)+1.73*grain.b)+
                       cos(13.*bed.y+1.4*sin(4.*bed.x+1.6*tide)+grain.x);
-        vec2 edge=halfSize-abs(pos);
-        float wall=min(edge.x,edge.y);
         float contact=(.36+.64*smoothstep(.0,.15,wall))*(1.-.7*collar);
         float focus=pow(max(0.,1.-abs(caustic)),10.)*fine*(.24+1.38*grain.y);
         vec2 joint=abs(fract(bed*vec2(1.76,1.73)+.5)-.5);
@@ -223,7 +241,10 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         pool+=gardenSun*beam*gleam*1.28+white*rains.z*.14;
         white*=mix(.54,1.,exposure.x);
         float fizz=stir*fine*smoothstep(.81,.98,beads.z);
-        pool+=white*(foam*.61+fizz*.57+light*.092+mirror*(.043+.63*fresnel));
+        // Subsurface aeration stays in the ring while sharp highlights
+        // ride the short surface crests, not a static painted disk.
+        pool=mix(pool,white*(.68+.27*grain.x),min(.74,jump+.41*foam));
+        pool+=white*(foam*.24+fizz*.47+light*.062+mirror*(.09+.72*fresnel));
         pool+=vec3(.67,.47,.26)*light*light*gardenNight;
         gl_FragColor=vec4(pool,1.);
         #include <tonemapping_fragment>
@@ -232,8 +253,8 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
   });
 }
 
-// The pool and stream are in different parts of the grounds. Share a
-// single off-axis capture between them and keep the analytical reflection
+// Pool, pond and stream are in different parts of the grounds. Share a
+// single off-axis capture among them and keep the analytical reflection
 // for aerial views. Its projection spans the water, not the whole screen.
 export function waterMirror(T,renderer,scene,root,facade){
   const compact=matchMedia("(pointer:coarse)").matches;
@@ -241,8 +262,9 @@ export function waterMirror(T,renderer,scene,root,facade){
   camera.rotation.x=Math.PI/2;
   camera.name="shore-reflection";
   const eyeAtCapture=new T.Vector3(),offset=new T.Vector3();
-  const sheets=["garden-reflecting-pool","garden-rill"].map(name=>{
-    const plane=root.getObjectByName(name);
+  const planes=["garden-reflecting-pool","garden-rill","cypress-pond"]
+    .map(name=>root.getObjectByName(name)).filter(Boolean);
+  const sheets=planes.map(plane=>{
     const u=plane.material.uniforms;
     const box=new T.Box3().setFromObject(plane);
     const centre=box.getCenter(new T.Vector3()),span=box.getSize(new T.Vector3());
@@ -252,6 +274,7 @@ export function waterMirror(T,renderer,scene,root,facade){
   const omitted=[...sheets.map(s=>s.plane),...["garden-water-jets","garden-impact-rings","garden-spray"]
     .map(name=>root.getObjectByName(name))].filter(Boolean);
   const hide=omitted.map(()=>true);
+  const shoreTrees=new Set();
   let target,active,last=-Infinity;
   const reset=()=>{last=-Infinity;};
   renderer.domElement.addEventListener("webglcontextrestored",reset);
@@ -276,11 +299,18 @@ export function waterMirror(T,renderer,scene,root,facade){
     }
     if(!target){
       if(compact){
-        // These are below a reflected texel at 256px or outside the two
-        // gardens. Leave the actual crowns, banks and their shadows in.
+        // These are below a reflected texel at 256px or outside the
+        // water gardens. Leave the actual crowns, banks and their shadows in.
         const skip=new Set(["garden-insects","nearby-grasses","prehistoric-ridge",
-          "garden-orchard","garden-deer","flowering-walks","conservatory-plants"]);
-        root.traverse(o=>{if(skip.has(o.name))omitted.push(o);});
+          "garden-orchard","garden-deer","conservatory-plants"]);
+        // The cherry trees overhang the east shore. On phones capture only
+        // the trunk and crown batches there, without individual petals.
+        root.traverse(o=>{
+          if(o.parent?.name==="flowering-walks"){
+            omitted.push(o);
+            if(o.name==="cherry-branches" || o.name==="cherry-blossoms")shoreTrees.add(o);
+          }else if(skip.has(o.name))omitted.push(o);
+        });
       }
       const size=compact?256:448;
       target=new T.WebGLRenderTarget(size,size,{stencilBuffer:false});
@@ -295,7 +325,8 @@ export function waterMirror(T,renderer,scene,root,facade){
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     const prior=renderer.getRenderTarget();
     for(let i=0;i<omitted.length;i++){
-      hide[i]=omitted[i].visible;omitted[i].visible=false;
+      hide[i]=omitted[i].visible;
+      if(sheet.plane.name!=="cypress-pond" || !shoreTrees.has(omitted[i]))omitted[i].visible=false;
     }
     try{
       renderer.setRenderTarget(target);renderer.clear();renderer.render(scene,camera);
