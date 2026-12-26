@@ -30,7 +30,7 @@ try{
   page.setDefaultTimeout(25000);
   const click=q=>phone?page.locator(q).tap():page.locator(q).click();
   const shot=async id=>key&&page.screenshot({path:"../../"+key+"-"+id+".jpg",scale:"css",quality:90});
-  await page.goto(base+"?entry=grounds&view=orchard&v=air148",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=grounds&view=orchard&v=lens149",{waitUntil:"domcontentloaded"});
   await page.waitForSelector("#lobbyStage:not(.garden-opening) .garden-go");
   await page.waitForFunction(()=>window.frameData?.n>2);
   const data=()=>page.evaluate(()=>window.frameData);

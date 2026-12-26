@@ -116,6 +116,11 @@ def surface(a,record,has_color):
     bs.inputs['Roughness'].default_value=a.get('rough',.74)
     bs.inputs['Metallic'].default_value=a.get('metal',0)
     bs.inputs['Alpha'].default_value=a.get('alpha',1)
+    if a["name"] in ("gallery-light-lens","gallery-light-reflector"):
+        source=nodes.new('ShaderNodeObjectInfo')
+        source.location=(-380,-310)
+        link(source.outputs['Color'],bs.inputs['Emission Color'])
+        bs.inputs['Emission Strength'].default_value=5.5 if a["name"]=="gallery-light-lens" else .84
     if a["name"]=="pavilion-courtyard-glass":
         bs.inputs['Base Color'].default_value=(.145,.236,.249,1.)
         bs.inputs['Roughness'].default_value=.024
@@ -395,10 +400,11 @@ def build(folder,title,scene):
         if group=='museum-grounds':
             group='園區・'+path[1] if len(path)>2 else '園區・景觀'
         if name.startswith(('picture-','museum-label','artwork-')):group='作品與吊掛'
-        for instance in n['instances']:
+        for i,instance in enumerate(n['instances']):
             obj=bpy.data.objects.new(name,meshes[key])
             place(obj,group)
             obj.matrix_world=world(instance)
+            if 'radiance' in n:obj.color=(*n['radiance'][i],1.)
             if name.endswith('artwork-face') and not has_tracks:
                 axis=obj.matrix_world.to_3x3().col[2].normalized()
                 aim=axis*1.25+Vector((0,0,1.16))
@@ -435,6 +441,9 @@ def build(folder,title,scene):
             axis=up.to_3x3()@Vector(aim)-eye
             camera(label,Matrix.Translation(eye)@axis.to_track_quat('-Z','Y').to_matrix().to_4x4(),fov)
     elif folder=='calligraphy':
+        eye=up.to_3x3()@Vector((2.12,1.65,4.54))
+        axis=up.to_3x3()@Vector((1.88,2.60,1.05))-eye
+        camera('燈下觀書',Matrix.Translation(eye)@axis.to_track_quat('-Z','Y').to_matrix().to_4x4(),54)
         # Track in Blender's Z-up world, after converting both endpoints.
         eye=up.to_3x3()@Vector((-1.8,1.64,3.8))
         axis=up.to_3x3()@Vector((-3.5,1.78,2.3))-eye

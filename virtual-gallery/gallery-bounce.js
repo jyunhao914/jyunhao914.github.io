@@ -4,7 +4,7 @@
 export function roomBounce(T,{w,l,height:h,study,apertureX,apertureZ=0,skyOpening=true,gain=1,halfPaneX,halfPaneZ,bayPitch,openingWidth}){
   const nx=Math.min(14,Math.ceil(2*w/1.24)),nz=Math.min(18,Math.ceil(2*l/1.24)),ny=Math.min(7,Math.ceil(h/.85));
   const width=Math.max(nx,nz),height=2*nz+4*ny;
-  const bytes=new Uint8Array(width*height*4);
+  const bytes=new Uint8Array(width*height*8);
   const cells=[];
   function patch(x,y,z,axis,sign,area,albedo,offset){
     return {x,y,z,axis,sign,area,albedo,offset};
@@ -88,12 +88,48 @@ export function roomBounce(T,{w,l,height:h,study,apertureX,apertureZ=0,skyOpenin
       }
     }
   }
-  const map=new T.DataTexture(bytes,width,height);
+  // The lower half stores RGB light returned by the pools on the four
+  // walls. Update on layout or lamp edits only. A finite illuminated disc
+  // gives a smooth footprint even when a lamp moves across patch boundaries.
+  const map=new T.DataTexture(bytes,width,height*2);
+  const energy=new Float32Array(width*height*3);
+  const target=new T.Vector3(),origin=new T.Vector3();
+  function relight(entries){
+    energy.fill(0);
+    for(const {a,lamps} of entries){
+      const wall=a.wall||0,axis=wall%2?0:2,sign=wall<2?1:-1;
+      for(const light of lamps){
+        if(!light.intensity)continue;
+        light.target.getWorldPosition(target);
+        light.getWorldPosition(origin);
+        const d=Math.max(.15,origin.distanceTo(target));
+        const cosine=Math.max(.1,Math.abs(origin.getComponent(axis)-target.getComponent(axis))/d);
+        // Effective spot radius inside the feathered cone. Normal incidence
+        // is brightest, grazing incidence trades brightness for a wider area.
+        const radius=d*Math.tan(Math.min(1.24,light.angle*(1-.5*light.penumbra)));
+        const area=Math.min(4*h*(axis? w:l),Math.PI*radius*radius/cosine);
+        const pool={x:target.x,y:target.y,z:target.z,axis,sign,area};
+        const exitance=.39*light.intensity*cosine/(d*d+.08);
+        const {r,g,b}=light.color;
+        for(let i=0;i<n;i++){
+          const cell=cells[i];
+          if(cell.axis===axis&&cell.sign===sign)continue;
+          const amount=exitance*factor(cell,pool),j=cell.offset*3;
+          energy[j]+=r*amount;energy[j+1]+=g*amount;energy[j+2]+=b*amount;
+        }
+      }
+    }
+    // Quantise sqrt of radiance for extra precision in dim areas.
+    for(let j=0,k=width*height*4;j<energy.length;j+=3,k+=4){
+      for(let c=0;c<3;c++)bytes[k+c]=Math.min(255,Math.round(255*Math.sqrt(energy[j+c])));
+    }
+    map.needsUpdate=true;
+  }
   map.name="gallery-diffuse-transfer";
   map.magFilter=map.minFilter=T.LinearFilter;
   map.needsUpdate=true;
   const f=x=>x.toFixed(4);
-  return {map,install(shader){
+  return {map,relight,install(shader){
     shader.uniforms.diffuseTransfer={value:map};
     shader.fragmentShader="uniform sampler2D diffuseTransfer;\n"+shader.fragmentShader;
   },glsl:`
@@ -105,8 +141,10 @@ export function roomBounce(T,{w,l,height:h,study,apertureX,apertureZ=0,skyOpenin
       : (abs(worldNormal.z)>.5
         ? cellCoord.xy+vec2(0.,2.*atlasSpan.z+(worldNormal.z<0.?atlasSpan.y:0.))
         : cellCoord.zy+vec2(0.,2.*atlasSpan.z+(worldNormal.x<0.?3.:2.)*atlasSpan.y));
-    vec2 roomIrradiance=texture2D(diffuseTransfer,lookup/vec2(${f(width)},${f(height)})).rg;
+    vec2 tileUV=lookup/vec2(${f(width)},${f(height*2)});
+    vec2 roomIrradiance=texture2D(diffuseTransfer,tileUV).rg;
+    vec3 pools=texture2D(diffuseTransfer,tileUV+vec2(0.,.5)).rgb;
     vec3 returnLight=roomIrradiance.x*vec3(.97,.88,.77)+roomIrradiance.y*skyLevel*mix(windowRGB,vec3(.82,.91,1.),.34);
-    reflectedLight.indirectDiffuse+=diffuseColor.rgb*returnLight*${f(gain)};
+    reflectedLight.indirectDiffuse+=diffuseColor.rgb*(returnLight+pools*pools)*${f(gain)};
   `};
 }

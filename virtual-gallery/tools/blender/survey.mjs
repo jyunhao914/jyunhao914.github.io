@@ -119,7 +119,15 @@ try{
           const matrix=new T.Matrix4();o.getMatrixAt(i,matrix);instances.push(matrix.premultiply(o.matrixWorld).elements);
         }
         else instances.push(o.matrixWorld.toArray());
-        if(instances.length)nodes.push({name,mesh:g.id,mat:m.id,instances,bake:o.userData.pavilionBatch||""});
+        if(instances.length){
+          const node={name,mesh:g.id,mat:m.id,instances,bake:o.userData.pavilionBatch||""};
+          // Per-head colour and dimming survive instancing in Cycles.
+          if(o.instanceColor && /^gallery-light-(lens|reflector)$/.test(o.name)){
+            const rgb=new T.Color();
+            node.radiance=instances.map((_,i)=>{o.getColorAt(i,rgb);return rgb.toArray();});
+          }
+          nodes.push(node);
+        }
       });
       const raw=new Blob(parts);
       for(let i=0;i<raw.size;i+=4194304)await save("chunk"+i,raw.slice(i,i+4194304));

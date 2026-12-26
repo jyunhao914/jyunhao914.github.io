@@ -24,6 +24,54 @@ export function cableShader(shader){
   `);
 }
 
+// The optics live in lamp space. The shade masks the source at grazing
+// angles. Only the reflector sees the source outside the direct beam.
+// Use one instanced material for each surface, including unlit fixtures.
+function opticalSurface(mesh,mirror){
+  mesh.material.name=mesh.name;
+  mesh.material.customProgramCacheKey=()=>mesh.name;
+  mesh.material.onBeforeCompile=shader=>{
+    const decl="varying vec3 lightCone;\n";
+    shader.vertexShader=decl+shader.vertexShader.replace("#include <project_vertex>",`
+      #include <project_vertex>
+      vec3 beamDir=normalize(-(modelViewMatrix*instanceMatrix)[1].xyz);
+      lightCone=vec3(position.xz,dot(beamDir,normalize(-mvPosition.xyz)));
+    `);
+    // Instance colour encodes source radiance, not the colour of the metal.
+    shader.fragmentShader=decl+shader.fragmentShader.replace("#include <color_fragment>","")
+      .replace("#include <emissivemap_fragment>",`
+        #include <emissivemap_fragment>
+        float radius=length(lightCone.xy)*2.;
+        float incidence=max(0.,lightCone.z);
+        ${mirror?`
+          float band=abs(radius-(.69+.23*incidence));
+          float facets=cos(24.*atan(lightCone.x,lightCone.y));
+          float returnLight=(.19+.50*incidence+1.44*exp(-24.*band))*(1.+.18*facets);
+        `:`
+          float rings=radius*96.;
+          float fresnel=cos(rings)*(1.-smoothstep(.75,3.14,fwidth(rings)));
+          float returnLight=(.96+.09*fresnel-.45*smoothstep(.82,1.,radius))
+            *(.86+4.2*pow(incidence,4.)+2.35*exp(-3.*radius));
+        `}
+        totalEmissiveRadiance+=vColor.rgb*returnLight;
+      `);
+  };
+}
+
+// Soft reflection of the ceiling on the powder coat, with a narrow highlight
+// along rolled edges. Normal and view are both in view space.
+function graphite(shader){
+  shader.fragmentShader=shader.fragmentShader.replace("#include <lights_fragment_end>",`
+    #include <lights_fragment_end>
+    vec3 reflected=reflect(-normalize(vViewPosition),normal);
+    float altitude=dot(reflected,viewMatrix[1].xyz);
+    float strip=exp(-abs(altitude-.46)*10.);
+    float sheen=pow(1.-max(0.,dot(normal,normalize(vViewPosition))),3.);
+    reflectedLight.indirectSpecular+=vec3(1.,.93,.82)*(.004+.031*strip+.041*sheen)
+      *(.54+.46*smoothstep(-.44,.14,altitude));
+  `);
+}
+
 // Local x runs along a wall, y is vertical and positive z points into the room.
 // Hardware lives in this basis, independently of the tilt of an individual frame.
 export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
@@ -59,18 +107,24 @@ export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
   const shade=pool("picture-wire-penumbra",bar,{color:0x1c1916,transparent:true,opacity:.12,depthWrite:false},wires);
   const ferrule=pool("picture-gripper",gripperGeometry,{...steel,roughness:.28},wires*2);
   const hook=pool("picture-hook",bar,brass,wires);
-  // Recess the diffuser in a black baffle with a flared reflector.
-  // The physical lip hides the emitter when viewed from the side.
-  const hood=()=>turned([[.42,-.5],[.45,-.5],[.5,-.485],[.5,-.15],[.47,-.135],
-    [.47,-.11],[.5,-.098],[.5,.45],[.44,.50],[.24,.50],[.24,.4],[0,.4],
-    [0,-.31],[.32,-.31],[.42,-.5]],24);
-  const lamp=pool("gallery-light-head",hood,dark,n+10);
-  const trim=pool("gallery-light-rim",()=>turned([[.48,-.5],[.5,-.39],[.5,.39],[.48,.5]],24),{...steel,color:0x736c5c},n+10);
-  const lens=pool("gallery-light-lens",cylinder,{color:0x281f19},n+10);
-  lens.material.onBeforeCompile=shader=>{
-    shader.fragmentShader=shader.fragmentShader.replace("#include <emissivemap_fragment>",
-      "#include <emissivemap_fragment>\ntotalEmissiveRadiance+=1.66*vColor.rgb;");
-  };
+  // Aluminium extrusion with a rolled lip, two retaining grooves and a
+  // rear heat sink. The front is open up to the reflector, never capped.
+  const hood=()=>turned([[.432,-.5],[.478,-.5],[.5,-.489],[.5,-.188],[.467,-.182],
+    [.467,-.157],[.498,-.154],[.498,.19],[.47,.195],[.47,.207],[.498,.212],
+    ...Array.from({length:5},(_,i)=>{
+      const y=.226+i*.044;
+      return [[.498,y],[.44,y+.006],[.44,y+.021],[.498,y+.026]];
+    }).flat(),[.498,.451],[.46,.485],[.403,.5],[.28,.5],[.28,.484],[0,.484],
+    [0,-.39],[.298,-.39],[.432,-.5]],36);
+  const lamp=pool("gallery-light-head",hood,{color:0x454545,metalness:.41,roughness:.42},n+10);
+  const trim=pool("gallery-light-rim",()=>turned([[.421,-.5],[.481,-.5],[.5,-.31],[.5,.34],[.48,.5]],36),
+    {...steel,color:0x9c896c,roughness:.29},n+10);
+  const reflector=pool("gallery-light-reflector",()=>turned([[.50,-.50],[.45,-.39],
+    [.399,-.16],[.366,.13],[.339,.5]].reverse(),48),{...steel,color:0x9b9588,roughness:.23},n+10);
+  const lens=pool("gallery-light-lens",()=>turned([[0,-.5],[.22,-.44],[.398,-.25],[.5,-.07],
+    [.5,.40],[0,.40]],48),{color:0x564d42,roughness:.19},n+10);
+  opticalSurface(lens,false);opticalSurface(reflector,true);
+  for(const o of [lamp,track,posts,trim])o.material.onBeforeCompile=graphite;
   const bases=[0,1,2,3].map(wall=>{
     const rotation=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),wall*Math.PI/2);
     const offset=new T.Vector3(0,0,-(wall%2?halfWidth:halfDepth)+.06).applyQuaternion(rotation);
@@ -211,7 +265,10 @@ export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
     function section(a,b){
       if(b-a<.001)return;
       put(track,wall,(a+b)/2,trackY,reach,b-a,.042,.054);
-      put(track,wall,(a+b)/2,trackY-.022,reach,b-a,.003,.018);
+      for(const side of [-1,1]){
+        put(track,wall,(a+b)/2,trackY-.024,reach+side*.018,b-a,.006,.018);
+        put(rail,wall,(a+b)/2,trackY-.0215,reach+side*.008,b-a,.002,.002);
+      }
     }
     let start=lo;
     for(const x of corners){section(start,x-.05);start=x+.05;}
@@ -222,7 +279,10 @@ export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
       const roofX=wall%2?halfWidth-.06-reach:Math.abs(x);
       const top=vaulted?5.18-1.33*((roofX-3)/3)**2:ceiling-.06;
       const span=top-trackY;
-      if(span>.025)put(posts,wall,x,trackY+span/2,reach,.014,span,.014);
+      if(span>.025){
+        put(posts,wall,x,trackY+span/2,reach,.014,span,.014);
+        put(posts,wall,x,trackY+.031,reach,.031,.023,.031);
+      }
       if(span>.025 && (theme==="main" || theme==="calligraphy")){
         put(posts,wall,x,top-.006,reach,.076,.013,.076);
         put(posts,wall,x,top-.018,reach,.031,.019,.031);
@@ -269,14 +329,35 @@ export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
         if(Math.abs(offset)>.005)put(track,wall,x,trackY-.026,reach+offset/2,.043,.028,Math.abs(offset)+.03);
         put(track,wall,x,trackY-.042,z,.132,.056,.067);
         const drop=trackY-.052-y;
-        if(drop>0)put(posts,wall,x,y+drop/2,z,.018,drop,.018);
+
         function piece(mesh,distance,diameter,length){
           put(mesh,wall,x+distance*axis.x,y+distance*axis.y,z+distance*axis.z,diameter,length,diameter,rotation);
         }
-        piece(lamp,.016,.092,.155);
-        piece(trim,.082,.094,.009);
-        piece(lens,.070,.062,.002);
-        lens.setColorAt(lens.count-1,color.copy(light.color).multiplyScalar(Math.min(1,light.intensity/6)));
+        // Trunnion axis stays horizontal even at extreme azimuths.
+        const axle=new T.Vector3(-axis.z,0,axis.x);
+        if(axle.lengthSq()<1e-8)axle.set(1,0,0);
+        axle.normalize();
+        const hinge=new T.Quaternion().setFromUnitVectors(down,axle);
+        const swivel=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.atan2(-axle.z,axle.x));
+        put(track,wall,x,trackY-.066,z,.142,.011,.057);
+        put(posts,wall,x,trackY-.077,z,.034,.017,.034);
+        const brace=.046*Math.sqrt(Math.max(0,1-axis.y*axis.y))+.0715*Math.abs(axis.y)+.008;
+        const pivot=Math.min(brace,drop-.005);
+        if(drop>pivot)put(posts,wall,x,y+(pivot+drop)/2,z,.018,drop-pivot,.018);
+        put(track,wall,x,y+pivot,z,.107,.010,.019,swivel);
+        for(const side of [-1,1]){
+          const px=x+axle.x*.05*side,pz=z+axle.z*.05*side;
+          put(track,wall,px,y+pivot/2,pz,.007,pivot,.019,swivel);
+          put(posts,wall,px,y,pz,.025,.017,.025,hinge);
+          put(trim,wall,px+axle.x*.009*side,y,pz+axle.z*.009*side,.014,.003,.014,hinge);
+        }
+        piece(lamp,.005,.092,.153);
+        piece(trim,.080,.094,.006);
+        piece(reflector,.076,.081,.012);
+        piece(lens,.070,.056,.004);
+        color.copy(light.color).multiplyScalar(Math.min(1.5,light.intensity/9));
+        lens.setColorAt(lens.count-1,color);
+        reflector.setColorAt(reflector.count-1,color);
       }
     }
     for(const mesh of batches.values()){

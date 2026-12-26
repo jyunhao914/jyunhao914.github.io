@@ -9,7 +9,7 @@ import {footsteps} from "./soundscape.js?v=ridge132";
 import {circulation} from "./space-model.js?v=museum98";
 import {furnishing} from "./space-scene.js?v=museum98";
 import {rollSurface,artworkSource,paperFinish} from "./art-surface.js?v=estate119";
-import {hangingSystem} from "./gallery-hanging.js?v=studio145";
+import {hangingSystem} from "./gallery-hanging.js?v=lens149";
 import {makeLabel,refreshLabel,placeLabels} from "./wall-label.js?v=estate119";
 import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-camera.js?v=estate119";
 import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
@@ -21,7 +21,7 @@ import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
 import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=studio145";
-import { architecture } from "./architecture.js?v=studio145";
+import { architecture } from "./architecture.js?v=lens149";
 import { createFloorReflection } from "./lobby-floor-reflection.js?v=atrium147";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
@@ -453,7 +453,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       if(reorder && no!==plaque.userData.number)refreshLabel(plaque,a,no,canvasFont,drawLines);
     });
     rigging.update();
-    building.updateTracks?.(rigging.ranges);
+    building.updateTracks?.(rigging.ranges,entries);
     lighting.layout(entries);
   }
   syncHanging();

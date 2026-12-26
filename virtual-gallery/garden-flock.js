@@ -104,8 +104,8 @@ function birdShape(T,kind){
   const colors=[],positions=[],uv=[],indices=[],plume=[],vane=[],change=Array.from({length:TAIL+1},()=>[]);
   const dark=raptor?0x2b211d:brown?0x3b281f:0x28303b;
   const breast=raptor?0x765137:brown?0xe1c9a6:0xa6adba;
-  const head=raptor?0xb48a54:brown?0x874a2e:0x4f5667;
-  const wing=raptor?0x624533:brown?0xa16d42:0x828b9d;
+  const head=0xb48a54;
+  const wing=raptor?0x624533:brown?0x583824:0x56606e;
   const foot=raptor?0xc3914b:brown?0x996a4d:0xa95450;
   const {smoothstep}=T.MathUtils,paint=new T.Color();
   function vertex(x,y,z,c,part,shade=1,open,barbs){
@@ -174,39 +174,89 @@ function birdShape(T,kind){
     const next=i===n-1?k-n+1:k+1;
     indices.push(k-n,k,next-n,next-n,k,next);
   }
-  // Join the crop to the neck and crown in a single profile. The contrasting
-  // throat, chin patch and sparrow bib follow the moving rings.
+  // Cross-sections through belly, crop, nape and skull. The two species
+  // share the articulation but the sparrow has a shorter, fuller throat.
   const profile=[
-    [.048,-.004,.003,.005,breast],[.054,-.006,.025,.050,breast],
-    [.067,-.010,.044,.081,breast],[.083,-.016,.054,.104,breast],
-    [.102,-.012,.059,.112,breast],[.119,-.005,.058,.109,breast],
-    [.132,.005,.053,.098,breast],[.140,.022,.049,.079,wing],
-    [.148,.035,.043,.060,0x5d6373],[.157,.047,.039,.049,0x455262],
-    [.167,.057,.035,.044,0x384e47],[.178,.065,.032,.037,0x48405c],
-    [.188,.069,.032,.037,head],[.198,.072,.033,.038,head],
-    [.209,.073,.031,.036,head],[.219,.072,.026,.030,head],
-    [.227,.071,.016,.019,head],[.230,.070,.001,.001,head]
+    [.050,-.010,.001,.002],[.055,-.012,.026,.053],
+    [.068,-.014,.044,.087],[.085,-.013,.056,.111],
+    [.101,-.010,.060,.122],[.119,-.004,.058,.116],
+    [.134,.004,.054,.103],[.144,.020,.050,.082],
+    [.152,.034,.045,.061],[.161,.049,.039,.046],
+    [.172,.059,.034,.038],[.181,.065,.032,.037],
+    [.191,.070,.033,.038],[.201,.073,.033,.038],
+    [.211,.073,.031,.035],[.221,.072,.025,.028],
+    [.227,.071,.016,.018],[.230,.070,.001,.001]
   ];
-  for(const [j,[y,z,w,d,tint]] of profile.entries()){
-    const n=32;
-    for(let i=0;i<n;i++){
-      const a=tau*i/n,u=cos(a),front=sin(a);
-      let color=tint;
-      if(raptor)color=j>10?head:j>8?0x8f633b:j>6?wing:breast;
-      else if(brown){
-        color=j<9?breast:j===9?0xf1e1c7:j<14?0xf0deb9:head;
-        if(j>7&&j<14&&front>.62+.18*cos(1.3*j))color=dark;
-        if(j>=13&&j<=14&&front>-.28)color=0x493124;
-      }else if(j>7&&j<12)color=front<-.53?0x485260:tint;
-      const val=(.74+.26*smoothstep(y,.048,.127))*(1+.027*sin(j*5+i*9));
-      // Taper the rump under the tail and fill out the crop.
-      const taper=smoothstep(-front,.1,1)*(1-smoothstep(y,.069,.124));
-      const k=vertex(w*u,y+.019*taper,z+d*front+.013*taper+.011*max(0,front)*(1-smoothstep(y,.106,.16)),color,j>7&&j<12?"neck":"body",val);
-      // Across and down the feather tracts, anchored to the resting
-      // surface so pecks and neck stretches carry the pattern with them.
-      vane[3*k]=Math.acos(front)*5.4+.19*sin(y*32);
-      vane[3*k+1]=(y-.14*d*front)*84;
-      if(j)ring(k,i,n);
+  if(brown){
+    profile.splice(6,6,[.134,.008,.056,.107],[.145,.021,.050,.087],
+      [.155,.039,.045,.067],[.165,.051,.041,.053],
+      [.175,.061,.038,.045],[.183,.067,.036,.042]);
+    profile[15]=[.221,.071,.027,.029];
+    profile[16]=[.229,.070,.018,.018];
+    profile[17]=[.232,.069,.001,.001];
+  }
+  const tint=new T.Color(),ink=new T.Color();
+  const rows=brown?
+    [0xb29776,0xba9c7c,0xc7ae92,0xd5bda2,0xe5cfb5,0xeddcc3,0xf1e0c5,0xe9d4b5,
+      0xebe0cc,0xf5e8cf,0xfcecd3,0xf4e7d3,0xf0e4d0,0xe4d2b7,0xaa6442,0x954e2a,0x9b5935,0xb56e44]:
+    [0x6a707c,0x737887,0x848a95,0x969da9,0xa5aab6,0xadb3bf,0x9fa8b8,0x82889c,
+      0x56586b,0x453c58,0x324843,0x36434d,0x424959,0x505766,0x586171,0x646d79,0x707683,0x717784];
+  function coat(j,a,dist=0,shade=1,barbs){
+    const t=Math.floor(j),f=j-t,u=cos(a),front=sin(a);
+    const A=profile[max(0,t-1)],B=profile[t],C=profile[min(17,t+1)],D=profile[min(17,t+2)];
+    const at=i=>B[i]+.5*f*(C[i]-A[i]+f*(2*A[i]-5*B[i]+4*C[i]-D[i]+f*(3*(B[i]-C[i])+D[i]-A[i])));
+    const y=at(0),z=at(1),w=at(2),d=at(3);
+    tint.set(rows[t]).lerp(ink.set(rows[min(17,t+1)]),f);
+    if(raptor)tint.set(j>10?head:j>8?0x8f633b:j>6?wing:breast);
+    else if(brown){
+      const bib=smoothstep(j,7.6,8.4)*(1-smoothstep(j,13.1,13.9))*smoothstep(front,.47+.11*cos(j),.78);
+      const mask=smoothstep(j,11.6+.88*(1-front),12.9+.68*(1-front))*(1-smoothstep(j,13.9,14.8))*smoothstep(front,-.56,.25);
+      // The cheek spot follows the cheek surface, as the head turns.
+      const spot=hypot((y-.190)/.0068,(z+d*front-.059)/.0091);
+      tint.lerp(ink.set(0x261e1c),max(mask,bib,1-smoothstep(spot,.52,1.47)));
+      tint.lerp(ink.set(0x94623c),(1-smoothstep(j,7,10))*smoothstep(-front,.09,.78));
+    }else if(j>6&&j<13)tint.lerp(ink.set(0x49556a),smoothstep(-front,.22,.94));
+    // Carry the rump up towards the tail. Project the lower breast
+    // forward on a continuous curve, keeping the throat slightly hollow.
+    const rump=smoothstep(-front,.08,1)*(1-smoothstep(j,1.4,5.8));
+    const crop=smoothstep(front,0,1)*(1-smoothstep(j,5,9));
+    const x=(w+dist)*u,h=y+.028*rump+dist*.35*min(0,(j-4)*.34);
+    const depth=z+(d+dist)*front+.003*rump+.006*crop;
+    const ambient=.71+.29*smoothstep(h,.049,.113);
+    return vertex(x,h,depth,tint,j>7&&j<12?"neck":"body",ambient*shade,undefined,
+      barbs||[Math.acos(front)*6.45+.33*sin(36*y),y*93-.24*depth*93,-1]);
+  }
+  const segments=32;
+  for(let line=0;line<=33;line++)for(let i=0;i<segments;i++){
+    const k=coat(line?(line+1)*.5:0,tau*i/segments);
+    if(line)ring(k,i,segments);
+  }
+  // Stagger short lifted fringes around the breast and nape. The root
+  // sinks into the contour, the tapered vane turns towards the tail.
+  // Use the same deformation as the skin to follow head and crop motion.
+  const roots=[];
+  if(!raptor){
+    for(let row=0;row<13;row++){
+      const n=row<7?30:22;
+      for(let i=0;i<n;i++){
+        const seed=i*91.37+row*12.63;
+        const a=(i+.43*row+.18*sin(seed))*tau/n;
+        if(row<7&&sin(a)<-.02)continue;
+        if(row>9&&sin(a)>.23)continue;
+        const j=2.25+.84*row+.23*cos(seed*4);
+        const extent=.92+.12*sin(seed*3.9);
+        const lift=.00094+.00036*sin(seed*2.6);
+        const shade=1.012+.042*cos(seed*1.5);
+        const fringe=(e,v,height)=>{
+          const angle=a+e*2.54/n-v*.13*cos(a);
+          roots.push([positions.length/3,j-v*extent,angle]);
+          return coat(j-v*extent,angle,height,shade*(.95+.08*v),[e,v,-2]);
+        };
+        const k=fringe(-.94,0,-.0018);
+        fringe(.94,0,-.0018);fringe(-.87,.65,lift*.58);fringe(.87,.62,lift*.6);
+        fringe(.21*sin(seed),1,lift);
+        indices.push(k,k+1,k+2,k+2,k+1,k+3,k+2,k+3,k+4);
+      }
     }
   }
   // Ellipsoids, oriented tapered toes and articulated tarsi.
@@ -217,83 +267,163 @@ function birdShape(T,kind){
       if(j)ring(k,i,n);
     }
   }
+  // The lower lid sits in the orbital skin. The iris, limbus and
+  // bulging cornea share a shallow dome tilted towards the bill.
+  function eye(s){
+    const n=24;
+    const iris=brown?0x63422b:0xc47729;
+    const rings=[
+      [.0100,-.0026,brown?0x513321:0x454954],[.0081,.0002,brown?0x78543e:0x6d615c],
+      [.0075,.0010,brown?0xb68d60:0xa58670],[.0069,.0009,brown?0x34201a:0x745345],
+      [.00645,.0005,0x231919],[.0061,.0011,0x231717],[.00575,.0014,iris],
+      [.0047,.00195,brown?0x795135:0xefaf50],[brown?.0043:.00355,.00232,iris],
+      [brown?.004:.0033,.00246,0x090808],[.0018,.00272,0x08090b],[.00005,.00281,0x08090b]
+    ];
+    for(const [j,[r,d,c]] of rings.entries())for(let i=0;i<n;i++){
+      const a=tau*i/n,z=cos(a)*r,y=sin(a)*r*(j<5?.87:.96);
+      const lid=j<5,shade=(lid?.88:.99)+.12*sin(39*a+j*.34);
+      const k=vertex(s*(.0307+.919*d-.36*z-.1*y),.204+y+.1*d,.086+.932*z+.36*d,
+        c,lid?"face":"eye",shade,undefined,lid?undefined:[z*160,y*160,-3]);
+      if(j)ring(k,i,n);
+    }
+  }
+  // Separate maxilla and mandible meet at the curved gape. The cutting
+  // edges darken, the upper bill turns down slightly at the point.
+  function bill(){
+    const sections=brown?[
+      [.096,.193,.013,.012,.010],[.108,.193,.0126,.0116,.0096],
+      [.116,.1925,.0108,.0102,.0081],[.126,.1915,.008,.007,.006],
+      [.138,.189,.0037,.0037,.0026],[.145,.187,.00014,.00031,.00017]
+    ]:[
+      [.094,.193,.012,.010,.009],[.107,.193,.0112,.009,.0085],
+      [.119,.192,.0087,.007,.0064],[.129,.1915,.0071,.0061,.0045],
+      [.137,.191,.0049,.0045,.0032],[.142,.189,.00265,.003,.0018],
+      [.145,.187,.00016,.00027,.0001]
+    ];
+    const n=16;
+    for(const upper of [true,false]){
+      for(const [j,[z,y,w,h,l]] of sections.entries())for(let i=0;i<n;i++){
+        const a=tau*i/n,t=sin(a),edge=abs(t)<.05;
+        const dy=upper?max(-.00021,t*h):min(.00018,t*l);
+        const base=brown?(upper?0x413932:0x8b6b52):(upper?0x45414a:0x494149);
+        const shade=(edge?.52:.96)*(1+.12*cos(a*4));
+        const k=vertex(w*cos(a)*(upper?1:.96),y+dy,z,edge?0x171415:base,"face",shade);
+        if(j)ring(k,i,n);
+      }
+    }
+    for(const s of [-1,1]){
+      if(brown){
+        oval(.0107*s,.198,.110,.0016,.0012,.0027,0x221710,"face");
+        oval(.0122*s,.193,.104,.0018,.0012,.006,0xcc9153,"face");
+      }else{
+        const cere=[[.099,.200,.009,.004],[.108,.200,.0067,.0054],[.114,.1995,.0053,.0046],
+          [.118,.198,.0047,.004],[.122,.197,.0035,.0028],[.124,.197,.00055,.0004]];
+        for(const [j,[z,y,w,h]] of cere.entries())for(let i=0;i<12;i++){
+          const a=tau*i/12;
+          const k=vertex(s*.0049+w*cos(a),y+h*sin(a),z,0xdfd5c5,"face",.91+.11*sin(a)+.046*cos(3*i+5*j));
+          if(j)ring(k,i,12);
+        }
+        oval(.0094*s,.1989,.115,.00096,.0013,.0039,0x5d514a,"face");
+      }
+    }
+  }
   function limb(s,rows){
-    const n=6;
+    const n=8;
     for(const [j,[x,y,z,r,c=foot]] of rows.entries()){
       const prev=rows[max(0,j-1)],next=rows[min(rows.length-1,j+1)];
       const angle=atan2(next[2]-prev[2],next[1]-prev[1]);
+      const bend=atan2(s*(next[0]-prev[0]),hypot(next[1]-prev[1],next[2]-prev[2]));
       for(let i=0;i<n;i++){
-        const a=tau*i/n,across=r*sin(a);
-        const k=vertex(s*x+cos(a)*r,y-sin(angle)*across,z+cos(angle)*across,c,"leg",.85+.15*cos(a));
+        const a=tau*i/n,across=r*sin(a),along=-sin(bend)*cos(a)*r;
+        const depth=z+cos(angle)*across+sin(angle)*along;
+        const height=y-sin(angle)*across+cos(angle)*along;
+        const k=vertex(s*x+cos(a)*cos(bend)*r,max(.00016,height),depth,c,"leg",.94+.12*sin(a),
+          undefined,[y*530+z*137,cos(a),-4]);
         if(j)ring(k,i,n);
       }
     }
   }
-  const bill=raptor?0xe7ba52:brown?0x4a362b:dark;
-  const beak=raptor?[
-    [.094,.192,.014,.013,bill],[.112,.194,.012,.011,bill],[.126,.194,.009,.009,bill],
-    [.135,.191,.007,.006,0xbf8533],[.141,.186,.005,.004,0x61422c],
-    [.144,.179,.0038,.003,0x37281f],[.143,.172,.002,.002,dark],[.138,.166,.0002,.0002,dark]
-  ]:[[.095,.193,.012,.011,bill],[.109,.193,.012,.009,bill],
-    [.12,.192,.009,.007,bill],[.133,.191,.005,.005,dark],[.145,.187,.0004,.0005,dark]];
-  for(const [j,[z,y,w,h,c]] of beak.entries()){
-    const prev=beak[max(0,j-1)],next=beak[min(beak.length-1,j+1)];
-    const pitch=atan2(prev[1]-next[1],next[0]-prev[0]);
-    for(let i=0;i<10;i++){
-      const a=tau*i/10;
-      const k=vertex(cos(a)*w,y+h*sin(a)*cos(pitch),z+h*sin(a)*sin(pitch),c,"face",sin(a)<0?.64:1);
-      if(j){const l=i===9?k-9:k+1;indices.push(k-10,l-10,k,l-10,l,k);}
+  function leg(s){
+    const pad=brown?0x9a7052:0xc47668;
+    limb(s,[[.020,.089,.005,.014,breast],[.020,.062,-.014,.012,breast],
+      [.020,.051,-.018,.008,breast],[.020,.046,-.018,.005,0x786358],
+      [.020,.042,-.0165,.0046],[.020,.040,-.015,.0049,pad],
+      [.020,.036,-.013,.0034],[.020,.019,-.004,.0029],[.020,.008,.001,.0035],
+      [.020,.005,.003,.0043,pad],[.020,.0028,.004,.0037],[.020,.001,.005,.001]]);
+    for(const k of [-1,0,1,2]){
+      const length=k===2?-.022:k===0?.037:.025;
+      const dx=k===2?-.002:.015*k;
+      const toe=(t,y,r,c)=>[.020+dx*t,y,.003+t*length,r,c];
+      limb(s,[toe(0,.004,.0029),toe(.22,.003,.0027,pad),toe(.31,.0026,.0025),
+        toe(.47,.0021,.002),toe(.56,.0023,.0024,pad),toe(.66,.002,.00194),
+        toe(.76,.0024,.00225),toe(.82,.0023,.002,pad),toe(.84,.0025,.0015,0x53453b),
+        toe(.91,.00235,.00112,0x403730),toe(.97,.00125,.00061,0x342e2a),
+        toe(1,.00034,.00017,0x251f1d)]);
+    }
+  }
+  if(!raptor)bill();
+  else{
+    const amber=0xe7ba52;
+    const beak=[
+      [.094,.192,.014,.013,amber],[.112,.194,.012,.011,amber],[.126,.194,.009,.009,amber],
+      [.135,.191,.007,.006,0xbf8533],[.141,.186,.005,.004,0x61422c],
+      [.144,.179,.0038,.003,0x37281f],[.143,.172,.002,.002,dark],[.138,.166,.0002,.0002,dark]
+    ];
+    for(const [j,[z,y,w,h,c]] of beak.entries()){
+      const prev=beak[max(0,j-1)],next=beak[min(beak.length-1,j+1)];
+      const pitch=atan2(prev[1]-next[1],next[0]-prev[0]);
+      for(let i=0;i<10;i++){
+        const a=tau*i/10;
+        const k=vertex(cos(a)*w,y+h*sin(a)*cos(pitch),z+h*sin(a)*sin(pitch),c,"face",sin(a)<0?.64:1);
+        if(j){const l=i===9?k-9:k+1;indices.push(k-10,l-10,k,l-10,l,k);}
+      }
     }
   }
   for(const s of [-1,1]){
-    if(!brown&&!raptor)oval(.0039*s,.200,.113,.005,.0038,.009,0xe3dacc,"face");
-    if(brown)oval(.032*s,.191,.066,.0018,.007,.008,dark,"face");
-    oval(.028*s,.204,.087,.004,.0073,.0074,brown?0x927453:0x795844);
-    oval(.030*s,.204,.087,.0031,.0056,.0056,brown?0x271d18:0xd49950);
-    oval(.0317*s,.204,.087,.0023,.0038,.0038,0x100e0f);
-    oval(.0336*s,.2055,.088,.00076,.00085,.00085,0xffffff);
-    limb(s,[[.020,.089,.005,.013,breast],[.020,.057,-.017,.010,breast],
-      [.020,.043,-.016,.0046],[.020,.036,-.013,.0035],[.020,.007,.002,.0033],
-      [.020,.003,.004,.0041]]);
-    for(const k of [-1,0,1,2]){
-      const z=k===2?-.018:k===0?.031:.022,tip=.02+(k===2?-.002:.013*k);
-      limb(s,[[.020,.004,.003,.0028],[(tip+.02)*.5,.0021,z*.6,.0021],
-        [tip,.0017,z,.0017],[tip,.001,z*1.13,.0007,dark]]);
-    }
-    // The closed wing is a teardrop wrapped onto the flank. The same
-    // overlapping vanes spread from a rounded shoulder into a cambered fan.
-    for(let row=0;row<3;row++){
-      const count=(raptor?[16,13,10]:[12,10,8])[row];
+    eye(s);leg(s);
+    // Long primary tips, secondaries, then three overlapping tracts
+    // of coverts. Seat the roots inside the shoulder. The thumb side
+    // narrows first, giving each folded vane a slightly asymmetric tip.
+    const counts=raptor?[16,13,10]:[12,11,10,9,8];
+    for(const [row,count] of counts.entries()){
       for(let i=0;i<count;i++){
-        const u=i/(count-1),length=[1,.761,.531][row]*(1+.012*sin(i*1.78+row));
-        // Hand primaries are long and splayed. The shorter secondaries
-        // form a much rounder, overlapping trailing edge under the arm.
+        const u=i/(count-1),seed=13.91*i+8.31*row;
+        const extent=[1,.789,.594,.445,.33][row]*(1+.029*sin(seed));
         const finger=raptor&&row===0&&i<5;
         const span=(raptor?.385:.323)*(1-.723*u**1.53-.066*(1-u)**15);
         const tipZ=.092-(raptor?.256:.222)*(1-(1-u)**2.3)+.014*u**6;
         let last;
-        for(const q of [0,.21,.45,.68,.84,.94,.985,1]){
-          const v=length*q,curve=sin(PI*q);
-          const cap=max(0,(q-(finger?.78:.88))/(finger?.22:.12));
+        for(const q of [0,.24,.51,.73,.823,.889,.94,.978,1]){
+          const v=extent*q,curve=sin(PI*q);
+          const cap=smoothstep(q,finger?.78:row?.76:.847,1);
           const width=Math.sqrt(max(.004,1-cap*cap));
-          const band=!brown&&!raptor&&row>0&&q>.83&&i>2;
-          const shade=(.98+.076*sin(i*15+row)+.052*cos(i*9))*(q>.98?.90:1);
-          const col=brown?(q>.94?(row===1?0xe1c9a5:0xb5865f):row===0?0x573c2c:i%3===0?0x835c3e:wing):
-            row===0?(v>.53?(raptor?0x382619:0x38404d):wing):band?0x394150:wing;
+          const band=q>.765&&q<.98&&row>0&&row<3;
+          const shade=(1+.077*sin(seed)+.045*cos(i*9))*(q>.98?.92:1);
+          let col;
+          if(raptor)col=row===0&&v>.53?0x382619:wing;
+          else if(brown)col=(
+            row===0?0x47312b:row===1?0x73503a:
+            q>.94&&row<4?0xe8cfa7:band?0x412923:i%3===0?0x975f36:0xbd8551);
+          else col=row===0&&v>.43?0x353c4b:row===1&&v>.69?0x485163:
+            band?0x242938:q>.97&&row===2?0x737c90:0x959eae;
           const pair=[];
           for(const side of [-1,1]){
-            // Both vane edges lie on the same convex flank, not on flat
-            // strips. Taper the outline separately from the rounded tips.
-            const m=u+side*.644*width/(count-1);
-            const profile=sin(PI*m);
-            const x=.044+.022*profile-.042*v*v-.024*(1-v)**13+.0021*row+.00042*i;
-            const y=.118+(.5-m)*(.078-.045*v)-.026*v*v+.034*v*v*u*u+.008*curve-.0032*side*width+.0022*row;
-            const z=.064-.07*(m-.5)**2-v*(.239-.123*u*u-.027*(1-u)**10)+.001*side*width;
+            const m=u+side*.7*width/(count-1);
+            const camber=sin(PI*m),arc=.51-m;
+            // Use a common convex folded surface at equal distances
+            // from the joint. Each shorter set sits on top of the last.
+            const sweep=sin(PI*v);
+            const x=.043+.020*camber-.038*v*v-.041*(1-v)**16+.0024*row+
+              .00026*i+.004*sweep+.00028*side*width;
+            const y=.118+arc*(.077-.043*v)-.025*v*v+.016*v*v*m*m+
+              .006*sweep-.0016*side*width+.0008*row+.00058*sin(seed)*curve;
+            const z=.068-.115*arc*arc-v*(.254-.097*m*m-.027*(1-u)**9)+.0018*side*width;
             const sep=(finger?.022*(1-.68*smoothstep(q,.69,1)):.026)*width*side;
-            const open=[s*(.031+v*span-sep*u),.136+.022*curve+.005*row-.013*u+.0013*i+
+            const open=[s*(.031+v*span-sep*u),.136+.022*curve+.004*row-.013*u+.0013*i+
               (finger?.017*q**4*(1-.11*i):0),
               .059+v*(tipZ-.059)-sep*(1-u*.69)+.009*curve];
-            pair.push(vertex(s*x,y,z,col,"wing",shade*(.94+.054*side),open,[side,q,1+i+row*19]));
+            const id=1+i+row*19+(brown?110:0);
+            pair.push(vertex(s*x,y,z,col,"wing",shade*(.91+.094*side),open,[side,q,id]));
           }
           if(last)indices.push(last[0],last[1],pair[0],pair[0],last[1],pair[1]);
           last=pair;
@@ -313,6 +443,14 @@ function birdShape(T,kind){
   for(const [key,data,size] of [["position",positions,3],["uv",uv,2],["color",colors,3],["plume",plume,3],["vane",vane,3]])
     g.setAttribute(key,new T.Float32BufferAttribute(data,size));
   g.setIndex(indices);g.computeVertexNormals();g.morphTargetsRelative=true;
+  // Blend the barbs with the surface beneath to avoid hard triangular facets.
+  const normals=g.attributes.normal,n=new T.Vector3(),base=new T.Vector3();
+  for(const [id,j,a] of roots){
+    const row=Math.round(2*j-1),col=Math.round(a*segments/tau);
+    base.fromBufferAttribute(normals,row*segments+(col+segments)%segments);
+    n.fromBufferAttribute(normals,id).lerp(base,.78).normalize();
+    normals.setXYZ(id,n.x,n.y,n.z);
+  }
   g.morphAttributes.position=change.map(a=>new T.Float32BufferAttribute(a,3));
   g.boundingSphere=new T.Sphere(new T.Vector3(0,.123,0),.48);
   return g;
@@ -346,23 +484,53 @@ function featherFinish(material){
        float fine=1.-smoothstep(.24,.62,fwidth(filament));
        float detail=1.-smoothstep(.025,.37,fwidth(across));
        float scale=1.-smoothstep(.07,.47,fwidth(pennon.x)+fwidth(pennon.y));
-       if(pennon.z<-.5){
-         // Stagger soft down tips, with a different length in each row.
-         float row=floor(along),cell=pennon.x+.5*row;
-         float seed=fract(sin(dot(vec2(floor(cell),row),vec2(34.4,17.8)))*2483.28);
-         float arc=fract(along)-.32*pow(abs(fract(cell)-.5)*2.,2.)-.23*seed;
-         float tip=smoothstep(-.21,.12,arc)*(1.-smoothstep(.13,.44,arc));
-         diffuseColor.rgb*=1.+scale*((.5-seed)*.069+.11*(tip-.29));
+       if(pennon.z< -3.5){
+         float scute=fract(pennon.x-.32*pennon.y*pennon.y);
+         diffuseColor.rgb*=1.+scale*(.23*smoothstep(.57,.88,scute)-.21*(1.-smoothstep(0.,.19,scute)));
+       }else if(pennon.z< -2.55){
+         float a=atan(pennon.y,pennon.x+.0001);
+         float r=length(pennon.xy);
+         float fleck=sin(a*57.+r*4.+1.8*cos(a*19.));
+         diffuseColor.rgb*=1.+scale*(.17*fleck+.13*sin(a*16.+r*8.));
+         roughnessFactor=.30;
+       }else if(pennon.z< -.5){
+         float grain=sin(49.*pennon.x+2.5*along+1.6*sin(24.*pennon.x-3.*along));
+         float fibre=sin(104.*pennon.x+5.2*along-.98*grain);
+         if(pennon.z< -1.5){
+           float shaft=1.-smoothstep(.01,.14,across);
+           diffuseColor.rgb*=1.+detail*(.11*shaft+.085*grain+.068*fibre-.07*across);
+         }else{
+           float row=floor(along),cell=pennon.x+.46*row;
+           float seed=fract(sin(dot(vec2(floor(cell),row),vec2(34.4,17.8)))*2483.28);
+           float arc=fract(along)-.27*pow(abs(fract(cell)-.5)*2.,2.)-.21*seed;
+           float tip=smoothstep(-.21,.12,arc)*(1.-smoothstep(.13,.44,arc));
+           diffuseColor.rgb*=1.+scale*((.5-seed)*.11+.15*(tip-.29)+.075*grain+.074*fibre);
+         }
        }
        if(pennon.z>.5){
-         float shaft=1.-smoothstep(.008,.062,across);
-         float rim=smoothstep(.76,.99,across);
-         float overlap=smoothstep(.84,.99,along);
-         diffuseColor.rgb*=1.+detail*(.28*shaft-.24*rim+.14*overlap-.09*across)
-                              +fine*.083*sin(6.283*filament);
+         float shaft=1.-smoothstep(.008,.084,across);
+         float rim=smoothstep(.65,.98,across);
+         float overlap=smoothstep(.91,.99,along);
+         float buff=step(110.,pennon.z);
+         float marks=.066*sin(6.283*filament)+.053*sin(13.9*filament+.4);
+         diffuseColor.rgb*=1.+detail*(.59*shaft-.23*rim+.22*overlap-.07*across)+fine*marks;
+         diffuseColor.rgb+=vec3(.46,.28,.154)*buff*detail*(rim*.53+overlap*.26);
        }
        float sheen=abs(dot(normal,normalize(vViewPosition)));
-       diffuseColor.rgb+=gorget*mix(vec3(.094,.009,.097),vec3(.008,.092,.073),smoothstep(.28,.89,sheen));`);
+       diffuseColor.rgb+=gorget*mix(vec3(.094,.009,.097),vec3(.008,.092,.073),smoothstep(.28,.89,sheen));`).replace("#include <opaque_fragment>",`
+       if(abs(pennon.z+3.)<.43){
+         vec3 gaze=reflect(-normalize(vViewPosition),normal);
+         float sky=1.;
+         #if NUM_HEMI_LIGHTS > 0
+           sky=clamp(length(hemisphereLights[0].skyColor),.05,1.);
+         #endif
+         vec2 delta=pennon.xy-vec2(.31-.13*gaze.x,.34);
+         float catchlight=1.-smoothstep(.066,.15,length(delta));
+         float glint=1.-smoothstep(.02,.08,length(delta+vec2(.16,.05)));
+         float glass=smoothstep(.03,.91,pennon.y+.13*gaze.y);
+         outgoingLight+=sky*(vec3(.098,.136,.17)*glass+vec3(catchlight+.43*glint));
+       }
+       #include <opaque_fragment>`);
   };
 }
 // The same acceleration and flare drive both the visible flight and the
@@ -592,7 +760,13 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
       const peck=smoothstep(cos((sparrow?12.4:8.3)*at+.51*sin(at)),.16,.96);
       w[PECK]=perched?.035+.023*sin(at*2):min(1,.065+.038*sin(3.14*at)+.954*peck*
         (1-lean)*smoothstep(cos(at*1.29),-.61,.19))*(1-settle)*(1-gather);
-      const scanning=.14*sin(2.3*at);
+      // A short eye-led head turn followed by a still fixating interval.
+      const alert=(1-w[PECK])*(1-lean);
+      const glance=smoothstep(sin(2.18*at+.42*cos(3.6*at)),-.29,.29)-.5;
+      w[LOOK]+=.26*alert*glance;
+      const breath=sin((sparrow?7.8:4.4)*at);
+      w[TAIL]+=.061*breath*alert;
+      const scanning=.14*sin(2.3*at)+.047*alert*breath;
       w[REACH]=scanning+.29*hop;
       w[LOOK]*=1-.81*w[PECK];
       if(sparrow&&!perched)return;

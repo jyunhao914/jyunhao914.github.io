@@ -13,7 +13,7 @@ try{
   await page.goto(base+"lens-test");
   const checks=await page.evaluate(async()=>{
     const T=await import("./vendor/three.module.js");
-    const {gallery}=await import("./gallery.js?v=atrium147");
+    const {gallery}=await import("./gallery.js?v=lens149");
     const a={...(await (await fetch("./exhibitions.json")).json())[0].works[0],
       room:"主展廳",wall:0,x:0,y:1.78,width:18,height:1.2,rotate:0,power:16};
     let scene,renderer,frames=0;
@@ -23,6 +23,24 @@ try{
       if(!r.getRenderTarget()&&c.isPerspectiveCamera){scene=s;renderer=r;frames++;}
     };
     const view=gallery(document.querySelector("main"),[a],()=>{},()=>{});
+    // Check the independent per-source wall bounce. It must follow a moved
+    // work, turn off with its spotlight and leave the daylight basis intact.
+    const {roomBounce}=await import("./gallery-bounce.js?v=lens149");
+    const field=roomBounce(T,{w:4,l:6,height:4,study:true,bayPitch:3,openingWidth:2});
+    const data=field.map.image.data;
+    const staticLight=data.slice(0,data.length/2),bounce=data.subarray(data.length/2);
+    const source=new T.SpotLight(0xff6622,14,12,.62,.82);
+    const entries=[{a:{wall:0},lamps:[source]}];
+    source.position.set(-2,3.1,-4);source.target.position.set(-2,1.75,-5.9);
+    field.relight(entries);
+    const warm=bounce.slice(),sum=(image,c)=>image.reduce((s,v,i)=>s+(i%4===c?v:0),0);
+    if(sum(warm,0)<=sum(warm,2)||sum(warm,2)===0)throw Error("missing warm indirect light");
+    source.position.x=source.target.position.x=2;
+    field.relight(entries);
+    if(warm.every((v,i)=>v===bounce[i]))throw Error("unchanged light after move");
+    source.intensity=0;field.relight(entries);
+    if(bounce.some(Boolean)||staticLight.some((v,i)=>v!==data[i]))throw Error("residual indirect light");
+    field.map.dispose();
     const results=[];
     async function check(count,power){
       const start=performance.now(),previous=frames;
@@ -33,6 +51,8 @@ try{
       scene.traverse(o=>{if(o.name==="gallery-optic")spots.push(o);});
       if(lens.count!==count||spots.length!==count||(mask.defines.MULTI_LENS||1)!==count)
         throw Error("head, lens, shadow and target counts differ");
+      const reflector=scene.getObjectByName("gallery-light-reflector"),hood=scene.getObjectByName("gallery-light-head");
+      if(reflector.count!==count||hood.count!==count)throw Error("missing reflector or housing");
       const point=new T.Vector3(),matrix=new T.Matrix4();
       let gap=0;
       spots.forEach((spot,i)=>{
@@ -41,6 +61,17 @@ try{
         lens.getMatrixAt(i,matrix);
         point.setFromMatrixPosition(matrix).applyMatrix4(lens.matrixWorld);
         gap=Math.max(gap,point.distanceTo(centre.addScaledVector(ray,.070)));
+        const expected=spot.color.clone().multiplyScalar(Math.min(1.5,spot.intensity/9));
+        for(const surface of [lens,reflector]){
+          const rgb=new T.Color();
+          surface.getColorAt(i,rgb);
+          if(rgb.toArray().some((x,k)=>Math.abs(x-expected.toArray()[k])>.00001))
+            throw Error("lamp did not follow power or temperature");
+        }
+        // Looking back into each aperture, no plug may obstruct the lens.
+        const sight=new T.Raycaster(point.clone().addScaledVector(ray,.18),ray.clone().negate(),0,.19);
+        const hit=sight.intersectObjects([lens,reflector,hood],false)[0];
+        if(hit?.object!==lens||hit.instanceId!==i)throw Error("occluded optical axis");
         if(spot.target.parent!==spot.parent || (power>0)!==(spot.intensity>0) || spot.intensity>power)
           throw Error("misplaced target or invalid intensity");
       });

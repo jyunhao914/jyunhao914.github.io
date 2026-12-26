@@ -1,4 +1,4 @@
-import {gardenStops} from "./garden-stops.js?v=range148";
+import {gardenStops} from "./garden-stops.js?v=lens149";
 // The ground camera follows the centreline of the perimeter promenade.
 // Air and ground tours are deliberately separate from the gallery's walking rig.
 export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate,reset,locked,reduced,call,blocked,land,play}){
@@ -36,9 +36,10 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   for(const [id,label,eye,target] of gardenStops){
     const [x,y,z]=target,v=new T.Vector3(...eye).sub(new T.Vector3(...target));
     const range=v.length();
-    const name=({eagle:"garden-eagle",butterfly:"butterfly",dragonfly:"dragonfly"})[id];
+    const tabby=id==="tabby"||id==="silver";
+    const name=({tabby:"garden-tabby-ginger",silver:"garden-tabby-silver",eagle:"garden-eagle",butterfly:"butterfly",dragonfly:"dragonfly"})[id];
     const subject=name && grounds.root.getObjectByName(name);
-    views.push({id,label,eye,target,subject,x,y,z,radius:range,pitch:Math.asin(v.y/range),angle:Math.atan2(v.x,v.z)});
+    views.push({id,label,eye,target,subject,tabby,x,y,z,radius:range,pitch:Math.asin(v.y/range),angle:Math.atan2(v.x,v.z)});
     focus.add(new Option(label));
   }
   const crops=grounds.root.getObjectByName("garden-orchard").children;
@@ -72,10 +73,32 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   sports.type="button";sports.className="garden-sports";sports.textContent="運動中心";
   ui.querySelector(".garden-modes").append(sports);
   listen(sports,"click",()=>{if(!locked())play();});
+  // During observation the camera is not a pedestrian. Transfer back to
+  // eye height only on a clear path to the cat's current position.
+  const follow=new T.Vector3();
+  function joinCat(view){
+    const pet=view.subject.getWorldPosition(new T.Vector3());
+    const distance=1.63,base=Math.atan2(camera.position.x-pet.x,camera.position.z-pet.z);
+    for(let i=0;i<16;i++){
+      const a=base+Math.ceil(i/2)*(i%2?1:-1)*Math.PI/8;
+      const dx=distance*Math.sin(a),dz=distance*Math.cos(a);
+      let k=1;
+      for(;k<=12;k++){
+        if(!grounds.canWalk(pet.x+dx*k/12,pet.z+dz*k/12,.16))break;
+      }
+      if(k<=12)continue;
+      const z=pet.z-grounds.root.position.z;
+      stop(false);
+      land({eye:[pet.x+dx,1.6,z+dz],target:[pet.x,pet.y+.21,z]});
+      dissolve();return;
+    }
+    message("附近沒有落腳處，等牠走到步道再試");
+  }
   listen(go,"click",()=>{
     const view=views[focus.selectedIndex];
     if(!view.eye||locked())return;
     if(view.id==="sports"){play();return;}
+    if(view.tabby)return joinCat(view);
     stop(false);land(view);dissolve();
   });
   const hint=document.createElement("output");
@@ -131,7 +154,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
       // the near corners. A portrait screen needs a longer diagonal view.
       const aspect=camera.aspect;
       const animal=view.animal;
-      const lens=view.subject?clamp(39/aspect**.43,30,55):view.eye?clamp(58/aspect**.37,48,75):animal?clamp(54/aspect**.7,40,93):clamp(55/aspect**.44,43,67);
+      const lens=view.tabby?clamp(42/aspect**.36,31,59):view.subject?clamp(39/aspect**.43,30,55):view.eye?clamp(58/aspect**.37,48,75):animal?clamp(54/aspect**.7,40,93):clamp(55/aspect**.44,43,67);
       if(camera.fov!==lens){camera.fov=lens;camera.updateProjectionMatrix();}
       // From a façade stop, sweep across the court without sending the
       // orbit through the wall. Keep the eye outside the overhanging eave.
@@ -141,10 +164,11 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
       const sin=Math.sin(orbit),cos=Math.cos(orbit),tan=Math.tan(degToRad(lens/2));
       // A constant orbital radius prevents the building pulsing larger and
       // smaller as its diagonal changes. Keep above the tallest canopy.
-      const framing=view.subject && view.id!=="eagle" ? view.radius*(view.id==="dragonfly"?.31:.46) : view.eye ? view.radius : animal ? Math.max(animal.length/(1.35*aspect), (animal.height||3)/1.06)/tan :
+      // Allow room for the tail and forward motion in portrait as well.
+      const framing=view.tabby?Math.max(.41,.65/aspect)/tan:view.subject && view.id!=="eagle" ? view.radius*(view.id==="dragonfly"?.31:.46) : view.eye ? view.radius : animal ? Math.max(animal.length/(1.35*aspect), (animal.height||3)/1.06)/tan :
         view.radius ? view.radius*clamp(1/aspect,1,1.53) :
         Math.max(33/aspect,23+9*Math.sin(pitch))/tan+11;
-      const minDistance=view.subject?view.radius*.24:view.eye?view.radius*.52:animal?animal.length*.65:Math.max(view.radius?13:32,(13-view.y)/Math.sin(pitch));
+      const minDistance=view.tabby?Math.max(.70,.62*framing):view.subject?view.radius*.24:view.eye?view.radius*.52:animal?animal.length*.65:Math.max(view.radius?13:32,(13-view.y)/Math.sin(pitch));
       const radius=clamp(framing*zoom,minDistance,176);
       if(animal){
         animal.root.getWorldPosition(aim);
@@ -154,6 +178,11 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
         }
       }else if(view.subject){
         view.subject.getWorldPosition(aim);
+        if(view.tabby){
+          aim.y+=.235;
+          follow.lerp(aim,dt>0?1-Math.exp(-12*dt):1);
+          aim.copy(follow);
+        }
         if(view.id==="eagle" && aim.y<2)aim.set(15,18,front+17);
       }else aim.set(view.x,view.y,front+view.z);
       camera.position.set(sin*Math.cos(pitch),Math.sin(pitch),cos*Math.cos(pitch)).multiplyScalar(radius).add(aim);
@@ -161,6 +190,21 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
         if(court)camera.position.z=Math.min(front-50.65,camera.position.z);
         else camera.position.x=Math.min(-14.37,camera.position.x);
         camera.position.y=Math.max(.94,camera.position.y);
+      }else if(view.tabby){
+        // The cedar balustrades flank the footbridge. Roll the orbit up
+        // inside them without jumping closer when the cat nears a rail.
+        const deckZ=grounds.root.position.z-27;
+        if(Math.abs(aim.z-deckZ)<3.64 && Math.abs(aim.x-18)<1.08){
+          const x=camera.position.x-18;
+          if(Math.abs(x)>.8){
+            const limit=18+Math.sign(x)*(.8+.24*Math.tanh((Math.abs(x)-.8)/.24));
+            const excess=(camera.position.x-aim.x)**2-(limit-aim.x)**2;
+            camera.position.x=limit;
+            camera.position.y=aim.y+Math.sqrt(Math.max(0,(camera.position.y-aim.y)**2+excess));
+          }
+        }
+        const ground=grounds.heightAt(camera.position.x,camera.position.z);
+        camera.position.y=Math.max(ground+.27,camera.position.y);
       }else if(view.eye)camera.position.y=Math.max(.26,camera.position.y);
       camera.lookAt(aim);
     }else if(mode==="ring"){
@@ -260,7 +304,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     overlook=null;
     const view=views[focus.selectedIndex],portrait=!view.radius && !view.animal && camera.aspect<.8;
     go.hidden=!view.eye||view.id==="eagle";
-    go.textContent=view.id==="sports"?"進入運動中心":"從這裡散步";
+    go.textContent=view.tabby?"走到貓咪身邊":view.id==="sports"?"進入運動中心":"從這裡散步";
     if(view.id==="orchard")showCrop(view,0);
     if((view.id==="ridge"||view.id==="highlands"||view.animal||view.eye) && auto)setAuto(false);
     message(view.id==="ridge"?"輕點動物，近看牠的反應":
@@ -332,7 +376,13 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
       const fruit=harvest.find(camera,{x,y},rect.height,e.pointerType!=="mouse");
       return fruit?{fruit}:null;
     }
-    if(views[focus.selectedIndex].id==="sports"){
+    const view=views[focus.selectedIndex];
+    if(view.tabby){
+      entranceRay.setFromCamera({x,y},camera);
+      const hit=grounds.wildlife.hits.find(o=>o.parent===view.subject);
+      return hit && entranceRay.intersectObject(hit,false).length?{cat:view}:null;
+    }
+    if(view.id==="sports"){
       const ndc={x,y};
       entranceRay.setFromCamera(ndc,camera);
       const [hit]=entranceRay.intersectObjects(grounds.sports,false);
@@ -374,6 +424,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     if(!touches.delete(e.pointerId)||touches.size)return;
     canvas.style.cursor="grab";
     if(name==="pointerup" && p.subject && Math.hypot(e.clientX-p.x,e.clientY-p.y)<8){
+      if(p.subject.cat)return joinCat(p.subject.cat);
       if(p.subject.sports){play();return;}
       if(p.subject.fruit){gather(p.subject.fruit);return;}
       const rect=canvas.getBoundingClientRect();

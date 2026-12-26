@@ -2,8 +2,8 @@ import {roomGlass} from "./gallery-glass.js?v=light142";
 import {endWallRuns,passageHeight} from "./gallery-passage.js?v=walk120";
 import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=light142";
 import {roomClimate} from "./room-climate.js?v=estate119";
-import {aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=studio145";
-import {roomBounce} from "./gallery-bounce.js?v=lighting121";
+import {aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=lens149";
+import {roomBounce} from "./gallery-bounce.js?v=lens149";
 import * as T from "./vendor/three.module.js";
 
 // Small versions of the actual registered scans arrive together on a cold visit.
@@ -267,7 +267,8 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     // A track only exists if something is hung on that wall. Keep its
     // projected shade in sync with moves and removals in the studio.
     const trackStart={value:new T.Vector4()},trackEnd={value:new T.Vector4()};
-    function updateTracks(ranges){
+    function updateTracks(ranges,entries){
+      diffuseField.relight(entries);
       trackStart.value.setScalar(1);trackEnd.value.setScalar(-1);
       for(const [wall,{lo,hi}] of ranges){
         trackStart.value.setComponent(wall,lo);

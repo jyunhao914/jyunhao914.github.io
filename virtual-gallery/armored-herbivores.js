@@ -15,8 +15,8 @@ export function armoredHerbivore(T,materials,kind){
 
   let seed=743722645;
   const rand=()=>(seed=seed*16807%2147483647)/2147483647;
-  const hide=C(tri?0x686456:steg?0x68634a:0x6d5d4c);
-  const shade=C(tri?0x3d4543:steg?0x393731:0x493d36),sand=C(tri?0xa68e71:steg?0xb49c79:0xa08a70);
+  const hide=C(tri?0x646358:steg?0x60614a:0x594d40);
+  const shade=C(tri?0x303d3a:steg?0x313b37:0x353632),sand=C(tri?0xa68e71:steg?0xb49c79:0xa08a70);
   function pigment(x,y,z,u,v,t){
     const cloud=sin(4.1*x+3*y+sin(y*6))+cos(6*y+2.2*z+.6*sin(14*x))+sin(6*z-4*x);
     const rib=cos(8*x-1.5*y+1.33*sin(3.6*y+2.3*z)+.38*cloud);
@@ -25,6 +25,37 @@ export function armoredHerbivore(T,materials,kind){
     return hide.clone().lerp(shade,clamp(.73*bars+.46*ease(.65+.32*cloud)+.32*ease(u*4-2.7)))
       .lerp(sand,.64*ease(-u*1.5-.22)+.41*ease(1.8*(cloud-1.36)))
       .multiplyScalar((.69+.36*ease(u+.95))*(1+.11*freckle+.05*cos(29*t+y*1.5)));
+  }
+
+  // A broken dorsal stripe fades below the ribs. Keep the belly's
+  // countershade off the legs, horns and the backs of the plates.
+  function flank(x,y,z,u,v,t){
+    const wash=sin(x*3.33+y*2.1+v)+.53*cos(13*u+x*3.9)+.29*sin(18*x+17*z);
+    const washLine=u+.17*wash;
+    const drop=ease((.25-washLine)*2.56);
+    const border=ease(1.15-abs(washLine-.28)*6.7);
+    const rosette=hypot(sin(x*5.71+.79*cos(8*z)),cos(11*u+2.27*x));
+    const scales=ease(1-abs(rosette-.62)*3.67)*drop;
+    const base=pigment(x,y,z,u,v,t);
+    return base.lerp(shade,.39*ease(.56+washLine))
+      .lerp(sand,(steg?.36:.17)*border+.14*scales+.23*ease(-1.9*u-.64))
+      .multiplyScalar(.96+.1*wash);
+  }
+  function muzzleSkin(x,y,z,u,v,t){
+    const socket=tri?.781:steg?.353:.562,eye=tri?.123:steg?.054:.096;
+    const orbit=ease(1.14-((x-socket)/(tri?.32:.19))**2-((y-eye)/(tri?.198:.123))**2);
+    const scales=sin(15*x+11*z+1.22*sin(21*y))+cos(13*y+z*7.2);
+    const temple=ease(1.31-abs(y-eye+.25*(x-socket)+.023*scales)*(tri?6:10));
+    const nostril=tri?1.574:steg?.791:.974;
+    const snout=1-ease(abs(x-nostril)*(tri?4:7));
+    return pigment(x,y,z,u,v,t).lerp(shade,.48*orbit+.24*temple+.16*snout)
+      .lerp(sand,.27*ease(u*3.7-1.4)*(.5+.24*scales))
+      .multiplyScalar(1-.33*orbit-.15*temple+.075*scales);
+  }
+  function keratin(x,y,z,u,v,t){
+    const striae=sin(11*v+19*u+.82*sin(6*t+13*x));
+    return C(0x362f27).lerp(C(0x67523e),ease(.2+.76*u+.32*t))
+      .multiplyScalar(.78+.13*striae+.13*sin(15*t+5.31*v));
   }
 
   // The axis may point in any direction. Normals stay consistent with
@@ -60,8 +91,16 @@ export function armoredHerbivore(T,materials,kind){
         if(axis==="keel"){first.set(0,cos(tilt),sin(tilt));second.set(0,-sin(tilt),cos(tilt));}
         for(let i=0;i<=sides;i++){
           const a=i*tau/sides,u=cos(a),v=sin(a);
-          const ridge=axis==="keel"&&u>0?u**4:u;
-          const p=o.clone().addScaledVector(first,ridge*q[3]).addScaledVector(second,v*q[4]);
+          // Flatter overlap below a central bony keel. The raised
+          // laminae on the stegosaur instead run from root to apex.
+          const keel=axis==="keel",plate=axis==="plate";
+          const ridge=keel?(u>0?.32*u+.68*u**7:.23*u):u;
+          const rib=plate?sin(u*17+.6*sin(5*t)+o.x*.62):0;
+          const p=o.clone().addScaledVector(first,ridge*q[3]).addScaledVector(second,v*q[4]*(1+.21*rib));
+          if(plate){
+            p.y+=.023*q[3]*(sin(17*t+4*v)+sin(23*u+o.x*7));
+            p.x+=.093*q[3]*sin(12*t+o.x*2.16);
+          }
           const c=typeof paint==="function"?paint(p.x,p.y,p.z,u,v,t):C(paint);
           const k=vertex(p.x,p.y,p.z,c,wrap*i/sides,arc*texture);
           if(i===0)seams.push([k,k+sides]);
@@ -112,7 +151,7 @@ export function armoredHerbivore(T,materials,kind){
     [-.68,1.266,.747,1.114],[.027,1.21,.774,1.19],[.706,1.21,.707,1.093],
     [1.32,1.216,.578,.817],[1.731,1.166,.443,.573],[2.121,1.114,.31,.438],[2.451,1.05,0,0]
   ];
-  body.loft(trunk.map(([x,y,h,w])=>[x,y,0,h,w]),pigment,72,28,8,"x");
+  body.loft(trunk.map(([x,y,h,w])=>[x,y,0,h,w]),flank,72,28,8,"x");
   function section(x){
     const i=trunk.findIndex(r=>r[0]>=x),a=trunk[i-1],b=trunk[i];
     return a.map((v,j)=>v+(b[j]-v)*(x-a[0])/(b[0]-a[0]));
@@ -148,8 +187,12 @@ export function armoredHerbivore(T,materials,kind){
     feet.push({first,end:limbs.count,footX,z,ax,ay,bx,by,cx,cy,upper,lower,
       sign:fore?-1:1,offset:fore?(side>0?.75:.25):(side>0?0:.5)});
   }
-  const horn=(x,y,z,u,v,t)=>C(0x413629).lerp(C(0xb09a76),ease(t*1.58))
-    .lerp(C(0x755739),ease((t-.804)*5.5)).multiplyScalar(.82+.137*v+.084*cos(43*t+u)+.05*sin(v*21+t*3));
+  function horn(x,y,z,u,v,t){
+    const band=cos(42*t+2*u+.5*sin(8*v));
+    return C(0x322e26).lerp(C(0xba9f79),ease(t*1.61))
+      .lerp(C(0x5f4c36),ease((t-.74)*4.1))
+      .multiplyScalar(.84+.086*v+.18*band*(1-t)+.098*sin(v*21+t*3));
+  }
   function spike(batch,x,y,z,dx,dy,dz,r,paint=horn){
     batch.loft([[x-.26*dx,y-.26*dy,z-.26*dz,0,0],[x,y,z,r,r],[x+.37*dx,y+.342*dy,z+.36*dz,.747*r,.78*r],
       [x+.8*dx,y+.71*dy,z+.81*dz,.285*r,.326*r],[x+dx,y+dy,z+dz,0,0] ],
@@ -163,9 +206,9 @@ export function armoredHerbivore(T,materials,kind){
         [1.14,.736,.25,.28,.37],[1.77,.039,-.517,0,0]].map(([a,b,c,h,w])=>
           [x+r*a,y+r*b,(z+r*c)*s,h*r,w*r]),(x,y,z,u)=>hide.clone().lerp(shade,.56-.37*u),10,8,1);
       const first=face.count;
-      face.oval(x+.08*r,y,(z+.32*r)*s,r,r*.753,r*.53,0x744c30,12);
-      face.oval(x+.162*r,y,(z+.603*r)*s,.69*r,.67*r,.413*r,0x130e0b,12);
-      face.oval(x+.34*r,y+.257*r,(z+.966*r)*s,.175*r,.145*r,.12*r,0xe5e9da,8);
+      face.oval(x+.08*r,y,(z+.32*r)*s,r*.947,r*.674,r*.493,0x794826,12);
+      face.oval(x+.162*r,y,(z+.603*r)*s,.66*r,.597*r,.394*r,0x130e0b,12);
+      face.oval(x+.34*r,y+.257*r,(z+.966*r)*s,.115*r,.095*r,.092*r,0xe5e9da,8);
       lids.push({first,end:face.count,y,r,s});
       face.oval(x+.11*r,y-.82*r,(z+.31*r)*s,1.26*r,.26*r,.42*r,()=>shade,8);
     }
@@ -182,13 +225,13 @@ export function armoredHerbivore(T,materials,kind){
     ];
     face.loft(frill.map(([x,y,d,w])=>[x,y,0,d,w]),(x,y,z,u,v,t)=>{
       const a=Math.atan2(z,y+.36),rib=cos(22*a+.43*sin(4*y));
-      const edge=max(abs(v),1.32*t-.21);
+      const edge=max(abs(v),1.32*t-.21)+.035*cos(18*a+.4*sin(9*y));
       const ring=hypot((abs(z)-.51)*3.4,(y-.964)*3.13);
-      return C(0x504b38).lerp(C(0x754736),ease((y-.08)*1.31)*(.92+.08*rib))
-        .lerp(C(0xa18668),.61*ease((1.08-ring)*4.24))
-        .lerp(C(0x5d382b),.74*ease((.71-ring)*5))
+      return C(0x504b38).lerp(C(0x8d4931),ease((y-.08)*1.31)*(.92+.08*rib))
+        .lerp(C(0xc19b66),.78*ease((1.08-ring)*4.24))
+        .lerp(C(0x412e23),.77*ease((.71-ring)*5))
         .lerp(shade,ease((edge-.71)*6.45)).lerp(sand,ease((edge-.952)*26))
-        .multiplyScalar(.9+.124*rib-.082*u+.052*sin(38*y+3*v));
+        .multiplyScalar(.93+.19*rib-.082*u+.071*sin(38*y+3*v));
     },36,44,7);
     for(const s of [-1,1]){
       for(let j=2;j<=8;j++){
@@ -204,15 +247,15 @@ export function armoredHerbivore(T,materials,kind){
       [.915,.216,0,.065,.14],[.989,.026,0,0,0]],pigment,16,18,3);
     face.loft([[-.118,.145,0,0,0],[.189,.042,0,.521,.59],[.572,.031,0,.511,.61],
       [.826,-.053,0,.424,.548],[1.094,-.135,0,.364,.395],[1.474,-.205,0,.269,.304],
-      [1.804,-.3,0,.219,.285],[1.952,-.367,0,.14,.225],[2.028,-.438,0,0,0]],pigment,35,24,5,"x");
+      [1.804,-.3,0,.219,.285],[1.952,-.367,0,.14,.225],[2.028,-.438,0,0,0]],muzzleSkin,35,24,5,"x");
     spike(face,1.541,-.061,0,.22,.586,0,.174);
     eyes(.781,.123,.517,.084);
     for(const s of [-1,1]){
-      face.oval(1.574,-.235,.287*s,.112,.057,.046,0x302823);
+      face.oval(1.574,-.235,.28*s,.094,.044,.045,0x302823);
       spike(face,.494,-.247,s*.489,.239,-.173,s*.406,.133,(x,y,z,u,v,t)=>shade.clone().lerp(sand,t));
     }
     face.loft([[1.726,-.283,0,.084,.094],[1.887,-.311,0,.183,.261],
-      [2.046,-.427,0,.144,.229],[2.134,-.558,0,.07,.157],[2.129,-.69,0,0,0]],0x564536,16,16,2);
+      [2.046,-.427,0,.144,.229],[2.134,-.558,0,.07,.157],[2.129,-.69,0,0,0]],keratin,16,16,2);
     jaw.position.set(.453,-.289,0);
     chin.oval(.72,-.134,0,.601,.066,.174,0x794337,12);
     chin.loft([[-.233,-.09,0,0,0],[.034,-.136,0,.218,.501],[.276,-.225,0,.203,.491],
@@ -227,35 +270,38 @@ export function armoredHerbivore(T,materials,kind){
     const heights=[.16,.224,.308,.401,.572,.831,1.082,1.269,1.337,1.375,1.263,1.084,.807,.604,.442,.324,.236];
     for(const [j,x] of stations.entries()){
       const [,y,h,w]=section(x),s=j%2?1:-1,H=heights[j];
-      const lean=x*.23-.114+.113*sin(j*2.34);
-      const base=y+h-.126,z=s*min(w*.343,.164);
-      const plate=[[-.114,0],[0,.128], [.13,.205],[.376,.318],[.59,.355],[.764,.238],[.942,.068],[1,0]];
+      const lean=x*.21-.186+.131*sin(j*2.34);
+      const base=y+h-.104,z=s*min(w*.34,.186);
+      const flare=.79+.19*sin(j*4.6)+.097*cos(j*2.08);
+      const plate=[[-.114,0],[0,.149],[.13,.244],[.42,.362],[.61,.348],[.81,.241],[.948,.123],[1,0]];
       body.loft(plate.map(([t,width])=>[
-        x+H*(t*lean-.089*sin(PI*t)),base+H*t,z+s*H*t*(.131+.052*cos(j*4)),width*H*(1+.09*sin(j*3+t*7)),
+        x+H*(t*lean-.067*sin(PI*t)),base+H*t*(1+.057*sin(3.4*j)),z+s*H*t*(.162+.057*cos(j*4)),width*H*(flare+.055*sin(j*3+t*7)),
         H*(1-t)*(.092+.06*cos(t*PI))*ease((t+.114)*9)]),(X,Y,Z,u,v,t)=>{
-          const scar=cos(u*(14+5*t)+.38*sin(13*t)+j);
-          const edge=ease((abs(u)-.735)*4.5)+ease((t-.79)*4);
-          return shade.clone().lerp(C(0x774932),ease((t-.15)*2.2))
-            .lerp(C(0xa6845b),.37*edge+.13*ease((t-.43)*2))
-            .lerp(C(0x473625),.64*ease((abs(u)-.912)*11+.13)+.37*ease((t-.89)*9))
-            .multiplyScalar(.87+.122*scar+.116*sin(u*22+1.2*t)+.144*cos(j*1.84));
-        },23,26,1);
+          const vein=u*(18+8*t)+.55*sin(12*t)+.87*sin(6*u)+j;
+          const scar=.49*cos(vein)+.67*sin(1.32*vein+.38*j);
+          const edge=max(abs(u),t)+.033*scar;
+          const tip=ease((edge-.78)*4.73),base=ease((.37-t)*3.6);
+          return shade.clone().lerp(C(0x80442f),ease((t-.09)*2.22))
+            .lerp(C(0xb28d5c),.64*tip+.19*ease((t-.61)*4))
+            .lerp(C(0x342d23),.79*ease((edge-.91)*11)+.21*base)
+            .multiplyScalar(.87+.24*scar+.11*cos(u*11+t*1.2)+.14*cos(j*1.84));
+        },23,26,1,"plate");
     }
     for(const s of [-1,1]){
       spike(body,-4.48,1.463,.053*s,-.431,.641,.842*s,.138);
       spike(body,-3.965,1.538,.059*s,-.28,.721,.81*s,.157);
     }
     head.position.set(2.659,1.138,0);
-    face.loft([[-.196,.008,0,0,0],[.048,.017,0,.228,.243],[.3,.004,0,.247,.273],
+    face.loft([[-.389,.024,0,0,0],[-.035,.008,0,.239,.245],[.3,.004,0,.232,.258],
       [.548,-.056,0,.184,.209],[.853,-.112,0,.11,.165],[.963,-.154,0,.076,.142],[1.041,-.177,0,0,0]],
-      pigment,23,16,2,"x");
-    eyes(.353,.054,.234,.043);
+      muzzleSkin,23,16,2,"x");
+    eyes(.353,.054,.223,.042);
     for(const s of [-1,1])face.oval(.791,-.109,.165*s,.044,.026,.015,0x372a20,8);
-    face.oval(.946,-.158,0,.144,.094,.162,0x584327);
+    face.oval(.951,-.156,0,.123,.087,.156,keratin);
     jaw.position.set(.234,-.139,0);
     chin.oval(.415,-.062,0,.28,.038,.117,0x6c3e30,12);
     chin.loft([[-.187,0,0,0,0],[.115,-.077,0,.115,.238],[.414,-.126,0,.074,.191],
-      [.695,-.122,0,.065,.154],[.785,-.121,0,0,0]],0x82714e,14,14,2,"x");
+      [.695,-.122,0,.065,.154],[.785,-.121,0,0,0]],(x,y,z,u)=>C(0x897859).lerp(shade,ease(1.28*u)),14,14,2,"x");
 
   }else{
     // Tile the curved back with staggered osteoderms. Each bony scute
@@ -264,43 +310,50 @@ export function armoredHerbivore(T,materials,kind){
       const x=-1.99+j*.336;
       for(let k=-4;k<=4;k++){
         const X=x+(abs(k)%2)*.146+.035*sin(3*j+1.6*k),[,y,h,w]=section(X),a=k*.327+.04*sin(j*2.6+k);
-        const span=min(.217,h*.378)*(.97+.16*rand());
-        const z=sin(a)*w;
+        const span=hypot(h*sin(a),w*cos(a))*(.173+.033*rand());
         const tilt=Math.atan2(h*sin(a),w*cos(a));
-        const profile=[[-.286,0],[-.164,.74],[-.063,1],[.106,.78],[.193,0]];
-        const crest=(.075+.043*cos(j*1.31+k*2.41))*(1+.14*abs(k));
-        const tone=.77+.163*cos(j*3+k);
+        const profile=[[-.254,0],[-.156,.9],[-.049,1],[.108,.93],[.163,0]];
+        // A low pavement of interlocking plates on top and longer,
+        // backward-facing keels down the flanks and over the shoulders.
+        const side=abs(k)/4,crest=(.062+.021*cos(j*1.31+k*2.41))*(1+1.17*side);
+        const tone=.82+.099*cos(j*3+k)+.11*sin(X*4.3+2*k);
         body.loft(profile.map(([dx,amp])=>{
           const [,spine,height,width]=section(X+dx);
-          return [X+dx,spine+height*cos(a)-.011,z+sin(a)*(width-w),
-            crest*amp*(dx<0?1.29:.64),span*amp];
-        }),(x,y,z,u,v,t)=>C(0x4a3f34).lerp(C(0x947f60),.44*ease(u*1.42)+.19*ease((u-.91)*12))
-          .multiplyScalar(tone+.12*sin(13*t+.18*k)+.075*cos(v*12+j)),6,10,1,"keel",2.4,tilt);
+          const peak=crest*amp*(dx<-.09?1.36:dx<0?1:.52);
+          const swell=.014*amp;
+          return [X+dx,spine+height*cos(a)+swell*cos(tilt),sin(a)*width+swell*sin(tilt),peak,span*amp];
+        }),(x,y,z,u,v,t)=>{
+          const rim=ease((abs(v)-.66)*3.8)+.67*ease((t-.67)*3.1);
+          const polish=ease((u-.67)*3.14)*ease((.94-t)*1.7);
+          return C(0x494336).lerp(C(0xa58a62),.6*polish+.24*side)
+            .lerp(C(0x30291e),min(1,.75*rim))
+            .multiplyScalar(tone+.084*sin(11*t+1.8*k)+.088*cos(v*12+j));
+        },6,10,1,"keel",2.4,tilt);
       }
     }
     for(const s of [-1,1]){
       for(let j=0;j<9;j++){
-        const x=-2.12+.48*j,[,y,h,w]=section(x),length=.263+.174*ease((x-.52)*1.29);
-        spike(body,x,y+.069,s*w*.911,-.271,.116,s*length,.141);
+        const x=-2.12+.48*j,[,y,h,w]=section(x),length=.257+.245*ease((x-.47)*1.52)+.057*cos(j*2.2);
+        spike(body,x,y+.089,s*w*.923,-.281-.061*cos(j),.079+.106*sin(j*.86),s*length,.132+.026*cos(j*3.72));
       }
       body.oval(-4.214,1.025,s*.204,.505,.241,.278,
         (x,y,z,u,v,t)=>C(0x6b5944).lerp(sand,.57*ease(u*.9)).multiplyScalar(.88+.08*sin(38*t+4*v)),14);
     }
     head.position.set(1.993,1.14,0);
-    face.loft([[-.28,0,0,0,0],[.027,.021,0,.345,.534],[.322,.037,0,.391,.544],
-      [.533,.009,0,.346,.437],[.836,-.07,0,.239,.314],[1.084,-.126,0,.168,.282],
-      [1.246,-.17,0,0,0]],pigment,24,18,4,"x");
+    face.loft([[-.36,0,0,0,0],[.027,.021,0,.359,.57],[.322,.03,0,.349,.572],
+      [.533,.009,0,.325,.449],[.836,-.052,0,.258,.381],[1.084,-.106,0,.187,.326],
+      [1.246,-.17,0,0,0]],muzzleSkin,24,18,4,"x");
     for(const s of [-1,1]){
-      spike(face,.251,.12,.314*s,-.414,.258,.366*s,.154);
+      spike(face,.251,.12,.354*s,-.472,.239,.403*s,.204);
       spike(face,.322,-.085,.431*s,-.129,-.177,.168*s,.116);
-      face.oval(.974,-.084,s*.29,.071,.052,.028,0x251f1a,8);
+      face.oval(.992,-.077,s*.331,.068,.04,.031,0x251f1a,8);
     }
-    eyes(.562,.096,.393,.062);
-    face.oval(1.141,-.175,0,.147,.124,.287,0x40352b);
+    eyes(.562,.096,.414,.062);
+    face.oval(1.138,-.169,0,.132,.129,.312,keratin);
     jaw.position.set(.261,-.198,0);
     chin.oval(.529,-.035,0,.368,.052,.202,0x6c3e30,12);
     chin.loft([[-.196,0,0,0,0],[.137,-.072,0,.151,.425],[.547,-.114,0,.094,.299],
-      [.89,-.132,0,.07,.253],[.972,-.138,0,0,0]],0x937952,12,14,2,"x");
+      [.89,-.132,0,.07,.253],[.972,-.138,0,0,0]],(x,y,z,u)=>C(0x806b4f).lerp(shade,ease(1.3*u)),12,14,2,"x");
   }
 
   const legs=limbs.mesh("legs",root);
@@ -448,28 +501,45 @@ export function armoredHerbivore(T,materials,kind){
     const weight=torso.morphTargetInfluences;
     const t=seconds+(tri?1.32:steg?6.83:3.61),attention=ease(reaction);
     const walk=clamp(motion.walk??0),stride=tau*(motion.phase??0);
-    const grass=clamp(motion.feed??0)*(1-attention);
+    const grass=clamp(motion.feed??0);
     const glance=max(-1,min(1,motion.look??0));
     const curve=motion.curve??0;
     const turnTo=max(-1,min(1,glance+.28*curve));
-    const gaze=turnTo*(1-attention)*(1-.67*grass)+attention;
+    // The lower jaw shears to the side on closing. The skull tracks
+    // a different patch of leaves between bites and the shield lags a
+    // glance, especially while carrying the weight of the brow horns.
+    const dt=motion.dt??1;
+    const goal=turnTo*(1-attention)*(1-.67*grass)+attention
+      +grass*.17*sin(t*1.33+.34*cos(2*t));
+    motion.turnHead??=goal;
+    motion.turnHead+=(goal-motion.turnHead)*(1-Math.exp(-dt*(tri?5:7)));
+    const gaze=motion.turnHead;
     const nibble=motion.chew??(.5+.5*cos(4.43*t+.217*sin(1.46*t)));
     const alarm=(motion.alarm??0)*(1-grass)*(1-attention);
     const forage=ease(.49+.57*sin(.467*t+sin(t*.18)));
     // Two weight transfers per stride. Lean slightly into bends and
     // shift forward as the neck lowers, without translating a planted foot.
-    const x=.036*grass+.022*walk*cos(2*stride+.52);
-    const y=-.046*grass+walk*(1-.87*grass)*(.037*sin(2*stride-.28)-.036)-.029*(motion.impact??0);
+    const impact=motion.impact??0;
+    motion.load??=impact;
+    motion.load+=(impact-motion.load)*(1-Math.exp(-dt*(club?8:10)));
+    const x=(tri?.083:.057)*grass+.019*walk*cos(2*stride+.52)-.022*motion.load;
+    const y=-.046*grass+walk*(1-.87*grass)*(.032*sin(2*stride-.28)-.036)-.041*motion.load;
     const z=.092*(motion.weight??walk*sin(stride+.52))+.072*walk*curve;
     neck.children[1].morphTargetInfluences[0]=motion.blink??0;
     torso.position.set(x,y,z);limbs.position.set(x,y,z);
     plant(limbs.morphTargetInfluences,motion,x,y,z);
-    weight[0]=.54*sin(t*(club?.549:.795)+.31*sin(1.37*t))+.17*sin(1.71*t)-alarm*gaze*(club?.65:.32)
-      +attention*(club?.6:.26)*sin(2.48*t)+walk*(.133*cos(stride-.65)-.308*curve);
+    // A tail counterbalances the turn. The heavy club turns last
+    // and sweeps toward a disturbance independently of the shoulders.
+    const tail=.42*sin(t*(club?.549:.795)+.31*sin(1.37*t))+.14*sin(1.71*t)
+      -alarm*gaze*(club?.84:.41)+attention*(club?.79:.31)*sin(2.48*t)
+      +walk*(.22*cos(stride-.65)-.43*curve)-.27*(motion.weight??0);
+    motion.tail??=tail;
+    motion.tail+=(tail-motion.tail)*(1-Math.exp(-dt*(club?2.34:4.2)));
+    weight[0]=motion.tail;
     weight[1]=.71*cos(.991*t)+.198*sin(t*1.376)+attention*.41;
     weight[2]=motion.breath??sin(t*1.2);
     weight[5]=motion.weight??0;
-    weight[6]=.4*sin(.813*t-1.13)+.42*walk*sin(stride-1.47)-.38*curve;
+    weight[6]=.37*sin(.813*t-1.13)+.42*walk*sin(stride-1.47)-.38*curve+.52*(motion.tail-tail);
     weight[3]=grass;weight[4]=gaze;
     neck.position.set(pivot.x+x-.037*grass,pivot.y+y-grass*drop,z+turn*gaze);
     const yaw=.11*sin(t*.609)+.056*cos(t*1.15)+.12*(motion.survey??0);
@@ -478,8 +548,8 @@ export function armoredHerbivore(T,materials,kind){
     neck.rotation.set((.042*sin(t*1.27)+.067*attention-.054*walk*sin(stride))*(1-.8*grass),
       yaw*(1-attention)*(1-.8*abs(glance))*(1-.6*grass)-gaze*(tri?.461:.618),
       pitch*(1-attention-grass)+grass*bite+attention*((tri?.061:.19)+.063*cos(t*4.18)),"YXZ");
-    lower.rotation.y=grass*.031*sin(t*3.23);
-    lower.rotation.z=-.003-(.013+.036*forage+.057*grass)*nibble
+    lower.rotation.y=grass*.044*sin(t*3.23)*(.5+nibble);
+    lower.rotation.z=-.003-(.009+.01*forage+.092*grass)*ease(nibble)
       -attention*(.151+.041*sin(6.62*t));
     followTerrain(neck,lower,weight,motion,grass);
   }

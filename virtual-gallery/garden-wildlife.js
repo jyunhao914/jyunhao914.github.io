@@ -44,11 +44,13 @@ function companion(T,root,route,origin,canWalk,heightAt){
   function steer(angle,dt){
     // The eyes pick up a turn before the shoulders load. Allow the
     // hindquarters to catch up without snapping to the final heading.
-    const accel=18;
+    const accel=11.2;
     for(let left=dt;left>0;left-=1/90){
       const step=min(left,1/90),d=angle-root.rotation.y;
       const delta=atan2(sin(d),cos(d));
-      const desired=clamp(delta*8.4,-3.7,3.7);
+      // Bound the angular speed and leave room to brake before
+      // the desired bearing, even on a long frame.
+      const desired=clamp(delta*5.2,-2.42,2.42);
       yawRate+=clamp(desired-yawRate,-accel*step,accel*step);
       root.rotation.y+=yawRate*step;
       state.lookAhead+=(clamp(delta,-.72,.72)-state.lookAhead)*(1-Math.exp(-15*step));
@@ -146,12 +148,31 @@ function companion(T,root,route,origin,canWalk,heightAt){
     }
     const remaining=gap(p,goal);
     if(remaining<1e-6){speed=0;blocked+=dt;return 0;}
+    if(!dt)return 0;
+    const from=root.rotation.y;
     const align=steer(atan2(goal.x-p.x,goal.z-p.z),dt);
-    const desired=(returning?min(1.19,.42+2*remaining):min(2.15,2.16*remaining+.65*walking))*smoothstep(align,.70,.98);
+    const desired=(returning?min(1.19,.42+2*remaining):min(2.15,2.16*remaining+.65*walking))*smoothstep(align,.54,.97);
     speed+=clamp(desired-speed,-5*dt,3.2*dt);
     const length=min(remaining,speed*dt);
-    if(align<.70 || length===0)return 0;
-    const x=p.x+(goal.x-p.x)*length/remaining,z=p.z+(goal.z-p.z)*length/remaining;
+    // Sweep the shoulders about the loaded inner hind leg. The root
+    // follows the chord of that arc, so the back paws cover much less
+    // ground than the front ones, with no need to drag a planted pad.
+    // Fade into a straight approach to land exactly on a trail point.
+    const turn=root.rotation.y-from,mid=from+.5*turn;
+    const curve=(1-smoothstep(align,.43,.959))*smoothstep(remaining,.06,.32);
+    const chord=2*sin(.5*turn)*curve;
+    const across=.085*chord,ahead=.039*Math.abs(chord)+length*curve;
+    const dx=(goal.x-p.x)*length/remaining,dz=(goal.z-p.z)*length/remaining;
+    let x=p.x+dx*(1-curve)+across*cos(mid)+ahead*sin(mid);
+    let z=p.z+dz*(1-curve)-across*sin(mid)+ahead*cos(mid);
+    // At a rail or a pond edge prefer a tighter pivot over stepping
+    // outside the navigable strip. Keep the route back unobstructed.
+    if(curve && (!safe(x,z) || (returning && !clear({x,z},goal)))){
+      if(align<.7){speed=0;return 0;}
+      x=p.x+dx;z=p.z+dz;
+    }
+    const travelled=hypot(x-p.x,z-p.z);
+    if(travelled<1e-9)return 0;
     if(!safe(x,z)){speed=0;blocked+=dt;return 0;}
     if(!returning && (gap(trail.at(-1),p)>.42 || !clear(trail.at(-1),{x,z}))){
       while(trail.length>1 && clear(trail.at(-2),p))trail.pop();
@@ -159,7 +180,7 @@ function companion(T,root,route,origin,canWalk,heightAt){
     }
     blocked=0;
     p.set(x,heightAt(x,z+origin)-.001,z);
-    return length/dt;
+    return travelled/dt;
   }
   return {observe,state,step(eye,yaw,onFoot,selected,dt,t){
     state.speed=move(eye,yaw,onFoot,selected,dt,t);

@@ -8,6 +8,9 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
   let seed=2756;
   const rand=()=>(seed=seed*16807%2147483647)/2147483647;
   const vary=()=>rand()-.5;
+  // Keep the planting survey and all pick IDs independent of visual detail.
+  let finishSeed=425312;
+  const detail=()=>((finishSeed=Math.imul(1664525,finishSeed)+1013904223>>>0)/4294967296);
   const names=["香蕉","酪梨","柳丁","草莓","椰子","蕃茄","西瓜","蘋果","葡萄","鳳梨"];
   const kinds=["Banana","Avocado","Orange","Strawberry","Coconut","Tomato","Watermelon","Apple","Grape","Pineapple"];
   const orchard=new T.Group();orchard.name="garden-orchard";root.add(orchard);
@@ -30,13 +33,13 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
       if(k===1)return 108*wave**.38*(1-.1*t);
       if(k===2)return 112*wave**.89;
       if(k===3)return 109*wave**.49*(.955+.045*sin(136*t));
-      if(k===4)return 98*wave**.34*(.89+.22*sin(4.92*PI*t)+.04*sin(151*t));
+      if(k===4)return 103*wave**.39*(.76+.32*sin(4.92*PI*t)+.055*sin(151*t));
       return 112*(1-t)**.57;
     };
     c.beginPath();
     for(const side of [-1,1])for(let i=0;i<=128;i++){
       const t=side===1?1-i/128:i/128;
-      c.lineTo(128+side*width(t),250-t*244);
+      c.lineTo(128+side*width(t)*(1+.043*sin(14*t+side)+.019*sin(33*t+side)),250-t*244);
     }
     c.closePath();c.clip();
     // Two opposing laminae meet at the pale midrib. Ripples have
@@ -48,7 +51,7 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
     for(let j=0;j<92;j++){
       const y=3*j;
       for(const s of [-1,1]){
-        line(128,y,128+s*134,y-(k===1?19:62),rand()*2.4,j%2?"#ffffff27":"#1a37132a");
+        line(128,y,128+s*134,y-(k===1?19:62),rand()*2.4,j%2?"#ffffff17":"#1a371319");
         if(k===1&&rand()<.045){
           c.globalCompositeOperation="destination-out";
           line(128+s*(18+rand()*57),y,128+s*125,y-13,1+rand()*5,"black");
@@ -70,6 +73,27 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
         }
       }
     }
+    if(k!==1&&k!==5){
+      // Recessed secondaries, curving towards the margin on both faces.
+      const pairs=k===4?6:10;
+      for(const side of [-1,1])for(let j=0;j<pairs;j++){
+        const t=(j+.5*detail())/pairs,y=232-187*t,reach=side*(114-69*t*t);
+        const dy=k===4?24+j*5:33+detail()*28;
+        for(let n=0;n<2;n++){
+          c.beginPath();c.moveTo(128,y+n);
+          c.bezierCurveTo(128+reach*.33,y-dy*.28+n,128+reach*.89,y-dy*.45+n,128+reach,y-dy+n);
+          c.strokeStyle=n?"#43563778":"#ffffcfa5";c.lineWidth=n?.96:1.95;c.stroke();
+        }
+        for(let i=1;i<=4;i++){
+          const f=i/5,x=128+reach*f,v=y-dy*f*.77;
+          line(x,v,x+side*(11+detail()*17),v+11,.7,"#ffffdf75");
+        }
+      }
+      for(let i=0;i<880;i++){
+        c.fillStyle=i%2?"#50552626":"#effbb521";
+        c.fillRect(detail()*256,detail()*256,detail()*4,detail()*2.8);
+      }
+    }
     line(126,252,127,3,k===1?8:4,"#36442842");
     c.beginPath();c.moveTo(123,254);c.lineTo(128,3);c.lineTo(132,254);
     c.fillStyle="#e6edb3";c.fill();
@@ -82,23 +106,32 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
     }
   });
   tile(7,()=>{
-    c.fillStyle="#83a444";c.fillRect(0,0,256,256);
+    c.fillStyle="#90ae55";c.fillRect(0,0,256,256);
     for(let j=0;j<256;j++){
       for(let i=0;i<9;i++){
-        const x=32*i+4*sin(j*.043+i)+5*vary();
-        line(x,j,x+9+7*vary(),j,2,"#214e31ae");
+        const x=32*i+3.5*sin(j*.043+i)+6*vary()+2.4*cos(j*.16+3*i);
+        const w=10.1+8*vary()+2.4*sin(j*.081+i);
+        line(x-3,j,x+w+3,j,2.7,"#34562942");
+        line(x,j,x+w,j,1.4,"#184d27bd");
+        line(x+w*.37,j,x+w*.68,j,2.2,"#13402088");
+        line(x+20,j,x+21+detail()*5,j,1.3,"#46923769");
       }
+      // Meet in a pale strip between two stripes at the UV join.
+      const edge=c.createLinearGradient(0,0,256,0);
+      edge.addColorStop(0,"#86a752");edge.addColorStop(.055,"#86a75200");
+      edge.addColorStop(.945,"#86a75200");edge.addColorStop(1,"#86a752");
+      c.fillStyle=edge;c.fillRect(0,j,256,1);
     }
   });
   tile(8,()=>{
     // Interlocking bracts overlap along diagonal spirals. The exposed
     // upper edges are gold, the creases and dry tips remain olive.
-    c.fillStyle="#684723";c.fillRect(0,0,256,256);
-    const dx=256/13,dy=256/14;
+    c.fillStyle="#685a33";c.fillRect(0,0,256,256);
+    const dx=256/11,dy=256/10;
     for(let j=-1;j<16;j++)for(let i=-1;i<14;i++){
-      const x=(i+.5*(j&1))*dx,y=j*dy;
+      const x=(i+.5*(j&1))*dx+sin(i*4+j)*1.71,y=j*dy+cos(i+j*3)*1.82;
       const stain=c.createLinearGradient(0,y-dy*.61,0,y+dy*.58);
-      stain.addColorStop(0,"#ffce55");stain.addColorStop(.42,"#e2a239");
+      stain.addColorStop(0,(i+j)%3?"#fbd47a":"#ebbc43");stain.addColorStop(.42,(i+j)%4?"#d69530":"#cb982b");
       stain.addColorStop(.74,(i+j)%4?"#ae752b":"#98813a");stain.addColorStop(1,"#5b5122");
       c.fillStyle=stain;c.beginPath();
       for(let k=0;k<6;k++){
@@ -110,18 +143,37 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
       line(x-6,y+2,x+q,y-2,2.3,"#826127");line(x+q,y-2,x+5,y+3,2.2,"#966734");
       line(x-5,y+5,x+q,y,1.5,"#ffda77");line(x+q,y,x+4,y+6,1.5,"#fbca66");
       line(x+q,y+1,x+q-1,y+5,1.7,"#634516");
+      for(let l=0;l<7;l++){
+        const u=x+q+8*detail()-4,b=y+2*detail();
+        line(u,b,u-1,b-5*detail(),detail()*2,"#72512acc");
+        line(u,b+3,u+.8,b+3+5*detail(),detail()*1.9,"#ffe196cb");
+      }
+    }
+    for(let i=0;i<3400;i++){
+      c.fillStyle=i%3?"#58321848":"#fff78e99";
+      c.fillRect(256*detail(),256*detail(),.3+detail()*1.84,.4+detail()*2.28);
     }
   });
   tile(9,()=>{
-    c.fillStyle="#f43d2d";c.fillRect(0,0,256,256);
+    const gradient=c.createLinearGradient(0,0,0,256);
+    gradient.addColorStop(0,"#e28346");gradient.addColorStop(.24,"#ee3223");
+    gradient.addColorStop(1,"#ff5139");c.fillStyle=gradient;c.fillRect(0,0,256,256);
     for(let j=0;j<9;j++)for(let i=0;i<12;i++){
       const x=9+21*i+j%2*10+vary()*4,y=8+j*29+vary()*6;
-      c.fillStyle="#821a176b";c.beginPath();c.ellipse(x,y,5,8,.12,0,tau);c.fill();
+      const dent=c.createRadialGradient(x,y-2,2,x,y,10);
+      dent.addColorStop(0,"#640714db");dent.addColorStop(.57,"#a6191555");dent.addColorStop(1,"#dd302400");
+      c.fillStyle=dent;c.fillRect(x-10,y-10,20,20);
+      line(x-3,y+6,x+3,y+6,1.3,"#ff9e54a1");
       c.fillStyle="#f5cb78";c.beginPath();c.ellipse(x,y-1,2.1,4,.12,0,tau);c.fill();
     }
   });
   tile(10,()=>{
-    c.fillStyle="#614735";c.fillRect(0,0,256,256);
+    c.fillStyle="#463322";c.fillRect(0,0,256,256);
+    for(let i=0;i<2800;i++){
+      const x=detail()*256,y=detail()*256,r=1+detail()**3*8;
+      c.fillStyle="#24150691";c.beginPath();c.ellipse(x,y+r*.22,r,r*.65,.4,0,tau);c.fill();
+      c.fillStyle=i%2?"#99755780":"#69503eaf";c.beginPath();c.ellipse(x,y-r*.31,r*.74,r*.63,.4,0,tau);c.fill();
+    }
     for(let j=0;j<4100;j++){
       const x=rand()*256,y=rand()*256;
       line(x,y,x+vary()*11,y+vary()*14,.4+rand()*2,j%3?"#190f0c44":"#deb27857");
@@ -208,32 +260,62 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
     `);
     s.fragmentShader=`
       uniform vec3 gardenRay,gardenSun;
-      uniform float gardenSunPower,gardenNight;
+      uniform float gardenSunPower,gardenNight,gardenAmbient;
+      // Continuous three-dimensional noise across the longitudinal seam.
+      float specks(vec3 p){
+        p=fract(p*.1031);p+=dot(p,p.yzx+33.33);
+        return fract((p.x+p.y)*p.z);
+      }
+      float stipple(vec3 p){
+        vec3 i=floor(p),d=fract(p);
+        d=d*d*(3.-2.*d);
+        vec3 u=vec3(1.,0.,0.);
+        return mix(mix(mix(specks(i),specks(i+u),d.x),
+                       mix(specks(i+u.yxz),specks(i+u+u.yxz),d.x),d.y),
+                   mix(mix(specks(i+u.yzx),specks(i+u+u.yzx),d.x),
+                       mix(specks(i+u.yxz+u.yzx),specks(i+1.),d.x),d.y),d.z);
+      }
       varying vec3 plantCoord;
       varying float organ;
     `+s.fragmentShader.replace("#include <color_fragment>",`
       #include <color_fragment>
       float foliage=step(.5,organ)*(1.-step(1.5,organ));
-      float skin=step(1.5,organ)*(1.-step(2.5,organ));
+      float kind=organ-5.;
+      float skin=step(1.5,organ)*(1.-step(2.5,organ))+step(-.5,kind);
       float bark=step(2.5,organ)*(1.-step(3.5,organ));
       vec2 localUV=fract(vMapUv*vec2(8.,4.));
       float vein=abs(localUV.x-.5);
-      float phase=(localUV.y-.156*vein)*367.;
+      float phase=(localUV.y-.156*vein)*271.;
       float scale=length(fwidth(plantCoord));
       float ridge=pow(max(.0,cos(phase)),5.)*(1.-smoothstep(.6,3.6,fwidth(phase)));
       float centre=1.-smoothstep(.008,.022+fwidth(vein),vein);
-      float speckle=sin(plantCoord.y*541.+plantCoord.x*173.)*cos(plantCoord.z*433.+plantCoord.x*287.);
       float age=sin(plantCoord.z*8.7+plantCoord.y*4.8)*sin(plantCoord.x*7.7+plantCoord.z*4.4);
-      float fine=1.-smoothstep(.0015,.012,scale);
-      diffuseColor.rgb*=1.+foliage*(.16*ridge+.19*centre+.143*age)+skin*(.054*speckle*fine+.082*age);
-      diffuseColor.rgb*=1.+bark*.18*age;
+      float fine=1.-smoothstep(.0015,.009,scale);
+      float wax=.42,grain=0.;
+      float apple=1.-step(.3,abs(kind-7.)), grape=1.-step(.3,abs(kind-8.));
+      float orange=1.-step(.3,abs(kind-2.)), avocado=1.-step(.3,abs(kind-1.));
+      float berry=1.-step(.3,abs(kind-3.)), pineapple=1.-step(.3,abs(kind-9.));
+      if(skin>.5){
+        float blush=stipple(plantCoord*23.)-.5;
+        float fleck=stipple(plantCoord*(avocado>.5?230.:427.));
+        float pit=smoothstep(.73,.9,fleck);
+        float pore=(fleck-.5)*fine;
+        grain=(.00035+.0016*avocado)*pore-.00018*orange*pit*fine
+             +(.0032*pineapple+.0009*berry)*dot(diffuseColor.rgb,vec3(.24,.62,.14));
+        wax=.4+.081*orange+.14*avocado+.096*grape+.23*pineapple+.105*blush+.13*pore;
+        diffuseColor.rgb*=1.+.14*age+blush*.32+pore*(.17+.34*avocado);
+        diffuseColor.rgb+=vec3(.15,.114,.087)*pow(pit,3.)*fine*(apple+.22*orange+.31*avocado);
+        diffuseColor.rgb+=vec3(.04,.039,.069)*grape*(.66+blush);
+      }
+      diffuseColor.rgb*=1.+foliage*(.11*ridge+.14*centre+.16*age)+bark*.19*age;
     `).replace("#include <roughnessmap_fragment>",`
       #include <roughnessmap_fragment>
-      roughnessFactor=clamp(.87-.29*foliage-.396*skin+.06*age,.36,.97);
+      roughnessFactor=clamp(mix(.87-.29*foliage+.06*age,wax,skin),.31,.97);
     `).replace("#include <normal_fragment_maps>",`
       #include <normal_fragment_maps>
       float tissue=dot(diffuseColor.rgb,vec3(.23,.62,.15));
-      float relief=foliage*(.00033*ridge+.0011*centre)+.00009*skin*fine*speckle+.0038*bark*tissue;
+      float relief=foliage*(.00012*ridge+.00054*centre)+grain+.0038*bark*tissue;
+      relief+=.01*smoothstep(3.5,4.,organ)*(1.-step(4.5,organ))*tissue;
       vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
       vec3 sx=cross(dy,normal),sy=cross(normal,dx);
       float det=dot(dx,sx);
@@ -244,7 +326,14 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
       float back=smoothstep(-.21,.65,-dot(n,gardenRay));
       float transmit=foliage*gardenSunPower*(.11+.51*back);
       outgoingLight+=diffuseColor.rgb*gardenSun*vec3(1.12,1.04,.62)*transmit;
-      outgoingLight+=diffuseColor.rgb*(.042+.04*skin)*(1.-gardenNight);
+      // Broad sky reflections follow the eye even under the canopy.
+      vec3 view=inverseTransformDirection(normalize(vViewPosition),viewMatrix);
+      float fresnel=pow(1.-clamp(dot(view,n),0.,1.),3.);
+      float sky=max(0.,reflect(-view,n).y);
+      vec3 skyColour=mix(vec3(.58,.64,.37),vec3(.72,.86,1.),sky);
+      outgoingLight+=skin*gardenAmbient*skyColour*(1.-.39*grape)*
+        (.018+.109*fresnel+(.158+.062*apple)*pow(sky,8.))*(1.35-wax);
+      outgoingLight+=diffuseColor.rgb*(.046+.17*skin+.084*bark)*(1.-gardenNight);
       #include <opaque_fragment>
     `);
   };
@@ -253,7 +342,7 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
   const white=0xffffff,stem=0x617238,green=0x66833f;
   const offset=(p,x,y,z)=>V(p.x+x,p.y+y,p.z+z);
   const polar=(p,a,r,h)=>offset(p,r*sin(a),h,r*cos(a));
-  let xyz,uv,rgb,flex,index,fruits,parts;
+  let xyz,uv,rgb,flex,index,fruits,parts,rings;
   // Record contiguous vertices, including the crown, calyx or stems that
   // travel with the fruit. A bunch is harvested as a single unit.
   function harvestable(anchor,draw){
@@ -262,9 +351,9 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
     fruits.push({first,end:count(),anchor});
   }
   const count=()=>xyz.length/3;
-  function vertex(p,tint,texture,u,v,value=1,bend=0){
-    parts.push(texture===13||texture>=1&&texture<=5?1:texture>=14&&texture<=15||texture===9?2:
-      texture===6||texture===12?3:0);
+  function vertex(p,tint,texture,u,v,value=1,bend=0,organ){
+    parts.push(organ??(texture===13||texture>=1&&texture<=5?1:texture>=14&&texture<=15||texture===9?2:
+      texture===6||texture===12?3:texture===10?4:0));
     xyz.push(p.x,p.y,p.z);color.set(tint).multiplyScalar(value);
     rgb.push(color.r,color.g,color.b);flex.push(bend*5.8);
     if(texture<16)uv.push(((texture%8)*256+2+u*252)/2048,1-((texture>>3)*256+254-v*252)/1024);
@@ -285,6 +374,7 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
     const dir=b.clone().sub(a).normalize();
     const x=V(0,abs(dir.z)>.93?1:0,abs(dir.z)>.93?0:1).cross(dir).normalize();
     const y=dir.clone().cross(x);
+    if(r>.013)rings.push([count(),n,2]);
     for(const end of [0,1])for(let j=0;j<=n;j++){
       const radius=end?tip:r,u=j/n;
       const p=(end?b:a).clone().addScaledVector(x,radius*cos(tau*u)).addScaledVector(y,radius*sin(tau*u));
@@ -300,11 +390,17 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
     // Low detail still advances the seed so locations and harvest IDs
     // agree across phones and desktops.
     if(!steps)return;
+    const bend=sin(47*p.x+3.6*p.z+a*3);
+    const ratio=1+.24*bend;
+    if(!mobile&&steps>1&&p.z>-.85&&tile!==13&&length>.094&&tile!==5)steps++;
     for(let j=0;j<=steps;j++){
-      const u=j/steps,q=polar(p,a,length*u,h*u+4*bow*u*(1-u));
+      const u=j/steps,curve=sin(u*PI),az=a+.13*u*bend;
+      const q=polar(p,az,length*u,h*u+4*bow*ratio*u*(1-u));
       for(const s of [-1,0,1]){
-        const end=polar(q,a+PI/2,w*s,w*(twist*s-.2*abs(s)));
-        vertex(end,tint,tile,(s+1)*.5,u,(.69+.39*u)*(s===1?.87:1),u*u*min(.063,length*.103));
+        const sag=w*((twist+.27*u*bend)*s-(.21+.13*bend)*abs(s)+.12*curve);
+        const end=polar(q,az+PI/2,w*s*(1+.102*curve),sag);
+        const light=(.54+.51*u+.12*curve)*(s===1?.85:1)*(.94+.17*bend);
+        vertex(end,tint,tile,(s+1)*.5,u,light,u*u*min(.063,length*.103));
         if(j&&s>-1)strip(count()-1,3);
       }
     }
@@ -313,33 +409,50 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
   // slight angular asymmetry is held fixed for all rings of one fruit.
   function fruit(p,r,h,tint,kind=-1,n=9){
     const tex=kind===6?7:kind===9?8:kind===3?9:kind===4?14:15;
-    const rows=n<7?4:n<9?5:8;
+
     const phase=tau*rand(),lean=.13*vary(),stretch=kind===6?1.18+.37*rand():.97+.05*rand();
     const size=.88+.2*rand();
     const shade=new T.Color(tint).multiplyScalar(.88+.24*rand());
     if(!n)return;
-    const sunSide=kind===7?new T.Color(0xf89645):kind===5?new T.Color(0xfabc45):shade;
+    // Spend radial samples at the pedestrian edge. The rear rows and
+    // phone geometry retain their original density beyond the first bed.
+    const close=p.z>-.96;
+    if(close&&kind>=0)n=max(n,kind===8?(mobile?7:9):kind===3?(mobile?9:12):
+      kind===5?(mobile?10:13):mobile?14:kind===6?25:19);
+    const rows=close&&kind>=0?Math.ceil(.6*n):n<7?4:n<9?5:8;
+    rings.push([count(),n,rows+1,true]);
+    const sunSide=kind===7?new T.Color(0xf7862a):kind===5?new T.Color(0xf29848):shade;
     for(let j=0;j<=rows;j++){
       const t=j/rows,q=-cos(PI*t),s=sin(PI*t);
       for(let i=0;i<=n;i++){
         const a=tau*i/n,radial=cos(phase+a);
         let ratio=s,level=q;
-        if(kind===1)ratio*=1-.51*q+.052*cos(a*3+phase);
-        if(kind===3)ratio=s**.87*(1+.43*q);
+        if(kind===1)ratio*=1-.46*q+.086*cos(2*q+phase)+.029*cos(a*3+phase);
+        if(kind===3)ratio=s**.87*(1+.43*q+.037*cos(3*a+phase));
         if(kind===4)ratio*=1+.077*cos(3*a+phase)-.13*q;
         if(kind===7||kind===5){
           const lobes=sin(5*a+phase);
-          ratio=s**.71*(1+.039*lobes+(kind===7?.133:.026)*q);
-          level=q*(1-.31*abs(q)**17)+.019*lobes*s;
+          ratio=s**(kind===7?.84:.90)*(1+.05*lobes+(kind===7?.112:.047)*q);
+          level=q*(1-(kind===7?.29:.17)*abs(q)**20)+.028*lobes*s;
         }
-        if(kind===9)ratio=s**.51*(1-.093*q);
+        if(kind===9){
+          const ridge=cos(13*a+14*PI*t)*cos(14*PI*t);
+          ratio=s**.63*(1-.108*q+.031*ridge);
+        }
         if(kind===6&&q<-.87)level=-.91;
+        if(kind===4)level+=.022*sin(3*a+phase)*s;
+        if(kind===3)level+=.061*radial*s;
         const radius=r*size*ratio*(1+.029*radial);
         const y=h*level;
-        const tone=shade.clone().lerp(sunSide,.41*max(0,radial)**3*s);
+        const tone=shade.clone().lerp(sunSide,.25*max(0,radial)**3*s);
+        if(kind===7)tone.lerp(sunSide,.086*sin(a*16+phase+.71*q)**6*s);
+        if(kind===9)tone.lerp(new T.Color(0x6a8c46),.77*t**3);
+        if(kind===4)tone.lerp(new T.Color(0x9ac53d),.38*s*(.69+.25*cos(17*a)));
+        if(kind===2)tone.lerp(new T.Color(0xbbc349),.44*t**5);
+        if(kind===1)tone.lerp(new T.Color(0x89953a),.29*t*t);
         const volume=.63+.37*t+.12*cos(a)+.075*radial;
         const point=offset(p,sin(a)*radius+lean*y,y,cos(a)*radius*stretch);
-        vertex(point,tone,tex,i/n,t,volume);
+        vertex(point,tone,tex,i/n,t,volume*(kind===8?.73+.34*s:1),0,kind>=0?kind+5:2);
         if(j&&i)strip(count()-1,n+1);
       }
     }
@@ -347,8 +460,8 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
   function sepals(p,rad,number){
     for(let j=0;j<number;j++){
       const a=j*tau/number;
-      const b=count(),tip=polar(p,a,rad,-.23*rad);
-      vertex(offset(p,0,.15*rad,0),0x667635,0,.5,.5,.89);
+      const b=count(),tip=polar(p,a,rad,-.16*rad);
+      vertex(offset(p,0,.19*rad,0),0x667635,0,.5,.5,.89);
       for(const side of [-1,1])vertex(polar(p,a+.63*side,rad*.37,-.024*rad),0x698146,0,.5,.5);
       vertex(tip,0x99a444,0,.5,.5);
       index.push(b,b+1,b+3,b,b+3,b+2);
@@ -409,6 +522,7 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
   // the seam on the same side of a bending sheath or curled fruit.
   function tube(nodes,sides,texture,ripple=0){
     let side;
+    rings.push([count(),sides,nodes.length]);
     for(let j=0;j<nodes.length;j++){
       const [center,r,tint,shade=1,bend=0]=nodes[j],t=j/(nodes.length-1);
       const axis=nodes[min(j+1,nodes.length-1)][0].clone().sub(nodes[max(j-1,0)][0]).normalize();
@@ -596,7 +710,33 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
     }
   }
   const deepBrown=0x4f3423;
+  // Loosely crossed straw on raised beds, with a few bent ends.
+  // Low crowns sit in the straw and young runners start at the crown.
+  function mulch(p,k){
+    const n=(k===3?112:k===6?163:68)*(mobile?.43:1)*(p.z<0?.28:1);
+    for(let i=0;i<n;i++){
+      const a=tau*detail(),angle=tau*detail(),distance=(k===3?.24:k===6?.51:.38)*detail()**.72;
+      const pt=polar(p,a,distance,.001+.019*detail()),l=.034+.111*detail();
+      const shade=[0xf2c788,0xd6ad64,0xaa7438,0xc4925c,0xe5cc92][i%5];
+      const begin=count(),w=.0012+.003*detail();
+      for(let j=0;j<3;j++){
+        const q=polar(pt,angle+.053*j,.5*l*j,.005*j*(2-j));
+        for(let side of [-1,1])vertex(polar(q,angle+1.57,side*w,0),shade,0,.5,.5,.31+.41*detail());
+      }
+      for(const j of [0,1,2,1,3,2,2,3,4,3,5,4])index.push(begin+j);
+    }
+  }
+  function tendril(start,a,len){
+    const curl=[];
+    for(let j=0;j<=19;j++){
+      const u=j/19,r=.031*u**.41,angle=u*14;
+      const p=polar(start,a,len*u,.046*sin(PI*u)-len*u*.76);
+      curl.push([polar(p,a+1.57,r*cos(angle),r*sin(angle)),.0028-.0021*u,0xadc261,.79+.21*u,.009*u]);
+    }
+    tube(curl,3,0);
+  }
   function groundCrop(p,k){
+    mulch(p,k);
     if(k===9){
       for(let j=0;j<28;j++){
         const f=j/28;
@@ -625,9 +765,9 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
         fruit(bloom,.009,.011,0xf5b451,-1,5);
       }
       for(let j=0;j<6;j++){
-        const a=j*2.44+vary()*.27,q=polar(p,a,.14+.076*rand(),.056+.05*rand());
+        const a=j*2.44+vary()*.27,q=polar(p,a,.14+.076*rand(),.049+.024*rand());
         const calyx=offset(q,0,.05,0);
-        branch(p,calyx,.004,.0025,green,0,4);
+        tube([[p,.004,green],[p.clone().lerp(calyx,.64).add(V(0,.049,0)),.003,green],[calyx,.0025,green]],4,0);
         harvestable(calyx,()=>{
           fruit(q,.038,.049,rand()<.12?0xffd2ad:0xffdbce,3,8);
           for(let i=0;i<5;i++)leaf(calyx,i*1.25,.033,.013,-.014,.012,green,5,1);
@@ -645,6 +785,7 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
           last=next;
         }
       }
+      tendril(offset(p,0,.04,0),1.7,.065);
       const r=.134+.073*rand(),a=vary()*2.14;
       const melon=polar(p,a,.25,.91*r);
       const stemEnd=offset(melon,0,.028,-.93*r);
@@ -653,7 +794,15 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
     }
     if(k===5){
       const stake=offset(p,0,1.5,.028);
-      branch(p,stake,.017,.014,0xb0915f,0,6);
+      branch(p,stake,.017,.014,0xe9d496,12,7);
+      for(let j=0;j<3;j++){
+        const tie=offset(p,0,.34+.43*j,.014);
+        const loop=[];
+        for(let i=0;i<=10;i++)
+          loop.push([polar(tie,i*.66,.033,.008*sin(i*.62)),.004,0xcda566]);
+        tube(loop,3,0);
+        branch(offset(tie,0,0,.032),offset(tie,.041,-.031,.041),.004,.003,0xcda566,0,3);
+      }
       branch(p,offset(stake,0,-.096,0),.018,.008,stem,0,5);
       const phase=rand()*tau;
       for(let j=0;j<9;j++){
@@ -672,7 +821,7 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
           const hue=ripeness<.04?0xabac44:ripeness<.23?0xe07733:0xdb3720;
           harvestable(bud,()=>{
             fruit(end,.061,.058,hue,5,7);
-            sepals(offset(end,0,.042,0),.034,5);
+            sepals(offset(end,0,.052,0),.043,5);
           });
         }
       }
@@ -711,6 +860,7 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
         const q=offset(tip,0,0,vary()*.69);
         leaf(q,2.39*k,.324,.147,-.19+.41*rand(),.094,k%3?0x658735:0x94a343,4);
       }
+      if(j%3===1)tendril(tip,cos(j)*1.23,.22);
       if(j%2)continue;
       const end=offset(tip,.1*vary(),-.114-.19*rand(),.213+.143*rand());
       branch(tip,end,.007,.004,stem,0,4);
@@ -718,16 +868,19 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
       const lean=.083*vary(),n=22+Math.floor(vary()*6);
       leaf(tip,1.66,.29,.132,-.39,.08,0x669450,4,3);
       harvestable(end,()=>{
+        branch(end,offset(end,lean,-.223,0),.004,.001,stem,0,4);
         for(let k=0;k<n;k++){
           const d=k/n,q=polar(end,k*2.4+.38*vary(),.059*(1-d*d)+.011*rand(),-.241*d);
           q.x+=lean*d;
+          if(!mobile||k%3!==1)
+            branch(offset(end,lean*d,-.215*d,0),q,.0019,.001,stem,0,3);
           fruit(q,.034,.038,k%4?hue:(j%3?0x776181:0xc1d360),8,mobile?(k%3===1?0:5):6);
         }
       });
     }
   }
   function plot(k){
-    xyz=[];uv=[];rgb=[];flex=[];index=[];fruits=[];parts=[];
+    xyz=[];uv=[];rgb=[];flex=[];index=[];fruits=[];parts=[];rings=[];
     const direction=k<5?1:-1;
     const x=69-direction*3.55,z=1-10*(k%5);
     function obstacle(u,v,w,d,h=1){
@@ -795,6 +948,20 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
     for(const [name,values,n] of [["position",xyz,3],["uv",uv,2],["color",rgb,3],["bend",flex,1],["botanical",parts,1]])
       geometry.setAttribute(name,new T.Float32BufferAttribute(values,n));
     geometry.setIndex(index);geometry.computeVertexNormals();geometry.computeBoundingSphere();
+    // A duplicated UV seam must not split the highlights or darken
+    // half of a fruit. Also weld the coincident ends of each pole.
+    const normal=geometry.attributes.normal,w=V(),n=V();
+    for(const [first,sides,rows,closed] of rings){
+      for(let i=0;i<rows;i++){
+        const lo=first+(sides+1)*i,hi=lo+sides;
+        if(closed&&(i===0||i===rows-1)){
+          for(let j=lo;j<=hi;j++)normal.setXYZ(j,0,i===0?-1:1,0);
+        }else{
+          w.fromBufferAttribute(normal,lo).add(n.fromBufferAttribute(normal,hi)).normalize();
+          normal.setXYZ(lo,w.x,w.y,w.z);normal.setXYZ(hi,w.x,w.y,w.z);
+        }
+      }
+    }
     const patch=new T.Mesh(geometry,material);
     patch.name="orchard-"+kinds[k].toLowerCase();
     patch.userData.label=names[k];patch.userData.decorative=true;
@@ -803,7 +970,7 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
     orchard.add(patch);
   }
   names.forEach((_,i)=>plot(i));
-  xyz=uv=rgb=flex=index=parts=null;
+  xyz=uv=rgb=flex=index=parts=rings=null;
   const harvest=orchardHarvest(T,orchard);
   function frame(position,now,reduced){
 

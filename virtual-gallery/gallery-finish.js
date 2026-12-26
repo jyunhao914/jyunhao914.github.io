@@ -164,17 +164,31 @@ export function roomFinish({study,w,l,height,wall,ceiling,apertureX,halfPaneX,ha
     `:ceiling?`
       float halo=exp(-inward*2.5)*(1.-exp(-inward*15.));
       reflectedLight.indirectDiffuse+=diffuseColor.rgb*warmLED*halo*.69;
-      ${study?`
+      // Track suspension sockets meet the ceiling at the same pitch as the
+      // rods in hangingSystem. Empty walls have no sockets or contact shade.
+      {
         vec4 toRail=abs(vec4(roomPoint.zx,-roomPoint.zx)+vec2(${f(l-2.13)},${f(w-2.13)}).xyxy);
         vec4 trackAx=vec4(roomPoint.x,-roomPoint.z,-roomPoint.x,roomPoint.z);
         vec4 excess=max(vec4(0.),max(trackStart-trackAx,trackAx-trackEnd));
-        float shade=min(1.,dot(step(trackStart,trackEnd),exp(-sqrt(toRail*toRail+excess*excess)*10.7)));
+        vec4 runLength=max(vec4(.001),trackEnd-trackStart-.24);
+        vec4 count=max(vec4(1.),ceil((trackEnd-trackStart)/2.68));
+        vec4 interval=runLength/count;
+        vec4 fromFirst=trackAx-trackStart-.12;
+        vec4 fromSeat=fromFirst-clamp(floor(fromFirst/interval+.5),vec4(0.),count)*interval;
+        vec4 contactDistance=sqrt(toRail*toRail+fromSeat*fromSeat);
+        vec4 activeRail=step(trackStart+.24,trackEnd);
+        float socketShade=dot(activeRail,exp(-max(vec4(0.),contactDistance-.035)*37.));
+        reflectedLight.indirectDiffuse*=1.-.61*min(1.,socketShade);
+        ${study?`
+        float shade=min(1.,dot(activeRail,exp(-sqrt(toRail*toRail+excess*excess)*10.7)));
         float bayCenter=mod(roomPoint.z+${f(l)},${f(bayPitch)})-${f(bayPitch/2)};
         float fromGlass=max(0.,roomPoint.x+${f(w)});
         float bounceMask=exp(-fromGlass*.91)*(1.-smoothstep(.5,1.82,abs(bayCenter))*.58);
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*windowRGB*skyLevel*bounceMask*.74;
         reflectedLight.indirectDiffuse*=1.-shade*.54;
-      `:`
+        `:""}
+      }
+      ${study?"":`
         vec2 lightWell=max(vec2(0.),abs(roomPoint.xz-vec2(${f(apertureX)},0.))-vec2(${f(halfPaneX)},${f(halfPaneZ)}));
         float edgeDistance=length(lightWell);
         vec3 roofBounce=windowRGB*skyLevel*(1.12*exp(-edgeDistance*1.1)+.16);
