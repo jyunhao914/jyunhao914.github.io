@@ -1180,7 +1180,11 @@ body[data-nav-idle=asleep] :is(#quickControls>#directNavigation .step-controls,#
 .garden-navigation button[aria-pressed="true"] {background:#f5e2bd;color:#142923}
 .garden-navigation button:focus-visible {outline:2px solid #ffce80}
 #hallEntrance:not([data-zone=grounds]) .garden-navigation, #hallEntrance:is(.portal-walking,.portal-outgoing,.portal-approach) .garden-navigation,
-#lobbyStage[data-tour] :is(.walk-pad,.walk-stick),#hallEntrance:has(#lobbyStage[data-distant]) #lobbyEnterDoor,#hallEntrance:has(#lobbyStage[data-tour]) :is(#directNavigation,#lobbyEnterDoor) {display:none!important}
+#lobbyStage[data-tour]:not([data-walkable]) .walk-pad,
+#hallEntrance:has(#lobbyStage:is([data-distant],[data-tour])) #lobbyEnterDoor,
+#hallEntrance:has(#lobbyStage[data-tour]:not([data-walkable])) #directNavigation {display:none!important}
+#walkHint + label {margin-top:12px}
+#hallEntrance:has(#quickPanel:not([hidden])) .garden-navigation {visibility:hidden}
 @media(max-width:460px){
   .garden-navigation .garden-modes {left:max(8px,env(safe-area-inset-left))}
   .garden-modes button {padding:0 8px;gap:4px}
@@ -1204,6 +1208,40 @@ body[data-nav-idle=asleep] :is(#quickControls>#directNavigation .step-controls,#
   font-weight:650;padding:0 20px
 }
 .garden-navigation .garden-go:hover {background:#fff7e6}
+/* Leave the walking hand and the orbit controls separate on phones. */
+@media(max-width:745px){
+  #lobbyStage[data-walkable] .garden-transport:not([hidden]){
+    left:auto;right:var(--pad-right);bottom:var(--pad-bottom);transform:none;
+    display:grid;grid-template-columns:repeat(3,44px);border-radius:24px
+  }
+  #lobbyStage[data-walkable] .garden-transport button {padding:0}
+  #lobbyStage[data-walkable] .garden-transport [data-garden=exit]{font-size:0!important;gap:0}
+  body.right-hand #lobbyStage[data-walkable] .garden-transport:not([hidden]){right:auto;left:var(--pad-left)}
+  body:not(.split-controls) #hallEntrance:has(#lobbyStage[data-walkable]){
+    --dial:min(var(--dial-size,96px),calc(100vw - var(--pad-left) - var(--pad-right) - 150px))
+  }
+  body:not(.split-controls) #lobbyStage[data-walkable] .garden-go {
+    left:auto;right:var(--pad-right);transform:none;bottom:calc(var(--pad-bottom) + 103px);
+    min-width:140px;max-width:calc(100vw - var(--pad-left) - var(--pad-right) - var(--dial) - 6px);
+    padding:5px 8px;white-space:normal;line-height:1.2
+  }
+  body.right-hand:not(.split-controls) #lobbyStage[data-walkable] .garden-go {right:auto;left:var(--pad-left)}
+  body.split-controls #lobbyStage[data-walkable] .garden-transport:not([hidden]){
+    left:50%;right:auto;transform:translateX(-50%);display:flex;
+    bottom:calc(var(--pad-bottom) + var(--dial) + 8px)
+  }
+  body.split-controls #lobbyStage[data-walkable] .garden-go {bottom:calc(var(--pad-bottom) + var(--dial) + 66px)}
+}
+@media(min-width:500px) and (max-width:745px) and (max-height:422px){
+  body.split-controls #lobbyStage[data-walkable] {--centre:calc(50% + (var(--dial) - 112px) / 2)}
+  body.split-controls.right-hand #lobbyStage[data-walkable]{--centre:calc(50% - (var(--dial) - 112px) / 2)}
+  body.split-controls #lobbyStage[data-walkable] .garden-transport:not([hidden]){
+    display:grid;left:var(--centre);bottom:var(--pad-bottom)
+  }
+  body.split-controls #lobbyStage[data-walkable] .garden-go {
+    left:var(--centre);bottom:calc(var(--pad-bottom) + 103px);padding:0 8px
+  }
+}
 .garden-navigation button[hidden] {display:none}
 .garden-navigation .garden-sports {color:#f2d5a4}
 @media (max-width:530px){

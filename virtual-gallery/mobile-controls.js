@@ -35,7 +35,7 @@ export function mobileControls(host, turn, suspended, gyro = {}, getPace = () =>
   let startX=0, startY=0, reach=56, travel=0, throttle=0;
   // Keep fine adjustments near the centre at any maximum speed.
   function walkScale(maximum) {
-    return Math.min(1,maximum)+Math.max(0,maximum-1)*throttle*throttle;
+    return Math.min(1,maximum)+Math.max(0,maximum-1)*throttle*throttle*(3-2*throttle);
   }
   const directions=["右移","右後","後退","左後","左移","左前","前進","右前"];
   function describe(){
@@ -78,13 +78,13 @@ export function mobileControls(host, turn, suspended, gyro = {}, getPace = () =>
     pad.style.setProperty("--throttle",Math.round(throttle*100)+"%");
   }
   stick.oncontextmenu=e=>e.preventDefault();
-  stick.onpointerdown = e => {
-    if(pointer!==null || e.button!==0)return;
+  function begin(e,x,y) {
+    if(pointer!==null || !(e.buttons&1))return false;
     e.preventDefault();
     host.querySelector("canvas")?.focus({preventScroll:true});
     pointer=e.pointerId;
     engage=e.pointerType==="touch" ? 7 : deadZone;
-    startX=e.clientX;startY=e.clientY;
+    startX=x;startY=y;
     travel=Math.max(0,(pad.clientWidth-knob.offsetWidth)/2-5);
     // A downward or outward drag must also be able to reach full speed.
     reach=Math.max(36,Math.min(e.pointerType==="mouse"?60:56,startX-2,innerWidth-startX-2,innerHeight-startY-2));
@@ -92,7 +92,16 @@ export function mobileControls(host, turn, suspended, gyro = {}, getPace = () =>
     feedback.textContent=describe();
     feedback.hidden=false;
     pad.classList.add("steering");
-  };
+    return true;
+  }
+  stick.onpointerdown=e=>{if(e.button===0)begin(e,e.clientX,e.clientY);};
+  // A drag may start anywhere on the dial, even over a direction key.
+  // Keep the initial thumb contact as the zero point during capture transfer.
+  function takeDrag(e,x,y){
+    if(!begin(e,x,y))return false;
+    steer(e);
+    return true;
+  }
   stick.onpointermove=e=>{
     if(pointer!==e.pointerId)return;
     if(e.pointerType==="mouse" && !(e.buttons&1))release();
@@ -145,7 +154,8 @@ export function mobileControls(host, turn, suspended, gyro = {}, getPace = () =>
   if(toggle){toggle.disabled=false;toggle.setAttribute("aria-pressed","false");status.textContent="已關閉";toggle.onclick=toggleMotion;}
   window.addEventListener("blur",release);
   window.addEventListener("pagehide",release);
-  return {vector,release,
+  return {vector,release,takeDrag,
+    get held(){return pointer!==null;},
     walkScale,
     get readingAxis() { return Math.sign(input.x)*response(Math.abs(input.x)); },
     dispose(){

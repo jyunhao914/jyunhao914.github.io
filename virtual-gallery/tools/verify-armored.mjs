@@ -27,9 +27,9 @@ try{
             pads.push({k,p:point.clone(),h:Infinity});
           }
         }
-        return {leg,pads};
+        return {leg,pads,channel:5*i,hinge:new T.Vector2()};
       });
-      return {a,feet,metrics:{kind:a.id,index:a.index,feeding:0,travel:0,slide:0,depth:0,minSupport:4,contacts:0}};
+      return {a,feet,metrics:{kind:a.id,index:a.index,feeding:0,reach:0,hingeTravel:0,travel:0,slide:0,depth:0,minSupport:4,contacts:0}};
     });
     for(let i=1;i<=87*30;i++){
       update(1/30,i/30);
@@ -37,7 +37,14 @@ try{
         a.root.updateWorldMatrix(true,true);
         if(a.motion.feed>.78)d.feeding++;
         let support=0;
-        for(const {leg,pads} of feet){
+        for(const {leg,pads,channel,hinge} of feet){
+          // A locked foot alone is insufficient. It may sit well behind
+          // the body if the outside leg fails to finish its swing.
+          const w=leg.morphTargetInfluences;
+          d.reach=Math.max(d.reach,Math.hypot(w[channel],w[channel+2]));
+          if(i>1)d.hingeTravel=Math.max(d.hingeTravel,
+            Math.hypot(w[channel+3]-hinge.x,w[channel+4]-hinge.y));
+          hinge.set(w[channel+3],w[channel+4]);
           let low=Infinity;
           for(const q of pads){
             // Follow each vertex independently, after all morphs and
@@ -66,6 +73,10 @@ try{
   for(const m of stats){
     assert.ok(m.feeding>20,"animal never finishes lowering its head");
     assert.ok(m.contacts>10000);
+    if(m.kind==="ankylosaurus"){
+      assert.ok(m.reach<1,"ankylosaur leg stretched beyond stance");
+      assert.ok(m.hingeTravel<.24,"ankylosaur hinge snaps");
+    }
     assert.ok(m.slide<.005,"toe slips while in contact");
     assert.ok(m.depth<.003,"foot intersects terrain");
     assert.ok(m.travel<.25,"foot jumps during swing");

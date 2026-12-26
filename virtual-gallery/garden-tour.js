@@ -1,7 +1,7 @@
 import {gardenStops} from "./garden-stops.js?v=water155";
 // The ground camera follows the centreline of the perimeter promenade.
 // Air and ground tours are deliberately separate from the gallery's walking rig.
-export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate,reset,locked,reduced,call,blocked,land,play}){
+export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate,reset,locked,reduced,call,blocked,land,play,tapPath,sensitivity,resumeLook}){
   const {clamp,lerp,degToRad}=T.MathUtils;
   const ui=document.createElement("div");
   ui.className="garden-navigation";
@@ -94,12 +94,32 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     }
     message("附近沒有落腳處，等牠走到步道再試");
   }
+  // Walking input takes over from ground-level views without first
+  // restoring the aerial tour's origin. Keep the actual orbit bearing.
+  function walkable(){
+    if(mode==="ring")return true;
+    const view=views[focus.selectedIndex];
+    return mode==="air" && !!view.eye && view.id!=="eagle";
+  }
+  function walk(){
+    if(!mode)return true;
+    if(!walkable() || locked())return false;
+    if(mode==="ring"){stop(false);return true;}
+    const view=views[focus.selectedIndex];
+    if(!land(view,true))return false;
+    if(touches.size===1){
+      const [[id,p]]=touches;
+      if(!p.pinched)resumeLook(id,p.x,p.y);
+    }
+    stop(false,false);
+    return true;
+  }
   listen(go,"click",()=>{
     const view=views[focus.selectedIndex];
     if(!view.eye||locked())return;
     if(view.id==="sports"){play();return;}
     if(view.tabby)return joinCat(view);
-    stop(false);land(view);dissolve();
+    walk();
   });
   const hint=document.createElement("output");
   hint.className="ridge-hint";hint.hidden=true;ui.append(hint);
@@ -142,6 +162,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     key("near").hidden=key("far").hidden=!air;
     sports.hidden=!!mode;
     go.hidden=!air||!views[focus.selectedIndex].eye||views[focus.selectedIndex].id==="eagle";
+    host.toggleAttribute("data-walkable",walkable());
     focus.hidden=!air;transport.hidden=!mode;
     key("exit").setAttribute("aria-label",air?"回到地面":"結束環館導覽");
     canvas.focus({preventScroll:true});invalidate();
@@ -239,9 +260,9 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   function dissolve(){
     if(!reduced.matches)canvas.animate([{filter:"brightness(.32)"},{filter:"brightness(1)"}],{duration:310,easing:"ease-out"});
   }
-  function stop(fade=true){
+  function stop(fade=true,restore=true){
     if(!mode)return;
-    if(mode==="air"){
+    if(mode==="air" && restore){
       camera.position.copy(origin.pos);camera.quaternion.copy(origin.rot);
       if(fade)dissolve();
     }
@@ -302,6 +323,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   });
   function selectView(){
     overlook=null;
+    host.toggleAttribute("data-walkable",walkable());
     const view=views[focus.selectedIndex],portrait=!view.radius && !view.animal && camera.aspect<.8;
     go.hidden=!view.eye||view.id==="eagle";
     go.textContent=view.tabby?"走到貓咪身邊":view.id==="sports"?"進入運動中心":"從這裡散步";
@@ -402,7 +424,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     canvas.setPointerCapture(e.pointerId);
     // Capture the subject at press time so a passing wing can still be tapped.
     touches.set(e.pointerId,{x:e.clientX,y:e.clientY,travel:0,subject:subjectAt(e)});
-    if(touches.size>1)for(const p of touches.values())p.subject=null;
+    if(touches.size>1)for(const p of touches.values()){p.subject=null;p.pinched=true;}
     pinch=separation();canvas.style.cursor="grabbing";
   });
   listen(canvas,"pointermove",e=>{
@@ -414,15 +436,20 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     }
     const dx=e.clientX-p.x,dy=e.clientY-p.y;
     p.x=e.clientX;p.y=e.clientY;p.travel+=Math.hypot(dx,dy);
-    if(p.subject && p.travel<8)return;
+    if(p.travel<6)return;
     p.subject=null;
     if(touches.size>1){const d=separation();if(pinch)magnify(pinch/d);pinch=d;}
-    else adjust(dx*4.6/canvas.clientWidth,dy*1.9/canvas.clientHeight);
+    else {
+      const rate=sensitivity();
+      adjust(dx*Math.min(4.6/canvas.clientWidth,.006)*rate,dy*1.9/canvas.clientHeight*rate);
+    }
   });
   for(const name of ["pointerup","lostpointercapture","pointercancel"])listen(canvas,name,e=>{
     const p=touches.get(e.pointerId);
     if(!touches.delete(e.pointerId)||touches.size)return;
     canvas.style.cursor="grab";
+    if(name==="pointerup" && !p.subject && !p.pinched && p.travel<6 && walkable()
+       && Math.hypot(e.clientX-p.x,e.clientY-p.y)<6)tapPath(e);
     if(name==="pointerup" && p.subject && Math.hypot(e.clientX-p.x,e.clientY-p.y)<8){
       if(p.subject.cat)return joinCat(p.subject.cat);
       if(p.subject.sports){play();return;}
@@ -467,7 +494,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     }
     return true;
   }
-  return {start,stop,place,keydown,observe,gather,refreshHarvest,get air(){return mode==="air";},get active(){return Boolean(mode);},
+  return {start,stop,walk,walkable,place,keydown,observe,gather,refreshHarvest,get air(){return mode==="air";},get active(){return Boolean(mode);},
     get onRidge(){const view=views[focus.selectedIndex];return mode==="air" && (view.id==="ridge"||!!view.animal);},
-    get running(){return auto;},dispose(){clearTimeout(dismiss);clearTimeout(wake);clearTimeout(hintTimer);delete host.dataset.tour;ui.remove();}};
+    get running(){return auto;},dispose(){clearTimeout(dismiss);clearTimeout(wake);clearTimeout(hintTimer);delete host.dataset.tour;host.removeAttribute("data-walkable");ui.remove();}};
 }

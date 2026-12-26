@@ -1,7 +1,7 @@
 import {connectSkin} from "./dino-skin.js?v=studio145";
 import {makeBrachiosaurus,browseCanopy} from "./brachiosaurus.js?v=court154";
 import {ridgeBiped} from "./ridge-bipeds.js?v=clear153";
-import {armoredHerbivore} from "./armored-herbivores.js?v=lens149";
+import {armoredHerbivore} from "./armored-herbivores.js?v=walk156";
 import {ridge,herd} from "./ridge-habitat.js?v=light138";
 
 const {abs,sin,cos,atan2,hypot,min,max,exp,sqrt,PI}=Math;
@@ -134,21 +134,71 @@ export function ridgeHerds(T,habitat,materials,surface){
         pad.rest=!m.walk;pad.restX=p.x;pad.restZ=p.z;
         const sampleFoot=steps=>{
           path.sample(a.progress+steps*a.stride/a.rate,a.side,foot);
-          foot.x+=scale*(foot.c*x-foot.s*z);
-          foot.z+=scale*(foot.s*x+foot.c*z);
+          let dx=x,dz=z;
+          if(four){
+            // Project the bind stance into the tangent frame at the
+            // predicted stop. A metre along a riverbank projects to
+            // less than a metre in plan. Horizontal offsets alone pull
+            // the legs apart high on the banks and skew a planted foot.
+            const u=1.11*scale,v=.62*scale;
+            const height=(a,b)=>surface(foot.x+foot.c*a-foot.s*b,foot.z+foot.s*a+foot.c*b);
+            const l=height(u,-v),r=height(u,v),bl=height(-u,-v),br=height(-u,v);
+            const tilt=atan2(l+r-bl-br,4*u),bank=atan2(r+br-l-bl,4*v);
+            dx=x*cos(tilt)-z*sin(tilt)*sin(bank);dz=z*cos(bank);
+          }
+          foot.x+=scale*(foot.c*dx-foot.s*dz);
+          foot.z+=scale*(foot.s*dx+foot.c*dz);
         };
         if(pad.x===undefined){
-          sampleFoot((a.stance*.5-q)*m.walk);
+          sampleFoot((a.stance*.5-q+(four?smooth(q,.68,.943):0))*m.walk);
           pad.x=foot.x;pad.z=foot.z;pad.c=p.c;pad.s=p.s;
         }
         const swing=max(0,(q-a.stance)/(1-a.stance));
+        // For a broad stance the outside wrist travels much farther
+        // than the centre of the chest. Aim once on toe-off. Blending
+        // repeatedly towards a moving target makes the foot chase the
+        // body and lose more ground on each short juvenile swing.
+        if(four){
+          if(!swing||!m.walk)pad.lifted=false;
+          else if(!pad.lifted){
+            const reach=(1-q+a.stance*.48)*a.stride;
+            // Estimate the same distance that drives the step clock.
+            // A centreline chord alone overshoots around winding banks.
+            let land=min(reach/a.rate,a.remaining);
+            for(let iter=0;iter<3;iter++){
+              path.sample(a.progress+land,a.side,foot);
+              const d=hypot(foot.x-p.x,foot.z-p.z);
+              const sweep=abs(atan2(foot.s*p.c-foot.c*p.s,foot.c*p.c+foot.s*p.s));
+              const projected=hypot(d+.092*a.length*sweep,.156*a.length*sweep)*1.15;
+              if(abs(reach-projected)<.018||projected<.001)break;
+              land=min(a.remaining,land*reach/projected);
+            }
+            sampleFoot(land*a.rate/a.stride);
+            pad.fromX=pad.x;pad.fromZ=pad.z;pad.fromC=pad.c;pad.fromS=pad.s;
+            pad.toX=foot.x;pad.toZ=foot.z;pad.toC=foot.c;pad.toS=foot.s;
+            pad.lifted=true;
+          }
+        }
         // Hold even the toes at rest in world space until they have lifted
         // clear. A calf takes many short strides, which clear the ground
         // later than an adult's. Allow for that difference at each end.
         const lift=sin(PI*swing)**2*(1+.29*cos(PI*swing));
-        const clearance=(four?.094:site.reach?.087:.118)*site.stride*m.walk*lift;
+        const clearance=(four?.112:site.reach?.087:.118)*site.stride*m.walk*lift;
         const sweep=quadruped?smooth(swing,.116,.878):smooth(swing,.087,.905);
-        if(sweep>0&&sweep<1&&clearance*scale>.009){
+        if(four){
+          if(pad.lifted&&clearance*scale>.0085){
+            const u=smooth(swing,.119,.853);
+            const dx=pad.fromX+(pad.toX-pad.fromX)*u-pad.x;
+            const dz=pad.fromZ+(pad.toZ-pad.fromZ)*u-pad.z;
+            const limit=min(m.dt*4.92,max(m.dt*site.speed*3.6,(m.travel??0)*5.8));
+            const blend=min(1,limit/max(.0001,hypot(dx,dz)));
+            pad.x+=dx*blend;pad.z+=dz*blend;
+            pad.c+=(pad.fromC+(pad.toC-pad.fromC)*u-pad.c)*blend;
+            pad.s+=(pad.fromS+(pad.toS-pad.fromS)*u-pad.s)*blend;
+            const norm=hypot(pad.c,pad.s)||1;
+            pad.c/=norm;pad.s/=norm;
+          }
+        }else if(sweep>0&&sweep<1&&clearance*scale>.009){
           // Interpolate the remaining arc instead of restarting it when a
           // companion stops in mid-swing. Limit reach on the outside of a bend.
           sampleFoot((1-q+a.stance*.5)*(.55+.45*m.walk));
@@ -311,18 +361,26 @@ export function ridgeHerds(T,habitat,materials,surface){
         // as far as the leader. Budget actual ground metres per step
         // ahead of the corner, instead of making a leg stretch to catch up.
         let pace=1.45;
-        if(!f.four&&site!==ridge){
+        if(site!==ridge){
           path.sample(a.progress,a.side,behind);
           path.sample(a.progress+.7,a.side,ahead);
           const laneSpeed=hypot(ahead.x-behind.x,ahead.z-behind.z)/.7;
-          pace=min(pace,1.22/max(.5,laneSpeed));
+          pace=min(pace,(f.four?1.14:1.22)/max(.5,laneSpeed));
         }
         const desired=min(site.speed*pace,sqrt(gap*2.6),max(catchUp,gap*1.05));
         a.pace+=max(-dt*1.85,min(dt*(1.16+.19*a.index),desired-a.pace));
         a.progress+=min(gap,dt*a.pace);
+        if(f.four){
+          // Once a follower reaches its own stopping patch, settle it
+          // there. Exponential catch-up alone left a long subpixel drift.
+          if(!f.pace&&target-a.progress<.009&&target>=a.progress){
+            a.progress=target;a.pace=0;
+          }
+          a.remaining=f.next-f.progress+max(0,target-a.progress);
+        }
         const drift=sin(a.progress*.39+a.seed)*.24+.091*sin(a.progress*.7+a.seed*2);
         a.side=a.lane+drift;
-      }else a.progress=f.progress;
+      }else{a.progress=f.progress;a.remaining=f.next-f.progress;}
       const lastX=p.x,lastZ=p.z;
       path.sample(a.progress,a.side,p);
       p.y=surface(p.x,p.z);
@@ -336,11 +394,23 @@ export function ridgeHerds(T,habitat,materials,surface){
         // Small companions on the inside of a tight bend take extra
         // steps to follow the turning shoulder even at low path velocity.
         const turnRate=abs(atan2(p.s*a.prevC-p.c*a.prevS,p.c*a.prevC+p.s*a.prevS));
-        const arc=max(distance,.39*distance+.20*a.length*turnRate);
+        // Approximate the outside track of the loaded wrist/ankle,
+        // including the lateral travel of both ends of the ribcage.
+        const arc=f.four?hypot(distance+.092*a.length*turnRate,.156*a.length*turnRate)*1.15:
+          max(distance,.39*distance+.20*a.length*turnRate);
         // Predict a planted toe by distance travelled in one stride,
         // including the turn. A shorter arc on the inside needs less reach.
         if(a.progress-old>.00001)a.rate=max(.38,arc/(a.progress-old));
         m.travel=arc;
+        if(f.four){
+          // Start at a real footfall after browsing. Continuing from a
+          // frozen mid-swing phase made a resting leg jump on departure.
+          if(!m.walk)m.stopped=true;
+          else if(m.stopped){
+            m.phase=(Math.round((m.phase-a.stance)*4)*.25+a.stance+1)%1;
+            m.stopped=false;
+          }
+        }
         m.phase=(m.phase+arc/a.stride)%1;
       }else if(lastX===undefined)m.walk=1;
       a.prevC=p.c;a.prevS=p.s;
@@ -356,6 +426,7 @@ export function ridgeHerds(T,habitat,materials,surface){
         const ground=(u,v)=>surface(p.x+p.c*u-p.s*v,p.z+p.s*u+p.c*v);
         const left=ground(half,-width),right=ground(half,width);
         const backL=ground(-half,-width),backR=ground(-half,width);
+        if(f.four)p.y=.25*(left+right+backL+backR);
         tilt=Math.atan((left+right-backL-backR)/(4*half));
         bank=Math.atan((right+backR-left-backL)/(4*width));
         // Shoulders respond to a change in grade with some inertia.
@@ -463,7 +534,7 @@ export function ridgeHerds(T,habitat,materials,surface){
       m.support+=(wish-m.support)*(1-exp(-m.dt*8*size));
       m.weight=m.support;
       m.impact=landing*m.walk;
-      if(giant){
+      if(giant||a.id==="ankylosaurus"){
         // A front foot plants before the opposite hind foot. The long
         // trunk pitches as weight passes from one support to the next.
         m.rock??=0;

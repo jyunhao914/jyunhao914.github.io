@@ -1,3 +1,4 @@
+import {turnTap,turnRate} from "./walking-assist.js?v=walk156";
 // One world-space metre scale for the garden, lobby, stairs and rooms.
 export const walkMetres=1.45;
 // Reserve the first fraction of a hold for precise positioning. A smooth
@@ -8,7 +9,7 @@ export function heldSpeed(limit,milliseconds){
   return low+(limit-low)*t*t*(3-2*t);
 }
 
-export function directNavigation(getView,walkSpeed,delaySeconds) {
+export function directNavigation(getView,walkSpeed,delaySeconds,sensitivity) {
   const byId=id=>document.getElementById(id), nav=byId("directNavigation");
   const quick=byId("quickControls"),slot=byId("quickNavSlot");
   const angle=byId("pitchFeedback");
@@ -59,7 +60,8 @@ export function directNavigation(getView,walkSpeed,delaySeconds) {
     cancelAnimationFrame(frame);
     if(completed)afterPress();else clearFeedback();
     if(press){
-      const {button,id}=press;press=null;
+      const {button,id,view}=press;press=null;
+      view.setDialTick?.(null);
       if(button.hasPointerCapture(id))button.releasePointerCapture(id);
     }
   }
@@ -138,6 +140,7 @@ export function directNavigation(getView,walkSpeed,delaySeconds) {
     }
     function minimumStep(view){
       // A tap always moves a short distance, even on the fastest preset.
+      if(kind==="turn")return turnTap*sensitivity();
       return .16*(kind || view.inspecting ? 1 : Math.min(1,walkSpeed()));
     }
     // A pointer is handled once, even if focus is lost during a long
@@ -147,7 +150,7 @@ export function directNavigation(getView,walkSpeed,delaySeconds) {
       const eye=view?.eyeLevel;
       if(!kind)return view?.stepView?.(sign*amount);
       if(!eye)return;
-      if(kind==="turn")view.setViewAngles(eye.pitch,sign*amount*54);
+      if(kind==="turn")view.setViewAngles(eye.pitch,sign*amount*180/Math.PI);
       else if(kind==="pitch"){
         view.setViewAngles(eye.pitch+sign*amount*25);
         showPosition(view,kind);
@@ -156,19 +159,24 @@ export function directNavigation(getView,walkSpeed,delaySeconds) {
         showPosition(view,kind);
       }
     }
-    function tick(now){
+    function tick(now,sceneDelta=.09){
       if(!press || press.button!==button)return;
       if(press.view!==getView().controller || document.hidden){cancelPress();return;}
-      const dt=Math.max(0,Math.min(.045,(now-press.last)/1000));
-      const speed=heldSpeed(kind==="turn" ? 1.5 : (kind || press.view.inspecting) ? 1 : walkSpeed(),now-press.start);
+      // Wait briefly for a deliberate drag before treating a touch
+      // on the outer ring as a hold. A tap is applied on release.
+      if(press.canDrag && now-press.start<64 && press.view.setDialTick)return;
+      const dt=Math.max(0,Math.min(sceneDelta,(now-press.last)/1000));
+      const speed=kind==="turn" ? turnRate(now-press.start)*sensitivity() :
+        heldSpeed((kind || press.view.inspecting) ? 1 : walkSpeed(),now-press.start);
       const amount=dt*speed*(kind || press.view.inspecting ? 1 : walkMetres);
       if(amount>0){
-        step(press.view,amount);
         press.applied+=amount;
         press.last=now;
+        step(press.view,amount);
+        if(!press)return;
       }
       if(!kind && now-press.start>=180)showMotion(press.view,speed);
-      frame=requestAnimationFrame(tick);
+      if(!press.view.setDialTick)frame=requestAnimationFrame(tick);
     }
     button.onpointerdown=e=>{
       if(e.button!==0)return;
@@ -180,8 +188,17 @@ export function directNavigation(getView,walkSpeed,delaySeconds) {
       button.setPointerCapture(e.pointerId);
       light(button);showMotion(view);
       const start=performance.now();
-      press={id:e.pointerId,button,view,start,last:start,applied:0};
-      frame=requestAnimationFrame(tick);
+      const canDrag=!docked && !view.inspecting && !!view.dragDial && (!kind || kind==="turn");
+      press={id:e.pointerId,button,view,start,last:start,applied:0,canDrag,x:e.clientX,y:e.clientY};
+      // Integrate a held direction on the very frame that draws it.
+      // A second independent RAF can double or miss a step at low FPS.
+      if(view.setDialTick)view.setDialTick(tick);
+      else frame=requestAnimationFrame(tick);
+    };
+    button.onpointermove=e=>{
+      if(!press?.canDrag || press.id!==e.pointerId || press.button!==button)return;
+      if(performance.now()-press.start>300 || Math.hypot(e.clientX-press.x,e.clientY-press.y)<12)return;
+      if(press.view.dragDial(e,press.x,press.y))cancelPress();
     };
     function release(e){
       if(press?.id!==e.pointerId || press.button!==button)return;

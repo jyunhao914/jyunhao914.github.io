@@ -143,11 +143,20 @@ function coloration(g,stag,young){
     const shade=muscle*(1-.74*black)*(1-.59*crest)*(1-(stag?.35:.13)*neck);
     // Soften the baked shadow of the skull where it leaves the neck
     // as the deer turns its head, keeping the nape darker than the jaw.
-    const pollShade=ramp((u-.688)*6.2)*ramp((v-.26)*3)*(stag?.124:.198);
+    const pollShade=ramp((u-.65)*6.2)*ramp((v-.26)*3)*(stag?.088:.14);
     const jaw=ramp((u-.71)/.19)*ramp((.37-v)/.25);
-    c.setXYZ(i,c.getX(i)*shade+pale*1.95+pollShade,
-      (c.getY(i)*shade+pale*4.78+pollShade)*(1-.43*jaw),
-      (c.getZ(i)*shade+pale*9.04+pollShade)*(1-.69*jaw));
+    // Taper out the baked occlusion of the ears. It was painted into a
+    // standing pose and otherwise travels down the cheek when feeding.
+    const collar=ramp((u-.715)/.129);
+    const silk=(stag?.67:young?1.06:.94)*(1-.196*ramp((v-.67)*3.3));
+    const grain=.94+.135*min(1,c.getX(i));
+    const arm=ramp((x-.061)/.126)*ramp((.47-x)/.138)*ramp((.721-y)/.159);
+    const red=c.getX(i)*shade+pale*1.95+pollShade;
+    const green=(c.getY(i)*shade+pale*4.78+pollShade)*(1-.43*jaw);
+    const blue=(c.getZ(i)*shade+pale*9.04+pollShade)*(1-.69*jaw);
+    c.setXYZ(i,red+collar*(grain*silk-red),
+      green*(1-.32*arm)+collar*(grain*silk*(1+.32*jaw)-green),
+      blue*(1-.49*arm)+collar*(grain*silk*(1+.165*jaw)-blue));
     // Individual spot rows in the same atlas, echoed by the leg hairs.
     // Offset broken chains on the left flank, too. A bilateral copy
     // is particularly noticeable on a turn past the animal.
@@ -198,26 +207,106 @@ function bendNeck(T,g){
   // the baked guard hairs. No extra position buffers are streamed per step.
   for(const fore of [true,false]){
     const xyz=new Float32Array(p.count*3),norm=new Float32Array(p.count*3);
-    const length=fore?.113:.137,height=fore?.153:.116;
-    const advance=fore?.037:.024,rise=fore?.016:-.012,flex=fore?.009:.011;
+    const length=fore?.119:.137,height=fore?.171:.116;
+    const advance=fore?.046:.024,rise=fore?.026:-.012,flex=fore?.014:.011;
     for(let i=0;i<p.count;i++){
       const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
       const side=Math.sign(z),l=(abs(z)-.033)/.111;
       if(l<=0)continue;
-      const a=(x-(fore?.248:-.406))/length,b=(y-(fore?.756:.748))/height;
+      const a=(x-(fore?.271-.44*(y-.756):-.406))/length,b=(y-(fore?.756:.748))/height;
       const envelope=Math.exp(-a*a-b*b),power=envelope*ramp(l);
       const v=advance*side*n.getX(i)+rise*side*n.getY(i)+flex*n.getZ(i);
       xyz[i*3]=advance*side*power;
       xyz[i*3+1]=rise*side*power;
       xyz[i*3+2]=flex*power;
       norm[i*3]=2*v*power*a/length;
-      norm[i*3+1]=2*v*power*b/height;
+      norm[i*3+1]=2*v*power*(b/height+(fore?.44*a/length:0));
       if(l<1)norm[i*3+2]=-v*side*envelope*6*l*(1-l)/.111;
     }
     offsets.push(new T.BufferAttribute(xyz,3));normals.push(new T.BufferAttribute(norm,3));
   }
+  // Carry the last cervical rings around the head pivot. Its position
+  // relative to the neck changes as the muzzle lowers. Separate sine
+  // and cosine terms maintain the cross-section through a side glance.
+  const yaw=new Float32Array(p.count*3),fold=new Float32Array(p.count*3);
+  const yawN=new Float32Array(p.count*3),foldN=new Float32Array(p.count*3);
+  for(let i=0;i<p.count;i++){
+    const u=uv.getX(i),k=i*3;
+    const w=ramp((u-.686)/.235);
+    if(!w)continue;
+    const z=p.getZ(i),x=p.getX(i)-.695;
+    const lowX=x+offsets[1].array[k]-(.792-.695);
+    // The linear term follows the upper spine. The extra side shift
+    // only develops on lowering, when the poll curls under the jaw.
+    offsets[2].array[k]-=.71*z*w;
+    offsets[2].array[k+2]+=.71*x*w;
+    normals[2].array[k]-=.71*n.getZ(i)*w;
+    normals[2].array[k+2]+=.71*n.getX(i)*w;
+    yaw[k+2]=.71*(lowX-x)*w;
+    yawN[k+2]=.71*normals[1].array[k]*w;
+    fold[k]=(x+.32*(lowX-x))*w*w;
+    fold[k+2]=z*w*w;
+    foldN[k]=n.getX(i)*w*w;
+    foldN[k+2]=n.getZ(i)*w*w;
+  }
+  offsets.push(new T.BufferAttribute(yaw,3),new T.BufferAttribute(fold,3));
+  normals.push(new T.BufferAttribute(yawN,3),new T.BufferAttribute(foldN,3));
   g.morphTargetsRelative=true;
   g.morphAttributes.position=offsets;g.morphAttributes.normal=normals;
+}
+
+// A soft junction from the last neck rings into the occiput. Evaluate
+// the actual pose, including ground correction. Only the close-up skin
+// and its guard hairs need this small residual beyond the eight keys.
+function occiput(T,skin,head){
+  const g=skin.geometry,{position:p,normal:n,uv}=g.attributes;
+  const {position:dp,normal:dn}=g.morphAttributes;
+  const ids=[];
+  for(let i=0;i<p.count;i++)if(uv.getX(i)>.697)ids.push(i);
+  const rest=new Float32Array(ids.length*6);
+  for(let j=0;j<ids.length;j++){
+    const k=3*ids[j];
+    for(let d=0;d<3;d++){
+      rest[6*j+d]=p.array[k+d];
+      rest[6*j+d+3]=n.array[k+d];
+    }
+  }
+  const q=new T.Vector3(),grad=q.clone(),axis=q.clone(),inverse=new T.Quaternion();
+  let dirty=false;
+  return range=>{
+    if(range>=9&&!dirty)return;
+    dirty=range<9;
+    inverse.copy(head.quaternion).invert();
+    const rx=.093*head.scale.x,ry=.105*head.scale.y,rz=.098*head.scale.z;
+    for(let j=0;j<ids.length;j++){
+      const i=ids[j],a=i*3,k=j*6;
+      p.setXYZ(i,rest[k],rest[k+1],rest[k+2]);
+      n.setXYZ(i,rest[k+3],rest[k+4],rest[k+5]);
+      if(!dirty)continue;
+      q.fromArray(rest,k);axis.fromArray(rest,k+3);
+      for(let b=0;b<dp.length;b++){
+        const w=skin.morphTargetInfluences[b];
+        if(!w)continue;
+        q.addScaledVector(grad.fromArray(dp[b].array,a),w);
+        axis.addScaledVector(grad.fromArray(dn[b].array,a),w);
+      }
+      q.sub(head.position).applyQuaternion(inverse);
+      const back=ramp((.045-q.x)/.064);
+      if(!back)continue;
+      q.set((q.x+.025*head.scale.x)/rx,(q.y-.004*head.scale.y)/ry,q.z/rz);
+      const radius=q.length(),distance=(radius-1)*.098;
+      if(abs(distance)>.046)continue;
+      grad.set(q.x/rx,q.y/ry,q.z/rz).normalize().applyQuaternion(head.quaternion);
+      // Ease the signed distance towards zero, then tuck the last
+      // millimetres inside the cheek. At contact both normals agree.
+      const fade=back*ramp((distance+.046)/.026)*ramp((.046-distance)/.037)*ramp((9-range)/2);
+      const inset=(.005-.58*distance)*fade;
+      p.setXYZ(i,rest[k]+grad.x*inset,rest[k+1]+grad.y*inset,rest[k+2]+grad.z*inset);
+      n.setXYZ(i,rest[k+3]+fade*(grad.x-axis.x),rest[k+4]+fade*(grad.y-axis.y),
+        rest[k+5]+fade*(grad.z-axis.z));
+    }
+    p.needsUpdate=n.needsUpdate=true;
+  };
 }
 
 function sika(T,stag,fur,hide,ground,stocking,young,face){
@@ -349,9 +438,9 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
     // Broad shoulders and overlapping thighs taper into the carpus,
     // hock, cannon, fetlock and paired, splayed toes.
     const leg=fore?[
-      [.265,.917,.022,.015],[.296,.839,.104,.071],[.319,.745,.132,.091],
-      [.312,.648,.11,.087],[.295,.564,.073,.063],[.306,.5,.055,.046],
-      [.338,.42,.037,.032],[.351,.361,.029,.027],[.356,.32,.035,.031],
+      [.203,.917,.024,.017],[.247,.839,.114,.088],[.305,.745,.14,.119],
+      [.327,.648,.129,.12],[.273,.565,.103,.093],[.294,.49,.059,.054],
+      [.336,.42,.043,.035],[.352,.361,.029,.027],[.356,.32,.035,.031],
       [.355,.289,.029,.026],[.352,.252,.023,.022],[.35,.166,.019,.018],
       [.348,.122,.023,.021],[.347,.105,.029,.026],[.35,.086,.025,.022],
       [.359,.066,.024,.023],[.373,.044,.024,.023]
@@ -381,7 +470,8 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
     loft(leg.map(row=>{
       const [,y,w,d]=row;
       const X=y<joint&&y>ankle[1]?axisX(knee)-boneX*(joint-y)/boneY:axisX(row);
-      return [X,y,z-s*.066*ramp((y-.496)/.242),w,d];
+      const medial=fore?.039*ramp((y-.493)/.305):.066*ramp((y-.496)/.242);
+      return [X,y,z-s*medial,w,d];
     }),legColor,14,V(0,-1,0));
     for(const k of [-1,1]){
       loft([[rest-.001,.068,z+.01*k,.012,.01],[rest+.004,.053,z+.012*k,.027,.013],
@@ -482,6 +572,7 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
   // Hooves keep their position AND heading in garden space. A foot only
   // acquires a new anchor after completing a step, even when braking,
   // pivoting on the spot, or widening the stance to reach the grass.
+  let joinNeck;
   const previous=V(),p=animal.position,tip=V();
   const muzzle=[[.243,-.113,0],[.253,-.108,0],[.264,-.1,0],[.268,-.092,-.016],[.268,-.092,.016],[.221,-.122,0]];
   let priorAngle=0,priorTime=-1,beat=0,effort=0,turning=0,progression=0;
@@ -616,7 +707,7 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
     const muscle=reset?1:1-Math.exp(-20*dt);
     foreSwing+=(T.MathUtils.clamp(fore/.153,-1,1)-foreSwing)*muscle;
     hindSwing+=(T.MathUtils.clamp(hind/.153,-1,1)-hindSwing)*muscle;
-    skin.morphTargetInfluences[4]=foreSwing;
+    skin.morphTargetInfluences[4]=T.MathUtils.clamp(foreSwing-.18*frontLoad,-1,1);
     skin.morphTargetInfluences[5]=hindSwing;
     const velocity=dt?hypot(dx,dz)/(dt*size):0;
     transfer+=(T.MathUtils.clamp((velocity-pace)*2.7,-1,1)-transfer)*follow;
@@ -681,8 +772,13 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
       const soleZ=(f.gradeX*sin(f.yaw)+f.gradeZ*cos(f.yaw))*(1-ramp(lift/.03));
       const tuck=lift*(fore?1.09:-.89)+(fore?.014:-.017)*f.compression;
       const swing=(fore?foreSwing:hindSwing)*f.s;
-      const shoulder=.24*reach+(fore?.017:.012)*swing;
-      const muscleLift=swing*(fore?.016:-.012)-.019*f.compression+.088*lift;
+      const shoulder=.24*reach+(fore?.021:.012)*swing;
+      const muscleLift=swing*(fore?.018:-.012)-.019*f.compression+.088*lift;
+      // Let the triceps take the impact first. As the carpus bends
+      // forward the elbow folds back, preserving the chest clearance.
+      const carried=fore?f.s*frontLoad:0;
+      const brace=fore?f.compression+.42*carried:0;
+      const flexion=fore?.42*lift+.013*brace:0;
       // Bound the bend before solving height. A sharp reversal can
       // put a foot farther back than a normal stride for one frame.
       const spanZ=-side*.43+turnSin*f.ankleX;
@@ -697,8 +793,10 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
         const k=3*i,x=raw[k],y=raw[k+1],z=raw[k+2];
         const elbow=jointWeights[k],foot=jointWeights[k+1],lower=jointWeights[k+2];
         const toeX=x-rest-.021,toeZ=z-stance;
-        const dx=shoulder*(1-elbow)+joint*(elbow-foot)+reach*foot;
-        const dy=muscleLift*(1-elbow)+jointHeight*(elbow-foot)+(lift+support)*foot;
+        const triceps=fore?ramp((y-.36)/.173)*ramp((.688-y)/.137):0;
+        const dx=shoulder*(1-elbow)+joint*(elbow-foot)+reach*foot-triceps*flexion;
+        const dy=muscleLift*(1-elbow)+jointHeight*(elbow-foot)+(lift+support)*foot+
+          triceps*(.29*lift+.012*brace);
         const rx=toeX-f.ankleX,ry=y-f.ankleY;
         const hoof=y<f.ankleY-.0001;
         const curl=hoof?ry*flex+rx*fold:0;
@@ -711,7 +809,8 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
         attr.array[k]=x+dx+bx*(1-lower)+(curl+turnCos*offset+turnSin*across)*foot;
         attr.array[k+1]=y+dy+by*(1-lower)+foot*(hoof?toeX*soleX+toeZ*soleZ-rx*flex+ry*fold:f.ankleX*soleX);
         attr.array[k+2]=z+bz*(1-lower)+side*(.57*elbow+.43*foot)+
-          (turnCos*across-turnSin*offset)*foot+f.s*max(0,lift-.013)*.154;
+          (turnCos*across-turnSin*offset)*foot+f.s*(max(0,lift-.013)*.154+
+            triceps*(.006*brace+.082*lift));
       }
     }
     attr.needsUpdate=true;g.computeVertexNormals();brush?.(m,range);
@@ -726,6 +825,7 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
     if(head.userData.blenderSurface){
       if(head.morphTargetInfluences.length===3){
         groom(T,head,stag,young);
+        joinNeck=occiput(T,skin,head);
         head.material=face;
       }
       const listen=.23+.49*attention+.08*sin(2.37*t);
@@ -746,6 +846,8 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
     // bend, then recentres instead of sliding around a fixed eye line.
     look=T.MathUtils.clamp(look-.49*turning*(1-grazing)+f*(.44*seek+.047*cos(biteAngle)),-1,1);
     skin.morphTargetInfluences[2]=look;
+    skin.morphTargetInfluences[6]=look*(down+.32*mid);
+    skin.morphTargetInfluences[7]=cos(.83*look)-1;
     head.position.set(.695*rest+.957*mid+.792*down,1.233*rest+.917*mid+.29*down,.132*look);
     head.rotation.set(.031*sin(1.29*t)+.026*look-.63*roll,-look*.83,
       -.149-.631*f+.105*attention*(1-f)+.078*tug*grazing+.024*cos(biteAngle)*grazing+
@@ -766,6 +868,7 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
     }
     skin.morphTargetInfluences[3]=lift;
     head.position.y+=lift;
+    joinNeck?.(range);
   }
   return {animal,pose,segments,head};
 }
@@ -1194,8 +1297,9 @@ function legCoat(T,animal,legs,segments,stocking,stag,young){
             const nx=(tx*m[0]+ty*m[4]+tz*m[8])*scale;
             const ny=(tx*m[1]+ty*m[5]+tz*m[9])*scale;
             const nz=(tx*m[2]+ty*m[6]+tz*m[10])*scale;
-            const amount=ramp((.067-dist)/.103)*ramp((Y-.414)/.105);
-            const extend=amount*(.012-.43*dist)*ramp((.792-Y)/.172);
+            const amount=row.fore?ramp((.067-dist)/.066)*ramp((Y-.427)/.108):
+              ramp((.067-dist)/.103)*ramp((Y-.414)/.105);
+            const extend=amount*(row.fore?.007-.24*dist:.012-.43*dist)*ramp((.792-Y)/.172);
             P[3*i]+=nx*extend;P[3*i+1]+=ny*extend;P[3*i+2]+=nz*extend;
             blend[j]=nx;blend[j+1]=ny;blend[j+2]=nz;blend[j+3]=amount;
           }
@@ -1216,16 +1320,18 @@ function legCoat(T,animal,legs,segments,stocking,stag,young){
           const offset=(stag?0:young?.041:-.028)+.015*ramp((-Z-.04)/.116);
           mantle.setXYZ(i,U+offset*ramp((.72-U)*8)*ramp(U*8),level,ramp((level+.055)/.235));
           uv.setXY(i,.29*row.t+.076*sin(t),.55*cos(t)+.17*sin(t));
-          const match=ramp((v-(row.fore?.42:.455))/.16);
+          const match=ramp((v-(row.fore?.399:.455))/.16);
           const pigmentBase=stag?.792:young?1.18:1.035;
           // Light hair belongs to the inner thigh, not a band at the
           // hip seam. Keep the outer thigh close to the saddle colour.
-          const pale=ramp((.21-level)*5.55)*ramp((v-.419)*6.2)*ramp((.15-abs(Z))/.084);
+          const pale=row.fore?
+            ramp((.255-level)*4)*ramp((v-.345)*5.3)*(.16+.57*ramp((.165-abs(Z))/.107)):
+            ramp((.21-level)*5.55)*ramp((v-.419)*6.2)*ramp((.15-abs(Z))/.084);
           const edge=mirror(h,v,Z);
           const white=.67*ramp((edge-.424)/.049)*ramp((.882-v)/.052);
           const black=ramp((edge-.372)/.053)*ramp((.918-v)/.066);
           const thigh=ramp((row.t-1)/2)*ramp((7-row.t)/2.8);
-          const warm=pigmentBase*(1-.21*thigh)+.078*pale;
+          const warm=pigmentBase*(1-(row.fore?.058:.21)*thigh)+(row.fore?.21:.078)*pale;
           for(let j=0;j<3;j++){
             const pigment=((1-u)*C[(row.b+k)*3+j]+u*C[(row.c+k)*3+j])*bright;
             const base=pigment/(j===0?.287:j===1?.115:.043);
@@ -1387,6 +1493,7 @@ function groom(T,head,stag,young){
       const browLine=patch((x-78)/42,(y-49+.22*(x-82))/7);
       const maskEdge=patch((x-94)/42,(y-.32*(x-94)+2)/12);
       const nostrilEdge=patch((x-263)/13,(y+44+.19*(x-259))/6);
+      const collar=ramp((32-x)/82);
       const colour=umber.clone().lerp(tawny,.5*ramp((-y+19)/40))
         .lerp(ash,.55*hairline).lerp(dark,.47*patch((x-137)/79,(y-26)/41))
         .lerp(buff,min(1,.5*brow+.65*cheek+.42*ramp((-y-39)/62)))
@@ -1394,7 +1501,8 @@ function groom(T,head,stag,young){
         .lerp(ash,.76*ramp((44-x)/86))
         .lerp(cream,.22*browLine+.26*maskEdge)
         .lerp(black,.91*line).lerp(C(0x292125),pad).lerp(C(0x080607),min(1,nostril*2.4));
-      colour.multiplyScalar((1-.35*nostril+.34*nostrilEdge)*(.865+.22*rand())*(1-.37*patch(x/47,(y-88)/20)));
+      colour.lerp(umber,.78*collar).multiplyScalar((1-.35*nostril+.34*nostrilEdge)*
+        (.865+.22*rand())*(1-.37*patch(x/47,(y-88)/20))*(1+(young?.31:.12)*collar));
       const i=point(x,y,z,colour,x-.24*y,y+.18*x-.35*abs(z),pad>.3||line>.6?0:1,pad*.61);
       const chew=lip*ramp((lipY+8-y)/17);
       delta(i,3,-4.1*chew,-7.2*chew,5.6*chew);
@@ -1532,8 +1640,8 @@ function groom(T,head,stag,young){
     sample(pos,at);sample(normals,normal).normalize();
     const {x,y,z}=at;
     if(!ear&&(x>.24||hypot(x-.082,y-.024)<.029))continue;
-    const s=Math.sign(z),ruff=ramp((.068-x)/.163);
-    const strand=(.43+.57*rand())*(ear?.0132:.007+.024*ruff);
+    const s=Math.sign(z),ruff=ramp((.064-x)/.12);
+    const strand=(.43+.57*rand())*(ear?.0132:.007+.031*ruff);
     if(ear)dir.set(-.58,.77,s*.93);
     else dir.set(-1,-.21-.58*ramp((.027-y)/.09)+.48*rand(),s*.13);
     dir.projectOnPlane(normal).normalize();

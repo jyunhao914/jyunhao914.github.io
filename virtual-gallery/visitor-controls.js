@@ -1,7 +1,7 @@
-import {directNavigation,heldSpeed,walkMetres} from "./direct-navigation.js?v=light138";
+import {directNavigation,heldSpeed,walkMetres} from "./direct-navigation.js?v=walk156";
 export {walkMetres};
 const storageKey="virtual-gallery.visitor-controls";
-const defaults={pace:2.5,controlsDelay:3,dialSize:"small",layout:"dial",landmarks:true,welcomed:false,naturalWalk:true};
+const defaults={pace:2.5,turnSpeed:1,controlsDelay:3,dialSize:"small",layout:"dial",landmarks:true,welcomed:false,naturalWalk:true};
 export const preferences={...defaults};
 try {
   const saved=JSON.parse(localStorage.getItem(storageKey) || "{}");
@@ -15,6 +15,7 @@ try {
   const keys=Number.isFinite(saved?.keyboard) ? saved.keyboard : 1;
   const prior=stick!==defaults.pace || keys===1 ? stick : keys;
   preferences.pace=validPace(Number.isFinite(saved?.pace) ? saved.pace : prior);
+  if(Number.isFinite(saved?.turnSpeed))preferences.turnSpeed=validTurn(saved.turnSpeed);
   if(["split","compact"].includes(saved?.layout))preferences.layout=saved.layout;
   if(Number.isInteger(saved?.controlsDelay) && saved.controlsDelay>=0 && saved.controlsDelay<=3600 &&
      !(legacy && saved.controlsDelay===15))
@@ -24,6 +25,13 @@ try {
   }
 } catch {}
 
+function validTurn(value){
+  return Math.max(.5,Math.min(1.8,Math.round(value*10)/10));
+}
+export function dragRate(pointer,width){
+  const base=pointer==="touch" ? Math.max(.0034,Math.min(.006,Math.PI*.62/Math.max(1,width))) : .0034;
+  return preferences.turnSpeed*base;
+}
 function validPace(value){
   return Math.max(.5,Math.min(12,Math.round(value*2)/2));
 }
@@ -40,7 +48,7 @@ export function visitorGuide(getView,startTour) {
   const height=byId("eyeHeight"), heightText=byId("eyeValue");
   const pitch=byId("eyePitch"),pitchText=byId("pitchValue");
   const quick=byId("quickControls"), panel=byId("quickPanel"), fields=byId("viewAdjustFields");
-  const direct=directNavigation(getView,()=>preferences.pace,()=>preferences.controlsDelay);
+  const direct=directNavigation(getView,()=>preferences.pace,()=>preferences.controlsDelay,()=>preferences.turnSpeed);
   const delay=byId("controlsDelay"), seconds=byId("customDelay");
   const layout=byId("controlLayout");
   const sizes=fields.querySelectorAll("[data-dial-size]");
@@ -134,6 +142,15 @@ export function visitorGuide(getView,startTour) {
       height.setAttribute("aria-valuetext",text);
     }
   }
+  const sensitivity=byId("turnSpeed"),amount=byId("turnValue");
+  function displayTurn(value){
+    preferences.turnSpeed=validTurn(value);
+    sensitivity.value=Math.round(preferences.turnSpeed*100);
+    amount.textContent=sensitivity.value+"%";
+    sensitivity.setAttribute("aria-valuetext",amount.textContent);
+  }
+  displayTurn(preferences.turnSpeed);
+  sensitivity.oninput=()=>{displayTurn(sensitivity.valueAsNumber/100);save();};
   const speed=byId("walkSpeed"),readout=byId("walkValue");
   const presets=fields.querySelectorAll("[data-pace]");
   function displayPace(value){
@@ -161,6 +178,7 @@ export function visitorGuide(getView,startTour) {
     try{
       const saved=JSON.parse(e.newValue);
       if(typeof saved?.naturalWalk==="boolean"){preferences.naturalWalk=saved.naturalWalk;displayMotion();}
+      if(Number.isFinite(saved?.turnSpeed))displayTurn(saved.turnSpeed);
       const value=saved?.pace;
       if(Number.isFinite(value))displayPace(value);
     }catch{}

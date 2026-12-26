@@ -2,7 +2,7 @@ import {walkingRhythm,floorSeconds,floorProgress} from "./walking-rhythm.js?v=st
 import {parkFar} from "./highlands.js?v=air148";
 import {contactLight} from "./contact-light.js?v=light138";
 import {isGardenView} from "./garden-stops.js?v=water155";
-import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=light138";
+import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=walk156";
 import {vestibuleReflection} from "./vestibule-reflection.js?v=pace122";
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
 import {buildArcade} from "./exhibition-arcade.js?v=open128";
@@ -16,15 +16,15 @@ import {corridor} from "./lobby-corridor.js?v=lantern143";
 import {stairs,floorAt} from "./lobby-stairs.js?v=lantern143";
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
-import { mobileControls } from "./mobile-controls.js?v=light138";
-import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=stride152";
+import { mobileControls } from "./mobile-controls.js?v=walk156";
+import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=walk156";
 import {buildingAcoustics} from "./building-acoustics.js?v=threshold130";
 import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=stride152";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=water155";
-import {gardenTour} from "./garden-tour.js?v=water155";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=walk156";
+import {gardenTour} from "./garden-tour.js?v=walk156";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=sight151";
 import { applyPavilionBake } from "./pavilion-bake.js?v=surface146";
-import { buildLobby } from "./lobby-interior.js?v=clear153";
+import { buildLobby } from "./lobby-interior.js?v=walk156";
 import {westWindow} from "./pavilion-envelope.js?v=clear153";
 
 import {gardenLighting} from "./garden-lighting.js?v=garden84";
@@ -118,7 +118,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   let releaseBake, acoustics, interior, grounds, stick, observer, zone, artwork, editView, looking;
   let disposed = false, paused = false, entering = false, space = false;
   let drag = null, dirty = true, frame = 0, last = 0;
-  let approach = null, hoverPosition=null, hovered=null;
+  let approach = null, hoverPosition=null, hovered=null, hoverSample=-Infinity;
   let stereoOrigin=null, stereoBlend=0;
   const rhythm=walkingRhythm();
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -181,7 +181,40 @@ export function createLobby(host, doors, onEnter, options = {}) {
     retry.onclick=load;
     load();
   }
-  function land({eye,target}){
+  let lensBlend=0,landingLens=0,dialTick=null;
+  function land({eye,target},keepBearing=false){
+    if(keepBearing){
+      const p=camera.position;
+      const safe=(x,z)=>grounds.canWalk(x,z,clearRadius) && outsideAt({x,z});
+      let x=p.x,z=p.z;
+      // Orbiting a fountain or a moving animal can leave the eye over
+      // water or inside a planter. Choose a nearby free patch on land.
+      if(!safe(x,z)){
+        let found=false;
+        for(let ring=1;ring<=14 && !found;ring++){
+          for(let i=0;i<24;i++){
+            const a=camera.rotation.y+Math.PI*i/12;
+            x=p.x+Math.sin(a)*ring*.15;z=p.z+Math.cos(a)*ring*.15;
+            if(safe(x,z)){found=true;break;}
+          }
+        }
+        if(!found){
+          x=eye[0];z=eye[2]+grounds.root.position.z;
+          if(!safe(x,z))return false;
+        }
+      }
+      cancelApproach();
+      landingLens=camera.fov;
+      lensBlend=reducedMotion.matches?0:1;
+      const ground=grounds.heightAt(x,z);
+      const height=clamp(p.y-ground,.5,2.9);
+      walkingEye=Math.abs(height-eyeHeight)>.001?eyeHeight:undefined;
+      p.set(x,ground+height,z);
+      camera.rotation.x=clamp(camera.rotation.x,-1.13,1.13);
+      camera.updateMatrixWorld();invalidate();
+      return true;
+    }
+    lensBlend=0;
     clearInput();cancelApproach();walkingEye=undefined;
     const [x,,z]=eye,depth=grounds.root.position.z;
     camera.position.set(x,eyeHeight+grounds.heightAt(x,z+depth),z+depth);
@@ -229,7 +262,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     const interiorWidth=clamp(T.MathUtils.radToDeg(2*Math.atan(.79/camera.aspect)),62,65+13*portrait);
     const inside=1-T.MathUtils.smoothstep(fromEntry,-1.4,3.4);
     const normal=T.MathUtils.lerp(T.MathUtils.lerp(61,wide,blend),interiorWidth,inside);
-    const fov=stereoBlend ? T.MathUtils.lerp(normal,interior.stereo.view.fov,stereoBlend) : normal;
+    const fov=lensBlend?T.MathUtils.lerp(normal,landingLens,T.MathUtils.smoothstep(lensBlend,0,1)):stereoBlend ? T.MathUtils.lerp(normal,interior.stereo.view.fov,stereoBlend) : normal;
     if(Math.abs(fov-camera.fov)>.005) { camera.fov=fov; camera.updateProjectionMatrix(); }
   }
   function cancelApproach() {
@@ -306,7 +339,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   function resetView(outdoors,gardenView) {
     rhythm.reset();
     walkingEye=undefined;
-    stereoBlend=0;
+    lensBlend=0;stereoBlend=0;
     if(outdoors && gardenView==="fireflies"){
       // Stand on the stream side of the tea pavilion, clear of its posts.
       const narrow=host.clientWidth<host.clientHeight,d=grounds.root.position.z;
@@ -391,14 +424,14 @@ export function createLobby(host, doors, onEnter, options = {}) {
     return T.MathUtils.lerp(corridor.firstTurn.head-.18,2.90,T.MathUtils.smoothstep(z-corridor.doorZ,.36,1.56));
   }
   function setEyeLevel(value) {
-    if(!Number.isFinite(value) || disposed)return;
+    if(!Number.isFinite(value) || disposed || (tour?.active && !tour.walk()))return;
     cancelApproach();
     walkingEye=undefined;
     camera.position.y=elevation(camera.position)+clamp(value,.18,eyeLimit(camera.position));
     invalidate();
   }
   function setViewAngles(pitch,yawStep=0) {
-    if(!Number.isFinite(pitch) || !Number.isFinite(yawStep) || disposed)return;
+    if(!Number.isFinite(pitch) || !Number.isFinite(yawStep) || disposed || (tour?.active && !tour.walk()))return;
     cancelApproach();
     camera.rotation.x=clamp(T.MathUtils.degToRad(pitch),-1.13,1.13);
     camera.rotation.y+=T.MathUtils.degToRad(yawStep);
@@ -691,8 +724,12 @@ export function createLobby(host, doors, onEnter, options = {}) {
   function tick(now) {
     // A nonzero frame ID suppresses duplicate requests from input applied in this tick.
     if (disposed || paused || document.hidden) { frame = 0; return; }
-    const elapsed = Math.max(0, (now-last)/1000), dt = Math.min(.045,elapsed);
+    const elapsed = Math.max(0, (now-last)/1000), dt = Math.min(.09,elapsed);
+    if(lensBlend){
+      lensBlend=Math.max(0,lensBlend-elapsed/.32);dirty=true;
+    }
     last = now;
+    dialTick?.(now,dt);
     if (approach?.arrived) {
       // Keep one complete frame at the destination before switching scenes.
       const arrived=approach.kind;
@@ -739,22 +776,23 @@ export function createLobby(host, doors, onEnter, options = {}) {
     let side = 0, forward = 0;
     let topSpeed=0,headingChange=0;
     for (const [code, key] of keys) {
+      const held=Math.min(dt,Math.max(0,(now-key.start)/1000));
       if(elevationKeys[code]){
-        const amount=dt*.52;
+        const amount=held*.52;
         setEyeLevel(localEye()+elevationKeys[code]*amount);
         key.travel+=amount;
         continue;
       }
       const axis = direction(code);
       if(turnKey(code)){
-        const delta=dt*turnRate(now-key.start);
+        const delta=held*turnRate(now-key.start)*preferences.turnSpeed;
         headingChange-=axis[0]*delta;
         key.travel+=delta;
         continue;
       }
       const rate=space ? .78 : walkMetres*keyboardPace(now-key.start);
       topSpeed=Math.max(topSpeed,rate);
-      const amount=dt*rate;
+      const amount=held*rate;
       side += axis[0] * amount;
       forward += axis[1] * amount;
       key.travel += amount;
@@ -831,7 +869,12 @@ export function createLobby(host, doors, onEnter, options = {}) {
           behind && (grounds.wildlife.nearGrove(camera.position) ||
             Math.hypot(eye.x-23,eye.z-mainDoor.z+22.5)<4));
       }
-      if(hoverPosition)updateHover(pick(hoverPosition));
+      // Coalesce high-rate mouse samples. Never scan the scene at
+      // mouse polling frequency or during a manual drag.
+      if(hoverPosition && now-hoverSample>75){
+        hoverSample=now;
+        updateHover(pick(hoverPosition));
+      }
       // The live canopy can use the procedural sky while its cloud atlas loads.
       // Keep the photographic opening still until the complete first view is ready.
       interior.garden.visible=Boolean(interior.panorama.image);
@@ -892,7 +935,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
         host.classList.remove("garden-opening");
       }
     }
-    const needsFrame=dirty || stride.active || tour?.running || looking || (!stereoOrigin && stereoBlend) || approach || keys.size || joy?.lengthSq();
+    const needsFrame=dialTick || dirty || lensBlend || stride.active || tour?.running || looking || (!stereoOrigin && stereoBlend) || approach || keys.size || joy?.lengthSq();
     frame = !disposed && !paused && !document.hidden && needsFrame ? requestAnimationFrame(tick) : 0;
     clearTimeout(weatherTimer);
     if(!frame && animated && !disposed && !paused && !document.hidden)
@@ -905,6 +948,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if (active && !active.closest(".walk-stick") && active.getClientRects().length) return;
     const rect=host.getBoundingClientRect();
     if (!rect.width || !rect.height || rect.bottom<=0 || rect.top>=innerHeight) return;
+    if(movementKeys.has(e.code) && tour?.walkable() && !tour.walk()){e.preventDefault();return;}
     if(tour?.keydown(e)){e.preventDefault();return;}
     if(tour?.active && movementKeys.has(e.code))tour.stop();
     if(movementKeys.has(e.code) || e.code==="Space" || e.code==="Enter")setPointerHighlight(null);
@@ -932,14 +976,16 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if (!key) return;
     keys.delete(e.code);
     if(elevationKeys[e.code]){
-      if(performance.now()-key.start<175)setEyeLevel(localEye()+elevationKeys[e.code]*Math.max(0,.04-key.travel));
+      if(key.travel<.04)setEyeLevel(localEye()+elevationKeys[e.code]*Math.max(0,.04-key.travel));
       return;
     }
     if(turnKey(e.code)){
-      if(performance.now()-key.start<175)turn(-direction(e.code)[0]*Math.max(0,turnTap-key.travel),0);
+      if(key.travel<turnTap*preferences.turnSpeed)turn(-direction(e.code)[0]*Math.max(0,turnTap*preferences.turnSpeed-key.travel),0);
       return;
     }
-    if (!key.mixed && key.turn === space && performance.now() - key.start < 175) {
+    // Slow frames can delay keyup beyond a time-based tap threshold.
+    // Complete only the missing fraction of one step.
+    if (!key.mixed && key.turn === space && key.travel<(space ? .078 : .14*keyboardPace())) {
       const [side, forward] = direction(e.code);
       moveOrTurn(side, forward, Math.max(0, (space ? .078 : .14*keyboardPace()) - key.travel), space);
     }
@@ -1050,12 +1096,12 @@ export function createLobby(host, doors, onEnter, options = {}) {
   }
   function setPointerHighlight(position) {
     hoverPosition=position;
-    updateHover(position ? pick(position) : null);
+    if(position)invalidate();else updateHover(null);
   }
   function pointerdown(e) {
     if(tour?.air)return;
     if(tour?.active)tour.stop(false);
-    if (paused || disposed || e.button !== 0 || !e.isPrimary) {
+    if (paused || disposed || e.button !== 0 || drag || (!e.isPrimary && !stick?.held && !dialTick)) {
       if (drag) drag.moved = true;
       return;
     }
@@ -1063,7 +1109,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     setPointerHighlight(null);
     canvas.setPointerCapture(e.pointerId);
     drag = {id:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,
-      moved:false,action:pick(e)};
+      moved:!!(stick?.held || dialTick),action:stick?.held || dialTick?null:pick(e)};
     invalidate();
   }
   function pointermove(e) {
@@ -1079,7 +1125,8 @@ export function createLobby(host, doors, onEnter, options = {}) {
     invalidate();
     cancelApproach();
     canvas.style.cursor = "grabbing";
-    turn(-(e.clientX - drag.x) * .0034, -(e.clientY - drag.y) * .0034);
+    const rate=dragRate(e.pointerType,canvas.clientWidth);
+    turn(-(e.clientX - drag.x)*rate,-(e.clientY - drag.y)*rate*.9);
     drag.x = e.clientX;
     drag.y = e.clientY;
   }
@@ -1282,7 +1329,14 @@ export function createLobby(host, doors, onEnter, options = {}) {
       interior.corridorDoor.hit.layers.disableAll();
       editView=options.editor({host,canvas,camera,artwork,listen,invalidate,interior,architecture:scene.getObjectByName('lobby-interior')});
     }else{
-      tour=gardenTour(T,{land,play:playSports,call:ridgeCall,host,canvas,camera,grounds,front:mainDoor.z,listen,invalidate,reduced:reducedMotion,
+      tour=gardenTour(T,{land,
+        resumeLook:(id,x,y)=>{drag={id,x,y,startX:x,startY:y,moved:true,action:null};},
+        sensitivity:()=>preferences.turnSpeed,
+        tapPath:e=>{
+          if(pick(e)!=="floor")return;
+          const hit=pickFloor();
+          if(hit && tour.walk())walkToSurface(hit);
+        },play:playSports,call:ridgeCall,host,canvas,camera,grounds,front:mainDoor.z,listen,invalidate,reduced:reducedMotion,
         blocked:(ndc,distance)=>{raycaster.setFromCamera(ndc,camera);return blockedAt(distance);},
         locked:()=>paused||disposed||zone!=="grounds"||Boolean(approach),
         reset:()=>{clearInput();cancelApproach();artwork?.clearFocus();}});
@@ -1292,7 +1346,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       }, () => space ? "轉動視角" : preferences.pace);
       earlyInput = input=>{
         if (input.type === "entrylook") {
-          if (Number.isFinite(input.dx) && Number.isFinite(input.dy)) turn(-input.dx * .0034, -input.dy * .0034);
+          if (Number.isFinite(input.dx) && Number.isFinite(input.dy)) turn(-input.dx * .0034*preferences.turnSpeed, -input.dy * .00306*preferences.turnSpeed);
         } else if (input.type === "keydown" || input.type === "keyup") {
           const event = {code:input.code, target:canvas, preventDefault(){}};
           if (input.type === "keydown") keydown(event);
@@ -1308,11 +1362,16 @@ export function createLobby(host, doors, onEnter, options = {}) {
       listen(host, "pointerdown", e => {
         if (e.target.closest(".walk-stick")) {
           setPointerHighlight(null);
+          if(drag)drag.moved=true;
           cancelApproach();
         }
         invalidate();
       });
-      listen(host, "pointermove", e => { if (e.target.closest(".walk-stick") && e.buttons) invalidate(); });
+      listen(host, "pointermove", e => {
+        if(!e.target.closest(".walk-stick") || !stick.held)return;
+        if(stick.vector.lengthSq() && tour.active && !tour.walk())stick.release();
+        invalidate();
+      });
       listen(window, "keydown", keydown);
       listen(window, "keyup", keyup);
       listen(window, "blur", () => { clearInput(); if(!stereoOrigin)cancelApproach(); });
@@ -1348,6 +1407,12 @@ export function createLobby(host, doors, onEnter, options = {}) {
   return { dispose,setWorks,editView,setDoors,setPaused,upperGallery,landInArcade,
     enterDoor:enter,enterMuseum,exitMuseum,home,fireflyWalk,setEyeLevel,setViewAngles,
     leaveStereo(){return approachStereo(true);},
-    stepView(distance){if(!paused && !disposed && Number.isFinite(distance)){cancelApproach();moveOrTurn(0,distance,1,false);}},
+    setDialTick(fn){dialTick=fn;if(fn)invalidate();},
+    dragDial(e,x,y){
+      if(disposed || paused || !stick || stick.held || (tour?.active && !tour.walk()))return false;
+      setPointerHighlight(null);cancelApproach();invalidate();
+      return stick.takeDrag(e,x,y);
+    },
+    stepView(distance){if(!paused && !disposed && Number.isFinite(distance) && (!tour?.active || tour.walk())){cancelApproach();moveOrTurn(0,distance,1,false);}},
     get eyeLevel(){return {value:localEye(),min:.18,max:eyeLimit(camera.position),pitch:T.MathUtils.radToDeg(camera.rotation.x),pitchLimit:65};} };
 }

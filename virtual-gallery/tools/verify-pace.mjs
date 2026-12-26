@@ -57,7 +57,7 @@ try{
       if(input!=="step")await page.mouse.move(x,y-input);
     }
     try{
-      // The public renderer caps long frames at 45 ms to avoid skipping
+      // The public renderer caps long frames at 90 ms to avoid skipping
       // collisions. Use the same elapsed time on busy, slower WebKit runs.
       await page.waitForTimeout(typeof input==="number"?130:740);
       await page.evaluate(()=>{window.samples=[];});
@@ -66,7 +66,7 @@ try{
       const rates=[];
       for(let i=1;i<samples.length;i++){
         const a=samples[i-1],b=samples[i];
-        const dt=Math.min(45,b.t-a.t);
+        const dt=Math.min(90,b.t-a.t);
         if(dt>0)rates.push(1000*Math.hypot(b.x-a.x,b.z-a.z)/dt);
       }
       rates.sort((a,b)=>a-b);

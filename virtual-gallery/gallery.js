@@ -1,11 +1,11 @@
 import {walkingRhythm,floorSeconds,floorProgress} from "./walking-rhythm.js?v=step152b";
 import {galleryMirror} from "./gallery-glass.js?v=light142";
 import {contactLight} from "./contact-light.js?v=light138";
-import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=light138";
+import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=walk156";
 import {galleryLighting} from "./gallery-lighting.js?v=studio145";
 import {galleryPassage,passageLength,passageWidth,passageHeight} from "./gallery-passage.js?v=walk120";
 import {drawingRatio} from "./rendering.js?v=estate119";
-import {roomPlanting} from "./interior-planting.js?v=clear153";
+import {roomPlanting} from "./interior-planting.js?v=walk156";
 import {footsteps} from "./soundscape.js?v=stride152";
 import {circulation} from "./space-model.js?v=museum98";
 import {furnishing} from "./space-scene.js?v=museum98";
@@ -16,8 +16,8 @@ import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-came
 import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
 import {artworkDetails} from "./art-detail.js?v=transfer136";
 import {mountFields} from "./mount-fields.js?v=touch100";
-import {mobileControls} from "./mobile-controls.js?v=light138";
-import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=stride152";
+import {mobileControls} from "./mobile-controls.js?v=walk156";
+import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=walk156";
 import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
@@ -901,8 +901,9 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     canvas.setPointerCapture(e.pointerId);
     if (guide < 0 || onMove) travel = null;
     canvas.focus({ preventScroll: true });
-    let obj = transfer?.aiming ? null : hit(e);
-    const stop=obj ? undefined : waypointHit(e);
+    const steering=!onMove && !!(mobile?.held || dialTick);
+    let obj = transfer?.aiming || steering ? null : hit(e);
+    const stop=obj || steering ? undefined : waypointHit(e);
     const index = obj ? works.indexOf(obj.userData.a) : -1;
     let gesture = "look";
     const onArt=obj?.userData.picture || obj?.userData.mountSurface;
@@ -915,7 +916,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       started: e.timeStamp,
       startX: e.clientX,
       startY: e.clientY,
-      gesture, index,stop,axis:null,
+      gesture, index,stop,axis:null,steering,
       heightPerPixel:onArt ? 2*Math.tan(T.MathUtils.degToRad(cam.fov/2))*
         Math.max(.18,groups[index].position.clone().sub(cam.position).dot(cam.getWorldDirection(new T.Vector3())))/Math.max(1,canvas.clientHeight) : 0,
       u: onArt ? obj.parent.worldToLocal(ray.intersectObject(obj)[0].point.clone()).x/works[index].width+.5 : undefined,
@@ -955,6 +956,9 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     drag.dist += Math.abs(dx) + Math.abs(dy);
     drag.x = e.clientX;
     drag.y = e.clientY;
+    if(!onMove && (mobile?.held || dialTick) && !reading){
+      drag.gesture="look";drag.steering=true;drag.axis=null;
+    }
     if(drag.dist>5)hideWaypoints();
     if(tour){
       if(drag.dist<=5)return;
@@ -1011,9 +1015,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
         drag.looking=true;
         dx=e.clientX-drag.startX;dy=e.clientY-drag.startY;
       }
-      const sensitivity=e.pointerType==="touch" && !onMove
-        ? T.MathUtils.clamp(Math.PI*.68/Math.max(1,canvas.clientWidth),.003,.0065)
-        : .003;
+      const sensitivity=onMove ? .003 : dragRate(e.pointerType,canvas.clientWidth);
       turn(-dx*sensitivity,-dy*sensitivity*.90);
     }
   },{signal});
@@ -1025,6 +1027,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     if(endTouch(e))return;
     if (e.defaultPrevented) { cancelDrag(); return; }
     if (!drag || drag.pointer !== e.pointerId) return;
+    if(drag.steering || (!onMove && mobile?.held)){drag=null;return;}
     if(drag.transfer && drag.dist>=6){
       drag=null;transfer.finish(e);return;
     }
@@ -1346,8 +1349,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       angles.append(wide,reset);host.append(angles);
     }else host.append(reset);
   }
-  const arrowTapMs=180, arrowStep=.14/walkMetres;
-  let tapTravel = [];
+  const arrowStep=.14/walkMetres;
   function key(e) {
     if(host.closest("[inert]"))return;
     if(e.type==="keydown" && e.target.closest?.("#quickPanel"))return;
@@ -1359,16 +1361,14 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     if(e.type==="keyup") {
       if(code==="Space") spaceHeld=false;
       const motion=keys.get(code);
-      if(motion && turnKey(code)){
-        if(performance.now()-motion.start<arrowTapMs)
-          operate(motion.action,Math.max(0,turnTap-motion.applied),1,1);
-      }else if (motion && code.startsWith("Arrow")) {
-        if (performance.now()-motion.start < arrowTapMs && !motion.mixed)
-          operate(motion.action, Math.max(0,arrowStep-motion.applied),keyboardPace());
-      } else if(motion && elevationKeys[code]){
-        if(performance.now()-motion.start<arrowTapMs)operate(motion.action,Math.max(0,.04/.52-motion.applied));
-      } else if(motion && !motion.moved) {
-        tapTravel.push({action:actionFor(code),remaining:.065});
+      if(motion && !motion.mixed){
+        // Match the lobby tap even when both key events land between frames.
+        // Never leave a queued step running after release.
+        const turn=turnKey(code);
+        const minimum=turn ? turnTap*preferences.turnSpeed : elevationKeys[code] ? .04/.52 :
+          (reading && (code==="KeyA" || code==="KeyD")) ? .065 : arrowStep;
+        const remaining=minimum-motion.applied;
+        if(remaining>0)operate(motion.action,remaining,keyboardPace(),turn ? 1 : .48);
       }
       keys.delete(code);
       return;
@@ -1385,7 +1385,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     if(code==="Space") { spaceHeld=true; return; }
     if(keys.has(code) || (code==="KeyR" && e.repeat)) return;
     if(code==="KeyR"){if(onMove)focus(editorSelection);else resetView();return;}
-    keys.set(code,{start:performance.now(),moved:false,applied:0,action:actionFor(code),mixed:false});
+    keys.set(code,{start:performance.now(),applied:0,action:actionFor(code),mixed:false});
   }
   window.addEventListener("keydown", key, {signal});
   window.addEventListener("keyup", key, {signal});
@@ -1394,7 +1394,6 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     cancelDrag();
     fingers.clear();multiTouch=false;pinch=null;wheelZoom=null;
     keys.clear();
-    tapTravel=[];
     mobile?.release();
     spaceHeld=false;
   };
@@ -1455,10 +1454,11 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   let elapsed=0, frames=0, fastFrames=0, highRefresh=false;
   let quality="自動",lastAdjust=-Infinity,stillSince=0,budget=1.65;
   const lastPose=new T.Vector3(),lastRotation=new T.Quaternion();
-  let last = performance.now();
+  let last = performance.now(),dialTick=null;
   function renderFrame(now) {
     if(disposed)return;
-    let dt = Math.min(0.045, Math.max(0, (now - last) / 1000));
+    let dt = Math.min(onMove ? .045 : .09, Math.max(0, (now - last) / 1000));
+    dialTick?.(now,dt);
     const ms=now-last;
     last = now;
     if (ms>0 && ms<300 && !document.hidden) {
@@ -1494,25 +1494,26 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     }
     for(const [code,motion] of keys) {
       const action=actionFor(code);
+      const held=Math.min(dt,Math.max(0,(now-motion.start)/1000));
       const side=Number(action==="右移")-Number(action==="左移");
       const forward=Number(action==="前進")-Number(action==="後退");
       if(turnKey(code)){
-        const angle=dt*turnRate(now-motion.start);
+        const angle=held*turnRate(now-motion.start)*preferences.turnSpeed;
         operate(action,angle,1,1);
         motion.applied+=angle;
       }else if((side || forward) && !(side && reading)){
         const pace=keyboardPace(now-motion.start);
         cap=Math.max(cap,pace);
-        lateral+=side*pace;longitudinal+=forward*pace;
-        motion.applied+=dt;
+        const fraction=dt>0 ? held/dt : 0;
+        lateral+=side*pace*fraction;longitudinal+=forward*pace*fraction;
+        motion.applied+=held;
       }else{
         const ramp=Math.max(0,Math.min(1,(now-motion.start)/180));
-        const amount=dt*(.3+.7*ramp*ramp*(3-2*ramp))*(code.startsWith("Arrow") ? .2 : 1);
+        const amount=held*(.3+.7*ramp*ramp*(3-2*ramp))*(code.startsWith("Arrow") ? .2 : 1);
         operate(action,amount);
         motion.applied+=amount;
       }
       if(action!==motion.action) motion.mixed=true;
-      if (dt>0) motion.moved=true;
     }
     // Combine directions before collision testing. Diagonals, duplicate keys
     // and simultaneous stick + key input cannot outrun the selected pace.
@@ -1522,12 +1523,6 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       const amount=walkMetres*dt*Math.min(1,cap/length);
       walkAxes(lateral*amount,longitudinal*amount);
     }
-    for(const tap of tapTravel) {
-      const step=Math.min(tap.remaining,dt);
-      operate(tap.action,step,keyboardPace());
-      tap.remaining-=step;
-    }
-    if(tapTravel.length) tapTravel=tapTravel.filter(tap=>tap.remaining>0);
     if (travel && tour?.state!=="paused") {
       if(!travel.look){
         walked=true;
@@ -2023,16 +2018,18 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       }
     }else if(t>=.80)visitTourStop(tour.stop+1);
   }
-  const entryLook=e=>turn(-e.detail.dx*.003,-e.detail.dy*.003);
+  const entryLook=e=>turn(-e.detail.dx*.0034*preferences.turnSpeed,-e.detail.dy*.00306*preferences.turnSpeed);
   host.addEventListener("entrylook",entryLook,{signal});
   host.dispatchEvent(new CustomEvent("viewerready",{detail: input =>
-    input.type==="entrylook" ? turn(-input.dx*.003,-input.dy*.003) : key({ ...input, target:canvas, preventDefault() {} })
+    input.type==="entrylook" ? entryLook({detail:input}) : key({ ...input, target:canvas, preventDefault() {} })
   }));
   return {
     ready,
     get touring(){return Boolean(tour);},
     get inspecting(){return guide>=0;},
     neighbours,visitNeighbour,stepView,
+    setDialTick(fn){dialTick=fn;},
+    dragDial(e,x,y){return !disposed && mobile?.takeDrag(e,x,y);},
     size,pose,facingWork,original:details.original,fixtures:walkFixtures,
     get canBack(){return history.length>0;},
     back(){return restore(history.pop());},

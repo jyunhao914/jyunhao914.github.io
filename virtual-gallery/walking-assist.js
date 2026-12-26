@@ -7,7 +7,7 @@ const smooth=t=>t*t*(3-2*t);
 export const turnKey=code=>code==="ArrowLeft" || code==="ArrowRight";
 export const turnTap=.072;
 export function turnRate(heldMs){
-  return .32+.68*smooth(Math.min(1,Math.max(0,heldMs/210)));
+  return .32+1.08*smooth(Math.min(1,Math.max(0,heldMs/315)));
 }
 
 export function assistedStep(from,dx,dz,resolve,forward){

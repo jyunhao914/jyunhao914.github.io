@@ -5,7 +5,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1,viewport-fit=cover"
   /><title>美術館園區｜虛擬策展工作室</title
-  ><link rel="stylesheet" href="style.css?v=pick134" />
+  ><link rel="stylesheet" href="style.css?v=walk156" />
   <link rel="stylesheet" href="museum.css?v=glow129">
   <link rel="stylesheet" href="typography.css?v=hall34">
   <link rel="stylesheet" href="lobby-music.css?v=stereo114">
@@ -215,7 +215,7 @@
       <dt id="guideStep">從戶外入館</dt><dd id="guideDirection">點入口前的「進入大廳」，沿步道走進室內。</dd>
       <dt>移動</dt>
       <dd class="guide-key">↑ ↓ 前進後退，← → 轉身，A D 左右平移。</dd>
-      <dd class="guide-touch">推搖桿行走，拖曳轉身。</dd>
+      <dd class="guide-touch">一手推搖桿，另一手拖曳轉身。</dd>
       <dt>看細節</dt>
       <dd class="guide-key">滾輪縮放，點兩側箭頭換件。</dd>
       <dd class="guide-touch">雙指縮放，左右滑動換件。</dd>
@@ -231,6 +231,8 @@
             <button type="button" data-pace="5">快走</button><button type="button" data-pace="12">最快</button>
           </div>
           <small id="walkHint">搖桿、鍵盤與長按共用，輕推可慢走。</small>
+          <label for="turnSpeed">轉向靈敏度 <output id="turnValue" for="turnSpeed"></output></label>
+          <input type="range" id="turnSpeed" min="50" max="180" value="100" step="10">
         </div>
         <div class="idle-setting">
           <span id="dialSizeLabel">控制盤大小</span>
@@ -350,13 +352,13 @@
         visit.hidden=false;
         document.getElementById("roomWait").hidden=false;
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href=cinema?"./cinema.js?v=flora117":"./gallery.js?v=court154";
+        preload.rel="modulepreload";preload.href=cinema?"./cinema.js?v=flora117":"./gallery.js?v=walk156";
         document.head.append(preload);
         stage.focus({preventScroll:true});
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=water155";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=walk156";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -400,5 +402,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=glow129"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=water155"></script>
+  <script type="module" src="app.js?v=walk156"></script>
 </html>
