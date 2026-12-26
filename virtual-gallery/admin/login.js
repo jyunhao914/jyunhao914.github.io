@@ -20,7 +20,7 @@ async function show(value,provider) {
     const link=document.createElement("link");
     link.id="studio-preload";
     link.rel="modulepreload";
-    link.href="./studio.js?v=grain139";
+    link.href="./studio.js?v=hills140";
     document.head.append(link);
   }
   if(access.owner){
@@ -30,7 +30,7 @@ async function show(value,provider) {
   $("key").value = "";
   opening=true;
   progress("正在讀取作品清單…");
-  studio=await import("./studio.js?v=grain139");
+  studio=await import("./studio.js?v=hills140");
   $("login").hidden = true;
   if(access.owner){
     $("team").hidden=false;

@@ -901,8 +901,14 @@ function foothills(T,root,materials,textures,daylight,ground,plant){
   textures.push(relief);
   // Nested basins, not an abrupt rim at the boundary of each walkable
   // district. Interpolate signed height samples in metres at four scales.
-  const rings=[17,22,26,30,34,38,42,46,50,54,58,62,66,70,74,78,82,86,90,95,101,107,114,121,128,136,145,155,165,176,189,204,220,238,258,281,305,335];
+  const rings=[17,22,26,30,34,38,42,46,50,54,58,62,66,70,74,78,82,86,90,95,101,107,114,121,128];
   const segments=256,smooth=T.MathUtils.smoothstep;
+  const mobile=matchMedia("(pointer:coarse)").matches;
+  // Preserve the exact triangles used for placing the trees. Refine only
+  // beyond them, where the former 30 m radial steps cut pyramids in the sky.
+  const transition=rings.length;
+  for(let d=131;d<335;d+=d<225?(mobile?5:3):(mobile?9:6))rings.push(d);
+  rings.push(335);
   function cell(x,y){
     let h=Math.imul(x,374761393)+Math.imul(y,668265263);
     h=Math.imul(h^(h>>>13),1274126177);
@@ -925,11 +931,30 @@ function foothills(T,root,materials,textures,daylight,ground,plant){
     const spur=terrain(x,z,29),erosion=terrain(x+7,z-27,11);
     const channel=Math.abs(terrain(.67*x+.74*z,.74*x-.67*z,56));
     const foot=5+1.8*erosion+3.4*spur+1.08*terrain(x,z,5);
-    return low+rise*(foot+6.4*channel)+back*(13+33*channel+9*spur+erosion*4)+smooth(d,146,280)*12;
+    const original=low+rise*(foot+6.4*channel)+back*(13+33*channel+9*spur+erosion*4)+smooth(d,146,280)*12;
+    if(d<=128)return original;
+    // Bend the watershed instead of stacking height grids with aligned
+    // axes. Subordinate valleys become shallower towards their headwaters.
+    const u=.82*x+.57*z+12*terrain(z-13,x,42);
+    const v=.82*z-.57*x+8*terrain(x+52,z,27);
+    const drain=Math.abs(terrain(u*.61,v,41));
+    const fold=1-Math.abs(terrain(v*1.32,u+21,19));
+    const summit=terrain(u*.69,v,59);
+    const crag=terrain(u+v*.33,v-47,8.1)+.58*terrain(v*.74,u,4.4);
+    const crest=low+37+summit*13+spur*5+fold*6-drain*13+crag*1.64;
+    const blend=smooth(d,128,171);
+    // The same crowns that supply the shading also break up the silhouette.
+    const ix=Math.floor(x*.028*256)&255,iz=Math.floor(z*.028*256)&255;
+    const tuft=relief.image.data[4*(ix+iz*256)+2]/255;
+    return T.MathUtils.lerp(original,crest,.81*blend)+smooth(d,169,330)*19
+      +smooth(d,128,145)*((tuft-.5)*2.47+.39*terrain(u,v,2.6));
   }
+  let previous=0,previousCount=0;
   for(const [j,d] of rings.entries()){
-    for(let i=0;i<segments;i++){
-      const a=i/segments*2*Math.PI,c=Math.cos(a),s=Math.sin(a);
+    const count=j<transition?segments:segments*(mobile?2:3);
+    const start=positions.length/3;
+    for(let i=0;i<count;i++){
+      const a=i/count*2*Math.PI,c=Math.cos(a),s=Math.sin(a);
       // Ease from the garden's long rectangle to a circular mountain skyline.
       const oval=1/Math.pow((c/(22+d))**6+(s/(40+d))**6,1/6);
       const radius=T.MathUtils.lerp(oval,28+d,smooth(d,50,175));
@@ -937,15 +962,23 @@ function foothills(T,root,materials,textures,daylight,ground,plant){
       const height=forestFloor(x,z,d);
       positions.push(x,height,z);
       uv.push(x/48,z/48);
-      if(j){
-        const from=(j-1)*segments+i,next=(j-1)*segments+(i+1)%segments;
-        faces.push(from,next,from+segments,from+segments,next,next+segments);
+    }
+    // Stitch integer subdivisions to the parent edge with shared vertices.
+    // The final sector wraps onto index zero on both rings.
+    if(j){
+      const factor=count/previousCount;
+      for(let i=0;i<previousCount;i++){
+        const a=previous+i,b=previous+(i+1)%previousCount,k=i*factor;
+        const mid=Math.floor(factor/2);
+        faces.push(a,b,start+k+mid);
+        for(let q=0;q<factor;q++)
+          faces.push(start+k+q,q<mid?a:b,start+(k+q+1)%count);
       }
     }
+    previous=start;previousCount=count;
   }
   // Sample the triangles just generated, including the seam at angle zero.
   // The lawn and the slope intersect. Whichever is higher is the soil line.
-  const mobile=matchMedia("(pointer:coarse)").matches;
   const base=new T.Vector3(),u=new T.Vector3(),v=new T.Vector3();
   const density=mobile?.76:1;
   for(let j=2;j<24;j++){
@@ -1013,10 +1046,16 @@ function foothills(T,root,materials,textures,daylight,ground,plant){
       vec3 direct=gardenSun*gardenSunPower*sun*(.48+.59*detail.b);
       vec3 forest=woods*openSky*(skyLight*.57+direct*.87)*(1.-.58*gardenNight);
       forest+=vec3(.006,.012,.021)*openSky*gardenNight;
-      float range=max(0.,airDepth-68.);
-      float haze=1.-exp(-range*range*.000021);
+      // Cool scattered light collects in low passes. Maintain separation
+      // between wetland, tree line and high crest as the camera rises.
+      float range=max(0.,airDepth-37.);
+      float hollow=1.-smoothstep(11.,46.,hillPoint.y+12.*(detail.a-.5));
+      float mist=smoothstep(47.,130.,airDepth)*hollow;
+      float haze=1.-exp(-range*(.00235+range*.000015)-mist*(.109+.38*gardenWeather.y));
+      // Foliage seen against the light still has some local contrast.
+      forest*=mix(1.,.64+.42*detail.b+.39*canopy.b,smoothstep(67.,129.,airDepth));
       vec3 air=mix(gardenSky,vec3(.58,.68,.74),.19*(1.-gardenNight));
-      diffuseColor.rgb=mix(forest,air*.72,haze*.82);
+      diffuseColor.rgb=mix(forest,air*vec3(.63,.73,.79),haze*.91);
     `);
   };
   materials.push(mat);
