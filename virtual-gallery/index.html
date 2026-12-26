@@ -347,13 +347,13 @@
         visit.hidden=false;
         document.getElementById("roomWait").hidden=false;
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href=cinema?"./cinema.js?v=flora117":"./gallery.js?v=alive137";
+        preload.rel="modulepreload";preload.href=cinema?"./cinema.js?v=flora117":"./gallery.js?v=light138";
         document.head.append(preload);
         stage.focus({preventScroll:true});
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=alive137";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=light138";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -397,5 +397,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=glow129"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=alive137"></script>
+  <script type="module" src="app.js?v=light138"></script>
 </html>

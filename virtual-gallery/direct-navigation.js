@@ -140,7 +140,9 @@ export function directNavigation(getView,walkSpeed,delaySeconds) {
       // A tap always moves a short distance, even on the fastest preset.
       return .16*(kind || view.inspecting ? 1 : Math.min(1,walkSpeed()));
     }
-    let suppressClickUntil=-Infinity;
+    // A pointer is handled once, even if focus is lost during a long
+    // hold and the browser delivers a delayed click after cancellation.
+    let pointerHandled=false;
     function step(view,amount){
       const eye=view?.eyeLevel;
       if(!kind)return view?.stepView?.(sign*amount);
@@ -169,7 +171,9 @@ export function directNavigation(getView,walkSpeed,delaySeconds) {
       frame=requestAnimationFrame(tick);
     }
     button.onpointerdown=e=>{
-      if(press || e.button!==0)return;
+      if(e.button!==0)return;
+      pointerHandled=true;
+      if(press)return;
       const view=getView().controller;
       if(!view?.stepView)return;
       e.preventDefault();clearTimeout(timer);
@@ -186,13 +190,12 @@ export function directNavigation(getView,walkSpeed,delaySeconds) {
         const remaining=minimumStep(press.view)-press.applied;
         if(remaining>0)step(press.view,remaining);
       }
-      suppressClickUntil=performance.now()+500;
       cancelPress(completed);hint();
     }
     for(const type of ["pointerup","pointercancel","lostpointercapture"])button.addEventListener(type,release);
     button.onclick=e=>{
-      const fromPointer=e.detail!==0 && performance.now()<=suppressClickUntil;
-      suppressClickUntil=-Infinity;
+      const fromPointer=e.detail!==0 && pointerHandled;
+      pointerHandled=false;
       const view=getView().controller;
       if(!fromPointer && !press && view?.stepView){
         light(button);showMotion(view);step(view,minimumStep(view));afterPress();hint();
@@ -209,6 +212,11 @@ export function directNavigation(getView,walkSpeed,delaySeconds) {
   function activity(e){
     if(e.type==="pointerdown")pointers.add(e.pointerId);
     if(e.type==="pointercancel" || e.type==="pointerup")pointers.delete(e.pointerId);
+    // A mouse released outside the window can re-enter without a pointerup.
+    if(e.type==="pointermove" && e.pointerType==="mouse" && !(e.buttons&1)){
+      pointers.delete(e.pointerId);
+      if(press?.id===e.pointerId)cancelPress();
+    }
     if(e.type==="keydown")keys.add(e.code);
     if(e.type==="keyup")keys.delete(e.code);
     hint();
@@ -219,6 +227,7 @@ export function directNavigation(getView,walkSpeed,delaySeconds) {
     pointers.clear();keys.clear();cancelPress();hint();
   }
   window.addEventListener("blur",clearInput);
+  window.addEventListener("pagehide",clearInput);
   window.addEventListener("focus",hint);
   document.addEventListener("visibilitychange",clearInput);
   return {dock,hide,sync,hint};

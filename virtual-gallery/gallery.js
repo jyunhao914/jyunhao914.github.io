@@ -1,4 +1,5 @@
-import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=glide123";
+import {contactLight} from "./contact-light.js?v=light138";
+import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=light138";
 import {galleryLighting} from "./gallery-lighting.js?v=alive137";
 import {galleryPassage,passageLength,passageWidth,passageHeight} from "./gallery-passage.js?v=walk120";
 import {drawingRatio} from "./rendering.js?v=estate119";
@@ -13,8 +14,8 @@ import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-came
 import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
 import {artworkDetails} from "./art-detail.js?v=transfer136";
 import {mountFields} from "./mount-fields.js?v=touch100";
-import {mobileControls} from "./mobile-controls.js?v=move109";
-import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=owl127";
+import {mobileControls} from "./mobile-controls.js?v=light138";
+import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=light138";
 import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
@@ -26,7 +27,7 @@ import { publicRenderer } from "./public-renderer.js?v=return66";
 export function gallery(host, works, onPick, onMove, onRead = () => {}, tools, portalEntry = false, reuseCanvas = false, connection = null) {
   // A long roll can open a 74 m gallery. Keep a 1 mm print distinct from
   // the wall even at the opposite end without clipping close reading views.
-  const options={antialias:true,logarithmicDepthBuffer:true};
+  const options={antialias:true,stencil:true,logarithmicDepthBuffer:true};
   const lease=reuseCanvas ? publicRenderer(T,host,options) : null;
   const renderer=lease?.renderer ?? new T.WebGLRenderer(options);
   const events=new AbortController();
@@ -57,6 +58,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       80,
     );
   const compact=matchMedia("(any-pointer:coarse), (max-width:700px)").matches;
+  const contactPass=contactLight(T,renderer,compact,true);
   // Preserve a useful horizontal view on portrait phones without forcing
   // the start position through the wall behind the visitor.
   function visitorFov(aspect) {
@@ -1611,6 +1613,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     if(!onMove)footsteps(cam.position,"gallery",0,cam.rotation.y,theme==="calligraphy" || design?.floor==="木地板" ? "wood":"stone");
     paintWaypoints(now);
     renderer.render(scene, cam);
+    contactPass?.draw(cam,false,quality);
     if(surfaceReady && arrivalArtworkReady && markDrawn && !renderer.getContext().isContextLost()) {
       markDrawn();
       markDrawn=null;
@@ -2152,6 +2155,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       }
       pendingStills.clear();
       for(const {img} of animated)img.removeAttribute("src");
+      contactPass?.dispose();
       floorReflection.dispose();
       reflection?.dispose();
       renderer.setAnimationLoop(null);

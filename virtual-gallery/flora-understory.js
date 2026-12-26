@@ -1,4 +1,4 @@
-import {treeSway} from "./garden-occlusion.js?v=alive137";
+import {treeSway} from "./garden-occlusion.js?v=light138";
 
 // The beds are deliberately asymmetric. A loose drift of sedge and small
 // anemones threads through each one, growing on soil rather than gravel.

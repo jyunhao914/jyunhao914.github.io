@@ -47,7 +47,9 @@ export function assistedStep(from,dx,dz,resolve,forward){
       const bias=Number(open(1))-Number(open(-1));
       if(bias && along*bias>=-.06)along+=bias*brake*.64;
     }
-    const into=dot*(1-.84*brake);
+    // Keep the last few centimetres responsive to short taps. The same
+    // collision solver still clamps every substep at the actual wall.
+    const into=dot*(1-.76*brake);
     const scale=length/Math.max(1,Math.hypot(into,along));
     dx=(nx*into-nz*along)*scale;
     dz=(nz*into+nx*along)*scale;

@@ -247,6 +247,15 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
       const span=elevation>34?146:elevation>16?102:elevation>7?65:north?51:34;
       anchor.copy(position);
       anchor.y=north?6:0;
+      // Keep the entrance and the visitor inside the same shadow footprint.
+      // At the start of the path the building is behind the previous map edge.
+      if(!north && elevation<7){
+        const front=position.z-root.position.z;
+        const bias=T.MathUtils.smoothstep(front,5,20)*
+          (1-T.MathUtils.smoothstep(front,22,32))*(1-T.MathUtils.smoothstep(Math.abs(position.x),9,17));
+        anchor.z-=10.5*bias;
+        anchor.x-=.42*position.x*bias;
+      }
       if(elevation>16)anchor.lerp(target,.35);
       const shifted=lastFocus.distanceToSquared(anchor)>1 || Math.abs(pitch.value*size-span)>.5;
       const refresh=sun&&(shifted||previousCentre!==target||last===-Infinity||lastDirection.distanceToSquared(ray)>.000001||moving);

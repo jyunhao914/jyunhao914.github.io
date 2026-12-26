@@ -1,6 +1,6 @@
-import {animalFinish} from "./fauna-finish.js?v=alive137";
+import {animalFinish} from "./fauna-finish.js?v=light138";
 import {wildlifeLevel} from "./soundscape.js?v=ridge132";
-import {makeCat} from "./garden-cat.js?v=alive137";
+import {makeCat} from "./garden-cat.js?v=light138";
 import {makeOwl} from "./garden-owl.js?v=alive137";
 
 // Walk each side of a path and round the ends, using the distance along
@@ -158,7 +158,7 @@ function companion(T,root,route,origin,canWalk,heightAt){
 
 // Keep short-range contact even under the bridge rails or a cloudy sky.
 // The directional silhouette is drawn separately in the garden sun pass.
-function addContact(T,{root,paws},materials){
+function addContact(T,{root,paws},materials,floor){
   const feet=paws;
   // Paw vectors are live references into the gait. A raised paw loses
   // contact gradually, while the belly casts a wider, softer patch.
@@ -193,13 +193,28 @@ function addContact(T,{root,paws},materials){
       }`
   });
   materials.push(material);
-  const patch=new T.Mesh(new T.PlaneGeometry(.58,.96),material);
+  const patch=new T.Mesh(new T.PlaneGeometry(.62,.96,12,18),material);
   patch.rotation.x=-Math.PI/2;
   patch.position.y=.001;
+  patch.name="paw-contact";
   root.add(patch);
+  const pos=patch.geometry.attributes.position;
+  pos.setUsage(T.DynamicDrawUsage);
+  let x0=Infinity,z0=Infinity,a0=Infinity;
+  return ()=>{
+    const {x,y,z}=root.position,a=root.rotation.y;
+    if(x===x0&&z===z0&&a===a0)return;
+    const c=Math.cos(a),s=Math.sin(a);
+    for(let i=0;i<pos.count;i++){
+      const u=pos.getX(i),v=-pos.getY(i);
+      pos.setZ(i,floor(x+u*c+v*s,z-u*s+v*c)-y);
+    }
+    pos.needsUpdate=true;
+    x0=x;z0=z;a0=a;
+  };
 }
 
-export function gardenWildlife(T,garden,{materials,textures,invalidate,pathCenter,lightField,night,ambient,perch,canWalk=()=>true,heightAt=()=>0}){
+export function gardenWildlife(T,garden,{materials,textures,invalidate,pathCenter,lightField,night,ambient,perch,canWalk=()=>true,heightAt=()=>0,pawFloor=()=>0}){
   const colony=new T.Group();
   colony.name="garden-wildlife";
   garden.add(colony);
@@ -240,7 +255,7 @@ export function gardenWildlife(T,garden,{materials,textures,invalidate,pathCente
           route?.27:.048);
       }
     });
-    if(route)addContact(T,model,materials);
+    const groundContact=route && addContact(T,model,materials,pawFloor);
     const finishes=new Set();
     root.traverse(o=>{
       // The lobby's stationary obstruction cache cannot follow joint motion.
@@ -261,6 +276,7 @@ export function gardenWildlife(T,garden,{materials,textures,invalidate,pathCente
     root.add(hit);hits.push(hit);
     lightField?.castMoving(root);
     const cat=route && companion(T,root,route,garden.position.z,canWalk,heightAt);
+    if(cat){root.position.y=pawFloor(root.position.x,root.position.z);groundContact();}
     pose(offset,0,0,0,true);
     let time=offset,distance=0,interest=0,speed=0,lastPose=-1;
     let lookUp=0;
@@ -270,6 +286,7 @@ export function gardenWildlife(T,garden,{materials,textures,invalidate,pathCente
         time+=dt;
         if(cat){
           speed=cat.step(eye,visitorYaw,onFoot,chosen===id,dt,time);
+          root.position.y=pawFloor(root.position.x,root.position.z);
           distance+=speed*dt;
         }
       }
@@ -291,7 +308,8 @@ export function gardenWildlife(T,garden,{materials,textures,invalidate,pathCente
       interest+=(T.MathUtils.clamp(bearing,-1,1)*watch-interest)*follow;
       lookUp+=(elevation*watch-lookUp)*follow;
       // Pose distant animals less frequently, without slowing their paths.
-      if(time-lastPose>=(view>19 ? .12 : view>9 ? .049 : 0)){
+      if((cat && (speed>.001 || view<12)) || time-lastPose>=(view>19 ? .12 : view>9 ? .049 : 0)){
+        if(cat)groundContact();
         pose(time,distance,speed,interest,false,lookUp,wildlifeLevel(id),cat?.state.affection);
         lastPose=time;
       }
@@ -301,8 +319,8 @@ export function gardenWildlife(T,garden,{materials,textures,invalidate,pathCente
       return route ? hit.getWorldPosition(new T.Vector3()) : focus.clone();
     }});
   }
-  add(makeCat(T,{materials,textures,coat:"ginger"}),patrol(T,pathCenter,10.52,12.38),1.7);
-  add(makeCat(T,{materials,textures,coat:"silver"}),patrol(T,()=>18,-29.46,-24.54),7.8);
+  add(makeCat(T,{materials,textures,floor:pawFloor,coat:"ginger"}),patrol(T,pathCenter,10.52,12.38),1.7);
+  add(makeCat(T,{materials,textures,floor:pawFloor,coat:"silver"}),patrol(T,()=>18,-29.46,-24.54),7.8);
   const owl=makeOwl(T,{materials,textures});
   owl.root.position.copy(perch);
   owl.root.rotation.y=Math.PI+.12;

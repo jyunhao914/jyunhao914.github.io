@@ -20,7 +20,7 @@ function bankDistance(x,z) {
 export function inStream(x,z,r) {
   return Math.abs(x-18)>1.21-r && bankDistance(x,z)<.27+r;
 }
-import {slope} from "./ridge-habitat.js?v=herds133";
+import {slope} from "./ridge-habitat.js?v=light138";
 export function ground(x,z){
   const edge=Math.max(x-3.86,-9.42-x);
   const rise=smooth(edge/4.2)*smooth((z-.8)/4)*smooth((16-z)/2)*smooth((16.4-Math.abs(x))/1.8);
@@ -247,7 +247,7 @@ export function gardenWalk(T,root,{block,barrier,materials,daylight,textures,sur
         for(const [sx,sy,nx,ny] of [[-1,-1,-1,0],[-1,1,-1,0],[-1,1,0,1],[1,1,0,1],[1,1,1,0],[1,-1,1,0],[1,-1,0,-1],[-1,-1,0,-1]]){
           const n=b.p.length/3;
           b.p.push(x+sx*w/2,mid+sy*h/2,z);
-          b.n.push(nx,ny,-ny*slope);b.uv.push(z/2.2,(nx?sy*h:sx*w)/.61);
+          b.n.push(nx,ny,-ny*slope);b.uv.push((nx?sy*h:sx*w)/1.72,z/2.42);
           const l=ny<0?.35:y<0?.56:.95;
           b.color.push(l,l*.88,l*.83);
           if(j && n%2===1)b.idx.push(n-9,n-1,n,n-9,n,n-8);

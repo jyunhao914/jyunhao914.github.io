@@ -1,4 +1,4 @@
-import {directNavigation,heldSpeed,walkMetres} from "./direct-navigation.js?v=pace122";
+import {directNavigation,heldSpeed,walkMetres} from "./direct-navigation.js?v=light138";
 export {walkMetres};
 const storageKey="virtual-gallery.visitor-controls";
 const defaults={pace:2.5,controlsDelay:3,dialSize:"small",layout:"dial",landmarks:true,welcomed:false};

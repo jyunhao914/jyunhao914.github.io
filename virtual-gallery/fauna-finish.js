@@ -1,7 +1,7 @@
 // Blender material relief, refined sika surfaces and short-range occlusion.
 // The scene starts with its existing, fully animated procedural rigs.
 const kits=new WeakMap();
-const asset=name=>new URL("./materials/fauna-"+name+"?v=alive137",import.meta.url).href;
+const asset=name=>new URL("./materials/fauna-"+name+"?v=light138",import.meta.url).href;
 
 // The header names rigs and records vertex and index counts in traversal
 // order. Only sika head, neck and torso surfaces change topology.
@@ -23,7 +23,7 @@ function unpack(bytes){
         part.positions=decode(count*3);
         if(i===0)part.uv=decode(count*2);
         part.indices=take(Uint16Array,indices);
-        part.colors=Float32Array.from(take(Uint8Array,count*3),x=>(x/255)**2);
+        part.colors=Float32Array.from(take(Uint8Array,count*3),x=>(x/(i===0?127.5:255))**2);
       }else part.shade=take(Uint8Array,count);
       offset+=offset%2;
       return part;
@@ -35,10 +35,10 @@ function unpack(bytes){
 
 // Each guard hair is a single opaque tapered triangle. Append the locks
 // to the original mesh so their shadows follow it without extra draw calls.
-function coatTips(T,geometry,bytes,stag,neck){
-  const saddle=3*4180,nape=3*1370,total=saddle+nape;
-  if(bytes.byteLength!==2*total*14)return;
-  const start=14*((stag?0:total)+(neck?saddle:0)),n=neck?nape:saddle;
+function coatTips(T,geometry,bytes,stag){
+  const n=3*5550;
+  if(bytes.byteLength!==2*n*14)return;
+  const start=stag?0:14*n;
   const count=geometry.attributes.position.count;
   const join=(field,size,src,decode)=>{
     const data=new Float32Array((count+n)*size);
@@ -48,8 +48,8 @@ function coatTips(T,geometry,bytes,stag,neck){
   };
   join("position",3,new Int16Array(bytes,start,n*3),x=>x*.0001);
   join("normal",3,new Int8Array(bytes,start+n*6,n*3),x=>x/127);
-  join("color",3,new Uint8Array(bytes,start+n*9,n*3),x=>(x/255)**2);
-  if(!neck)join("uv",2,new Uint8Array(bytes,start+n*12,n*2),x=>x/255);
+  join("color",3,new Uint8Array(bytes,start+n*9,n*3),x=>(x/127.5)**2);
+  join("uv",2,new Uint8Array(bytes,start+n*12,n*2),x=>x/255);
   const old=geometry.index.array,index=new Uint16Array(old.length+n);
   index.set(old);
   for(let j=0;j<n;j++)index[old.length+j]=count+j;
@@ -75,7 +75,6 @@ function expressions(T,mesh){
   }
   g.morphTargetsRelative=true;
   g.morphAttributes.position=motions.map(a=>new T.BufferAttribute(a,3));
-
 }
 
 export function animalFinish(T,textures,invalidate){
@@ -116,7 +115,7 @@ export function animalFinish(T,textures,invalidate){
     .then(unpack).catch(()=>null);
   const hairs=fetch(asset("sika.bin"),{signal:controller.signal})
     .then(r=>r.ok?r.arrayBuffer():null).catch(()=>null);
-  function sculpt(root){
+  function sculpt(root,bendNeck){
     const meshes=[];
     root.traverse(o=>{if(o.isMesh)meshes.push(o);});
     const deer=root.name.startsWith("sika-");
@@ -141,10 +140,20 @@ export function animalFinish(T,textures,invalidate){
           geometry.setAttribute("position",new T.BufferAttribute(part.positions,3));
           geometry.setAttribute("color",new T.BufferAttribute(part.colors,3));
           if(part.uv)geometry.setAttribute("uv",new T.BufferAttribute(part.uv,2));
-          else geometry.deleteAttribute("uv");
+          else if(deer){
+            const tex=new Float32Array(part.count*2);
+            for(let v=0;v<part.count;v++){
+              tex[v*2]=(part.positions[3*v]+.27*part.positions[3*v+1]-.17*part.positions[3*v+2])*5.4;
+              tex[v*2+1]=(part.positions[3*v+1]+.59*part.positions[3*v+2])*6.1;
+            }
+            geometry.setAttribute("uv",new T.BufferAttribute(tex,2));
+          }else geometry.deleteAttribute("uv");
           geometry.deleteAttribute("normal");
           geometry.computeVertexNormals();
-          if(deer && i<2 && locks)coatTips(T,geometry,locks,root.name==="sika-stag",i===1);
+          if(deer && i===0){
+            if(locks)coatTips(T,geometry,locks,root.name==="sika-stag");
+            bendNeck?.(geometry);
+          }
           if(deer && i===2)expressions(T,meshes[i]);
           geometry.computeBoundingSphere();
         }

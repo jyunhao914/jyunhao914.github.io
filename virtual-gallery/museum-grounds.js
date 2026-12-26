@@ -1,28 +1,28 @@
-import {gardenOrchard} from "./garden-orchard.js?v=pick134";
-import {gardenFlock} from "./garden-flock.js?v=alive137";
-import {gardenDeer} from "./garden-deer.js?v=alive137";
+import {gardenOrchard} from "./garden-orchard.js?v=light138";
+import {gardenFlock} from "./garden-flock.js?v=light138";
+import {gardenDeer} from "./garden-deer.js?v=light138";
 import {gardenInsects} from "./garden-insects.js?v=herds133";
 import {blossomTrees} from "./garden-blossom.js?v=herds133";
 import {openPark,lakeRadius} from "./garden-districts.js?v=herds133";
 import {buildWings} from "./garden-wings.js?v=alive137";
-import {ridgeLife,ridgeShade} from "./ridge-life.js?v=alive137";
-import {gardenWildlife} from "./garden-wildlife.js?v=alive137";
+import {ridgeLife,ridgeShade} from "./ridge-life.js?v=light138";
+import {gardenWildlife} from "./garden-wildlife.js?v=light138";
 import {waterResponse} from "./water-response.js?v=pace122";
-import {gardenOcclusion} from "./garden-occlusion.js?v=alive137";
+import {gardenOcclusion} from "./garden-occlusion.js?v=light138";
 import {buildEnvelope} from "./pavilion-envelope.js?v=lighting121";
 import {gardenCourts} from "./garden-courts.js?v=stone124";
 import {runningWater} from "./water-features.js?v=pace122";
-import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=herds133";
-import {buildGrove} from "./grove.js?v=alive137";
-import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=alive137";
-import {buildSculptures} from "./sculpture-garden.js?v=herds133";
+import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=light138";
+import {buildGrove} from "./grove.js?v=light138";
+import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=light138";
+import {buildSculptures} from "./sculpture-garden.js?v=light138";
 import {gardenDoors} from "./entrance-doors.js?v=threshold130";
-import {parkTrees,parkBirds} from "./park-life.js?v=alive137";
-import {plantBanks} from "./forecourt.js?v=alive137";
+import {parkTrees,parkBirds} from "./park-life.js?v=light138";
+import {plantBanks} from "./forecourt.js?v=light138";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
 import {waterMaterial} from "./museum-water.js?v=pace122";
-import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=glide123";
+import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=light138";
 
 // Exterior and foyer share metres, the same sun and the same eye height.
 // +z runs from the open south door out to the garden walk.
@@ -49,13 +49,15 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
     materials.push(m);return m;
   }
   const limestone=texture("limestone-color.webp",true), limeNormal=texture("limestone-normal.webp");
-  const grain=texture("mount/oak-color.webp",true);
+  const scan=suffix=>texture("mount/veneer/white_oak_veneer_"+suffix+".webp",suffix==="Diffuse");
+  const grain=scan("Diffuse");
   const canopy=texture("canopy-light.webp"), surroundings=panorama || texture("garden-canopy.webp",true);
   const exposed=material({color:0xd3d1c2,map:limestone,normalMap:limeNormal,normalScale:new T.Vector2(.075,.075),roughness:.83});
   const ashlar=material({color:0xe1dfcd,map:limestone,normalMap:limeNormal,normalScale:new T.Vector2(.21,.21)});
   const concrete=material({color:0xbabbb0,map:limestone,roughness:.88});
   const pale=material({color:0xc1c0ac,map:limestone,normalMap:limeNormal,normalScale:new T.Vector2(.14,.14),roughness:.88});
-  const timber=material({color:0x996541,map:grain,roughness:.67});
+  const timber=material({color:0xd3b89c,map:grain,normalMap:scan("nor_gl"),
+    normalScale:new T.Vector2(.48,.48),roughnessMap:scan("Rough"),roughness:.92});
   const bronze=material({color:0x424642,metalness:.32,roughness:.53});
   const fascia=material({color:0x44413a,metalness:.22,roughness:.57});
   const dark=material({color:0x55594d});
@@ -66,17 +68,40 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
     if(!batches.has(m))batches.set(m,{p:[],n:[],uv:[],color:[],idx:[]});
     return batches.get(m);
   }
+  // Metres to all four edges, interpolated over the face. Curved rails
+  // and uncoursed sections in a shared batch have no cut edge.
+  const dressed=new Set([timber,ashlar,exposed,concrete,pale,fascia,bronze]);
+  function joint(b,l,bottom,r,top){
+    const edge=b.edge??=[];
+    while(edge.length<(b.p.length/3-1)*4)edge.push(1,1,1,1);
+    edge.push(l,bottom,r,top);
+  }
   // Batch all static masonry and joinery by finish; use metre-scaled UVs across blocks.
   function block(m,x,y,z,width,height,depth,tone=1,grainVertical=false) {
     const b=batch(m),g=new T.BoxGeometry(width,height,depth),base=b.p.length/3;
     const p=g.attributes.position,n=g.attributes.normal;
+    const cut=Math.sin(x*33.9+y*57.27+z*23.43)*45.3;
+    const across=cut-Math.floor(cut),along=Math.cos(52.61*cut);
     for(let i=0;i<p.count;i++) {
       const X=x+p.getX(i),Y=y+p.getY(i),Z=z+p.getZ(i);
       const nx=n.getX(i),ny=n.getY(i),nz=n.getZ(i);
       b.p.push(X,Y,Z);b.n.push(nx,ny,nz);b.color.push(tone,tone,tone);
       const horizontal=Math.abs(nx)>.5?Z:X,vertical=Math.abs(ny)>.5?Z:Y;
-      if(m===timber)b.uv.push((grainVertical?Y:horizontal)/2.3,(grainVertical?horizontal:vertical)/.30);
-      else if(m===ashlar||m===concrete||m===exposed)b.uv.push(horizontal/2.05,vertical/1.4);
+      if(dressed.has(m)){
+        const u=nx?p.getZ(i):p.getX(i),v=ny?p.getZ(i):p.getY(i);
+        const hw=(nx?depth:width)*.5,hh=(ny?depth:height)*.5;
+        joint(b,u+hw,v+hh,hw-u,hh-v);
+      }
+      if(m===timber){
+        // Saw each length from a different strip of the scan. Follow the
+        // longest dimension on both the exposed face and its return.
+        const upright=grainVertical && height>=depth;
+        const rail=!upright && depth>width;
+        const forward=upright?(ny?Z:Y):rail?(nz?X:Z):(nx?Z:X);
+        const cross=upright?horizontal:ny?(rail?X:Z):Y;
+        b.uv.push(cross/1.72+across,forward/(2.42+.21*along)+along);
+      }
+      else if(m===ashlar||m===concrete||m===exposed)b.uv.push(horizontal/2.05+across,vertical/1.54+along);
       else b.uv.push(horizontal/2.1,vertical/2.1);
     }
     for(const i of g.index.array)b.idx.push(base+i);
@@ -95,11 +120,48 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
       s.uniforms.parkShadows=parkShadows;
       s.vertexShader="varying vec3 groundPoint;\n"+s.vertexShader.replace("#include <worldpos_vertex>",
         "#include <worldpos_vertex>\ngroundPoint=(modelMatrix*vec4(transformed,1.)).xyz;");
+      if(dressed.has(m)){
+        // In the near field, resolve the eased arris in metres. At
+        // distance integrate it over a pixel rather than flashing a line.
+        const radius=m===timber?".0035":m===bronze?".0015":m===fascia?".004":".006";
+        s.vertexShader="attribute vec4 edgeRun;varying vec4 cutRun;\n"+
+          s.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\ncutRun=edgeRun;");
+        s.fragmentShader="varying vec4 cutRun;\n"+s.fragmentShader.replace("#include <normal_fragment_maps>",`
+          #include <normal_fragment_maps>
+          float radiusCut=${radius};
+          vec2 dxRun=dFdx(cutRun.xy),dyRun=dFdy(cutRun.xy);
+          vec2 footprintCut=max(abs(dxRun)+abs(dyRun),vec2(.00001));
+          vec2 widthCut=radiusCut+.52*footprintCut;
+          vec2 roll=(smoothstep(vec2(0.),widthCut,cutRun.xy)-smoothstep(vec2(0.),widthCut,cutRun.zw))*radiusCut/widthCut;
+          vec3 dxP=-dFdx(vViewPosition),dyP=-dFdy(vViewPosition);
+          vec3 axisU=dxP*dyRun.y-dyP*dxRun.y;
+          vec3 axisV=dyP*dxRun.x-dxP*dyRun.x;
+          float sense=sign(dxRun.x*dyRun.y-dyRun.x*dxRun.y);
+          vec3 eased=axisU*(roll.x*inversesqrt(max(dot(axisU,axisU),1.e-18)))+
+                     axisV*(roll.y*inversesqrt(max(dot(axisV,axisV),1.e-18)));
+          normal=normalize(normal+.76*sense*eased);
+          float arris=max(abs(roll.x),abs(roll.y));
+          diffuseColor.rgb*=1.-.13*arris;
+        `);
+      }
+      if(m===timber) {
+        s.fragmentShader=s.fragmentShader.replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
+          roughnessFactor=.38+.43*roughnessFactor;
+          float fibres=dot(sampledDiffuseColor.rgb,vec3(.2126,.7152,.0722));
+          diffuseColor.rgb*=mix(.77,1.19,smoothstep(.10,.43,fibres));
+        `);
+      }
       if(m===pale || m===ashlar || m===concrete) {
         const albedo=m===pale?"vec3(.38,.345,.297)":m===ashlar?"vec3(.59,.508,.412)":"vec3(.42,.39,.35)";
         s.fragmentShader=s.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
           float mineral=dot(sampledDiffuseColor.rgb,vec3(.2126,.7152,.0722));
-          diffuseColor.rgb=${albedo}*(.67+.49*smoothstep(.18,.68,mineral));`);
+          vec3 sediment=sampledDiffuseColor.rgb/max(mineral,.05);
+          float pore=smoothstep(.12,.54,mineral);
+          diffuseColor.rgb=${albedo}*mix(vec3(1.),sediment,.48)*(.41+.65*pore);
+          float baseWet=exp(-max(0.,groundPoint.y)*10.)*(1.-abs(normalize(cross(dFdx(groundPoint),dFdy(groundPoint))).y));
+          diffuseColor.rgb*=1.-baseWet*(.14+.10*(1.-pore));`);
+        s.fragmentShader=s.fragmentShader.replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
+          roughnessFactor=clamp(roughnessFactor+.12-.25*pore-.1*baseWet,.42,.99);`);
       }
       if(m===exposed) {
         s.fragmentShader=s.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
@@ -113,6 +175,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
       }
       if(m===lawn){
         groundCover(s,woodland,d,courts.footing);
+        prehistoric.shade?.(s);
         s.uniforms.ridgeBodies={value:prehistoric.contacts};
         s.defines.RIDGE_COUNT=prehistoric.contacts.length;
         s.fragmentShader="uniform vec4 ridgeBodies[RIDGE_COUNT];\n"+s.fragmentShader;
@@ -179,8 +242,16 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
           float top=7.46+.06267*(p.x+13.95);
           float eave=exp(-3.1*max(0.,top-p.y));
           float wash=mix(.65+exp(-max(0.,3.68-p.y)*1.88),.39+linearGlow*2.3+eave,screen);
-          reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.75,.48)*wash*(.30+1.61*gardenNight)*(.54+.46*outer);
-          reflectedLight.directDiffuse*=.48+.50*outer;
+          reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.78,.53)*wash*(.055+1.46*gardenNight)*(.54+.46*outer);
+          reflectedLight.directDiffuse*=.73+.27*outer;
+        `:""}
+        ${dressed.has(m)?`
+          vec3 exteriorN=inverseTransformDirection(normal,viewMatrix);
+          float toFloor=.5-.5*exteriorN.y;
+          float porchLight=exp(-.66*max(0.,3.68-p.z))*soffitShadow;
+          float daylightFill=(.038+.088*porchLight)*gardenSunPower;
+          reflectedLight.indirectDiffuse+=diffuseColor.rgb*daylightFill*
+            mix(vec3(.62,.77,1.),vec3(1.,.84,.63),toFloor);
         `:""}
         ${m===ashlar?`
           float spill=exp(-2.4*abs(p.y-3.56));
@@ -278,6 +349,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
     for(const [z,u] of [[z0,u0],[z1,u0],[z1,u1],[z0,u1]]) {
       const x=pathCenter(z)+(u-.5)*pathWidth(z);
       data.p.push(x,-.001,z);data.n.push(0,1,0);data.uv.push(x/1.88+stoneU,z/1.88+stoneV);
+      joint(data,(u-u0)*pathWidth(z),z-z0,(u1-u)*pathWidth(z),z1-z);
       data.color.push(tone,tone,tone);
     }
     data.idx.push(first,first+1,first+2,first,first+2,first+3);
@@ -435,6 +507,10 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
     const g=new T.BufferGeometry();
     for(const [name,data,size] of [["position",b.p,3],["normal",b.n,3],["uv",b.uv,2],["color",b.color,3]])
       g.setAttribute(name,new T.Float32BufferAttribute(data,size));
+    if(b.edge){
+      while(b.edge.length<b.p.length/3*4)b.edge.push(1,1,1,1);
+      g.setAttribute("edgeRun",new T.Float32BufferAttribute(b.edge,4));
+    }
     g.setIndex(b.idx);g.computeBoundingSphere();
     const mesh=new T.Mesh(g,m);root.add(mesh);
     if([exposed,ashlar,concrete,pale,timber,bronze,fascia,dark].includes(m))mesh.userData.pavilionBatch="grounds";
@@ -451,11 +527,52 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   const lightField=gardenOcclusion(T,renderer,root,daylight,grass);
   const moveMeadow=meadow(T,root,{materials,textures,invalidate,daylight,parkShadows,canopy,
     pathCenter,pathWidth,barriers,turf,lightField,slabs:floors.find(o=>o.material===courts.slabs)?.geometry});
-  const prehistoric=ridgeLife(T,root,materials,daylight,lightField,lawnSurface(turf),textures,invalidate);
+  const meadowY=lawnSurface(turf);
+  const prehistoric=ridgeLife(T,root,materials,daylight,lightField,meadowY,textures,invalidate);
   const insects=gardenInsects(T,root,kit);
   const flock=gardenFlock(T,root,{...kit,lightField});
-  const deer=gardenDeer(T,root,{...kit,lightField});
-  const wildlife=gardenWildlife(T,root,{materials,textures,invalidate,pathCenter,lightField,perch,canWalk,heightAt,
+  // Visitors have a level eye path. Paws also need the real depressions
+  // in the turf and the tops of the stepping stones below that eye path.
+  // Bin just the upward-facing triangles by 25 cm squares. This also
+  // covers the aggregate path and stone bevels without a raycast per toe.
+  const cells=new Map(),key=(i,j)=>i*8192+j;
+  for(const mesh of floors){
+    if(mesh===grass||mesh===courts.deck||mesh===deck)continue;
+    const {index,attributes:{position:v}}=mesh.geometry;
+    for(let i=0;i<index.count;i+=3){
+      const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2);
+      const x=v.getX(a),z=v.getZ(a),y=v.getY(a);
+      if(y>.16 || y<-.2)continue;
+      const bx=v.getX(b)-x,bz=v.getZ(b)-z,cx=v.getX(c)-x,cz=v.getZ(c)-z;
+      const det=bz*cx-bx*cz;
+      if(det<1e-9)continue;
+      const tri={x,z,y,bx,bz,cx,cz,det,by:(v.getY(b)-y)/det,cy:(v.getY(c)-y)/det};
+      const u=Math.floor(4*(x+Math.max(0,bx,cx))),w=Math.floor(4*(z+Math.max(0,bz,cz)));
+      for(let j=Math.floor(4*(x+Math.min(0,bx,cx)));j<=u;j++)
+        for(let k=Math.floor(4*(z+Math.min(0,bz,cz)));k<=w;k++){
+          const id=key(j,k);
+          if(!cells.has(id))cells.set(id,[]);
+          cells.get(id).push(tri);
+        }
+    }
+  }
+  function pawFloor(x,z){
+    const platform=courts.deck.position;
+    if(Math.abs(x-platform.x)<2.415 && Math.abs(z-platform.z)<1.64)return platform.y;
+    if((Math.abs(Math.abs(x)-18)<=1.29 && z>=-52 && z<=14.5) ||
+       (Math.abs(x)<=15 && (Math.abs(z+55)<=1.29 || Math.abs(z-17.5)<=1.29)) ||
+       (z>0 && z<=32 && Math.abs(x-pathCenter(z))<pathWidth(z)*.5))return -.001;
+    const tris=cells.get(key(Math.floor(x*4),Math.floor(z*4)));
+    let height=meadowY(x,z);
+    if(tris)for(const t of tris){
+      const dx=x-t.x,dz=z-t.z;
+      const u=dz*t.cx-dx*t.cz,v=dx*t.bz-dz*t.bx;
+      if(u>=0 && v>=0 && u+v<=t.det)height=Math.max(height,t.y+u*t.by+v*t.cy);
+    }
+    return height;
+  }
+  const deer=gardenDeer(T,root,{...kit,ground:pawFloor,lightField});
+  const wildlife=gardenWildlife(T,root,{materials,textures,invalidate,pathCenter,lightField,perch,canWalk,heightAt,pawFloor,
     night:daylight.uniforms.gardenNight,ambient:daylight.uniforms.gardenAmbient});
   function canWalk(x,worldZ,radius=.16) {
     const z=worldZ-d;

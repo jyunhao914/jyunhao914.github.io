@@ -1,4 +1,4 @@
-import {animalFinish} from "./fauna-finish.js?v=alive137";
+import {animalFinish} from "./fauna-finish.js?v=light138";
 const {PI,sin,cos,tan,min,max,abs,atan2,hypot}=Math;
 const tau=2*PI,cx=1.6,cz=14.86,step=PI/3;
 

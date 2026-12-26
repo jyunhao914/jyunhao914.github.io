@@ -29,12 +29,34 @@ export const herd=[
 
 const smooth=t=>(t=Math.min(1,Math.max(0,t)),t*t*(3-2*t));
 // Continuous terraces. Sampled again at each foot, including on a turn.
+// Two former bends of the same river, at successive terrace heights.
+// The signed bank distance is also used for gravel, ferns and riparian reeds.
+export const backwater=[
+  {west:-37,east:36,level:7.08,centre:x=>-103.55+1.65*Math.sin(x*.22)+.62*Math.cos(x*.42),width:x=>2.08+.94*Math.cos(x*.33)+.56*Math.sin(x*.66)},
+  {west:-25,east:17,level:5.56,centre:x=>-81.67+1.15*Math.sin(x*.32)+.54*Math.cos(x*.54),width:x=>1.25+.45*Math.cos(x*.32)+.65*Math.sin(x*.46)}
+];
+export function riverBank(channel,x,z){
+  const edge=Math.abs(z-channel.centre(x))-channel.width(x);
+  const end=Math.max(channel.west-x,x-channel.east);
+  return Math.max(edge,end)+.22*Math.sin(1.58*x+.81*z)+.13*Math.sin(.98*x-2.14*z);
+}
+
 export function slope(x,z,h){
   if(z> -62||z< -117||Math.abs(x)>49)return h;
   const w=smooth((-62-z)/5)*smooth((z+117)/11)*smooth((49-Math.abs(x))/10);
-  const rise=2.65+3.68*smooth((-76-z)/12)+1.32*smooth((-90-z)/16);
+  const rise=2.65+3.68*smooth((-74-z)/10.6)+1.32*smooth((-90-z)/16);
   const relief=.35*Math.sin(.18*x-.1*z)+.29*Math.sin(.23*z+.048*x)+.11*Math.cos(.31*x-.19*z);
-  return h+(rise+relief-h)*w;
+  const hummocks=.106*Math.sin(.62*x+1.13*z)+.061*Math.cos(1.31*x-.87*z);
+  const knoll=smooth((-z-99)*.13)*(1.51+.84*Math.cos(x*.33))+
+    smooth((Math.abs(x)-30)*.086)*(.91+.84*Math.cos(z*.44));
+  let altitude=rise+relief+hummocks+knoll;
+  for(const channel of backwater){
+    if(x<channel.west-4||x>channel.east+4||Math.abs(z-channel.centre(x))>8)continue;
+    const d=riverBank(channel,x,z);
+    const bank=channel.level+Math.max(-.54,Math.min(.47,d*.32))+.042*Math.cos(1.24*x+z);
+    altitude+=(bank-altitude)*(1-smooth((d-.86)/3.12));
+  }
+  return h+(altitude-h)*w;
 }
 export function inClearing(x,z){
   if(z> -66||z< -106||Math.abs(x)>40)return false;

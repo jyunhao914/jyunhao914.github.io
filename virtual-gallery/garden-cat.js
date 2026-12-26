@@ -1,5 +1,6 @@
+import {catGait} from "./cat-gait.js?v=light138";
 // Measurements in mm inside the rig. +Z follows the spine from rump to nose.
-export function makeCat(T, { materials, textures, coat }) {
+export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
   const { sin, cos, abs, PI, max, min } = Math;
   const tau = 2 * PI;
   const clamp = (t) => max(0, min(1, t));
@@ -700,7 +701,7 @@ export function makeCat(T, { materials, textures, coat }) {
   // Weight each vertex to the paw, elbow / hock and shoulder. The full foot
   // stays flat through stance and the back knee flexes forward on recovery.
   const legs = [],
-    paws = [];
+    paws = [], gait = catGait(root);
   for (const fore of [true, false])
     for (const side of [-1, 1]) {
       const leg = part(rig);
@@ -763,38 +764,58 @@ export function makeCat(T, { materials, textures, coat }) {
         raw = attr.array.slice();
       attr.setUsage(T.DynamicDrawUsage);
       g.boundingSphere = new T.Sphere(new T.Vector3(0, 145, 0), 224);
+      // Weights along the leg for the paw, hock, knee and shoulder.
+      // Keep the sole rigid. Blend near joints to avoid a crease in the fur.
+      const knee=fore?143:136,top=fore?235:227,ankle=fore?32:80;
       const weights = new Float32Array(raw.length);
+      const blend=t=>.57*clamp(t)+.43*ramp(t);
       for (let i = 1; i < raw.length; i += 3) {
         const y = raw[i];
-        weights[i - 1] = ramp((301 - y) / 250);
-        weights[i] = ramp((225 - y) / 195);
-        weights[i + 1] = ramp((y - 29) / 74) * ramp((249 - y) / 105);
+        weights[i-1]=fore?0:1-blend((y-29)/(ankle-29));
+        weights[i]=1-blend((y-ankle)/(knee-ankle));
+        weights[i+1]=blend((y-knee)/(top-knee));
       }
       const paw = new T.Vector3();
       paws.push(paw);
-      legs.push((phase, walking, bob, trot, stride, lean) => {
-        // Bring the diagonal pairs into sync as the walk becomes a trot.
-        const offset = (side === 1 ? 0.5 : 0) + (fore ? 0.21 + 0.29 * trot : 0);
-        const q = (phase + offset) % 1,
-          stance = 0.56 - 0.13 * trot,
-          swing = clamp((q - stance) / (1 - stance));
-        const lift = sin(swing * PI) ** 2 * walking;
-        const reach = (q < stance ? 0.5 * stance - q : stance * (ramp(swing) - 0.5)) * stride * walking;
-        const bend = lift * (fore ? -15 : 24);
-        const rise = lift * ((fore ? 33 : 31) + 17 * trot);
-        const tilt = (fore ? 1 : 0.54) * lift * (0.23 + 0.46 * cos(swing * PI));
-        const shift = -side * (fore ? 7 : 5) * walking;
-        const idle = (1 - walking) * side * (fore ? 17 : -19);
-        const balance = (fore ? spine[0] * 5 : spine[1] * 6) + lean;
-        paw.set(m.position.x + shift, rise, m.position.z + reach + 15 + idle).multiplyScalar(0.001);
+      const foot=gait.feet[legs.length];
+      legs.push((bob, lean) => {
+        const {rise,reach,tip:tilt,sideShift:shift,yaw}=foot;
+        const c=cos(yaw),s=sin(yaw);
+        const balance=(fore ? spine[0]*6 : spine[1]*7)+lean;
+        // The elbow folds backwards, while the hind hock retracts and
+        // the stifle passes forward. Roll the toes only in the air.
+        const flex=min(1,foot.lift/.043);
+        const roll=fore ? spine[0]*side : spine[1]*side;
+        // A sliding scapula extends the foreleg. The hind metatarsus
+        // rolls forward under load and folds back as the toes lift.
+        const shoulderZ=(fore?-9:0)+(fore?.31:.19)*reach-5*roll;
+        const shoulderY=top+bob-4*roll-(fore?11:8)*ramp((abs(reach)-43)/100);
+        const hockZ=fore?reach+2:reach*.82-22-14*flex;
+        const hockY=fore?ankle+rise:16+rise+Math.sqrt(max(22**2,68**2-(reach+1-hockZ)**2));
+        // Two-link solve in the sagittal plane, opposite bending direction
+        // for elbow and stifle. Allow a soft extension at maximum reach.
+        const dz=hockZ-shoulderZ,dy=shoulderY-hockY;
+        const length=Math.max(1,Math.hypot(dz,dy));
+        const upper=fore?94:93,lower=fore?112:69;
+        const along=(length*length+upper*upper-lower*lower)/(2*length*length);
+        const bend2=upper*upper-(along*length)**2;
+        const bend=(fore?-1:1)*Math.sqrt(.5*(bend2+Math.hypot(bend2,190)))/length;
+        const kneeZ=shoulderZ+along*dz+bend*dy-(fore?-16:17);
+        const kneeY=shoulderY-along*dy+bend*dz-knee;
+        paw.set(m.position.x+shift,foot.lift*1000,m.position.z+reach+15).multiplyScalar(.001);
         for (let i = 1; i < raw.length; i += 3) {
-          const ankle = weights[i - 1],
-            low = weights[i],
-            hock = weights[i + 1];
-          const toe = clamp((42 - raw[i]) * 0.047);
-          attr.array[i - 1] = raw[i - 1] + balance * (1 - ankle) + shift * ankle;
-          attr.array[i] = raw[i] + rise * low + bob * (1 - ankle) - tilt * raw[i + 1] * toe;
-          attr.array[i + 1] = raw[i + 1] + (reach + idle) * ankle + bend * hock + tilt * (raw[i] - 30) * toe;
+          const pad=weights[i-1],hock=weights[i]-pad,blade=weights[i+1],joint=1-weights[i]-blade;
+          const y=raw[i],toe=ramp((61-y)/30);
+          const tx=raw[i-1],tz=raw[i+1]-15;
+          // Rotate the sole about its centre, not the hip, so a planted
+          // foot never turns with the torso on a tight bend.
+          const twistX=tx*(c-1)+s*tz;
+          const twistZ=tz*(c-1)-s*tx;
+          const lateral=pad+hock*(fore?1:.84)+joint*.51+blade*.09;
+          attr.array[i-1]=tx+balance*(1-lateral)+shift*lateral+toe*twistX;
+          attr.array[i]=y+rise*pad+(hockY-ankle)*hock+kneeY*joint+(shoulderY-top)*blade-tilt*tz*toe;
+          attr.array[i+1]=raw[i+1]+reach*pad+(hockZ-(fore?2:-22))*hock+kneeZ*joint
+            +(shoulderZ+(fore?9:0))*blade+toe*(twistZ+tilt*(y-19));
         }
         attr.needsUpdate = true;
         g.computeVertexNormals();
@@ -874,17 +895,11 @@ export function makeCat(T, { materials, textures, coat }) {
     geometry.computeVertexNormals();
   }
 
-  let resting = false, phase = 0, lastDistance = 0;
   function pose(time, distance, speed, interest, still, lookUp = 0, vocal = 0, affection = 0) {
     const t = still ? 0 : time;
-    const walking = still ? 0 : ramp(speed / 0.28);
-    const trot = still ? 0 : ramp((speed - .68) / .94);
-    const stride = 402 + 213 * trot;
-    // Integrate travelled distance so a change of stride never resets the legs.
-    phase = (phase + 1000 * max(0, distance - lastDistance) / stride) % 1;
-    lastDistance = distance;
-    const step = phase * tau;
-    const bob = walking * (3.2 + 4.2 * trot) * sin(2 * step - trot * 1.35) + 0.9 * sin(2.7 * t);
+    const {walking,trot,phase}=gait.step(time,still,floor);
+    const step=phase*tau;
+    const bob=gait.bob+.85*sin(2.7*t);
     const attention = clamp(abs(interest) + abs(lookUp) * 2);
     const voice = still ? 0 : clamp(vocal);
     const greeting = still ? 0 : clamp(affection);
@@ -896,13 +911,14 @@ export function makeCat(T, { materials, textures, coat }) {
     const shoulder = settle * ramp(1 - abs(beat - 2.61) / 1.32);
     const side = Math.tanh(interest * 3.6 + .56 * sin(.74 * t));
     const lean = side * shoulder * 21;
-    spine[0] = walking * cos(step + 1.31);
-    spine[1] = walking * cos(step);
+    spine[0]=gait.front*.86;
+    spine[1]=gait.back*.80;
     spine[2] = sin(t * 2.8);
     jaw[0] = voice;
     vocalMouth.visible = voice > 0.016;
     mouthPosition[0] = voice;
-    body.position.set(lean * .55, bob, 0);
+    body.position.set(lean*.55+1.6*(spine[0]+spine[1]),bob,0);
+    body.rotation.x=.012*(spine[1]-spine[0]);
     body.rotation.z = .016 * sin(t * 1.2) + .011 * spine[0] - lean * .002;
     face.position.set(
       3 * walking * sin(step) + side * (rub * 26 + 7 * settle),
@@ -932,11 +948,9 @@ export function makeCat(T, { materials, textures, coat }) {
     const lid = ramp(1 - abs(blink - .19) / (blink < .19 ? .12 : .21));
     const slowBlink = settle * ramp(1 - abs(beat - 2.24) / (beat < 2.24 ? .81 : 1.13));
     eyes.scale.y = (1 - .94 * max(lid, slowBlink)) * (1 - .16 * squint - .076 * voice - .10 * settle);
-    if (still && resting) return;
-    resting = still;
-    for (const animate of legs) animate(phase, walking, bob, trot, stride, lean);
+    for (const animate of legs) animate(bob,lean);
     wag(t, walking, attention, greeting);
   }
   pose(0, 0, 0, 0, true);
-  return { root, pose, paws };
+  return {root,pose,paws,gait};
 }

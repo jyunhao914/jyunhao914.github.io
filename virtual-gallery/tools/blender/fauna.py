@@ -167,8 +167,8 @@ def rigs():
     with tempfile.TemporaryDirectory() as tmp:
         tmp=Path(tmp)
         (tmp/'package.json').write_text('{"type":"module"}')
-        for f in ('garden-deer.js','garden-cat.js','garden-owl.js','fauna-finish.js'):
-            shutil.copy(gallery/f,tmp/f)
+        for f in ('garden-deer.js','garden-cat.js','cat-gait.js','garden-owl.js','fauna-finish.js'):
+            (tmp/f).write_text((gallery/f).read_text().replace("?v=light138",""))
         (tmp/'vendor').mkdir()
         for f in ('three.module.js','three.core.js'):
             shutil.copy(gallery/'vendor'/f,tmp/'vendor'/f)
@@ -276,11 +276,11 @@ def occlude(positions,normals,triangles,range_,bias):
         shades[j]=max(.54,1-.071*weight)
     return shades
 
-def brushed_coat(ob,p,tri,rgb,uv,shade,neck):
+def brushed_coat(ob,p,tri,rgb,uv,shade):
     """Plant tapered locks on the final Subsurf limit surface with density
     proportional to triangle area. Keep shading continuous across their roots."""
-    rng=np.random.default_rng(1173 if neck else 6314)
-    count=1370 if neck else 4180
+    rng=np.random.default_rng(6314)
+    count=5550
     normal=np.empty_like(p)
     ob.data.vertices.foreach_get('normal',normal.ravel())
     def unit(v):
@@ -297,17 +297,18 @@ def brushed_coat(ob,p,tri,rgb,uv,shade,neck):
         return (arr[ids]*weights).sum(axis=1)
     root=interpolate(p)
     n=unit(interpolate(normal))
-    direction=np.tile((-.69,-1.,0.) if neck else (-1.,-.6,0.),(count,1))
+    mane=np.clip((interpolate(uv)[:,0:1]-.46)*5.,0.,1.)
+    direction=np.hstack((-1.+.96*mane,-.49-.58*mane,np.zeros((count,1))))
     tangent=unit(direction-n*(n*direction).sum(axis=1,keepdims=True))
     across=unit(np.cross(tangent,n))
-    length=(.011 if neck else .015)+noise()*.018
+    length=.011+noise()*.012+.013*mane
     tip=root+length*(tangent+(.27+.31*noise())*n+(.27*noise()-.135)*across)
-    width=across*(.0012+.0019*noise())
+    width=across*(.0013+.0014*noise())
     base=root-.00035*n
     pos=np.stack((base-width,base+width,tip),axis=1).reshape((-1,3))
     normals=n.repeat(3,axis=0)
     color=interpolate(rgb*shade[:,None])*(.79+.37*noise())
-    colors=color.repeat(3,axis=0)*np.tile([.68,.76,1.42],count)[:,None]
+    colors=color.repeat(3,axis=0)*np.tile([.72,.78,1.19],count)[:,None]
     tex=interpolate(uv).repeat(3,axis=0)
     mesh=bpy.data.meshes.new('Guard hair')
     mesh.from_pydata(pos.tolist(),[],np.arange(count*3).reshape((-1,3)).tolist())
@@ -317,11 +318,11 @@ def brushed_coat(ob,p,tri,rgb,uv,shade,neck):
     color_mesh(mesh,colors)
     mesh.uv_layers.new().data.foreach_set('uv',tex.astype('f').ravel())
     mesh.materials.append(ob.data.materials[0])
-    lock=obj('Nape fringe' if neck else 'Saddle fringe',mesh,ob.users_collection[0])
+    lock=obj('Saddle and nape fringe',mesh,ob.users_collection[0])
     lock.parent=ob
     return b''.join((np.rint(pos*10000).astype('<i2').tobytes(),
         np.rint(normals*127).astype('i1').tobytes(),
-        np.clip(np.sqrt(colors)*255,0,255).astype('u1').tobytes(),
+        np.clip(np.sqrt(colors)*127.5,0,255).astype('u1').tobytes(),
         np.clip(np.rint(tex*255),0,255).astype('u1').tobytes()))
 
 def collection():
@@ -365,13 +366,13 @@ def collection():
         records=[]
         for j,(ob,p,tri,rgb,uv,sub,begin) in enumerate(items):
             factor=shade[begin:begin+len(p)]
-            if sub and j in (0,1):
-                fibres.extend(brushed_coat(ob,p,tri,rgb,uv,factor,j==1))
+            if sub and j==0:
+                fibres.extend(brushed_coat(ob,p,tri,rgb,uv,factor))
             if sub:
                 mesh_data.extend(np.rint(p*10000).astype('<i2').tobytes())
                 if j==0:mesh_data.extend(np.rint(uv*10000).astype('<i2').tobytes())
                 mesh_data.extend(np.rint(tri).astype('<u2').tobytes())
-                mesh_data.extend(np.clip(np.sqrt(rgb*factor[:,None])*255,0,255).astype('u1').tobytes())
+                mesh_data.extend(np.clip(np.sqrt(rgb*factor[:,None])*(127.5 if j==0 else 255),0,255).astype('u1').tobytes())
             else:
                 mesh_data.extend(np.rint(factor*255).astype('u1').tobytes())
             records.append([len(p),tri.size if sub else 0])

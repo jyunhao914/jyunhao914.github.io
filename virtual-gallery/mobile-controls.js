@@ -10,7 +10,23 @@ export function mobileControls(host, turn, suspended, gyro = {}, getPace = () =>
   const input = new T.Vector2(), vector = new T.Vector2();
   // Use displacement from the initial contact, independent of the small
   // visual knob. Keep room for deliberate low-speed motion on either hand.
+  // A resting thumb has more contact jitter than a mouse. Once the
+  // gesture has started, allow easing back to the same fine 5 px band.
   const deadZone=5;
+  let engage=deadZone, sector=null;
+  function guideAxis(distance) {
+    // Suppress small cross-axis errors, then progressively blend back to
+    // free steering. Keep the full radial speed, even through the blend.
+    const horizontal=Math.abs(input.x)>Math.abs(input.y);
+    const major=horizontal ? input.x : input.y;
+    const minor=horizontal ? input.y : input.x;
+    const error=Math.abs(minor/major);
+    if(error>=.35)return;
+    const t=Math.max(0,(error-.1)/.25);
+    const guided=minor*t*t*(3-2*t);
+    if(horizontal)input.y=guided;else input.x=guided;
+    input.setLength(distance);
+  }
   function response(distance) {
     const t = Math.min(1, Math.max(0,(distance-deadZone)/(reach-deadZone)));
     return t*(.12+.88*t);
@@ -26,7 +42,12 @@ export function mobileControls(host, turn, suspended, gyro = {}, getPace = () =>
     const pace=getPace();
     if(typeof pace==="string")return pace;
     if(!throttle)return "拖曳移動";
-    const direction=directions[(Math.round(Math.atan2(input.y,input.x)*4/Math.PI)+8)%8];
+    // Hold the label across a narrow sector boundary, without adding
+    // lag to the movement itself.
+    const bearing=Math.atan2(input.y,input.x)*4/Math.PI;
+    if(sector===null || Math.abs((bearing-sector+12)%8-4)>.58)
+      sector=(Math.round(bearing)+8)%8;
+    const direction=directions[sector];
     const speed=throttle*walkScale(pace);
     return direction+" · "+(speed<.1?"微調":Math.round(speed*10)/10+" 倍");
   }
@@ -36,7 +57,7 @@ export function mobileControls(host, turn, suspended, gyro = {}, getPace = () =>
     if(id!==null && stick.hasPointerCapture(id))stick.releasePointerCapture(id);
     input.set(0,0);
     vector.set(0,0);
-    throttle=0;
+    throttle=0;sector=null;
     knob.style.transform = "";
     feedback.hidden=true;
     pad.classList.remove("steering");
@@ -46,7 +67,9 @@ export function mobileControls(host, turn, suspended, gyro = {}, getPace = () =>
   function steer(e) {
     input.set(e.clientX-startX,e.clientY-startY);
     const distance=input.length();
-    throttle=response(distance);
+    throttle=!throttle && distance<=engage ? 0 : response(distance);
+    if(throttle)guideAxis(distance);
+    else {input.set(0,0);sector=null;}
     vector.copy(input).multiplyScalar(throttle ? throttle/distance : 0);
     const offset=throttle ? travel*Math.min(1,(distance-deadZone)/(reach-deadZone))/distance : 0;
     knob.style.transform = 'translate('+input.x*offset+'px,'+input.y*offset+'px)';
@@ -54,11 +77,13 @@ export function mobileControls(host, turn, suspended, gyro = {}, getPace = () =>
     if(feedback.textContent!==text)feedback.textContent=text;
     pad.style.setProperty("--throttle",Math.round(throttle*100)+"%");
   }
+  stick.oncontextmenu=e=>e.preventDefault();
   stick.onpointerdown = e => {
     if(pointer!==null || e.button!==0)return;
     e.preventDefault();
     host.querySelector("canvas")?.focus({preventScroll:true});
     pointer=e.pointerId;
+    engage=e.pointerType==="touch" ? 7 : deadZone;
     startX=e.clientX;startY=e.clientY;
     travel=Math.max(0,(pad.clientWidth-knob.offsetWidth)/2-5);
     // A downward or outward drag must also be able to reach full speed.
@@ -68,7 +93,11 @@ export function mobileControls(host, turn, suspended, gyro = {}, getPace = () =>
     feedback.hidden=false;
     pad.classList.add("steering");
   };
-  stick.onpointermove=e=>{if(pointer===e.pointerId) steer(e)};
+  stick.onpointermove=e=>{
+    if(pointer!==e.pointerId)return;
+    if(e.pointerType==="mouse" && !(e.buttons&1))release();
+    else steer(e);
+  };
   stick.onlostpointercapture=stick.onpointercancel=stick.onpointerup=e=>{if(pointer===e.pointerId) release()};
   function onVisibility(){if(document.hidden)release()}
   document.addEventListener("visibilitychange",onVisibility);
@@ -115,11 +144,13 @@ export function mobileControls(host, turn, suspended, gyro = {}, getPace = () =>
   }
   if(toggle){toggle.disabled=false;toggle.setAttribute("aria-pressed","false");status.textContent="已關閉";toggle.onclick=toggleMotion;}
   window.addEventListener("blur",release);
+  window.addEventListener("pagehide",release);
   return {vector,release,
     walkScale,
     get readingAxis() { return Math.sign(input.x)*response(Math.abs(input.x)); },
     dispose(){
     document.removeEventListener("visibilitychange",onVisibility);
+    window.removeEventListener("pagehide",release);
     disposed=true;disable();release();window.removeEventListener("blur",release);
     if(toggle)toggle.onclick=null;
     pad.remove();

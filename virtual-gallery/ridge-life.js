@@ -1,7 +1,8 @@
+import {ridgeWetland} from "./ridge-wetland.js?v=light138";
 import {dinoRelief} from "./dino-relief.js?v=alive137";
-import {ridgeHerds} from "./ridge-herds.js?v=alive137";
+import {ridgeHerds} from "./ridge-herds.js?v=light138";
 import {makePteranodon} from "./pteranodon.js?v=alive137";
-import {ridge} from "./ridge-habitat.js?v=herds133";
+import {ridge} from "./ridge-habitat.js?v=light138";
 
 // The animals occupy the far clearing, in the same coordinate space as
 // the trees. Keep picking separate from floor and navigation targets.
@@ -77,6 +78,7 @@ export function ridgeLife(T,garden,materials,daylight,lightField,surface,texture
     };
     lightField?.receive(material);
   }
+  const {shade}=ridgeWetland(T,garden,daylight,lightField,materials,textures,surface);
   const animals=land.concat(flights);
   for(const a of animals){
     a.targets=a.id===ridge.id?[[0,4.4,2.5]]:a.flying?[[0,0,.6]]:[[0,a.height*.54/a.scale,a.height*.35/a.scale]];
@@ -128,7 +130,7 @@ export function ridgeLife(T,garden,materials,daylight,lightField,surface,texture
     }
     return found && !blocked(ndc,nearest<Infinity?nearest:depth)?found:null;
   }
-  return {animals,contacts,frame,pick,react(a){a.called=time;}};
+  return {animals,contacts,shade,frame,pick,react(a){a.called=time;}};
 }
 
 // Broad, feathered contact shadows follow the size and bearing of each

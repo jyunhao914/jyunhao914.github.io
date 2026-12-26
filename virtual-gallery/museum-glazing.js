@@ -21,15 +21,90 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
   const roof=finish({color:0x626961,roughness:.64,metalness:.21});
   const lead=finish({color:0x61706b,roughness:.63,metalness:.28});
 
+  // Distance in metres to each cut edge of the original panel. Interpolating
+  // four distances preserves the oblique joints without changing the mesh.
+  const profiles=`
+    varying vec4 trim;
+    float rimLine(float d,float width){
+      float aa=max(fwidth(d),.00035);
+      return (1.-smoothstep(width-.5*aa,width+.5*aa,d))*min(1.,2.*width/aa);
+    }
+    vec4 sealProfile(vec3 colour,float alpha,float incidence,vec3 skylight){
+      float dx=min(trim.x,trim.z),dy=min(trim.y,trim.w);
+      float bevel=min(dx,dy);
+      float gasket=rimLine(bevel,.017);
+      float rebate=rimLine(bevel,.039);
+      float spacer=rimLine(abs(bevel-.027),.0025);
+      float seam=exp(-bevel*14.);
+      vec3 anodised=vec3(.029,.032,.035)+skylight*vec3(.105,.10,.09)*(1.25-incidence);
+      colour*=1.-.19*seam-.35*exp(-dx*9.);
+      colour=mix(colour,anodised,rebate*.86);
+      colour=mix(colour,vec3(.009,.011,.012),gasket);
+      colour+=spacer*vec3(.15,.146,.131)*(.17+.83*incidence);
+      return vec4(colour,mix(alpha,.985,rebate));
+    }`;
+  // Folded sheet metal. A narrow radius catches the sky on the upper
+  // return and a warm glancing highlight on the side facing the sun.
+  function folded(mat){
+    mat.onBeforeCompile=s=>{
+      Object.assign(s.uniforms,daylight.uniforms);
+      s.vertexShader="attribute vec4 lip; varying vec4 trim; varying vec3 flashingPoint;\n"+s.vertexShader.replace(
+        "#include <begin_vertex>","#include <begin_vertex>\ntrim=lip;flashingPoint=position;");
+      s.fragmentShader=profiles+`
+        varying vec3 flashingPoint;
+        uniform vec3 gardenRay,gardenSun,gardenSky;
+        uniform float gardenAmbient,gardenSunPower;
+      `+s.fragmentShader.replace("#include <color_fragment>",`
+        #include <color_fragment>
+        vec3 sheet=flashingPoint;
+        float dx=min(trim.x,trim.z),dy=min(trim.y,trim.w);
+        float edge=min(dx,dy);
+        float roll=rimLine(edge,.0038);
+        float returnLine=rimLine(abs(edge-.009),.002);
+        float tall=step(trim.x+trim.z,trim.y+trim.w);
+        float along=mix(trim.x,trim.w,tall);
+        float across=mix(trim.w,trim.x,tall);
+        float tooth=.5+.5*sin(1130.*across+4.*sin(3.4*along));
+        float brushing=(tooth-.5)*(1.-smoothstep(.0006,.003,fwidth(across)));
+        float variation=.043*sin(sheet.x*.94+sheet.z*3.7)+.028*sin(sheet.y*2.8+sheet.x*1.7);
+        float foldedSeam=rimLine(abs(fract((sheet.x+.26)*.54+.5)-.5)/.54,.0038);
+        foldedSeam*=smoothstep(2.36,3.1,trim.x+trim.z);
+        diffuseColor.rgb*=1.+variation+.22*brushing-.47*returnLine-.52*foldedSeam;
+      `).replace("#include <normal_fragment_maps>",`
+        #include <normal_fragment_maps>
+        // Bend the specular normal through the rolled lip in view space.
+        // The original vertices and atlas association remain unchanged.
+        vec3 slopeX=dFdx(-vViewPosition),slopeY=dFdy(-vViewPosition);
+        vec3 liftX=cross(slopeY,normal),liftY=cross(normal,slopeX);
+        vec3 slope=liftX*dFdx(edge)+liftY*dFdy(edge);
+        float slopeLength=max(length(slope),1.e-9);
+        normal=normalize(normal-.61*roll*sign(dot(liftX,slopeX))*slope/slopeLength);
+      `).replace("#include <lights_fragment_end>",`
+        #include <lights_fragment_end>
+        vec3 worldN=inverseTransformDirection(normal,viewMatrix);
+        vec3 view=inverseTransformDirection(normalize(vViewPosition),viewMatrix);
+        vec3 ray=reflect(-view,worldN);
+        float sky=smoothstep(-.38,.76,ray.y);
+        float graze=pow(max(0.,1.-abs(dot(view,worldN))),3.);
+        float bevelSun=max(0.,dot(worldN,gardenRay)*.49+.51*gardenRay.y);
+        vec3 skyWash=mix(vec3(.041,.039,.031),gardenSky,sky);
+        reflectedLight.indirectSpecular+=skyWash*(.044+.11*graze+.15*roll)*gardenAmbient;
+        reflectedLight.directSpecular+=roll*(1.+.18*brushing)*
+          (.093*gardenAmbient+gardenSun*gardenSunPower*.19*bevelSun);
+      `);
+    };
+  }
+  for(const mat of [metal,flashing,roof,lead])folded(mat);
+
   // One reflection sample per window fragment. Schlick reflectance changes with the viewing
   // angle. The close soffit and paving intercept reflected rays before the distant tree line.
   const windowMaterial=new T.ShaderMaterial({
     transparent:true,depthWrite:false,side:T.DoubleSide,
     uniforms:{...daylight.uniforms,environs:{value:panorama},halfWidth:{value:w}},
-    vertexShader:`varying vec3 localPoint;varying vec3 worldPoint;varying vec3 paneNormal;
-      void main(){localPoint=position;paneNormal=normalize(mat3(modelMatrix)*normal);vec4 p=modelMatrix*vec4(position,1.);worldPoint=p.xyz;
+    vertexShader:`attribute vec4 lip; varying vec4 trim; varying vec3 localPoint;varying vec3 worldPoint;varying vec3 paneNormal;
+      void main(){trim=lip;localPoint=position;paneNormal=normalize(mat3(modelMatrix)*normal);vec4 p=modelMatrix*vec4(position,1.);worldPoint=p.xyz;
       gl_Position=projectionMatrix*viewMatrix*p;}`,
-    fragmentShader:gardenShader+`uniform sampler2D environs;uniform float halfWidth;
+    fragmentShader:gardenShader+profiles+`uniform sampler2D environs;uniform float halfWidth;
       varying vec3 localPoint;varying vec3 worldPoint;varying vec3 paneNormal;
       void main(){
         vec3 sight=normalize(cameraPosition-worldPoint);
@@ -56,12 +131,15 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
           if(p.z>.03 && p.z<32. && abs(p.x-middle)<spread*.5)
             reflected=mix(reflected,vec3(.20,.185,.151),.60);
         }
-        float alpha=clamp(.19+.75*fresnel+(1.-incidence)*.10,.10,.93);
+        float shade=smoothstep(0.,.39,trim.w);
+        float alpha=clamp(.14+.87*fresnel+(1.-incidence)*.18,.10,.93);
+        reflected*=.62+.38*shade;
+        reflected+=vec3(.006,.013,.011)*(1.-incidence);
         if(dot(sight,paneNormal)<0.){
           reflected=mix(vec3(.16,.125,.089),vec3(.67,.72,.71),smoothstep(-.1,.70,r.y));
           alpha=.036+.67*fresnel;
         }
-        gl_FragColor=vec4(reflected*mix(vec3(1.),vec3(.47,.47,.48),gardenNight),alpha);
+        gl_FragColor=sealProfile(reflected*mix(vec3(1.),vec3(.47,.47,.48),gardenNight),alpha,incidence,gardenSky);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -71,23 +149,39 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
   // The opaque pieces are merged per finish. Keep glazing in its own transparent draw so
   // the light court beyond the glass remains visible from the garden.
   const opaque=new Map();
-  function geometryData(){return {p:[],n:[],index:[]};}
+  function geometryData(){return {p:[],n:[],lip:[],index:[]};}
   function polygon(data,points){
     const a=new T.Vector3(...points[0]),b=new T.Vector3(...points[1]),c=new T.Vector3(...points[2]);
     const normal=b.sub(a).cross(c.sub(a)).normalize(),start=data.p.length/3;
-    for(const point of points){data.p.push(...point);data.n.push(normal.x,normal.y,normal.z);}
+    const v=points.map(p=>new T.Vector3(...p));
+    for(const p of v){
+      data.p.push(p.x,p.y,p.z);data.n.push(normal.x,normal.y,normal.z);
+      for(const i of [3,0,1,2]){
+        const axis=v[(i+1)%4].clone().sub(v[i]).normalize();
+        data.lip.push(p.clone().sub(v[i]).cross(axis).length());
+      }
+    }
     for(let i=1;i<points.length-1;i++)data.index.push(start,start+i,start+i+1);
   }
   function piece(mat){if(!opaque.has(mat))opaque.set(mat,geometryData());return opaque.get(mat);}
   function block(mat,x,y,z,width,height,thickness){
-    const geo=new T.BoxGeometry(width,height,thickness);geo.translate(x,y,z);
+    const geo=new T.BoxGeometry(width,height,thickness);
     const list=piece(mat),base=list.p.length/3;
+    const {position,normal}=geo.attributes;
+    for(let i=0;i<position.count;i++){
+      const side=normal.getX(i)!==0,flat=normal.getY(i)!==0;
+      const u=side?position.getZ(i):position.getX(i),v=flat?position.getZ(i):position.getY(i);
+      const halfU=.5*(side?thickness:width),halfV=.5*(flat?thickness:height);
+      list.lip.push(halfU+u,halfV+v,halfU-u,halfV-v);
+    }
+    geo.translate(x,y,z);
     list.p.push(...geo.attributes.position.array);list.n.push(...geo.attributes.normal.array);
     for(const index of geo.index.array)list.index.push(base+index);
     geo.dispose();
   }
   function mesh(name,data,mat){
     const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(data.p,3));
+    g.setAttribute("lip",new T.Float32BufferAttribute(data.lip,4));
     g.setAttribute("normal",new T.Float32BufferAttribute(data.n,3));g.setIndex(data.index);g.computeBoundingSphere();
     const object=new T.Mesh(g,mat);object.name=name;group.add(object);return object;
   }
@@ -142,15 +236,23 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
   const {left:L,right:R,base:low,top,face}=pavilion;
   const black=finish({color:0x202624,metalness:.36,roughness:.48});
   const edge=finish({color:0x424946,metalness:.40,roughness:.44});
+  folded(black);folded(edge);
   const soffit=finish({color:0x767566,roughness:.86});
   if(timberTexture)soffit.onBeforeCompile=shader=>{
     shader.uniforms.grain={value:timberTexture};
     shader.vertexShader="varying vec3 soffitPoint;\n"+shader.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nsoffitPoint=position;");
     shader.fragmentShader="varying vec3 soffitPoint;uniform sampler2D grain;\n"+shader.fragmentShader.replace("#include <color_fragment>",`#include <color_fragment>
       vec2 deck=vec2(soffitPoint.x,soffitPoint.z-.34*soffitPoint.x);
-      float grainValue=texture2D(grain,deck/vec2(2.25,.32)).r;
+      float board=floor(deck.y/.205+.5);
+      float shift=fract(sin(mod(board,23.)*8.81)*475.137);
+      vec2 wood=vec2(deck.x/3.1+shift,deck.y/.63+shift*2.1);
+      vec3 grainValue=texture2D(grain,wood).rgb;
+      float end=abs(fract(deck.x/3.1+shift+.5)-.5)*3.1;
       float joint=abs(fract(deck.y/.205+.5)-.5)*.205;
-      diffuseColor.rgb=vec3(.17,.14,.096)*(.70+.53*grainValue)*(.73+.27*smoothstep(.002,.007,joint));`);
+      float edge=min(joint,end),aa=max(.001,fwidth(deck.y));
+      float relief=smoothstep(max(.0,.003-aa),.003+aa,edge);
+      diffuseColor.rgb=(vec3(.081,.052,.026)+grainValue*.41)*(.85+.28*shift)
+        *(1.-.67*(1.-relief)*min(1.,.006/aa));`);
   };
   const inside=finish({color:0x685849,roughness:.78});
 
@@ -237,15 +339,21 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
   }
   // Reveal the back of the gallery through the protective coating.
   strip(inside,L,R,x=>[x,low(x)+.32,face(x)-back+.09],x=>[x,top(x)-.06,face(x)-back+.09]);
-  const lantern=finish({color:0xac8760,roughness:.71});
+  const lantern=finish({color:0x685544,roughness:.84});
   lantern.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,daylight.uniforms);
     shader.vertexShader="varying vec3 pane;\n"+shader.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\npane=position;");
     shader.fragmentShader="varying vec3 pane;uniform float gardenNight;\n"+shader.fragmentShader.replace(
       "#include <emissivemap_fragment>",`#include <emissivemap_fragment>
-        float fade=clamp((pane.y-4.85)/(2.6+(pane.x+13.95)*.063),0.,1.);
-        float bay=.68+.32*cos((pane.x+13.95)*3.764);
-        totalEmissiveRadiance+=vec3(1.,.62,.28)*(.11+.92*gardenNight)*(.06+.78*pow(fade,2.)*bay);
+        float fade=clamp((pane.y-5.03)/(2.43+(pane.x+${(-L).toFixed(4)})*${(1.36/(R-L)).toFixed(6)}),0.,1.);
+        float bay=.58+.42*cos((pane.x+${(-L).toFixed(4)})*${(Math.PI*26/(R-L)).toFixed(5)});
+        float throwLight=exp(-6.*(1.-fade));
+        float cove=exp(-95.*abs(fade-.96));
+        float hem=exp(-48.*abs(fade-.029));
+        float wash=.17*fade+bay*bay*throwLight+.96*cove+.28*hem;
+        diffuseColor.rgb*=.14+.35*fade;
+        totalEmissiveRadiance+=vec3(1.,.64,.32)*(.024+.64*gardenNight)*wash;
+
       `);
   };
   strip(lantern,L,R,x=>[x,low(x)+.31,face(x)-2.62],x=>[x,top(x),face(x)-2.62]);
@@ -258,15 +366,19 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
   const upperGlass=new T.ShaderMaterial({
     transparent:true,depthWrite:false,side:T.DoubleSide,
     uniforms:{...daylight.uniforms,sky:{value:panorama},frontView:{value:null},frontWeight:{value:0}},
-    vertexShader:`varying vec3 world;varying vec3 faceNormal;
-    void main(){world=(modelMatrix*vec4(position,1.)).xyz;faceNormal=normalize(mat3(modelMatrix)*normal);
+    vertexShader:`attribute vec4 lip; varying vec4 trim; varying vec3 world;varying vec3 faceNormal;
+    void main(){trim=lip;world=(modelMatrix*vec4(position,1.)).xyz;faceNormal=normalize(mat3(modelMatrix)*normal);
       gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);}`,
-    fragmentShader:gardenShader+`uniform sampler2D sky,frontView;uniform float frontWeight;
+    fragmentShader:gardenShader+profiles+`uniform sampler2D sky,frontView;uniform float frontWeight;
     varying vec3 world;varying vec3 faceNormal;
     void main(){
       vec3 eye=normalize(cameraPosition-world);vec3 n=normalize(faceNormal);
-      float pane=floor((world.x+13.95)/1.66923);
-      n=normalize(n+vec3(.004*sin(pane*11.86+world.y*.65),.005*cos(pane*3.12),0.));
+      float pane=floor((world.x+${(-L).toFixed(4)})/${((R-L)/13).toFixed(5)});
+      vec2 paneUV=vec2(trim.x,trim.y)/max(vec2(.001),trim.xy+trim.zw);
+      vec2 localBend=2.*paneUV-1.;
+      vec2 bow=.0039*localBend*(1.-localBend.yx*localBend.yx);
+      float ripple=sin(world.x*3.71+world.y*1.12+pane*9.17);
+      n=normalize(n+vec3(bow+vec2(.003*sin(pane*11.86+world.y*.65),.003*cos(pane*3.12)),0.));
       vec3 r=reflect(-eye,n);vec2 local=mat2(-.407,-.913,.913,-.407)*r.xz;
       vec2 uv=vec2(fract(atan(local.y,-local.x)/6.283185),asin(clamp(r.y,-1.,1.))/3.141593+.5);uv=crownRay(uv);
       vec3 exterior=gardenRadiance(texture2D(sky,uv,.48).rgb,r,uv);
@@ -276,12 +388,23 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,mater
         // each glazed unit soften the reflected canopy at the gaskets.
         vec2 st=vec2((${R.toFixed(3)}-world.x)/${(R-L).toFixed(3)},(world.y-4.96)/3.94);
         st+=vec2(.0016*sin(12.2*pane+world.y*1.35),.004*cos(pane*4.37+world.x*2.));
-        exterior=mix(exterior,texture2D(frontView,st).rgb,frontWeight);
+        st+=vec2(.31,1.94)*bow+vec2(.00084,.0021)*ripple;
+        // Secondary reflection from the inner face of a laminated unit.
+        vec2 ghost=vec2(.0011*eye.x,.0062*eye.y);
+        vec3 image=mix(texture2D(frontView,st).rgb,texture2D(frontView,st+ghost).rgb,.13);
+        exterior=mix(exterior,image,frontWeight);
       }
+      float incidence=clamp(abs(dot(n,eye)),0.,1.);
       float value=dot(exterior,vec3(.21,.72,.07));
-      vec3 coated=vec3(.009,.023,.026)+min(value,.72)*vec3(.057,.083,.094)+exterior*vec3(.14,.187,.218)*(.95+.27*grazing);
+      float headShade=exp(-trim.w*5.4);
+      float footShade=exp(-trim.y*12.);
+      float cloud=mix(.82,1.,gardenAmbient);
+      vec3 coated=vec3(.006,.012,.014)+min(value,.82)*vec3(.026,.046,.050)
+        +exterior*mix(vec3(.23,.276,.302),vec3(.54,.60,.63),grazing);
       coated*=.91+.06*sin(88.*pane)+.08*smoothstep(5.,7.6,world.y);
-      gl_FragColor=vec4(coated*mix(.36,1.,gardenAmbient),mix(.78,.49,gardenNight)+.14*grazing);
+      coated*=1.-.44*headShade-.31*footShade;
+      float alpha=mix(.81,.46,gardenNight)+.16*grazing;
+      gl_FragColor=sealProfile(coated*cloud,alpha,incidence,gardenSky);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`});
@@ -340,27 +463,31 @@ export function canopyReflection(T,renderer,scene,facade,compact){
   const camera=new T.PerspectiveCamera();
   camera.name="south-glass-camera";
   camera.rotation.y=Math.atan2(-normal.x,-normal.z);
-  const width=compact?448:832;
+  const width=compact?512:1024;
   const offset=new T.Vector3(),lastEye=new T.Vector3();
   const limits=new T.Box3().setFromObject(band);
+  // The sloped roof and available façade width can vary with the venue.
+  // Use the actual built extent for the off-axis capture. Looking down from
+  // the gardens should reflect the forecourt and roof rather than sky foliage.
+  const left=limits.min.x-centre.x,right=limits.max.x-centre.x;
   let target,last=-Infinity;
   function render(eye,view,now){
     offset.subVectors(eye,centre);
     const gap=offset.dot(normal);
     u.frontWeight.value=view && view.intersectsBox(limits)
-      ? T.MathUtils.smoothstep(gap,.65,1.6)*(1-T.MathUtils.smoothstep(eye.y,8.6,13.)) : 0;
+      ? T.MathUtils.smoothstep(gap,.65,1.6)*(1-T.MathUtils.smoothstep(eye.y,22.,32.)) : 0;
     if(!u.frontWeight.value)return;
     const moving=lastEye.distanceToSquared(eye)>.0004;
     if(now-last<(moving?(compact?90:48):440))return;
     if(!target){
-      target=new T.WebGLRenderTarget(width,Math.round(width*3.94/(21.7*scale)),{stencilBuffer:false});
+      target=new T.WebGLRenderTarget(width,Math.round(width*3.94/((right-left)*scale)),{stencilBuffer:false});
       target.texture.name="south-glass-view";
     }
     camera.position.copy(eye).addScaledVector(normal,-2*gap);
     camera.updateMatrixWorld();
     const x=offset.dot(along);
     camera.near=gap;camera.far=460;
-    camera.projectionMatrix.makePerspective(x-7.75*scale,x+13.95*scale,8.90-eye.y,4.96-eye.y,gap,460);
+    camera.projectionMatrix.makePerspective(x-right*scale,x-left*scale,8.90-eye.y,4.96-eye.y,gap,460);
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     const prior=renderer.getRenderTarget(),visible=band.visible;
     band.visible=false;

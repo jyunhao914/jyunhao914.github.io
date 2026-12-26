@@ -476,12 +476,7 @@ export function ridgeBiped(T,materials,kind){
     const tilt=.166*x+.31*max(0,y)+.28*(target?.roll??0);
     const heelX=heel.dx*cos(tilt)-heel.dy*sin(tilt);
     const heelY=heel.dy*cos(tilt)+heel.dx*sin(tilt);
-    // Tail inertia, eyelid closure and the scapular slide are separate
-  // from the cranial yaw, jaw and ribcage. Legs retain only their 8 channels.
-  const whip=[],closeEye=[],loading=[];
-  body.targets.push(whip,closeEye,loading);
-  let iris=false;
-  const hx=foot+x-heelX-thigh.x,hy=.138+y-bob-heelY-thigh.y;
+    const hx=foot+x-heelX-thigh.x,hy=.138+y-bob-heelY-thigh.y;
     // Circle intersection for the forward-facing knee. Project a very
     // long stride onto a straight leg without unlocking the planted toes.
     const d2=max(.001,hx*hx+hy*hy);

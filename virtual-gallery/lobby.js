@@ -1,5 +1,6 @@
+import {contactLight} from "./contact-light.js?v=light138";
 import {isGardenView} from "./garden-stops.js?v=herds133";
-import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=glide123";
+import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=light138";
 import {vestibuleReflection} from "./vestibule-reflection.js?v=pace122";
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
 import {buildArcade} from "./exhibition-arcade.js?v=open128";
@@ -13,11 +14,11 @@ import {corridor} from "./lobby-corridor.js?v=owl127";
 import {stairs,floorAt} from "./lobby-stairs.js?v=lighting121";
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
-import { mobileControls } from "./mobile-controls.js?v=move109";
-import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=owl127";
+import { mobileControls } from "./mobile-controls.js?v=light138";
+import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=light138";
 import {buildingAcoustics} from "./building-acoustics.js?v=threshold130";
 import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=ridge132";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=alive137";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=light138";
 import {gardenTour} from "./garden-tour.js?v=pick134";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=alive137";
 import { applyPavilionBake } from "./pavilion-bake.js?v=blend135";
@@ -50,7 +51,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   scene.fog=new T.FogExp2(0xc5ddec,0);
   const camera = new T.PerspectiveCamera(61, 1, .06, 460);
   camera.rotation.order = "YXZ";
-  const {renderer,release}=publicRenderer(T,host,{antialias:true,powerPreference:"high-performance"});
+  const {renderer,release}=publicRenderer(T,host,{antialias:true,stencil:true,powerPreference:"high-performance"});
   const canvas = renderer.domElement;
   let openingFrame=options.startZone!=="lobby";
   host.classList.toggle("garden-opening",openingFrame);
@@ -75,6 +76,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   let lower,arcade,arcadeMirror,filmHall,arcadeKey,walkPlan;
   let doorReflection, floorReflection, unsubscribeLight, weatherTimer, floorTargets, stairSigns, destinationRing;
   const compact=matchMedia("(any-pointer:coarse), (max-width:700px)").matches;
+  const contactPass=contactLight(T,renderer,compact,false);
   const quality=document.getElementById("quality");
   const sampledPosition=new T.Vector3(),sampledRotation=new T.Quaternion();
   let outdoorFog=0,dayStrength=0,adaptedAt=0,stillSince=0,adjustedAt=-Infinity,settleTimer,dust;
@@ -833,6 +835,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
         chosenAnimal=-1;
       }
       renderer.render(scene,camera);
+      contactPass?.draw(camera,zone==="grounds",quality?.value);
       if(openingFrame && (skyReady || interior.panorama.userData.loadFailed || approach || drag?.moved || keys.size || joy?.lengthSq() || zone==="lobby")){
         openingFrame=false;
         host.classList.remove("garden-opening");
@@ -1075,6 +1078,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       artwork?.dispose();
       releaseBake?.();
       grounds?.dispose();
+      contactPass?.dispose();
       doorReflection?.dispose();floorReflection?.dispose();
       arcadeMirror?.dispose();filmHall?.dispose();arcade?.dispose();
       destinationRing?.geometry.dispose();
