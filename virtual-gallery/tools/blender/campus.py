@@ -159,6 +159,10 @@ def build(folder,title,scene):
         if kind=='SUN':data.angle=size
         obj=bpy.data.objects.new(name,data)
         place(obj,'光源')
+        # Broad fill lights represent indirect light, not luminous panels.
+        # Only the actual fittings and the room should be visible in glass.
+        if kind=='AREA':
+            obj.visible_glossy=False
         obj.location=location
         obj.rotation_euler=Vector(direction).to_track_quat('-Z','Y').to_euler()
     light('午後陽光','SUN',3.8 if scene==initial else 1.1,(0,0,16),(-.55,.72,-1),.08,(1,.91,.75))
@@ -167,6 +171,8 @@ def build(folder,title,scene):
     else:
         for d in (-4,0,4):
             light('展廳漫射光','AREA',152,(0,d,3.4),(0,0,-1),3.6,(1,.84,.68))
+            if folder=='calligraphy':
+                light('光庭天光','AREA',235,(-4.92,d,5.48),(0,0,-1),2.85,(1.,.97,.91))
     cache={}
     meshes={}
     for n in record.nodes:
@@ -209,9 +215,10 @@ def build(folder,title,scene):
         camera('入口前庭',up@Matrix.Translation((0,1.6,14)),55)
         camera('大廳入口',up@Matrix.Translation((0,1.6,3)),61)
     elif folder=='calligraphy':
-        eye=Vector((-1.8,1.64,3.8))
-        axis=Vector((-3.5,1.78,2.3))-eye
-        camera('西窗與光庭',up@Matrix.Translation(eye)@axis.to_track_quat('-Z','Y').to_matrix().to_4x4(),58)
+        # Track in Blender's Z-up world, after converting both endpoints.
+        eye=up.to_3x3()@Vector((-1.8,1.64,3.8))
+        axis=up.to_3x3()@Vector((-3.5,1.78,2.3))-eye
+        camera('西窗與光庭',Matrix.Translation(eye)@axis.to_track_quat('-Z','Y').to_matrix().to_4x4(),58)
     print(title,len(scene.objects),len(meshes),len(cache),flush=True)
 
 for i,(folder,name) in enumerate([('campus','01 園區與大廳'),('calligraphy','02 書法展廳'),('permanent','03 光的形跡')]):
