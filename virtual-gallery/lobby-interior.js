@@ -1,4 +1,4 @@
-import {skyRadius} from "./highlands.js?v=range148";
+import {skyRadius} from "./highlands.js?v=air148";
 import {lobbyGranite,stripLighting,benchLight} from "./atrium-stone.js?v=atrium147";
 import {roofLighting,lampGLSL} from "./roof-lantern.js?v=lantern143";
 import {lobbyLightField} from "./lobby-light-field.js?v=alive137";
@@ -13,7 +13,7 @@ import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=atrium147"
 import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=lantern143";
 import {stairs,buildStairGallery} from "./lobby-stairs.js?v=lantern143";
 import {floorContacts} from "./lobby-contact.js?v=glide123";
-import {westWindow} from "./pavilion-envelope.js?v=range148";
+import {westWindow} from "./pavilion-envelope.js?v=air148";
 
 // Use the same solid envelope for a walking visitor and a planned route.
 function walkingPlan(w,d,obstacles){

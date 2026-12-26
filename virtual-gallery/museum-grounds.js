@@ -11,20 +11,20 @@ import {ridgeLife,ridgeShade} from "./ridge-life.js?v=range148";
 import {gardenWildlife} from "./garden-wildlife.js?v=atrium147";
 import {waterResponse} from "./water-response.js?v=light142";
 import {gardenOcclusion} from "./garden-occlusion.js?v=lantern143";
-import {buildEnvelope} from "./pavilion-envelope.js?v=range148";
+import {buildEnvelope} from "./pavilion-envelope.js?v=air148";
 import {gardenCourts} from "./garden-courts.js?v=surface146";
 import {runningWater} from "./water-features.js?v=surface146";
 import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=surface146";
-import {buildGrove} from "./grove.js?v=range148";
+import {buildGrove} from "./grove.js?v=air148";
 import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=atrium147";
 import {buildSculptures} from "./sculpture-garden.js?v=surface146";
 import {gardenDoors} from "./entrance-doors.js?v=field141";
-import {parkTrees,parkBirds} from "./park-life.js?v=range148";
+import {parkTrees,parkBirds} from "./park-life.js?v=air148";
 import {plantBanks} from "./forecourt.js?v=atrium147";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=garden84";
-import {waterMaterial,waterMirror} from "./museum-water.js?v=range148";
-import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=range148";
+import {waterMaterial,waterMirror} from "./museum-water.js?v=air148";
+import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=air148";
 
 // Exterior and foyer share metres, the same sun and the same eye height.
 // +z runs from the open south door out to the garden walk.

@@ -1,4 +1,4 @@
-import {parkFar} from "./highlands.js?v=range148";
+import {parkFar} from "./highlands.js?v=air148";
 import {contactLight} from "./contact-light.js?v=light138";
 import {isGardenView} from "./garden-stops.js?v=range148";
 import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=light138";
@@ -19,12 +19,12 @@ import { mobileControls } from "./mobile-controls.js?v=light138";
 import {elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=light138";
 import {buildingAcoustics} from "./building-acoustics.js?v=threshold130";
 import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=ridge132";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=range148";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=air148";
 import {gardenTour} from "./garden-tour.js?v=range148";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=atrium147";
 import { applyPavilionBake } from "./pavilion-bake.js?v=surface146";
-import { buildLobby } from "./lobby-interior.js?v=range148";
-import {westWindow} from "./pavilion-envelope.js?v=range148";
+import { buildLobby } from "./lobby-interior.js?v=air148";
+import {westWindow} from "./pavilion-envelope.js?v=air148";
 
 import {gardenLighting} from "./garden-lighting.js?v=garden84";
 import {museumPassage,passageGaze,receptionView,outsidePath} from "./entrance-walk.js?v=orbit116";
@@ -824,7 +824,9 @@ export function createLobby(host, doors, onEnter, options = {}) {
       const skyReady=interior.garden.visible && daylight.ready;
       // The floor is visible through the open façade. Its reflection continues
       // across the sill, and the garden haze dissipates beneath the portico.
-      scene.fog.density=tour?.air?clamp(outdoorFog*.5,.0028,.006):
+      // From above the treetops rain should still reveal the far ridge,
+      // while heavier fog diffuses the entire valley.
+      scene.fog.density=tour?.air?clamp(outdoorFog*.34,.0028,.0094):
         outdoorFog*(zone==="grounds"?T.MathUtils.smoothstep(Math.hypot(camera.position.z-mainDoor.z,camera.position.x),.15,5.2):0);
       interior.field.render(renderer,scene,interior.corridorDoor,
         !basement && eye.z> -13.1 && (zone==="lobby" || Math.abs(eye.x)<9 && eye.z<13));

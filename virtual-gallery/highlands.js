@@ -43,7 +43,29 @@ export function highlandGeometry(T,data,sample=1){
   return g;
 }
 
+// Sky scattering within a valley is already included in the landscape
+// shaders. Add the weather layer with the very same depth, colour space
+// and density as the fauna, flowers and buildings. Never double-fog clear
+// days, and preserve distant relief under light cloud.
+export function weatherOverTerrain(shader,weather){
+  shader.uniforms.valleyWeather=weather;
+  shader.fragmentShader="uniform vec4 valleyWeather;\n"+shader.fragmentShader.replace("#include <fog_fragment>",`
+    #if defined(USE_FOG) && defined(FOG_EXP2)
+      float airMass=fogDensity*max(0.,vFogDepth);
+      float veil=1.-exp(-airMass*airMass);
+      // Keep a little chromatic separation between ridges in showers.
+      // Dense fog eventually hides them entirely.
+      float humidity=.81*smoothstep(.008,.285,valleyWeather.w)
+                    +.19*smoothstep(.28,.82,valleyWeather.w);
+      gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,veil*humidity);
+    #else
+      #include <fog_fragment>
+    #endif
+  `);
+}
+
 function lightHighlands(shader,uniforms){
+  weatherOverTerrain(shader,uniforms.gardenWeather);
   Object.assign(shader.uniforms,uniforms);
   const shared=`
     uniform vec3 gardenRay;
@@ -92,7 +114,7 @@ function lightHighlands(shader,uniforms){
     float vapor=texture2D(map,drift*.0015).a;
     float hollow=1.-smoothstep(25.,165.,landPoint.y+49.*vapor);
     float mist=hollow*(.17+.30*dusk+.21*gardenWeather.y)*(.74+.43*vapor);
-    float column=depthM*(.00096+.0011*gardenWeather.y+.019*gardenWeather.w);
+    float column=depthM*(.00096+.0011*gardenWeather.y);
     float air=1.-exp(-column-mist);
     vec3 tint=mix(gardenSky,vec3(.59,.69,.79),.16*(1.-gardenNight));
     tint*=mix(vec3(.32,.49,.67),vec3(.92,.95,1.0),smoothstep(260.,2860.,depthM));
@@ -102,7 +124,7 @@ function lightHighlands(shader,uniforms){
 }
 
 export function buildHighlands(T,root,materials,daylight,relief,mobile,invalidate){
-  const mat=new T.MeshBasicMaterial({map:relief,fog:false,vertexColors:true});
+  const mat=new T.MeshBasicMaterial({map:relief,vertexColors:true});
   mat.name="central-highlands";
   mat.onBeforeCompile=s=>lightHighlands(s,daylight.uniforms);
   materials.push(mat);

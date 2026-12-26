@@ -1,4 +1,4 @@
-import {buildHighlands} from "./highlands.js?v=range148";
+import {buildHighlands,weatherOverTerrain} from "./highlands.js?v=air148";
 import {leafBlades} from "./leaf-blades.js?v=lantern143";
 import {paintFlora} from "./flora-atlas.js?v=alive137";
 import {district} from "./garden-districts.js?v=herds133";
@@ -144,8 +144,7 @@ const forestAir=`
     float distanceFog=mix(.22,1.,smoothstep(-3.,22.,inland));
     float mist=smoothstep(47.,130.,depth)*hollow;
     float density=distanceFog*(range*(.00137+range*.0000025)+mist*(.072+.38*weather.y));
-    float fog=depth*weather.w*.024;
-    float haze=1.-exp(-density-fog*fog);
+    float haze=1.-exp(-density);
     vec3 air=mix(sky,vec3(.58,.68,.74),.19*(1.-night));
     return vec4(air*vec3(.42,.57,.73),haze*.94);
   }
@@ -321,12 +320,12 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
           diffuseColor*=vec4(tint,twig.a*(.32+.68*openness));
         `);
       }
+      weatherOverTerrain(s,daylight.uniforms.gardenWeather);
       s.fragmentShader="varying vec4 woodlandMist;\n"+s.fragmentShader.replace("#include <opaque_fragment>",`
         outgoingLight=mix(outgoingLight,woodlandMist.rgb,woodlandMist.a);
         #include <opaque_fragment>
       `);
     };
-    mat.fog=false;
     mat.customProgramCacheKey=()=>mat===leaves?"grove-foliage":mat===individual?"grove-blades":"grove-bark";
   }
   const kit={bark,leaves,individual};shared.set(root,kit);
@@ -1237,13 +1236,14 @@ function foothills(T,root,materials,textures,daylight,ground,soil,invalidate,pla
   geom.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
   geom.setIndex(faces);geom.computeVertexNormals();
   watershed(T,root,materials,textures,daylight,geom,timberStart,generator(60691),mobile);
-  const mat=new T.MeshBasicMaterial({map:relief,fog:false});
+  const mat=new T.MeshBasicMaterial({map:relief});
   mat.onBeforeCompile=s=>{
     Object.assign(s.uniforms,daylight.uniforms);
     s.vertexShader="varying vec3 hillNormal,hillPoint;varying float airDepth;\n"+s.vertexShader
       .replace("#include <project_vertex>",`#include <project_vertex>
         hillPoint=position;hillNormal=normal;airDepth=length(mvPosition.xyz);
       `);
+    weatherOverTerrain(s,daylight.uniforms.gardenWeather);
     s.fragmentShader=`
       ${forestAir}
       varying vec3 hillNormal,hillPoint;varying float airDepth;
@@ -1324,7 +1324,7 @@ function watershed(T,root,materials,textures,daylight,terrain,start,rand,mobile)
   }
   const map=new T.CanvasTexture(canvas);textures.push(map);
   map.premultiplyAlpha=true;
-  const foliage=new T.MeshBasicMaterial({map,alphaTest:.43,fog:false,side:T.DoubleSide,vertexColors:true});
+  const foliage=new T.MeshBasicMaterial({map,alphaTest:.43,side:T.DoubleSide,vertexColors:true});
   materials.push(foliage);
   foliage.name="distant-timber";
   foliage.onBeforeCompile=s=>{
@@ -1353,6 +1353,7 @@ function watershed(T,root,materials,textures,daylight,terrain,start,rand,mobile)
       vec3 eye=cameraPosition-(modelMatrix*vec4(position,1.)).xyz;
       timberHaze=woodlandAir(length(eye),position,gardenWeather,gardenSky,gardenNight);
     `);
+    weatherOverTerrain(s,daylight.uniforms.gardenWeather);
     s.fragmentShader="varying vec4 timberHaze;\n"+s.fragmentShader.replace("#include <map_fragment>",`
       vec4 patchTree=texture2D(map,vMapUv);
       diffuseColor.a*=patchTree.a;
