@@ -32,6 +32,7 @@ export const aerialViews=[
   {id:"stream",label:"溪橋茶亭",x:17.7,y:.8,z:-25,angle:-.78,pitch:.94,radius:18},
   {id:"roof",label:"二樓天窗",x:-.74,y:5.1,z:-43.3,angle:2.58,pitch:.68,radius:23},
   {id:"highlands",label:"山林與展館",x:0,y:7.75,z:-24,angle:.017,pitch:.106,radius:59.34},
+  {id:"mountain",label:"後山全景",x:-64,y:28,z:-71,angle:1.23,pitch:.38,radius:98},
   {id:"ridge",label:"史前山林",x:0,y:10.6,z:-84,angle:-.16,pitch:.4,radius:51},
   {id:"pavilions",label:"運動中心與溫室",x:-39,y:4,z:-22,angle:.8075,pitch:.393,radius:44.934},
   {id:"arrival",label:"前庭上空",x:0,y:3.8,z:3.5,angle:-.105,pitch:.211,radius:28}
@@ -42,6 +43,16 @@ export const lookout={
   deck:{x:0,z:(south+north)/2,width:9.6,depth:south-north,north},
   contains:(x,z)=>Math.abs(x)<=4.8 && z>=north && z<=south
 };
+// A mountain stop is a place to stand, not an orbit target. Heights of
+// the eye are relative to the timber deck, targets are absolute metres.
+export const mountainViews=new Map([
+  ["summit","後山觀景台",[-78.18,1.6,-75.24],[0,9,-17]],
+  ["cloudsea","雲海群峰",[-84.9,1.6,-84.4],[-112,65,-248]],
+  ["highway","山谷公路",[-87.54,1.6,-84.4],[-183,28,-160]],
+  ["falls","瀑布觀景台",[-51.7,1.6,-71.12],[-68,20.45,-67]],
+  ["creek","山澗溪流",[-50.65,1.6,-63],[-54,9.4,-62]],
+  ["trail","後山登山口",[-19,1.6,-46.7],[-48,3,-46.7]]
+].map(([id,label,eye,target])=>[id,{id,label,eye,target}]));
 export const reservePlaces=[
   ["ridge","恐龍區全景"],...[ridge,...herd].map(({id,label})=>[id,label]),["pteranodon","無齒翼龍"]
 ];
@@ -53,4 +64,4 @@ const observations=[
 ];
 const viewpoints=new Set(observations.map(([id])=>id));
 export const isGardenView=id=>viewpoints.has(id)||inReserve(id);
-export const gardenPlaces=[...observations,["grove","林間步道"],["fireflies","溪畔賞螢"],["ring","環館導覽"]];
+export const gardenPlaces=[...observations,...Array.from(mountainViews,([id,{label}])=>[id,label]),["grove","林間步道"],["fireflies","溪畔賞螢"],["ring","環館導覽"]];

@@ -1,6 +1,7 @@
-import {landingAt} from "./garden-landing.js?v=air169";
-import {gardenMarkers} from "./garden-markers.js?v=reserve171";
-import {aerialViews,gardenStops,inReserve,lookout} from "./garden-stops.js?v=reserve171";
+import {mountainFloor,mountainHeight} from "./mountain-land.js?v=peak172";
+import {landingAt} from "./garden-landing.js?v=peak172";
+import {gardenMarkers} from "./garden-markers.js?v=peak172";
+import {aerialViews,gardenStops,inReserve,lookout,mountainViews} from "./garden-stops.js?v=peak172";
 // The ground camera follows the centreline of the perimeter promenade.
 // Air and ground tours are deliberately separate from the gallery's walking rig.
 export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate,reset,locked,reduced,call,blocked,land,onFoot,onView,leaveRidge,visitLobby,play,tapPath,sensitivity,resumeLook}){
@@ -73,6 +74,8 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     go.textContent=userData.label+"　·　從這裡散步";
   }
   const reserve=grounds.prehistoric;
+  const mountainOptions=group("後山");
+  for(const [id,{label}] of mountainViews)option(mountainOptions,id,label);
   option(group("獨立展區"),"ridge","恐龍區");
   const parkGroups=groups.splice(0);
   const panorama=group("恐龍區");
@@ -100,6 +103,31 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   const sports=document.createElement("button");
   sports.type="button";sports.className="garden-sports";sports.textContent="運動中心";
   ui.querySelector(".garden-modes").append(sports);
+  const mountainBar=document.createElement("div");
+  mountainBar.className="mountain-bar";mountainBar.hidden=true;
+  mountainBar.setAttribute("role","group");mountainBar.setAttribute("aria-label","後山景點");
+  ui.append(mountainBar);
+  const names={summit:"俯瞰園區",cloudsea:"雲海群峰",highway:"山谷公路",falls:"看瀑布",creek:"溪畔",trail:"下山",top:"登頂"};
+  const sections={top:["summit","cloudsea","highway","falls"],path:["top","falls","creek","trail"],start:["top","falls","creek"]};
+  let section;
+  function setMountain(x,z,walking){
+    const next=!walking?"":x< -77 && z>=-85.3 && z< -74?"top":
+      x< -20 && z< -45 && mountainFloor(x,z)>.25?"path":
+      x<=-16 && x>=-23 && Math.abs(z+46.7)<2.4?"start":"";
+    if(section===next)return;
+    section=next;
+    mountainBar.hidden=!next;
+    sports.hidden=!!mode || !!next;
+    mountainBar.replaceChildren(...(sections[next]??[]).map(key=>{
+      const b=document.createElement("button");
+      b.type="button";b.dataset.mountain=key==="top"?"summit":key;b.textContent=names[key];
+      return b;
+    }));
+  }
+  listen(mountainBar,"click",e=>{
+    const id=e.target.closest("[data-mountain]")?.dataset.mountain;
+    if(id)arrive(mountainViews.get(id));
+  });
   let atLookout=false;
   function setLookout(value){
     if(atLookout===value)return;
@@ -161,14 +189,14 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   const stepOut=id=>views.find(v=>v.id===id);
   const footStops={arrival:frontPath,campus:frontPath,forecourt:frontPath,highlands:frontPath,
     roof:stepOut("courtyard"),stream:{eye:[18,1.6,-24],target:[19.1,1.3,-28]},pavilions:stepOut("sports"),
-    ridge:lookout};
+    mountain:mountainViews.get("summit"),ridge:lookout};
   function arrive(site){
     if(locked())return;
     if(!site){message("請點選園區內的步道或地標");return;}
     if(site.destination==="sports"){setAuto(false);play();return;}
     stop(false,false);
     if(site.destination==="lobby")visitLobby();
-    else {land(site);onFoot?.(site===lookout?"lookout":undefined);}
+    else {land(site);onFoot?.(site===lookout?"lookout":mountainViews.has(site.id)?site.id:undefined);}
     dissolve();
   }
   function descend(){
@@ -205,6 +233,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   const transport=ui.querySelector(".garden-transport");
   function visitPlace(id){
     if(id==="lobby" || id==="sports")return arrive({destination:id});
+    if(mountainViews.has(id))return arrive(mountainViews.get(id));
     if(id==="ridge")return choose(id);
     const site=footStops[id]??stepOut(id);
     if(site?.eye)arrive(site);
@@ -269,9 +298,9 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     for(const k of ["prev","next"])key(k).setAttribute("aria-label",key(k).title);
     key("ring").setAttribute("aria-pressed",String(mode==="ring"));
     key("near").hidden=key("far").hidden=!air;
-    sports.hidden=!!mode;
+    sports.hidden=!!mode || !!section;
     go.hidden=!high && (!air || !views[activeIndex].eye || views[activeIndex].id==="eagle");
-    if(high)go.innerHTML=svg("down")+(dinosaur?"到北側觀景台":"落地步行");
+    if(high)go.innerHTML=svg("down")+(dinosaur?"到北側觀景台":view.id==="mountain"?"登上觀景台":"落地步行");
     host.toggleAttribute("data-walkable",walkable());
     focus.hidden=!air;transport.hidden=!mode;
     key("exit").hidden=firstFlight && high;
@@ -311,14 +340,14 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
       // Check both axes against the full spread through a bank, including
       // the outer primary on the camera side of a turn.
       const entry=view.id==="arrival";
-      const framing=entry ? view.radius*clamp(.92/aspect,1,1.35) : view.id==="eagle"?Math.max(1.35,1.44/aspect)/tan:
+      const framing=view.id==="mountain"?view.radius*clamp(.53/aspect,1,1.24):entry ? view.radius*clamp(.92/aspect,1,1.35) : view.id==="eagle"?Math.max(1.35,1.44/aspect)/tan:
         view.tabby?Math.max(.41,.65/aspect)/tan:view.subject ? view.radius*(view.id==="dragonfly"?.31:.46) : view.eye ? view.radius : animal ? Math.max(animal.length/(1.35*aspect), (animal.height||3)/1.06)/tan :
         view.radius ? view.radius*clamp(1/aspect,1,1.53) :
         Math.max(33/aspect,23+9*Math.sin(pitch))/tan+11;
       // The front approach is open. Gain height smoothly before an orbit
       // would cross the trees or the roof at either side of the forecourt.
       const minDistance=entry?15:view.tabby?Math.max(.70,.62*framing):view.subject?view.radius*.24:view.eye?view.radius*.52:animal?animal.length*.65:Math.max(view.radius?13:32,(13-view.y)/Math.sin(pitch));
-      const radius=clamp(framing*zoom,minDistance,176);
+      const radius=clamp(framing*zoom,view.id==="mountain"?41:minDistance,176);
       if(animal){
         animal.root.getWorldPosition(aim);
         if(!animal.flying){
@@ -338,6 +367,11 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
         }
       }else aim.set(view.x,view.y,front+view.z);
       camera.position.set(sin*Math.cos(pitch),Math.sin(pitch),cos*Math.cos(pitch)).multiplyScalar(radius).add(aim);
+      if(overview()){
+        const x=camera.position.x,z=camera.position.z-front;
+        const floor=mountainFloor(x,z,-2.5);
+        camera.position.y=Math.max(camera.position.y,mountainHeight(x,z)+6,(floor??-10)+3);
+      }
       if(entry){
         const shelter=T.MathUtils.smoothstep(1-cos,.012,.19);
         camera.position.y=Math.max(camera.position.y,6.8+8.5*shelter);
@@ -468,14 +502,16 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     flightKeys.clear();
     const index=views.findIndex(view=>view.id===id);
     if(index<0)return;
-    const updateRoute=inReserve(views[activeIndex].id)||inReserve(id);
+    const updateRoute=inReserve(views[activeIndex].id)||inReserve(id)||id==="mountain"||views[activeIndex].id==="mountain";
     activeIndex=index;
     if(updateRoute)onView?.(id);
     setAuto(false);selectView();sync();place();dissolve();
   }
   listen(focus,"change",()=>{
     if(mode!=="air" || locked())return;
-    choose(focus.selectedOptions[0]?.dataset.view);
+    const id=focus.selectedOptions[0]?.dataset.view;
+    if(mountainViews.has(id))return arrive(mountainViews.get(id));
+    choose(id);
   });
   function selectView(){
     overlook=null;
@@ -677,7 +713,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     }
     return true;
   }
-  return {start,stop,walk,walkable,place,setLookout,enterReserve,adjust,keydown,release,observe,gather,refreshHarvest,get air(){return mode==="air";},get active(){return Boolean(mode);},
+  return {start,stop,walk,walkable,place,setLookout,setMountain,enterReserve,adjust,keydown,release,observe,gather,refreshHarvest,get air(){return mode==="air";},get active(){return Boolean(mode);},
     get focusId(){return mode==="air"?views[activeIndex]?.id??"":mode||null;},
     get onRidge(){const view=views[activeIndex];return mode==="air" && (view.id==="ridge"||!!view.animal);},
     get running(){return auto||flightKeys.size>0;},dispose(){clearTimeout(dismiss);clearTimeout(wake);clearTimeout(hintTimer);delete host.dataset.tour;host.removeAttribute("data-walkable");host.removeAttribute("data-overview");host.removeAttribute("data-reserve");ui.remove();}};

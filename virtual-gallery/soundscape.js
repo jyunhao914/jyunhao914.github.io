@@ -250,6 +250,9 @@ function buildAudio(ctx){
     source(x,-.28,-27+.88*Math.sin((x-18)*.52)+.39*Math.sin((x-18)*1.1),4.2);
     source(11.84,.53,-27.02,4.8);
     source(-7.27,.37,8.62,4.1);
+    source(-67,13,-67,16);
+    source(-60,10,-67,10);
+    source(-53,9.4,-61,6);
     bed("brook",.66*nearest,direction/Math.max(.001,power),power?clarity/power:1);
 
     let closest=-1,range=Infinity;

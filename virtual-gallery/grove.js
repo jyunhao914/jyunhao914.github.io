@@ -1,3 +1,4 @@
+import {mountainHeight,mountainFloor} from "./mountain-land.js?v=peak172";
 import {buildHighlands,weatherOverTerrain} from "./highlands.js?v=sky161";
 import {leafBlades} from "./leaf-blades.js?v=court154";
 import {paintFlora} from "./flora-atlas.js?v=clear153";
@@ -1572,6 +1573,12 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
   return {plant,finish,spray,section,palette,lowBranch,limb};
 }
 
+// Keep the lower valley open below the lip of the falls. This applies to
+// the local tree builder as well as the distant canopy on the old terrain.
+function inRavine(x,z){
+  return x< -43 && x> -79 && z< -51 && z> -79 || mountainFloor(x,z,-3.25)!==null;
+}
+
 export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barrier,ground,soil=ground,trees,invalidate}){
   const V=T.Vector3,up=new V(0,1,0),tau=Math.PI*2,rand=generator(730741);
   const {plant,finish,spray,section,palette,lowBranch,limb}=treeBuilder(T,root,materials,daylight,parkShadows);
@@ -1579,7 +1586,7 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
   paintFlora(shared.get(root).leaves.map,"bough",invalidate,3);
   const occupied=[];
   // Reserve the gaps behind the adult for the wider track of its calf.
-  const reserved=(x,z)=>district(x,z)>0||inClearing(x,z)||(Math.abs(x)<17 && z< -81 && z> -100);
+  const reserved=(x,z)=>inRavine(x,z)||district(x,z)>0||inClearing(x,z)||(Math.abs(x)<17 && z< -81 && z> -100);
   // Keep the Japanese maples separate from the outer tree belt so that
   // the existing woodland's seeded planting scheme stays intact.
   const garden=treeBuilder(T,root,materials,daylight,parkShadows,true,{splitSpecimens:true});
@@ -2008,7 +2015,7 @@ function foothills(T,root,materials,textures,daylight,ground,soil,invalidate,pla
       u.fromArray(positions,3*faces[k+1]);v.fromArray(positions,3*faces[k+2]);
       base.lerp(u.lerp(v,rand()),Math.sqrt(rand()));
       const {x,z}=base;
-      if(district(x,z)>0 || z< -58 && z> -108 && Math.abs(x)<41 || inClearing(x,z))continue;
+      if(inRavine(x,z) || district(x,z)>0 || z< -58 && z> -108 && Math.abs(x)<41 || inClearing(x,z))continue;
       const moisture=.5+.5*terrain(x,z,19);
       if(moisture<.24 && rand()<.53)continue;
       base.y=Math.max(soil(x,z),base.y)-.39;
@@ -2048,9 +2055,32 @@ function foothills(T,root,materials,textures,daylight,ground,soil,invalidate,pla
       const inset=rand()*6.2+.82*Math.sin(5*t*Math.PI);
       const x=x0+t*(x1-x0)-(x1===x0?inset:0),z=z0+t*(z1-z0)-(z1===z0?inset:0);
       const wet=.5+.5*terrain(x,z,7);
+      if(mountainFloor(x,z,-3.8)!==null || (x< -43 && z< -51))continue;
       base.set(x,soil(x,z)-.24,z);
       plant(base,rand,2.41+2.31*wet+.51*inset+1.8*rand(),wet);
     }
+  }
+  // Allow the waterfall and the trail to read through a broken canopy.
+  const fir=generator(37531);
+  for(let k=0;k<(mobile?440:740);k++){
+    const x=-42-fir()*72,z=-49-fir()*72,y=mountainHeight(x,z);
+    if(y<4 || mountainFloor(x,z,-2.85)!==null || (x> -81 && x< -43 && z> -75 && z< -58)
+       || Math.hypot(x+83,z+80)<9.8 || (x> -80 && z> -81 && y>41))continue;
+    const steep=Math.abs(mountainHeight(x+.75,z)-y)+Math.abs(mountainHeight(x,z+.75)-y);
+    if(steep>2.15)continue;
+    base.set(x,y-.47,z);
+    plant(base,fir,(3.1+fir()*4.6)*(1-y*.007),.4+.5*fir());
+  }
+  // Smaller trees root on the exposed banks and around bridge footings.
+  // They follow the cut terrain, never the buried lawn or the channel.
+  for(let k=0;k<(mobile?420:810);k++){
+    const x=-43-fir()*42,z=-49-fir()*48,y=mountainHeight(x,z);
+    if(y<3 || mountainFloor(x,z,-1.8)!==null || (x< -69 && z> -74 && z< -60)
+       || (x< -50 && z> -72.5 && z< -58 && y<21)
+       || (x> -79 && z> -81 && y>43) || Math.hypot(x+83,z+80)<8)continue;
+    if(Math.abs(mountainHeight(x+.47,z)-y)>1.8)continue;
+    base.set(x,y-.21,z);
+    plant(base,fir,1.56+fir()*2.63,.8);
   }
   geom.setAttribute("position",new T.Float32BufferAttribute(positions,3));
   geom.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
@@ -2205,6 +2235,7 @@ function watershed(T,root,materials,textures,daylight,terrain,start,rand,mobile,
       const {x,z}=v;
       // Do not seed the visitor's walks or the wetland. The rolling lawn
       // and the TIN overlap. Plant on whichever surface reaches daylight.
+      if(inRavine(x,z))continue;
       let verge=1;
       if(near){
         const band=Math.min(

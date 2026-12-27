@@ -14,10 +14,10 @@
       const entry=!preview && (!location.hash || location.hash==="#entrance");
       const sports=entry && params.get("view")==="sports" && params.get("entry")!=="lobby";
       const modules=["lobby-walls.js?v=touch157","gallery-passage.js?v=walk120",
-        "lantern-finish.js?v=touch157","experience.js?v=reserve171","direct-navigation.js?v=touch157",
-        "garden-stops.js?v=reserve171","upper-displays.js?v=touch157","mount-spec.js?v=touch100",
+        "lantern-finish.js?v=touch157","experience.js?v=peak172","direct-navigation.js?v=touch157",
+        "garden-stops.js?v=peak172","upper-displays.js?v=touch157","mount-spec.js?v=touch100",
         "garden-lighting.js?v=touch157"];
-      if(sports)modules.push("sports-centre.js?v=reserve171");
+      if(sports)modules.push("sports-centre.js?v=peak172");
       else if(location.hash==="#cinema")modules.push("cinema.js?v=flora117");
       else if(params.get("view")!=="works" && !["#works","#exhibits"].includes(location.hash)){
         modules.push("vendor/three.core.js","vendor/three.module.js","mount-render.js?v=room158");
@@ -27,19 +27,19 @@
           plate.href="./materials/arrival-mips.webp?v=fast167";
           document.head.append(plate);
           import("./arrival-mips.js?v=fast167").then(m=>m.primeFinishes()).catch(()=>{});
-          modules.push("lobby.js?v=reserve171","garden-tour.js?v=reserve171","garden-landing.js?v=air169",
-            "garden-markers.js?v=reserve171","museum-grounds.js?v=reserve171","lobby-art.js?v=room158",
-            "lobby-interior.js?v=fast167","garden-wildlife.js?v=reserve171","garden-cat.js?v=fauna163",
-            "grove.js?v=reserve171","garden-courts.js?v=land159","garden-outcrops.js?v=land159",
+          modules.push("lobby.js?v=peak172","garden-tour.js?v=peak172","garden-landing.js?v=peak172",
+            "garden-markers.js?v=peak172","museum-grounds.js?v=peak172","lobby-art.js?v=room158",
+            "lobby-interior.js?v=fast167","garden-wildlife.js?v=peak172","garden-cat.js?v=fauna163",
+            "grove.js?v=peak172","garden-courts.js?v=land159","garden-outcrops.js?v=land159",
             "ridge-life.js?v=flow168","ridge-herds.js?v=walk156","materials/outcrops.js?v=stone124");
-        }else modules.push("gallery.js?v=reserve171","architecture.js?v=turn167",
+        }else modules.push("gallery.js?v=peak172","architecture.js?v=turn167",
           "gallery-vestibule.js?v=fast167","room-climate.js?v=estate119");
       }
       for(const file of modules){
         const link=document.createElement("link");
         link.rel="modulepreload";link.href="./"+file;document.head.append(link);
       }
-      if(entry && !sports)import("./lobby.js?v=reserve171").catch(()=>{});
+      if(entry && !sports)import("./lobby.js?v=peak172").catch(()=>{});
     })();
   </script>
   <link rel="stylesheet" href="style.css?v=air169" />
@@ -47,7 +47,7 @@
   <link rel="stylesheet" href="typography.css?v=hall34">
   <link rel="stylesheet" href="lobby-music.css?v=stereo114">
   <link rel="stylesheet" href="cinema.css?v=orbit116">
-  <link rel="stylesheet" href="visitor-menu.css?v=reserve171">
+  <link rel="stylesheet" href="visitor-menu.css?v=peak172">
   <header>
     <strong>虛擬策展工作室</strong>
     <nav aria-label="參觀導覽"><a id="entranceLink" href="./">美術館園區</a><a id="worksLink" href="#works" hidden>展出作品</a></nav>
@@ -493,5 +493,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=glow129"></script>
   <script type="module" src="environment-menu.js?v=menu170"></script>
-  <script type="module" src="app.js?v=reserve171"></script>
+  <script type="module" src="app.js?v=peak172"></script>
 </html>

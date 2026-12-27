@@ -49,6 +49,17 @@ export function landingAt(T,camera,ndc,grounds,front){
   camera.updateMatrixWorld();
   const ray=new T.Raycaster();
   ray.setFromCamera(ndc,camera);
+  // A raised timber flight can be tens of metres above the lawn.
+  // Raycast only its compact picking strip (not the surrounding woods).
+  const trail=grounds.floors?.find(m=>m.name==="mountain-path");
+  if(trail){
+    const hit=ray.intersectObject(trail,false)[0]?.point;
+    if(hit && grounds.canWalk(hit.x,hit.z,.16)){
+      const {x,y}=hit,z=hit.z-front;
+      const {x:dx,z:dz}=ray.ray.direction;
+      return {eye:[x,1.6,z],target:[x+dx*4,y+1.55,z+dz*4]};
+    }
+  }
   const {origin,direction}=ray.ray;
   origin.z-=front;
   if(direction.y>=-.001 || origin.y<=0)return null;

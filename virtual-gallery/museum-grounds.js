@@ -1,4 +1,8 @@
-import {lookout} from "./garden-stops.js?v=reserve171";
+import {mountainPark,mountainHeight,mountainFloor} from "./mountain-land.js?v=peak172";
+import {mountainFalls} from "./mountain-falls.js?v=peak172";
+import {mountainRoad} from "./mountain-road.js?v=peak172";
+import {mountainClouds} from "./mountain-clouds.js?v=peak172";
+import {lookout} from "./garden-stops.js?v=peak172";
 import {finishMap} from "./arrival-mips.js?v=fast167";
 import {rakeCourt} from "./raked-court.js?v=land159";
 import {facadeStone} from "./facade-stone.js?v=clear153";
@@ -13,18 +17,18 @@ import {blossomTrees} from "./garden-blossom.js?v=sky161";
 import {openPark,lakeRadius} from "./garden-districts.js?v=herds133";
 import {buildWings} from "./garden-wings.js?v=sky161";
 import {ridgeLife,ridgeShade} from "./ridge-life.js?v=flow168";
-import {gardenWildlife} from "./garden-wildlife.js?v=reserve171";
+import {gardenWildlife} from "./garden-wildlife.js?v=peak172";
 import {waterResponse} from "./water-response.js?v=land159";
 import {gardenOcclusion} from "./garden-occlusion.js?v=sky161";
 import {buildEnvelope} from "./pavilion-envelope.js?v=sky161";
 import {gardenCourts} from "./garden-courts.js?v=land159";
 import {runningWater} from "./water-features.js?v=land159";
 import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=land159";
-import {buildGrove,woodlandYear} from "./grove.js?v=reserve171";
+import {buildGrove,woodlandYear} from "./grove.js?v=peak172";
 import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=fauna163";
 import {buildSculptures} from "./sculpture-garden.js?v=sky161";
 import {gardenDoors} from "./entrance-doors.js?v=fold150";
-import {parkTrees,parkBirds} from "./park-life.js?v=reserve171";
+import {parkTrees,parkBirds} from "./park-life.js?v=peak172";
 import {plantBanks} from "./forecourt.js?v=sky161";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=touch157";
@@ -53,7 +57,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     if(disposed)return;
     disposed=true;
     releaseSightlines?.();reflection?.dispose();lightField?.dispose();precipitation.dispose();
-    root.removeFromParent();root.traverse(object=>object.geometry?.dispose());
+    root.removeFromParent();root.traverse(object=>{object.geometry?.dispose();if(object.isInstancedMesh)object.dispose();});
     for(const m of materials)m.dispose();for(const t of textures){t.dispose();t.image?.close?.();}
   }
   onAllocate?.({dispose});
@@ -813,6 +817,8 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     }
   }
   function pawFloor(x,z){
+    const trail=mountainFloor(x,z);
+    if(trail!==null)return trail;
     if(lookout.contains(x,z))return terrace.position.y;
     const platform=courts.deck.position;
     if(Math.abs(x-platform.x)<2.415 && Math.abs(z-platform.z)<1.64)return platform.y;
@@ -828,12 +834,20 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     }
     return height;
   }
+  yield;
+  const mountainKit={materials,textures,daylight,height:mountainHeight};
+  const mountain=mountainPark(T,root,{daylight,materials,floors,stone:limestone,grain});
+  const road=mountainRoad(T,root,mountainKit),clouds=mountainClouds(T,root,mountainKit);
+  let falls;
+  yield;
   const deer=gardenDeer(T,root,{...kit,ground:pawFloor,lightField});
   yield;
   const wildlife=gardenWildlife(T,root,{materials,textures,invalidate,pathCenter,lightField,perch,canWalk,heightAt,pawFloor,lawnAt:meadowY,
     night:daylight.uniforms.gardenNight,ambient:daylight.uniforms.gardenAmbient});
   function canWalk(x,worldZ,radius=.16) {
     const z=worldZ-d;
+    if(mountainFloor(x,z,radius)!==null)return true;
+    if(mountainFloor(x,z,-.08)!==null && x< -20)return false;
     if(z<apron.north+.12+radius || !openPark(x,z) || inStream(x,z,radius) ||
       (x>28 && lakeRadius(x,z)<1.07+radius*.16 && !(x<33.88 && Math.abs(z+2)<1.5)))return false;
     return !barriers.some(box=>{
@@ -844,6 +858,8 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
   }
   function heightAt(x,worldZ) {
     const z=worldZ-d;
+    const trail=mountainFloor(x,z);
+    if(trail!==null)return trail;
     if(lookout.contains(x,z))return terrace.position.y;
     if(Math.abs(Math.abs(x)-18)<=1.29 && z>=-52 && z<=14.5)return 0;
     if(Math.abs(x)<=15 && (Math.abs(z+55)<=1.29 || Math.abs(z-17.5)<=1.29))return 0;
@@ -859,6 +875,11 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     let flowering=false;
     const shedding=root.visible && forest.frame(now,reduced);
     if(root.visible){
+      const nearMountain=mountain(position);
+      if(!falls && nearMountain)falls=mountainFalls(T,root,mountainKit);
+      falls?.(position,now,reduced);
+      road(position,now,reduced);
+      clouds(position,now,reduced);
       orchard.frame(position,now,reduced);
       flowering=blossoms(position,now,reduced,frustum,focusId);
       insects(position,now,reduced,frustum);
@@ -868,7 +889,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     wildlife.frame(position,now,reduced,visitorYaw,onFoot,chosenAnimal);
     const onRidge=prehistoric.frame(now,reduced,frustum,ridgeVisible);
     const relit=lightField?.frame(position,now,reduced,north,flowering||shedding);
-    return entrance.frame(position,d,now,reduced) || moving || relit || onRidge || flowering || shedding;
+    return entrance.frame(position,d,now,reduced) || moving || relit || onRidge || flowering || shedding || (!reduced && position.x< -39 && position.z-d< -49);
   },setDaylight(sample){
     shadows.update(sample.direction);
     targetMoisture=Math.min(1,(sample.rain||0)*1.23);

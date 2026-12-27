@@ -22,11 +22,14 @@ function clearSegment(a,b,canStand) {
   }
   return true;
 }
-export function outsidePath(start,end,doorZ,canStand){
+export function outsidePath(start,end,doorZ,canStand,trail=[]){
   if(clearSegment(start,end,canStand))return [end];
   // Connect the apron to both long walks, the four rounded corners and the
   // bridge approaches. Every shortcut still uses pedestrian clearance.
   const points=[start,end];
+  // Pass through the flat landings so the automatic walk cannot cut
+  // across the ravine on a diagonal between two flights.
+  for(const [x,,z] of trail)if(canStand(x,doorZ+z))points.push(point(x,doorZ+z));
   for(const z of [.38,3.18,5.0])for(const x of [-2.13,.15,3.02,4.83,8.22,10.50,12.60]){
     if(canStand(x,doorZ+z))points.push(point(x,doorZ+z));
   }

@@ -1,4 +1,4 @@
-import {gardenPlaces,reservePlaces} from "./garden-stops.js?v=reserve171";
+import {gardenPlaces,reservePlaces} from "./garden-stops.js?v=peak172";
 
 const symbols={
   museum:"M2 9 12 3l10 6H2ZM5 12v6m5-6v6m4-6v6m5-6v6M3 21h18",
@@ -39,6 +39,7 @@ const floors=[["arcade","B1 地下展廊"],["lobby","1F 大廳"],["upper","2F �
 const sites=new Map([["grounds","戶外園區步行"],...floors,...gardenPlaces,...reservePlaces,["lookout","北側觀景台"]]);
 const groups=[
   ["園區導覽",["campus","arrival","ring","grounds","sports","forecourt","roof","pavilions","highlands"]],
+  ["後山",["summit","mountain","cloudsea","highway","falls","creek","trail"]],
   ["花園與步道",["glasshouse","flowers","orchard","cherry","cypress","plum","gold","stream","grove","fountain","karesansui","courtyard","westcourt"]],
   ["動物與昆蟲",["fireflies","tabby","silver","scops","deer","eagle","doves","dragonfly","butterfly","beetles"]]
 ];
@@ -50,6 +51,8 @@ const aliases={
   sports:"籃球 羽球 羽毛球 匹克球 桌球 乒乓球 撞球 保齡球 運動館 比賽 遊戲",
   glasshouse:"溫室 植物",orchard:"水果 採摘 蘋果 香蕉 葡萄 草莓 柳丁 鳳梨 椰子 酪梨 番茄 蕃茄 西瓜",
   fireflies:"螢火蟲 夜晚 夜景",tabby:"貓咪",silver:"貓咪",scops:"領角鴞",stream:"小橋流水",doves:"鴿子 鳥類",
+  summit:"山頂 俯瞰園區 環景 鳥瞰 觀景臺",cloudsea:"遠山 山巒 高山 山峰 山脈",
+  highway:"山路 髮夾彎 盤山道路 車流",falls:"溪谷 水潭 賞瀑",creek:"小溪 山溪 溪水",trail:"爬山 步道 木棧道 階梯",
   ridge:"史前山林 侏羅紀 恐龍園區 鳥瞰",lookout:"觀景臺 賞龍 遠望 看恐龍 步行",pteranodon:"翼龍"
 };
 const normal=s=>s.normalize("NFKC").toLowerCase().replace(/台/g,"臺").replace(/\s+/g,"");
@@ -93,7 +96,7 @@ export function visitorMenus({directory,current,openPlace,enter,works,guide,menu
     const shortcuts=el("div","menu-jumps");
     const places=find(".menu-places");
     places.before(shortcuts);
-    const sectionNames=["總覽","花園","動物"];
+    const sectionNames=["總覽","後山","花園","動物"];
     for(const [i,[group,ids]] of groups.entries()){
       const grid=el("div","menu-place-grid");
       for(const id of ids){

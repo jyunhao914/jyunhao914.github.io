@@ -11,6 +11,9 @@ const places=[
   ["flowers","戶外花園",36,1,-24],
   ["orchard","果園",68,2,-8],
   ["courtyard","北側庭院",-3,1,-55],
+  ["summit","後山觀景台",-83,56,-80],
+  ["falls","瀑布",-70,22,-57],
+  ["creek","溪流",-52,10,-58],
   ["ridge","恐龍區",0,14,-84],
   ["cypress","落羽松水池",39,1.5,-4.2],
   ["plum","梅花園",36,1.8,-33],
@@ -45,6 +48,7 @@ export function gardenMarkers(T,ui,camera,front,listen,visit){
     const close=(view==="arrival"||view==="forecourt") && camera.position.z>front+5;
     const rear=camera.position.z<front-5;
     for(const p of pins){
+      if(view==="mountain" && !["summit","falls","creek"].includes(p.id)){p.button.hidden=true;continue;}
       ndc.copy(p.anchor).applyMatrix4(vp);
       const x=(ndc.x+1)*width/2,y=(1-ndc.y)*h/2;
       const span=p.width/2+(narrow?4:9);
