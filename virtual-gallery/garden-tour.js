@@ -284,7 +284,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     host.toggleAttribute("data-overview",high);
     const view=views[activeIndex];
     const dinosaur=air && inReserve(view.id);
-    if(!dinosaur && host.hasAttribute("data-reserve"))leaveRidge?.();
+    if(host.hasAttribute("data-reserve") && (!dinosaur || host.dataset.reserve!==view.id))leaveRidge?.();
     if(dinosaur)host.dataset.reserve=view.id;
     else delete host.dataset.reserve;
     if(air)syncPicker(view);

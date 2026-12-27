@@ -232,7 +232,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom,op
       // A direct sports visit needs neither the park nor a second WebGL
       // context. Only build the garden if the visitor leaves via its door.
       if(target.playSports && !panel.open && !pendingEntry){
-        const {sportsCentre}=await import("./sports-centre.js?v=sun181");
+        const {sportsCentre}=await import("./sports-centre.js?v=call186");
         if(!active || version!==generation)return;
         if(!panel.open && !pendingEntry){
           const ui=document.createElement("dialog");
@@ -254,7 +254,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom,op
           stage.dispatchEvent(new Event("discardnavigation"));
         }
       }
-      const {loadLobby}=await import("./lobby.js?v=forest186").catch(error=>{
+      const {loadLobby}=await import("./lobby.js?v=call186").catch(error=>{
         // Older browsers may ignore modulepreload and only report the
         // missing module here. Keep the existing retry UI in source mode.
         if(active && version===generation)window.dispatchEvent(new Event("visitorloaderror"));

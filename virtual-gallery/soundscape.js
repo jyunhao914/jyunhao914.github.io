@@ -93,17 +93,18 @@ function buildAudio(ctx){
     transmission={level,cutoff,enclosure};
   }
   const recordings=new Map();
-  async function load(name){
+  async function load(name,priority){
     const url=new URL("./sounds/"+name+".mp3",import.meta.url);
-    const response=await fetch(url);
+    const response=await fetch(url,{priority});
     if(!response.ok)throw Error(response.status);
     return ctx.decodeAudioData(await response.arrayBuffer());
   }
-  // A missing clip must not block the other sources or retry every frame.
-  function recording(name){
+  // Keep pending and decoded clips. A failed download must not silence
+  // subsequent taps. Ambient loops and spontaneous calls back off at source.
+  function recording(name,priority="auto"){
     if(!recordings.has(name)){
-      recordings.set(name,load(name).catch(()=>{
-        setTimeout(()=>recordings.delete(name),60000);
+      recordings.set(name,load(name,priority).catch(()=>{
+        recordings.delete(name);
         return null;
       }));
     }
@@ -225,15 +226,24 @@ function buildAudio(ctx){
     voice?.track?.stop(time);
     voice=null;
   }
+  async function tapped(name,request){
+    const buffer=await recording(name,"high");
+    if(buffer || voice!==request)return buffer;
+    // One retry for a transient error, only while this tap is current.
+    await new Promise(resolve=>setTimeout(resolve,300));
+    if(voice===request && enabled && volume && !document.hidden)
+      return recording(name,"high");
+    return null;
+  }
   // The high camera has no ground sound bed. Share the wildlife voice
   // slot so a later tap wins even when the first file is still loading.
   function ridge(id,pan){
     if(voice?.id===id && ctx.currentTime-voice.at<.24)return;
     cancel(.025);
     const request=voice={id,at:ctx.currentTime};
-    recording("ridge-"+id).then(buffer=>{
+    tapped("ridge-"+id,request).then(buffer=>{
       if(voice!==request)return;
-      if(!buffer || !enabled || !volume || document.hidden || ctx.currentTime-request.at>5){
+      if(!buffer || !enabled || !volume || document.hidden){
         voice=null;return;
       }
       portal(view?.entry);
@@ -243,13 +253,14 @@ function buildAudio(ctx){
     });
   }
   function call(id,explicit,distance=0){
-    if(voice?.id===id || !explicit && voice)return;
+    if(!volume || voice?.id===id || !explicit && voice)return;
     cancel();
     const request=voice={id,at:ctx.currentTime};
     nextCall[id]=ctx.currentTime+42+Math.random()*48;
-    recording(names[id]).then(buffer=>{
+    const ready=explicit?tapped(names[id],request):recording(names[id]);
+    ready.then(buffer=>{
       if(voice!==request)return;
-      if(!buffer || !view || !enabled || document.hidden || (view.entry && !explicit) || ctx.currentTime-request.at>7){
+      if(!buffer || !view || !enabled || !volume || document.hidden || view.entry || (!explicit && ctx.currentTime-request.at>7)){
         voice=null;return;
       }
       // Let a distant visitor catch up to the short meow during the
@@ -378,6 +389,7 @@ export function ambientBus(){
 
 export function ambientVolume(percent){
   volume=Math.min(1,Math.max(0,percent/100));
+  if(!volume)audio?.cancel(.035);
   audio?.fade();
 }
 export function leaveGarden(){

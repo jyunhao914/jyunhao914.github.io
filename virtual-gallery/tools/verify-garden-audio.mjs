@@ -20,8 +20,8 @@ try{
     <input id="quality"><input id="hand"><label><input id="rememberVisit"></label><button id="resumeVisit"></button>
     <div id="lobbyDirectory"></div><button id="closeMap"></button><div id="stage"></div>
     <script type="module">
-      import {experience} from "./experience.js?v=estate174";
-      import * as audio from "./soundscape.js?v=estate174";
+      import {experience} from "./experience.js?v=call186";
+      import * as audio from "./soundscape.js?v=call186";
       window.audio=audio;
       window.tracks=[];
       // Observe the gain and pan immediately downstream of each source.
@@ -115,6 +115,14 @@ try{
     await Promise.resolve();
   });
   assert.equal(await p.evaluate(()=>tracks.length),ridgeCount,"a pending call must not start after exiting");
+  // Even a brief mute while a cached sound is pending must invalidate it.
+  await p.evaluate(async()=>{
+    audio.ridgeCall("giant");
+    audio.ambientVolume(0);
+    audio.ambientVolume(50);
+    await new Promise(done=>setTimeout(done,60));
+  });
+  assert.equal(await p.evaluate(()=>tracks.length),ridgeCount,"muting cancels a pending call");
   assert.equal(requests.filter(name=>name==="ridge-giant.mp3").length,1);
   await p.fill("#ambientVolume","24");
   await p.evaluate(()=>frame(18,-27,1));
