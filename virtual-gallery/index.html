@@ -15,7 +15,7 @@
       const sports=entry && params.get("view")==="sports" && params.get("entry")!=="lobby";
       const modules=["lobby-walls.js?v=touch157","gallery-passage.js?v=walk120",
         "lantern-finish.js?v=touch157","experience.js?v=estate174","direct-navigation.js?v=touch157",
-        "garden-stops.js?v=estate174","upper-displays.js?v=touch157","mount-spec.js?v=touch100",
+        "garden-stops.js?v=roost176","upper-displays.js?v=touch157","mount-spec.js?v=touch100",
         "garden-lighting.js?v=touch157"];
       if(sports)modules.push("sports-centre.js?v=estate174");
       else if(location.hash==="#cinema")modules.push("cinema.js?v=flora117");
@@ -27,9 +27,9 @@
           plate.href="./materials/arrival-mips.webp?v=fast167";
           document.head.append(plate);
           import("./arrival-mips.js?v=fast167").then(m=>m.primeFinishes()).catch(()=>{});
-          modules.push("lobby.js?v=entry175","garden-tour.js?v=estate174","garden-landing.js?v=estate174",
-            "garden-markers.js?v=estate174","museum-grounds.js?v=estate174","lobby-art.js?v=room158",
-            "lobby-interior.js?v=fast167","garden-wildlife.js?v=estate174","garden-cat.js?v=fauna163",
+          modules.push("lobby.js?v=roost176","garden-tour.js?v=roost176","garden-landing.js?v=roost176",
+            "garden-markers.js?v=estate174","museum-grounds.js?v=roost176","lobby-art.js?v=room158",
+            "lobby-interior.js?v=fast167","garden-wildlife.js?v=roost176","garden-cat.js?v=fauna163",
             "grove.js?v=estate174","garden-courts.js?v=land159","garden-outcrops.js?v=land159",
             "ridge-life.js?v=flow168","ridge-herds.js?v=walk156","materials/outcrops.js?v=stone124");
         }else modules.push("gallery.js?v=entry175","architecture.js?v=turn167",
@@ -39,7 +39,7 @@
         const link=document.createElement("link");
         link.rel="modulepreload";link.href="./"+file;document.head.append(link);
       }
-      if(entry && !sports)import("./lobby.js?v=entry175").catch(()=>{});
+      if(entry && !sports)import("./lobby.js?v=roost176").catch(()=>{});
     })();
   </script>
   <link rel="stylesheet" href="style.css?v=entry175" />
@@ -494,5 +494,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=glow129"></script>
   <script type="module" src="environment-menu.js?v=menu170"></script>
-  <script type="module" src="app.js?v=entry175"></script>
+  <script type="module" src="app.js?v=roost176"></script>
 </html>

@@ -1,3 +1,4 @@
+import {roost} from "./dovecote-site.js?v=roost176";
 import {manorPlaces} from "./manor-plan.js?v=estate174";
 import {ridge,herd} from "./ridge-habitat.js?v=light138";
 // Landing points on the paths. The smaller wildlife also has a close
@@ -19,7 +20,7 @@ export const gardenStops=[
   ["tabby","前庭橘貓",[-.44,.5,12.32],[-2.18,.22,11.4]],
   ["silver","木橋灰貓",[18.34,.54,-25.1],[18,.22,-27]],
   ["scops","林間貓頭鷹",[10,1.76,19.1],[9.8,1.77,21.2]],
-  ["doves","鴿舍與麻雀",[3.7,1.38,18.7],[1.6,1.23,15.15]],
+  ["doves","鴿舍與麻雀",[roost.x-4.78,1.75,roost.z+6.18],[roost.x-.06,1.15,roost.z+1.15]],
   ["eagle","鷹",[0,20,11],[0,18,7]],
   ["butterfly","蝴蝶",[-.45,1.38,8.64],[1.04,.87,8.2]],
   ["dragonfly","蜻蜓",[18.81,1.52,-26.4],[20.86,.87,-26.25]],

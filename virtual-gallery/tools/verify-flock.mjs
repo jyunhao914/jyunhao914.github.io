@@ -11,6 +11,7 @@ try{
   const checks=await page.evaluate(async base=>{
     const T=await import(base+"vendor/three.module.js");
     const {gardenFlock}=await import(base+"garden-flock.js");
+    const {feedingGround}=await import(base+"dovecote-site.js");
     const checks=[];
     function assert(ok,message){if(!ok)throw Error(message || "Invalid bird geometry");}
     function landmarks(mesh){
@@ -31,7 +32,11 @@ try{
 
     for(const fps of [15,30,60]){
       const root=new T.Group(),observer=new T.Vector3();
-      const flock=gardenFlock(T,root,{materials:[],textures:[]});
+      const barriers=[];
+      const flock=gardenFlock(T,root,{materials:[],textures:[],barriers});
+      const roost=root.getObjectByName("garden-dovecote").position;
+      assert(roost.x>19.3 && roost.x<28.7 && roost.z<0,"Dovecote left its eastern garden");
+      assert(barriers.some(b=>b.x===roost.x && b.z===roost.z),"Missing roost barrier");
       const pigeons=root.getObjectsByProperty("name","garden-pigeon");
       const sparrows=root.getObjectsByProperty("name","garden-sparrow");
       const birds=[...pigeons,...sparrows].map(landmarks);
@@ -40,7 +45,7 @@ try{
       let movement=0,planted=0,hops=0,minBill=1,grounded=0,launch=0;
       for(let n=0;n<19*fps;n++){
         const t=n/fps;
-        observer.set(1.8,1.6,t>3 && t<6?17:21);
+        observer.set(roost.x+.2,1.6,roost.z+(t>3 && t<6?2.14:6.14));
         flock(observer,n*1000/fps,false);
         root.updateMatrixWorld();
         for(const {mesh,toes,tip} of birds){
@@ -61,6 +66,7 @@ try{
           }
           if(floor!==undefined && airborne.has(mesh))landed.add(mesh);
           if(floor===-.001){
+            assert(feedingGround(mesh.position.x,mesh.position.z,.952),"Bird walked off its feeding court");
             const height=mesh.getVertexPosition(tip,point).applyMatrix4(mesh.matrixWorld).y-floor;
             minBill=Math.min(minBill,height);
           }

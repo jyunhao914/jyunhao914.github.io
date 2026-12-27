@@ -1,3 +1,4 @@
+import {feedingGround} from "./dovecote-site.js?v=roost176";
 import {forestEdge} from "./forest-edge.js?v=gate173";
 import {vergeFlowers} from "./flora-understory.js?v=estate174";
 import {paintFlora} from "./flora-atlas.js?v=clear153";
@@ -592,7 +593,7 @@ export function meadow(T,root,{trees,beds,materials,textures,daylight,parkShadow
       if(z>33.75 && z<58.2 || z>=25.5 && Math.abs(x+2.37)<6.1 || z>=58 && z<72 && Math.abs(x)<31)continue;
       // Keep blades out of the beds and the three cross aisles.
       if(Math.abs(z+24.5)<3.52 && x>32.17 && x<48.91)continue;
-      if(districtPath(x,z) || x>30 && lakeRadius(x,z)<1.06)continue;
+      if(feedingGround(x,z) || districtPath(x,z) || x>30 && lakeRadius(x,z)<1.06)continue;
       const curve=Math.hypot(Math.max(0,Math.abs(x)-15),Math.max(0,z-14.5,-52-z));
       const border=Math.min(Math.abs(curve-3)-1.29,z>0?Math.abs(x-pathCenter(z))-pathWidth(z)*.5:100);
       // Keep turf off the entrance apron, including its edge lights.

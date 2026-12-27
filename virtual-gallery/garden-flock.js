@@ -1,6 +1,8 @@
+import {roost,feedingGround} from "./dovecote-site.js?v=roost176";
 import {animalFinish} from "./fauna-finish.js?v=fibre153b";
 const {PI,sin,cos,tan,min,max,abs,atan2,hypot}=Math;
-const tau=2*PI,cx=1.6,cz=14.86,step=PI/3;
+const tau=2*PI,step=PI/3;
+const {x:cx,z:cz}=roost;
 
 // Six cedar bays face the path and the clearing. The entrances are arched
 // openings with recessed reveals and dark backing, not painted circles.
@@ -757,8 +759,10 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
   const group=new T.Group();group.name="garden-flock";root.add(group);
   const house=dovecote(T,materials,textures,invalidate,sharedTexture);
   group.add(house);lightField?.receive(house.material,false);lightField?.castMoving(house);
-  if(barrier)barrier(cx,cz,.69,.69,2.91);
-  else barriers?.push({x:cx,z:cz,width:.69,depth:.69,height:2.91});
+  // Allow for both ledges at head height, including the hexagon's corners.
+  const width=2*.661/cos(step/2),depth=2*.661,height=3.092;
+  if(barrier)barrier(cx,cz,width,depth,height);
+  else barriers?.push({x:cx,z:cz,width,depth,height});
   const shapes=new Map(),coats=new Map();
   const finish=animalFinish(T,textures,invalidate);
   function bird(kind,tone,scale){
@@ -785,7 +789,8 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
   const eye=V(),tangent=V(),next=V();
   const shade=contactShadows(T,group,materials,textures);
   let alarm=-Infinity;
-  function add(i,x,z,sparrow){
+  function add(i,dx,dz,sparrow){
+    const x=cx+dx,z=cz+dz;
     const size=sparrow ? .43+.024*sin(i) : .974+.083*cos(3*i);
     const tones=[0xe7dfd6,0xfafcff,0xb9bfca,0xf2f3f9,0x939599,0xe0d7c7];
     const mesh=bird(sparrow?"sparrow":"pigeon",tones[i],size);
@@ -855,6 +860,7 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
     // makes it hesitate or turn back towards seed, never slide sideways.
     function clearStep(heading,length){
       const x=p.x+length*sin(heading),z=p.z+length*cos(heading);
+      if(!feedingGround(x,z,.918))return false;
       for(const other of small){
         if(other===mesh||other.position.y>.22)continue;
         const dx=x-other.position.x,dz=z-other.position.z;
@@ -1060,8 +1066,8 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
       contacts(p,rot.y,floor?landing.y:feeding.y,size,w);
     });
   }
-  for(const [i,[x,z]] of [[.44,17.04],[1.32,16.82],[1.89,17.58],[2.71,17.02],[3.43,17.91],[4.16,16.98]].entries())add(i,x,z,false);
-  for(const [i,[x,z]] of [[-.48,17.64],[-.76,16.82],[-1.89,16.38],[-2.36,15.88],[-2.9,16.21]].entries())add(i,x,z,true);
+  for(const [i,[x,z]] of [[-1.16,2.18],[-.28,1.96],[.29,2.72],[1.11,2.16],[1.83,3.05],[2.56,2.12]].entries())add(i,x,z,false);
+  for(const [i,[x,z]] of [[-2.08,2.78],[-2.36,1.96],[-3.49,1.52],[-3.96,1.02],[-4.50,1.35]].entries())add(i,x,z,true);
   shade.update(false);
   group.traverse(o=>{o.userData.decorative=true;o.raycast=()=>{};});
   let last,time=0,cats,posed=false;

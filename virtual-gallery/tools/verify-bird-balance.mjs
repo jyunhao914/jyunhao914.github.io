@@ -15,6 +15,7 @@ try{
     for(const fps of [15,30,60]){
       const root=new T.Group(),observer=new T.Vector3();
       const flock=gardenFlock(T,root,{materials:[],textures:[]});
+      const roost=root.getObjectByName("garden-dovecote").position;
       const birds=root.getObjectsByProperty("name","garden-pigeon")
         .concat(root.getObjectsByProperty("name","garden-sparrow"));
       const shadow=root.getObjectByName("flock-contact");
@@ -26,7 +27,7 @@ try{
       let hits=0,support=0,hops=0,maxGError=0,lean=0;
       for(let n=0;n<19*fps;n++){
         const t=n/fps;
-        observer.set(1.8,1.6,t>3&&t<6?17:21);
+        observer.set(roost.x+.2,1.6,roost.z+(t>3 && t<6?2.14:6.14));
         flock(observer,t*1000,false);
         root.updateMatrixWorld();
         if(n===0){

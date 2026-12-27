@@ -1,5 +1,5 @@
 import {manorPlaces} from "./manor-plan.js?v=estate174";
-import {gardenPlaces,reservePlaces} from "./garden-stops.js?v=estate174";
+import {gardenPlaces,reservePlaces} from "./garden-stops.js?v=roost176";
 
 const symbols={
   museum:"M2 9 12 3l10 6H2ZM5 12v6m5-6v6m4-6v6m5-6v6M3 21h18",

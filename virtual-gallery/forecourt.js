@@ -1,3 +1,4 @@
+import {roost} from "./dovecote-site.js?v=roost176";
 import {bankSoil} from "./bank-flora.js?v=estate174";
 import {districtPath,district} from "./garden-districts.js?v=estate174";
 import {herd,ridge} from "./ridge-habitat.js?v=light138";
@@ -741,6 +742,18 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
         const x=food.x+along*facing.x-side*facing.z,z=food.z+along*facing.z+side*facing.x;
         tuft(x,z,size*(1-.56*r)*(.65+.56*rand()),i%4?3:4);
       }
+    }
+  }
+  // Keep the southern approach open. Low planting on the far rim
+  // leaves the ledges and the flock's departure arcs clear.
+  for(const [dx,dz,h] of [[-3.53,-1.74,.64],[-2.78,-2.25,1.16],[-1.98,-2.49,.83],
+    [.48,-2.63,.88],[1.25,-2.25,1.05],[2.12,-1.69,.72],[2.85,-1,.51]]){
+    const x=roost.x+dx,z=roost.z+dz;
+    shrub(x,z,h,5,false);
+    for(let j=0;j<9;j++){
+      const px=x+rand()*.96-.48,pz=z+rand()*.52+.09;
+      if(j%3)tuft(px,pz,.22+.26*rand(),4,j%2?6:8);
+      else rosette(px,pz,.21+.34*rand(),false);
     }
   }
   for(const p of plots.values()){
