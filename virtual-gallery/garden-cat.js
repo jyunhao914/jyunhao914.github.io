@@ -1,4 +1,4 @@
-import {catGait} from "./cat-gait.js?v=touch157";
+import {catGait} from "./cat-gait.js?v=fauna163";
 // Measurements in mm inside the rig. +Z follows the spine from rump to nose.
 export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
   const { sin, cos, abs, PI, max, min } = Math;
@@ -67,16 +67,22 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
   // use undeformed local millimetres, even when the eyelids are closed.
   wet.onBeforeCompile=shader=>{
     shader.uniforms.felineGaze={value:gaze};
-    const varyings="varying vec3 anatomy, reflectedSky;\n";
+    const varyings="varying vec3 anatomy, reflectedSky; varying vec2 lensOffset;\n";
     shader.vertexShader=varyings+shader.vertexShader.replace("#include <project_vertex>", `
       #include <project_vertex>
       anatomy=position;
       // The highlight belongs to the cornea rather than the moving iris.
       // Reflect the actual viewing ray in a smooth cap under each lid.
-      vec2 lensXY=(position.xy-vec2(sign(position.x)*22.,-.4))/vec2(13.,12.);
+      vec2 lensXY=(position.xy-vec2(sign(position.x)*22.,-.4))/vec2(14.,13.7);
       vec3 cap=normalize(vec3(lensXY,sqrt(max(.05,1.-dot(lensXY,lensXY)))));
-      vec3 ray=reflect(normalize(mvPosition.xyz),normalize(mat3(modelViewMatrix)*cap));
+      vec3 eyeRay=isOrthographic ? vec3(0.,0.,1.) : normalize(-mvPosition.xyz);
+      vec3 ray=reflect(-eyeRay,normalize(mat3(modelViewMatrix)*cap));
       reflectedSky=ray*mat3(viewMatrix);
+      // The iris sits behind the cornea. Bend the sightline toward
+      // the optical axis as it enters the aqueous chamber (n ~ 1.34).
+      vec3 viewLocal=normalize(eyeRay*mat3(modelViewMatrix));
+      vec2 slope=(viewLocal.xy-vec2(sign(position.x)*.13,0.)*viewLocal.z)/1.34;
+      lensOffset=2.23*slope*inversesqrt(max(.37,1.-dot(slope,slope)));
     `);
     shader.fragmentShader=varyings+"uniform vec4 felineGaze;\n"+
       shader.fragmentShader.replace("#include <color_fragment>", `
@@ -92,18 +98,23 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
           float side=sign(anatomy.x);
           vec3 centre=vec3(side*23.,0.,47.);
           vec3 axis=normalize(felineGaze.xyz-centre);
-          vec2 p=anatomy.xy-centre.xy+vec2(side*.72,.24)-axis.xy*10.6;
+          vec2 p=anatomy.xy-centre.xy+vec2(side*.51,.24)-axis.xy*10.6-lensOffset;
           float radius=length(p);
           float theta=atan(p.y,p.x+1.e-6);
           // The pupil dilates across the iris in shade. In strong light
           // the tips sharpen and the radiating fibres become visible.
-          vec2 uv=p/vec2(mix(5.85,2.76,daylight)+felineGaze.w,7.18);
+          vec2 uv=p/vec2(mix(6.28,3.23,daylight)+felineGaze.w,8.12);
           float slit=length(uv)+daylight*.24*abs(uv.x*uv.y);
           float fine=1.-smoothstep(.09,.68,pixel);
-          float spokes=sin(53.*theta+1.15*radius)+.7*cos(77.*theta-.35*radius)
-            +.43*sin(157.*theta+1.64*radius);
-          float ring=1.-smoothstep(.05,.18+pixel*.15,abs(slit-1.35-.096*spokes));
-          vec3 iris=diffuseColor.rgb*(1.+.18*spokes*fine-.25*ring);
+          // Folds in the stroma bunch at the rim of the contracting pupil.
+          // The irregular collarette follows the pupil as it dilates.
+          float twist=theta+.015*sin(17.*theta+.63*radius)+.02*sin(radius+5.*theta);
+          float spokes=sin(39.*twist+.55*radius)+.69*cos(71.*twist-.35*radius)
+            +.37*sin(121.*theta+1.64*radius);
+          float ring=1.-smoothstep(.045,.14+pixel*.18,abs(slit-1.31-.085*spokes-.11*sin(13.*theta)));
+          float lacuna=smoothstep(.80,1.89,spokes)*smoothstep(1.05,1.49,slit);
+          vec3 iris=diffuseColor.rgb*(1.+(.13*spokes-.4*lacuna)*fine-.22*ring);
+          iris*=mix(vec3(.56,.72,.82),vec3(.95,.9,.79),smoothstep(1.,1.56,slit));
           float edge=max(.028,fwidth(slit)*.57);
           float core=1.-smoothstep(1.-edge,1.+edge,slit);
           vec3 pupil=vec3(.0029,.0032,.0039);
@@ -127,19 +138,23 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
           vec3 r=normalize(reflectedSky);
           // The high, cool opening above the planting is occluded near
           // the lids. One broad glimmer breaks up into finer reflections.
-          float horizon=.35+.12*sin(13.*r.x+7.*r.z)+.11*sin(31.*r.z+19.*r.x)+.075*sin(73.*r.x+21.*r.z);
-          float sheen=smoothstep(horizon-.12,horizon+.13,r.y);
-          float attenuation=(.2+.8*daylight)*smoothstep(-4.,2.7,anatomy.y)*(1.-smoothstep(4.4,7.8,anatomy.y));
-          vec3 sky=vec3(.053,.084,.103)*(.15+.49*sheen);
+          float horizon=.34+.065*sin(13.*r.x+7.*r.z)+.054*sin(29.*r.z+16.*r.x)+.033*sin(51.*r.x+21.*r.z);
+          float sheen=smoothstep(horizon-.075,horizon+.084,r.y);
+          float attenuation=(.15+.85*daylight)*smoothstep(-5.,1.7,anatomy.y)*(1.-smoothstep(4.4,8.2,anatomy.y));
+          float dapple=.4+.25*sin(19.*r.x+6.*r.z)+.2*sin(32.*r.z-13.*r.x)+.15*sin(76.*r.x+31.*r.z);
+          vec3 sky=vec3(.069,.105,.135)*(.045+sheen*(.46+.54*dapple));
           float sparkle=0.;
           #if NUM_DIR_LIGHTS > 0
             vec3 sun=directionalLights[0].direction*mat3(viewMatrix);
             sparkle=pow(max(0.,dot(r,sun)),198.)*1.64;
           #endif
-          vec2 aperture=vec2(r.x+.16,r.z-.18);
-          float soft=exp(-9.*dot(aperture,aperture));
+          // A second, oblique highlight comes from the bright patch
+          // of sky beyond the tree. Its position varies with the viewer.
+          vec2 aperture=vec2(r.x-.18,r.y-.52);
+          float soft=exp(-29.*dot(aperture,aperture))*smoothstep(.22,.56,abs(r.z));
+          float peak=soft*soft*soft*soft;
           outgoingLight+=attenuation*(sky+vec3(.91,.94,1.)*
-            (sparkle+soft*(.018+.19*smoothstep(.91,.956,r.y))));
+            (sparkle+.077*soft+.46*peak));
         }
         #include <opaque_fragment>
       `);
@@ -214,8 +229,8 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
       const head = y >= half, theta = (x / size - .5) * tau;
       const root = 4 * ((y | 0) * size + (x | 0));
       const zone = (y % half) / half;
-      const length = 7 + random() * (head ? 18 : 13);
-      const gain = .42 + 1.2 * random();
+      const length = 6 + random() * (head ? 14 : 12);
+      const gain = .35 + 1.31 * random();
       const ripple = .092 * sin(x * .13 + 1.6 * sin(.072 * y)) + .047 * sin(.31 * x - .074 * y);
       const spread = ramp((abs(theta) - .06) / 1.1);
       // The hair parts above the bridge, fans across both cheeks and
@@ -471,8 +486,8 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
         const x=abs(p.x),eye=Math.hypot((x-23)/12,(p.y-6)/8.6);
         if(p.z>30 && (eye<1.12 || (x<15 && p.y< -8)))continue;
         const ruff=ramp((x-26)/30),pad=ramp((-p.y-2)/20);
-        length=(2.4+10.4*ruff+2.1*pad)*(.44+.74*random());
-        lift=.14+.21*random();
+        length=(2.4+9.4*ruff+2.1*pad)*(.46+.74*random());
+        lift=.081+.162*random();
         t.set(p.x*.036,1.07-1.37*ruff-1.47*pad,-1.12-.68*ruff);
         shade.setScalar(1);
       }
@@ -523,9 +538,12 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
       .clone()
       .lerp(chin, ramp(0.38 - v) * 0.55)
       .lerp(dark, max(stripe * .99, .68 * ridge, ramp((back - .83) * 6) * .82))
+      .lerp(dark, .78*ramp((z-54)/65)*ramp((195-z)/44)*ramp((.85-abs(v+.06))/.32)*
+        ramp((cos(.151*z+3.15*v+.92*sin(.12*y+.041*x))-.24)*1.63))
       .lerp(chin,.28*guard*ramp((.35-v)*1.7))
       .lerp(cream, ramp((-v - .58 + .09*sin(z*.057 + x*.08)) * 2.3 + ramp((z - 106) / 80) * .56))
-      .multiplyScalar(1 - .26*ramp((210-y)/72) - .31*ramp((z-164)/47)*ramp((y-207)/58));
+      .multiplyScalar(1 - .29*ramp((210-y)/72) - .33*ramp((z-164)/47)*ramp((y-207)/58)
+        - .19*stripe - .105*sin(2.65*v+.013*z)*ramp((y-184)/73));
   }
   const trunk = part(body, tabby);
   trunk.loft(
@@ -534,15 +552,15 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
       [0, 221, -204, 37, 51],
       [0, 232, -170, 62, 80],
       [0, 237, -132, 67, 80],
-      [0, 235, -89, 56, 72],
-      [0, 230, -57, 53, 72],
-      [0, 221, -12, 58, 79],
-      [0, 218, 36, 64, 82],
+      [0, 235, -89, 59, 78],
+      [0, 232, -57, 55, 76],
+      [0, 225, -12, 57, 79],
+      [0, 222, 36, 62, 81],
       [0, 224, 84, 64, 88],
       [0, 232, 126, 57, 89],
-      [0, 237, 156, 54, 79],
-      [0, 255, 181, 46, 66],
-      [0, 275, 202, 42, 56],
+      [0, 240, 156, 55, 85],
+      [0, 255, 181, 51, 77],
+      [0, 272, 202, 45, 64],
       [0, 293, 221, 31, 40],
       [0, 302, 235, 0, 0],
     ],
@@ -661,7 +679,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
   const profiles = [
     // width, rear and front of skull at 10 mm intervals
     [0, -12, -12],
-    [33, -43, 28],
+    [37, -43, 31],
     [51, -54, 43],
     [57, -58, 49],
     [59, -60, 52],
@@ -669,8 +687,8 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     [65, -56, 58],
     [63, -50, 61],
     [51, -36, 65],
-    [38, -22, 66],
-    [23, 8, 59],
+    [39, -22, 66],
+    [24, 8, 60],
     [0, 32, 32],
   ];
   function facialProfile(y, k) {
@@ -681,7 +699,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     if (i === 0 || i === 10) {
       const t = i ? 1 - q : q;
       const pole = profiles[i ? 11 : 0][k], ring = profiles[i ? 10 : 1][k];
-      return pole + (ring - pole) * Math.sqrt(t * (.52 + .48 * t));
+      return pole + (ring - pole) * Math.sqrt(t * (1.14 - .14 * t));
     }
     const a = profiles[max(0, i - 1)][k],
       b = profiles[i][k],
@@ -690,7 +708,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     return b + 0.5 * q * (c - a + q * (2 * a - 5 * b + 4 * c - d + q * (3 * (b - c) + d - a)));
   }
   const bell = (x, y) => Math.exp(-x * x - y * y);
-  const mouthLine = x => -33.42 - .36 * abs(x) + 3.87 * (x / 18) ** 2;
+  const mouthLine = x => -33.42 - .48 * abs(x) + 5.82 * (x / 18) ** 2 - 1.24 * (x / 18) ** 4;
   // The three staggered rows share the same roots in the pigmentation
   // and in the moving whiskers. Leave a little asymmetry on the pads.
   const whiskerRoots = [-1, 1].map(s => Array.from({length:12}, (_, i) => {
@@ -733,22 +751,33 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     const ax = abs(x),
       r = ramp((z - 9) / 30);
     const a = ax + 0.8 * sin(0.52 * y + 0.3 * x) + 0.39 * sin(0.48 * z);
-    const crown = cos(.352 * a - .079 * y + .32 * sin(y * .2) + .32 * sin(x * .38)
-      + .06 * (x > 0 ? 1 : -1)*y);
+    const crown = cos(.352 * a - .079 * y + .53 * sin(y * .19) + .42 * sin(x * .38)
+      + .42*sin(.16*z-.25*x) + .026 * Math.tanh(x/12)*y);
     const bridge = bell((a - 4 - .27 * (y - 22)) / 2.6, (y - 25) / 11);
     const browHook = bell((a - 9 + .21*(y-25)) / 2.5,(y-22)/6);
     const blaze = bell((x + 1.4 * sin(y * .14)) / (6.4+.03*(y+6)**2), (y+9)/20);
     const brow = bell((a - 22) / 18, (y - 17) / 6);
     const orbit = bell((ax - 23) / 18, (y - 6) / 14);
     const tear = bell((ax - 11 - y * 0.38) / 2.1, (y - 2) / 8);
+    // The pale eye surround breaks into a short dark tear mark at the
+    // inner corner and a pair of tapered swept bars across the temple.
+    const orbitR=Math.hypot((ax-23)/13.6,(y-5.6-.12*(ax-23))/9.77);
+    const aureole=bell((orbitR-1.21)/.40,0);
+    const liner=bell((orbitR-.86)/.24,0);
+    const eyeBar=bell((a-41)/15,(y-8-.31*(a-35)-.036*(z-32))/2.02);
+    const whiskerBar=bell((a-45)/16,(y+7-.167*(a-32)-.085*(z-37))/2.74);
+    const browM=bell((a-4.2-.37*(y-18)) / 2.84,(y-26)/10.4);
+    const browFork=bell((a-8.3+.42*(y-18))/1.89,(y-21)/7.2);
     const lid = bell((ax - 23) / 14, (y + 3.4 - 0.19 * (ax - 23)) / 2.8);
     const temple = bell((ax - 40) / 11, (y - 10 - 0.49 * (ax - 35)) / 2.5);
     const flare = bell((ax - 29) / 19, (y - 16 - 0.23 * (ax - 25)) / 4);
     const whisker = ramp((-y - 9) / 11) * ramp((33 - ax) / 17);
     const cheek = cos(.33 * y - .132 * z + .58 * sin(.23 * y) + .04 * a + .67*sin(.121*z) + .33*sin(.31*x));
     const m = max(
-      ramp((crown -.05) * 1.44) * ramp((y - 19 + .14 * ax) / 18),
-      bridge, .82 * browHook,
+      r * bell((a-9.2+.47*(y-23))/2.63,(y-23)/8),
+      r * bell((a-9.2-.52*(y-23))/3.1,(y-25)/12),
+      ramp((crown -.09) * 1.44) * ramp((y - 23 + .14 * ax) / 19),
+      .68*bridge, .81*browHook, .96*browM, .78*browFork,
       ramp((cheek + .17 * cos(.19*x) - .1) * 1.22) * ramp((ax - 27) / 13) * ramp((16 - y) / 16),
       r * bell((a - 13 + 0.23 * y) / 3, (y - 14) / 10),
       0.83 * r * bell((y - 10 + 0.11 * (a - 34)) / 2.5, (a - 37) / 12),
@@ -773,23 +802,40 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
       .lerp(cream, r * blaze * (ginger ? .24 : .10))
       .lerp(lip, min(0.95, .71 * r * orbit + .92 * tear + .88 * temple))
       .lerp(cream, r * (.86 * lid + .52 * flare))
+      .lerp(cream,r*aureole*(.51+.21*ramp((6-y)/9))*(1-.84*m))
+      .lerp(dark,r*liner*.81)
+      .lerp(lip,r*max(.92*eyeBar,.69*whiskerBar,.54*tear))
       .lerp(cream, max(whisker * r, ramp((-y - 24) / 19)))
       .lerp(dark,r*(.22+.12*flecks)*inner)
       .lerp(lip,.63*r*wing)
       .lerp(lip, r * min(.89, .66 * recess + .39 * split + .74 * fold))
       .multiplyScalar(1 - r * (.29 * bell(ax / 11, (y + 23) / 8) + .33 * pinch)
-        - .29 * ramp((-y - 36) / 13)+.084*flecks);
+        - .23 * ramp((-y - 36) / 13)+.093*flecks-.235*m
+        -.23*r*liner-.25*wing*r);
   }
   paintFur(128, skullPoint, maskPigment);
   guardHairs();
   mask.rings(48, 60, skullPoint, maskPigment);
   const head=mask.mesh("tabby mask");
   undercoat(head);
+  // The two mystacial pads slide forward together before a sniff. Use
+  // the same field for skin, whisker roots, fine hairs and nasal leather.
+  // Fade out before the lip line so opening the jaw remains independent.
+  function protract(a,i,x,y,z){
+    if(z<36||y>1||y< -33||abs(x)>41)return;
+    const w=ramp((z-36)/23)*ramp((y+33)/7);
+    const pad=w*bell((abs(x)-14)/14,(y+23)/9);
+    const wing=w*bell(x/9.2,(y+17.8)/5.2);
+    a[i]=Math.tanh(x*.31)*(.71*pad+.41*wing);
+    a[i+1]=.62*pad+.43*wing;
+    a[i+2]=1.83*pad+.86*wing;
+  }
   const jaw = deformation(head, (out, i, x, y, z) => {
     const hinge = ramp((z + 16) / 64) * ramp((-y - 33) / 8);
     out[i + 1] = -8.9 * hinge;
     out[i + 2] = -2.2 * hinge;
-  });
+  },protract);
+  const fluff=deformation(head.getObjectByName("cheek down"),protract);
   // The lips follow the same hinge as the chin. A narrow ribbon
   // between them exposes a little of the tongue during a call.
   const mouth = part(face),
@@ -832,8 +878,8 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
   eyes.position.y = 6;
   // The medial corner slopes down to the tear duct. Keep the same
   // boundary for both halves of the lid and the underlying cornea.
-  const lidHeight=(u,v,s)=>(v>0?8.28:7.42)*v*(1-.22*u*u)
-    +1.27*s*u-.98*ramp((-s*u-.62)/.38)+.43*u*u;
+  const lidHeight=(u,v,s)=>(v>0?8.52:8.08)*v*(1-.29*u*u)
+    +.92*s*u-1.32*ramp((-s*u-.58)/.42)+.43*u*u;
   const iris = part(eyes, wet),
     light = part(eyes, glints),
     lids = part(eyes);
@@ -843,14 +889,14 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
       18,
       24,
       (t, u, v) => {
-        const w = (1 - t) ** .66;
+        const w = (1 - t) ** .61;
         const curl = max(0, -v);
         const notch=bell((u*s-.98)*9,(t-.24)*13);
         const ridge=bell((u*s+.64)*8,(t-.5)*3.1);
         const cup=bell((u*s-.14)*3.4,(t-.41)*3.5);
         return [
           s * (16 * t + 5 * sin(t * PI)-3.3*notch) + u * 28 * w,
-          64 * t + u * s * 4 * w,
+          61 * t + u * s * 4 * w + 2.2*bell((t-.95)/.09,0),
           -4 * t + 8 * sin(t * PI) - 22 * v * w - 16 * w * curl ** 5 - 11 * s * u * w + curl*(3.4*ridge-3.6*cup),
         ];
       },
@@ -858,12 +904,12 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
         const lining = ramp((-v - .6) * 7) * ramp((t - .11) * 7) * ramp((1.05 - t) * 6);
         const cartilage=bell((v+.68)/.12,(t-.42)/.43);
         const membrane=bell((u*s+.28)/.27,(t-.5)/.26);
-        const spines=.64+.26*sin(37*u+18*t)+.10*sin(38*u-12*t);
+        const spines=.68+.21*sin(37*u+18*t)+.11*sin(38*u-12*t);
         const shell = fur
           .clone()
           .lerp(dark, ramp(t) * 0.7)
           .lerp(cream, ramp((-v - 0.22) * 4) * 0.57);
-        return shell.lerp(pink.clone().lerp(lip,.9*ramp((.76-t)*2.3))
+        return shell.lerp(pink.clone().lerp(lip,.88*ramp((.73-t)*2.3))
           .lerp(chin,.43*membrane).multiplyScalar(.56+.46*spines),lining)
           .lerp(cream,.72*cartilage)
           .multiplyScalar((.55+.58*ramp((t-.04)*4)) * (1-.36*ramp((t-.78)*4)));
@@ -872,14 +918,14 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     for (let i = 0; i < 53; i++) {
       // Deeper pinna furnishings on the inner ridge. Roots sit on the
       // shell and tips curl outward under the light.
-      const a=.13+.64*random(),w=(1-a)**.66,edge=i%2?1:-1;
+      const a=.13+.64*random(),w=(1-a)**.61,edge=i%2?1:-1;
       const u=edge*(.59+.16*sin(1.3*i)),v=Math.sqrt(1-u*u);
       const x=s*(16*a+5*sin(a*PI))+u*28*w;
       const z=-4*a+8*sin(a*PI)+22*v*w-16*w*v**5-11*s*u*w;
       const length=((s===edge?7:11)+random()*8)*(.43+.73*w);
       ear.rings(3,3,(t,dx,dz)=>[
         x-t*edge*length*(.48+.12*sin(i*2.6))+dx*.25*(1-t),
-        a*64+u*s*4*w+t*length*(.51+.31*sin(i*38)),
+        a*61+u*s*4*w+t*length*(.51+.31*sin(i*38)),
         z-1.9+t*length*(.69-.51*t)+dz*.34*(1-t)
       ],(x,y,z,t)=>chin.clone().lerp(cream,.39+.59*t).multiplyScalar(.68+.86*t));
     }
@@ -899,7 +945,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
         const r = 1 - t,
           x = 23 * s + 11.1 * u * r;
         const y = lidHeight(u*r,v*r,s);
-        return [x, y, frontZ(x, 6 + y) + .87 + 5.27 * (1 - r * r)];
+        return [x, y, frontZ(x, 6 + y) + .79 + 4.08 * (1 - r * r)];
       },
       (x, y, z, t, u, v) => {
         const r = 1 - t;
@@ -908,7 +954,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
         const streak=.5+.22*sin(149*u+59*v+4*r)+.19*sin(193*v-104*u+1.3*r)+.09*sin(67*u+6*r);
         const orbit=Math.hypot((x-22.7*s)/(ginger?4.72:4.4),y/7.73);
         const collar=ramp((1.43-orbit)*2);
-        const stone=green.clone().lerp(amber,.14+.43*streak+.38*collar);
+        const stone=green.clone().lerp(amber,.10+.32*streak+.32*collar);
         stone.multiplyScalar((.64+.84*streak)*(1-.78*ramp((y+3.3)/9.8))*(1-.43*collar));
         return stone.lerp(pupil,.81*ramp((r-.82)*6.4))
           .lerp(rim,ramp((r-.94)*17));
@@ -922,7 +968,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
         const r = 1.093 - .154 * t,
           x = 23 * s + 11.1 * u * r;
         const y = 6 + lidHeight(u*r,v*r,s);
-        return [x, y - 6, frontZ(x,y)-.28+(v>0?2.34:1.95)*sin(t*1.91)];
+        return [x, y - 6, frontZ(x,y)-.28+(v>0?2.22:1.77)*sin(t*1.91)];
       },
       (x, y, z, t, u, v) => {
         const tint = v > 0 ? dark.clone().lerp(lip, 0.94) : cream.clone().lerp(fur, 0.77);
@@ -941,16 +987,16 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
       const {x,y}=whiskerRoots[s>0?1:0][i];
       const spread=3.2*(random()-.5),rise=3.4*(random()-.5);
       const z=frontZ(x,y);
-      const length=(42+random()*34+4*j+spread)*(1-.12*tier);
+      const length=(43+random()*34+4*j+spread)*(1-.111*tier);
       const bend=sin(13*i+7*s)+.5*cos(5*i-6*s);
       const tint=cream.clone().lerp(chin,.13+.19*cos(7*i));
       skull.oval(x,y,z+.06,.29,.23,.27,dark,0,6);
       whiskers.push({start:skull.count(),s,bend,tier});
       skull.rings(6,4,(t,u,v)=>{
-        const radius=(.218+.048*sin(14*i))*(1-.87*t);
+        const radius=(.219+.055*sin(14*i))*(1-.89*t);
         return [
           x+s*length*t,
-          y+(13-7*tier+7*bend+rise+1.2*j)*t-(13+7*tier+4*bend)*t*t+u*radius,
+          y+(15.6-8*tier+8*bend+rise+1.35*j)*t-(11+7*tier+4*bend)*t*t+u*radius,
           z+(17+5*bend)*t-(22+6*j+8*bend)*t*t+v*radius*s,
         ];
       },(x,y,z,t)=>tint.clone().lerp(fur,.51*(1-ramp(4*t))).multiplyScalar(.96+.3*t));
@@ -984,18 +1030,18 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
   // separated by a fine cleft that continues towards the upper lip.
   detail.rings(15,20,(t,u,v)=>{
     const w=Math.min(1,1.19*Math.pow(1-t,.73))*ramp(t*7.1);
-    const x=9.15*u*w,y=-13.1-10.5*t-1.11*u*u+1.57*bell((abs(x)-4.4)/2.5,(t-.18)*7);
+    const x=8.63*u*w,y=-13.36-10.05*t-1.11*u*u+1.57*bell((abs(x)-4.4)/2.5,(t-.18)*7);
     const lobe=bell((abs(x)-4.81)/2.3,(y+17.4)/2.4);
     const groove=bell(x/.78,(y+20)/4);
     const wing=abs(x)-4.62;
     const nostril=bell(wing/2.01,(y+17.42-.36*wing)/1.07);
-    return [x,y,71.6+6.08*v*w+.68*lobe-.63*groove-1.17*nostril*max(0,v)];
+    return [x,y,71.35+5.68*v*w+.68*lobe-.63*groove-1.17*nostril*max(0,v)];
   },(x,y,z,t,u,v)=>{
     const ridge=.52*ramp((y+21)*.26);
     const fleck=.051*(sin(9*x+14*y)+cos(15*x-4*y));
     const rim=.63*ramp((.38-abs(v))/.33)+.47*ramp((.17-t)*7);
     return pink.clone().lerp(lip,.13+.46*bell(x/1.06,(y+20)/4.4)+rim)
-      .lerp(color(0xe8ad95),ridge).multiplyScalar(.79+fleck+.19*ramp((y+18)*.53));
+      .lerp(color(0xdb977f),ridge).multiplyScalar(.79+fleck+.19*ramp((y+18)*.53));
   });
   for(const s of [-1,1]){
     // The inset lining stays inside the wing, including at grazing angles.
@@ -1036,8 +1082,8 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
       a[i+2]=(15+3.5*w.bend)*tip;
       break;
     }
-  });
-  detail.mesh("nose");
+  },protract);
+  const noseMotion=deformation(detail.mesh("nose"),protract);
   closeOver(iris.mesh("eyes"),false);
   closeOver(light.mesh("catchlight"),false);
 
@@ -1081,7 +1127,8 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
           // The bars split around the carpus and hock and trail back
           // up the outer thigh. Give the inner leg a cream lining.
           const outside = ramp(.54 + side * x / 31);
-          const arc = y * .184 + z * .058 + sin(x * .13) * .42 - max(0, y - 125) * .062;
+          const arc = y * .184 + z * .058 + sin(x * .13) * .42 - max(0, y - 125) * .062
+            + side*.49 + .47*sin(.042*y+.13*z) + .11*sin(x*.71 + z*.36);
           const dapple = sin(.16 * z + .073 * y + side) * cos(.076 * y - x * .091);
           const stripe = ramp((cos(arc + .89 * dapple) + .32 * dapple - .13) * 1.58);
           const pigment = fur
@@ -1089,7 +1136,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
             .lerp(dark, stripe * (.65 + .35 * outside) * ramp((y - 38) / 46) * (.88 - .32 * ramp((y - 113) / 91)))
             .lerp(
               cream,
-              ramp(((ginger ? 53 : 44) - y + z * 0.29 + side * 5 + sin(x * .21 - z * .1) * 6) / 22),
+              ramp(((ginger ? 56 : 47) - y + z * 0.32 + side * 5 + sin(x * .21 - z * .1) * 6) / 26),
             )
             .lerp(chin,.19*(1-outside)+.12*ramp((y-111)/69))
             .multiplyScalar(1 - .18*ramp((170-y)/30)*ramp((y-68)/59) - .26*ramp((8-y)/9));
@@ -1105,9 +1152,11 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
       const pawCoat = (x,y,z) => {
         // Cream toe tips, warm carpal pad and faint partings where
         // the individual toe tufts turn away from their neighbour.
-        const cleft=ramp((z-23)/12)*ramp((cos(.76*x)-.32)*1.46);
-        return cream.clone().lerp(chin,.17+.12*sin(z*.29))
-          .multiplyScalar((.39+.61*ramp(y/13))*(1-.24*cleft));
+        const cleft=ramp((z-22)/11)*ramp((cos(.76*x)-.25)*1.46);
+        const ankle=ramp((y-8)/17)*ramp((29-z)/18);
+        const tip=ramp((z-31)/9);
+        return cream.clone().lerp(chin,.26+.11*sin(z*.29)+.12*ankle+.09*tip)
+          .multiplyScalar((.33+.67*ramp(y/14))*(1-.39*cleft-.052*tip+.04*sin(.76*x+.28*z)));
       };
       leg.oval(0, 13.2, 13, 17.6, 13.5, 25, pawCoat, 0, 16);
       for (let j = -1.5; j <= 1.5; j++) {
@@ -1550,6 +1599,8 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     const snuffle = attention * (1 - walking) * ramp(1 - abs(sniff - 1) / .65) * sin(17 * sniff);
     face.position.z += snuffle * 3.4;
     const scan=.38*sin(1.5*t)+.32*Math.tanh(6*sin(2.28*t));
+    const scent=still?0:.075*sin(t*2.8)+.67*snuffle+.23*attention+.45*voice-.58*rub;
+    jaw[1]=fluff[0]=noseMotion[0]=whiskerMotion[1]=scent;
     whiskerMotion[0]=.42*snuffle+.13*sin(t*3.6)+.31*attention+.52*voice-.94*rub;
     face.rotation.set(
       -.005-.79*pitch+.038*sin(t*1.88)-lift-voice*.035+.15*shoulder+.055*snuffle,
@@ -1576,10 +1627,13 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
     for (const [i, ear] of ears.entries()) {
       const delay = ginger ? 0.4 : 1.9;
       const twitch = ramp(1 - abs(((t + delay + i * 2.35) % 5.56) - 0.21) / 0.21);
-      const side = i * 2 - 1;
-      ear.rotation.y = 0.088 * side + 0.06 * sin(t * 1.4 + i) - interest * 0.36 + 0.61 * side * twitch;
-      ear.rotation.x = -0.055 + 0.064 * sin(t * 2.1 + i) + lift * 0.35 - 0.18 * twitch;
-      ear.rotation.z = -side * (0.097 + 0.048 * sin(t * 1.16 + i) + 0.23 * twitch + .16 * rub);
+      const earSide = i * 2 - 1;
+      // Pin the nearer ear back during a cheek rub. The far ear
+      // continues to track the visitor rather than mirroring the fold.
+      const fold=rub*(.5+.5*earSide*side);
+      ear.rotation.y = 0.088*earSide + 0.06 * sin(t * 1.4 + i) - interest * 0.36 + earSide*(.61*twitch+.27*fold);
+      ear.rotation.x = -0.055 + 0.064 * sin(t * 2.1 + i) + lift * 0.35 - 0.18 * twitch -.43*fold;
+      ear.rotation.z = -earSide * (0.097 + 0.048 * sin(t * 1.16 + i) + 0.23 * twitch + .095 * rub+.19*fold);
     }
     const blink = (t + (ginger ? 1 : 2) + .31 * sin(.91 * t)) % 5.19;
     const squint = ramp(1 - abs(blink - 3.42) / .68);

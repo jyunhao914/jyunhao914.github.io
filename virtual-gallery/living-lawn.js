@@ -203,9 +203,92 @@ function bladeMap(T) {
   tex.anisotropy=2;return tex;
 }
 
-function grassMaterial(T,atlas,daylight,parkShadows,canopy,reach){
+// A visitor-sized strip of pasture, addressed in garden coordinates.
+// Hooves and paws bend both grass layers. The imprint relaxes more slowly
+// than the contact shade, so lifting a foot doesn't lift the turf with it.
+// The strip wraps; a texel only belongs to a single physical patch of soil.
+const pressureFields=new WeakMap();
+const turfSpan=16;
+const outsideMeadow=()=>{};
+export function turfPressure(root){
+  return pressureFields.get(root)?.press??outsideMeadow;
+}
+export function pressureField(T,root,textures){
+  const n=512,pitch=n/turfSpan,half=turfSpan/2;
+  const pixels=new Uint8Array(2*n*n),touched=new Set();
+  const texture=new T.DataTexture(pixels,n,n,T.RGFormat);
+  texture.name="turf-pressure";
+  texture.magFilter=texture.minFilter=T.LinearFilter;
+  texture.wrapS=texture.wrapT=T.RepeatWrapping;
+  texture.needsUpdate=true;
+  textures.push(texture);
+  const origin=new T.Vector2();
+  let last,enabled=false,dirty=false;
+  function mark(){
+    if(!dirty)texture.needsUpdate=true;
+    dirty=true;
+  }
+  function frame(x,z,now,reduced,visible){
+    dirty=false;
+    enabled=visible;
+    const delta=Math.max(0,(now-(last??now))*.001);
+    last=now;
+    const jump=!visible || Math.abs(x-origin.x)>1 || Math.abs(z-origin.y)>1;
+    const release=reduced||jump?0:Math.exp(-delta*4.7);
+    for(const i of touched){
+      // Discard old contacts before their wrapped copies enter view.
+      const u=(i/2%n+.5)/pitch,v=(Math.floor(i/2/n)+.5)/pitch;
+      const dx=u+Math.round((origin.x-u)/turfSpan)*turfSpan-x;
+      const dz=v+Math.round((origin.y-v)/turfSpan)*turfSpan-z;
+      const edge=Math.max(Math.abs(dx),Math.abs(dz));
+      pixels[i]=edge>half-.08?0:pixels[i]*release;
+      pixels[i+1]=0;
+      if(!pixels[i])touched.delete(i);
+      mark();
+    }
+    origin.set(x,z);
+  }
+  function press(x,z,yaw,rx,rz,weight){
+    if(!enabled||weight<=0)return;
+    const dist=Math.max(Math.abs(origin.x-x),Math.abs(origin.y-z));
+    if(dist>half-.56)return;
+    const c=Math.cos(yaw),s=Math.sin(yaw);
+    const strength=weight*Math.min(1,half-.56-dist);
+    const r=Math.max(rx,rz),ax=Math.floor((x-r)*pitch),az=Math.floor((z-r)*pitch);
+    const bx=Math.ceil((x+r)*pitch),bz=Math.ceil((z+r)*pitch);
+    for(let j=az;j<bz;j++)for(let k=ax;k<bx;k++){
+      const dx=(k+.5)/pitch-x,dz=(j+.5)/pitch-z;
+      const d=((dx*c-dz*s)/rx)**2+((dx*s+dz*c)/rz)**2;
+      if(d>=1)continue;
+      const i=2*((j&(n-1))*n+(k&(n-1)));
+      const w=strength*(1-T.MathUtils.smoothstep(d,.18,1));
+      pixels[i]=Math.max(pixels[i],255*w);
+      pixels[i+1]=Math.max(pixels[i+1],255*w*(1-d));
+      touched.add(i);
+    }
+    mark();
+  }
+  function bind(shader){
+    shader.uniforms.turfMarks={value:texture};
+    shader.uniforms.turfOrigin={value:origin};
+    shader.vertexShader=`
+      uniform sampler2D turfMarks;
+      uniform vec2 turfOrigin;
+      vec2 turfLoad(vec2 p){
+        vec2 delta=abs(p-turfOrigin);
+        if(max(delta.x,delta.y)>7.91)return vec2(0.);
+        return texture2D(turfMarks,p/${turfSpan.toFixed(1)}).rg;
+      }
+    `+shader.vertexShader;
+  }
+  pressureFields.set(root,{press});
+  return {bind,frame};
+}
+
+function grassMaterial(T,atlas,daylight,parkShadows,canopy,reach,field){
   const m=new T.MeshStandardMaterial({map:atlas,roughness:1,side:T.DoubleSide,alphaTest:.216});
   m.onBeforeCompile=s=>{
+    field.bind(s);
     Object.assign(s.uniforms,daylight.uniforms,{parkShadows,leafLight:{value:canopy}});
     s.vertexShader=`
       attribute vec4 clump,straw;
@@ -236,7 +319,8 @@ function grassMaterial(T,atlas,daylight,parkShadows,canopy,reach){
           (straw.z*position.z+blade*(straw.z*.71+position.x*.76+.35*rake)));
         vec3 transformed=base;
         transformed.xz+=axis*(position.x*scale*2.23)+tip;
-        transformed.y+=blade*scale*crown-.006;
+        vec2 load=max(turfLoad(transformed.xz),turfLoad(base.xz));
+        transformed.y+=blade*scale*crown*(1.-.97*load.x)-.006;
         vec3 field=texture2D(parkShadows,.5+(base.xz+vec2(0.,19.))/128.).rgb;
         vec2 sun=base.xz+gardenRay.xz/max(.15,gardenRay.y)*6.8;
         float through=texture2D(leafLight,vec2(.067*sun.x+.031*sun.y+.39,.082*sun.y-.021*sun.x+.17)).r;
@@ -246,7 +330,7 @@ function grassMaterial(T,atlas,daylight,parkShadows,canopy,reach){
         float sheen=.26*max(.0,dot(gardenRay.xz,axis))*gardenSunPower;
         green+=vec3(.073,.051,.015)*smoothstep(.83,.99,fract(straw.x*9.2))*blade;
         bladeTint=mix(green,green*gardenLeaf/max(.025,dot(gardenLeaf,vec3(.21,.72,.07))),.26)
-          *mix(.67,1.67+sheen,blade)*(.88+.28*fract(straw.x*4.2));
+          *mix(.67,1.67+sheen,blade)*(1.-.54*load.y)*(.88+.28*fract(straw.x*4.2));
       `);
     s.fragmentShader="varying vec3 bladeTint,plotShade;uniform vec4 gardenWeather;uniform float gardenNight;\n"+s.fragmentShader
       .replace("#include <map_fragment>",`#include <map_fragment>
@@ -343,7 +427,7 @@ function slabClearance(geometry){
 // Only the plots near the walker need individual blades. A single seed
 // point drives a small rosette of bent ribbons, with the same root height,
 // plant clearance and seasonal light as the surrounding sward.
-function nearTurf(T,daylight,lightField,phone,materials){
+function nearTurf(T,daylight,lightField,phone,materials,field){
   const pos=[],attrs=[],indices=[];
   let seed=7589;
   function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;}
@@ -376,6 +460,7 @@ function nearTurf(T,daylight,lightField,phone,materials){
   const rgb=new Float32Array(pos.length);rgb.fill(1);
   template.setAttribute("color",new T.BufferAttribute(rgb,3));
   mat.onBeforeCompile=s=>{
+    field.bind(s);
     Object.assign(s.uniforms,daylight.uniforms);
     s.vertexShader=`
       attribute vec4 clump,straw,blade;
@@ -401,6 +486,12 @@ function nearTurf(T,daylight,lightField,phone,materials){
       // outwards and the free tip curls below the line of the sheath.
       transformed.xz+=dir*clump.w*fade*(age-.21)*.23*t*t;
       transformed.y-=clump.w*fade*.17*smoothstep(.48,.95,age)*t*t*t;
+      vec2 load=turfLoad(transformed.xz);
+      float pressure=load.x;
+      // Keep the root in the soil. A half-compressed blade rotates
+      // outward along its own growth direction before fully folding.
+      transformed.xz+=dir*pressure*t*clump.w*fade*.26;
+      transformed.y=mix(transformed.y,clump.y-.003,.96*pressure);
       vec3 green=mix(vec3(.028,.073,.026),vec3(.155,.193,.044),age);
       green=mix(green,vec3(.34,.231,.095),smoothstep(.77,.99,age));
       green*=mix(vec3(1.),gardenLeaf/max(.02,dot(gardenLeaf,vec3(.21,.72,.07))),.22);
@@ -413,7 +504,7 @@ function nearTurf(T,daylight,lightField,phone,materials){
       vec3 sun=gardenSun*gardenSunPower*(.66+.73*light+back*rim*t*1.3);
       vec3 sky=gardenWindow*gardenAmbient*vec3(.75,.81,.84);
       vColor.rgb=mix(green,vec3(.62,.65,.62),gardenWeather.z*.74)*
-        (sky+sun+vec3(.074,.105,.146)*gardenNight)*overlap*(1.+.08*blade.y);
+        (sky+sun+vec3(.074,.105,.146)*gardenNight)*overlap*(1.-.57*load.y)*(1.+.08*blade.y);
     `);
     // Fold across the midrib. Fade the fine highlights as the strip
     // becomes narrower than a pixel to avoid sparkling in motion.
@@ -451,7 +542,8 @@ function nearTurf(T,daylight,lightField,phone,materials){
 export function meadow(T,root,{trees,beds,materials,textures,daylight,parkShadows,canopy,pathCenter,pathWidth,barriers,turf,slabs,lightField,invalidate}){
   const phone=matchMedia("(pointer:coarse)").matches;
   const size=phone?5:6,reach=size*2,density=phone?8:11,rows=size*density;
-  const atlas=bladeMap(T),m=grassMaterial(T,atlas,daylight,parkShadows,canopy,reach);
+  const field=pressureField(T,root,textures);
+  const atlas=bladeMap(T),m=grassMaterial(T,atlas,daylight,parkShadows,canopy,reach,field);
   paintFlora(atlas,"grass",invalidate);
   materials.push(m);textures.push(atlas);
   // Grass plots are instantiated lazily when the eye is near the lawn.
@@ -461,7 +553,7 @@ export function meadow(T,root,{trees,beds,materials,textures,daylight,parkShadow
   // when planting so the renderer can skip the ones outside the camera
   // or completely contracted by the shader. The soft base is unchanged.
   const divisions=phone?2:3,span=rows/divisions;
-  const createBlades=nearTurf(T,daylight,lightField,phone,materials);
+  const createBlades=nearTurf(T,daylight,lightField,phone,materials,field);
   const stoneGap=slabClearance(slabs),sample=lawnSurface(turf),plots=[],group=new T.Group();
   const edge=forestEdge(T,root,{materials,daylight,lightField,trees,beds,barriers,sample,pathCenter,pathWidth,phone});
   const sward=growthMap(T);
@@ -542,10 +634,11 @@ export function meadow(T,root,{trees,beds,materials,textures,daylight,parkShadow
     }
   }
   let px,pz;
-  return camera=>{
+  return (camera,now=performance.now(),reduced=false)=>{
     const x=camera.x,z=camera.z-root.position.z;
     edge(x,camera.y,z);
     group.visible=camera.y<reach && !(z< -2 && Math.abs(x)<7);
+    field.frame(x,z,now,reduced,group.visible);
     if(!group.visible)return;
     const cx=Math.floor(x/size),cz=Math.floor(z/size);
     const replant=px!==cx || pz!==cz;

@@ -12,7 +12,7 @@ try{
  await page.goto(base+"cat-eye");
  const rows=await page.evaluate(async base=>{
   const T=await import(base+"vendor/three.module.js");
-  const {makeCat}=await import(base+"garden-cat.js?v=touch157");
+  const {makeCat}=await import(base+"garden-cat.js?v=fauna163");
   const r=new T.WebGLRenderer({antialias:true});
   const gl=r.getContext(); r.setSize(760,220);
   const camera=new T.OrthographicCamera(-38,38,11,-11,.1,200);

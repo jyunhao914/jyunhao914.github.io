@@ -1,3 +1,4 @@
+import {turfPressure} from "./living-lawn.js?v=fauna163";
 import {animalFinish} from "./fauna-finish.js?v=fibre153b";
 // Sika deer. Metres, +X from tail to nose, +Y toward the withers.
 const {sin,cos,PI,max,min,hypot,atan2,abs,sqrt}=Math,tau=2*PI;
@@ -309,7 +310,7 @@ function occiput(T,skin,head){
   };
 }
 
-function sika(T,stag,fur,hide,ground,stocking,young,face){
+function sika(T,stag,fur,hide,ground,stocking,young,face,horn){
   const V=(...a)=>new T.Vector3(...a),c=new T.Color(),C=x=>new T.Color(x);
   const animal=new T.Group();
   animal.name=stag?"sika-stag":"sika-doe";
@@ -474,17 +475,31 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
       return [X,y,z-s*medial,w,d];
     }),legColor,14,V(0,-1,0));
     for(const k of [-1,1]){
-      loft([[rest-.001,.068,z+.01*k,.012,.01],[rest+.004,.053,z+.012*k,.027,.013],
-        [rest+.015,.024,z+.015*k,.038,.016],[rest+.021,.012,z+.016*k,.041,.016],
+      // Broad rounded heel, narrow split toe, raised coronary band.
+      // Pigment and horn grain stay in the undeformed hoof coordinates.
+      const base=count();
+      loft([[rest-.003,.062,z+.009*k,.013,.012],[rest+.003,.049,z+.012*k,.028,.014],
+        [rest+.013,.024,z+.015*k,.039,.017],[rest+.020,.012,z+.016*k,.042,.016],
         [rest+.021,.003,z+.016*k,.039,.015],[rest+.021,0,z+.016*k,0]],
-        (u,v,j)=>j<2?0x4a3528:u>.44?0x463b34:0x251f1b,10,V(0,-1,0));
-      loft([[rest-.038,.098,z+.013*k,.005],[rest-.05,.086,z+.013*k,.009],
-        [rest-.051,.075,z+.011*k,0]],0x4c3c30,7);
+        (u,v,j)=>j===0?0x45301f:j===1?0x4a4036:j===4?0x362e26:j===5?0x241c16:
+          c.set(0x302922).lerp(C(0x49433a),.55+.36*v*k),10,V(0,-1,0));
+      loft([[rest-.028,.101,z+.013*k,.006],[rest-.038,.088,z+.014*k,.008],
+        [rest-.044,.077,z+.013*k,.0004]],0x3b2b20,7);
+      for(let j=base;j<count();j++){
+        const i=j*3,h=positions[i+1],u=positions[i]-rest-.021;
+        if(j<base+50){
+          const tip=ramp((u+.007)/.05);
+          positions[i+2]=z+.016*k+(positions[i+2]-z-.016*k)*(1-.57*tip)+.0023*k*tip;
+          positions[i+1]+=.0028*tip*ramp(h/.017);
+        }
+        uv[2*j]=u+.54*h+.29*k*(positions[i+2]-z);
+        uv[2*j+1]=h;
+      }
     }
     segments.push({first,end:count(),fore,offset:(s<0?.5:0)+(fore?.75:0),joint,rest,s,stance:z,
       ankleX:axisX(ankle)-rest-.021,ankleY:ankle[1],boneX,boneY,length2:boneX*boneX+boneY*boneY});
   }
-  const legs=finish(animal,"legs");
+  const legs=finish(animal,"legs",horn);
   const g=legs.geometry,attr=g.attributes.position,raw=attr.array.slice();
   attr.setUsage(T.DynamicDrawUsage);
   g.boundingSphere=new T.Sphere(V(0,.5,0),1.2);
@@ -641,13 +656,13 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
         }
         const waiting=hypot((pair.x-x)/size-C*pair.rest-D*pair.stance,
           (pair.z-z)/size+D*pair.rest-C*pair.stance);
-        const rate=min(dt*5.65,max(dt/(f.settle?.255:.352),cycles/.39)
+        const rate=min(dt*5.55,max(dt/(f.settle?.255:.352),cycles/.39)
           *(1+.38*ramp((waiting-.144)/.105)));
         f.progress=min(1,f.progress+rate/steps);
         // Accelerate out of toe-off and brake for planting. Leave the
         // middle of a long stride at steady speed instead of rushing it.
         const r=f.progress,uSwing=max(0,min(1,(r-f.clear)/(1-2*f.clear)));
-        const k=uSwing<.2?uSwing*uSwing/.32:uSwing>.8?1-(1-uSwing)**2/.32:(uSwing-.1)/.8;
+        const k=ramp(uSwing);
         const advance=distance>1e-7?ramp(speed/.21)*stride*.279/distance:0;
         const yawLead=T.MathUtils.clamp(turn*advance,-.14,.14);
         const cx=cos(a+yawLead),sx=sin(a+yawLead);
@@ -681,13 +696,14 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
         // the arc. Do not snap to a new target if the visitor changes
         // direction during the swing, or if the next step hits a barrier.
         const txLeft=f.landX-f.x,tzLeft=f.landZ-f.z;
-        const stepLimit=dt*size*(f.settle?1.04:2.35+1.93*ramp(speed/1.3))/steps;
+        const brake=ramp(min(uSwing,1-uSwing)/.246);
+        const stepLimit=dt*size*brake*(f.settle?1.25:2.85+1.82*ramp(speed/1.3))/steps;
         const move=min((k-f.weight)/max(.00001,1-f.weight),stepLimit/max(.00001,hypot(txLeft,tzLeft)));
         f.x+=txLeft*move;f.z+=tzLeft*move;
         f.weight=k;
         f.yaw=f.startYaw+k*f.landYaw;
         f.lift=f.height*sin(PI*r)**2;
-        f.roll=sin(tau*r)*(f.fore?.39:.33)*ramp((f.lift*size-.012)/.037);
+        f.roll=sin(tau*r)*(f.fore?.36:.30)*ramp((f.lift*size-.004)/.032);
         f.y=max(ground(f.x,f.z),f.startY+(ground(f.landX,f.landZ)-f.startY)*k);
         if(r===1)plant(f,size);
       }
@@ -781,14 +797,20 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
       const flexion=fore?.42*lift+.013*brace:0;
       // Bound the bend before solving height. A sharp reversal can
       // put a foot farther back than a normal stride for one frame.
-      const spanZ=-side*.43+turnSin*f.ankleX;
+      // Aim the sole through the swing arc and solve back up to the
+      // fetlock. Rolling around a stationary ankle instead displaces the
+      // sole up to 4 cm and reverses its travel near lift and touchdown.
+      const flex=sin(roll),fold=cos(roll)-1;
+      const ankleShift=f.ankleY*flex+f.ankleX*fold;
+      const ankleRise=f.ankleY*fold-f.ankleX*flex;
+      const carriedX=f.ankleX+ankleShift;
+      const spanZ=-side*.43+turnSin*carriedX;
       const radius=sqrt(max(0,f.length2-spanZ*spanZ-.004));
-      const neutral=reach+turnCos*f.ankleX-f.boneX;
+      const neutral=reach+ankleShift+turnCos*carriedX-f.boneX;
       const joint=T.MathUtils.clamp(reach*.625+tuck,neutral-radius,neutral+radius);
-      const ankleHeight=lift+support+f.ankleX*soleX;
+      const ankleHeight=lift+support+ankleRise+f.ankleX*soleX;
       const spanX=joint-neutral;
       const jointHeight=ankleHeight+sqrt(max(.004,f.length2-spanX*spanX-spanZ*spanZ))-f.boneY;
-      const flex=sin(roll),fold=cos(roll)-1;
       for(let i=first;i<end;i++){
         const k=3*i,x=raw[k],y=raw[k+1],z=raw[k+2];
         const elbow=jointWeights[k],foot=jointWeights[k+1],lower=jointWeights[k+2];
@@ -797,17 +819,16 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
         const dx=shoulder*(1-elbow)+joint*(elbow-foot)+reach*foot-triceps*flexion;
         const dy=muscleLift*(1-elbow)+jointHeight*(elbow-foot)+(lift+support)*foot+
           triceps*(.29*lift+.012*brace);
-        const rx=toeX-f.ankleX,ry=y-f.ankleY;
         const hoof=y<f.ankleY-.0001;
-        const curl=hoof?ry*flex+rx*fold:0;
+        const curl=hoof?y*flex+toeX*fold:ankleShift;
         // The fetlock carries the twisting hoof, not the reverse. Interpolate
         // the two end points above it and roll the toes only underneath it.
-        const offset=hoof?toeX+curl:f.ankleX,across=hoof?toeZ:0;
+        const offset=hoof?toeX+curl:carriedX,across=hoof?toeZ:0;
         const bx=(m[0]-1)*x+m[4]*y+m[8]*z+m[12];
         const by=m[1]*x+(m[5]-1)*y+m[9]*z+m[13];
         const bz=m[2]*x+m[6]*y+(m[10]-1)*z+m[14];
         attr.array[k]=x+dx+bx*(1-lower)+(curl+turnCos*offset+turnSin*across)*foot;
-        attr.array[k+1]=y+dy+by*(1-lower)+foot*(hoof?toeX*soleX+toeZ*soleZ-rx*flex+ry*fold:f.ankleX*soleX);
+        attr.array[k+1]=y+dy+by*(1-lower)+foot*(hoof?toeX*soleX+toeZ*soleZ-toeX*flex+y*fold:f.ankleX*soleX+ankleRise);
         attr.array[k+2]=z+bz*(1-lower)+side*(.57*elbow+.43*foot)+
           (turnCos*across-turnSin*offset)*foot+f.s*(max(0,lift-.013)*.154+
             triceps*(.006*brace+.082*lift));
@@ -877,6 +898,7 @@ function sika(T,stag,fur,hide,ground,stocking,young,face){
 // darkening below each hoof fades on lift, independently of sun angle.
 // All eighteen soft contacts share one mesh, even in overcast weather.
 function pasture(T,root,herd,ground,materials,lightField){
+  const press=turfPressure(root);
   const count=herd.length*6,sides=14,rings=4,indices=[];
   const geo=new T.BufferGeometry(),tip=new T.Vector3();
   const pos=new T.BufferAttribute(new Float32Array(count*(1+rings*sides)*3),3);
@@ -986,13 +1008,16 @@ function pasture(T,root,herd,ground,materials,lightField){
       for(const f of segments){
         const height=f.lift*s;
         pool(f.x,f.y,f.z,f.yaw,.131*s+height,.085*s+height,.79-.7*ramp(height/.074),f.gradeX,f.gradeZ);
-        zones[zone++].set(f.x,f.z,1/(.177+.081*s)**2,1-ramp((height-.032)/.127));
+        const weight=1-ramp((height-.006)/(.093*s));
+        press(f.x,f.z,f.yaw,.178*s,.142*s,weight);
+        zones[zone++].set(f.x,f.z,1/(.173*s)**2,weight);
       }
       tip.set(.244,-.112,0).multiply(head.scale).applyQuaternion(head.quaternion)
         .add(head.position).applyMatrix4(head.parent.matrix)
         .multiplyScalar(s).applyQuaternion(animal.quaternion).add(p);
       const y=ground(tip.x,tip.z),gap=tip.y-y;
       pool(tip.x,y,tip.z,a,.265*s,.19*s,.48*(1-ramp(gap/.315)));
+      press(tip.x,tip.z,a,.22*s,.166*s,.81*(1-ramp(gap/.11)));
       zones[zone++].set(tip.x,tip.z,1/(.088+.124*s)**2,1-ramp(gap/.143));
     }
     pos.needsUpdate=rgba.needsUpdate=true;
@@ -1055,11 +1080,27 @@ export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightFi
       `);
   };
   lightField?.receive(face,false);
+  // Fine horn fibres run lengthwise, with shallow growth bands and
+  // burnished outer walls. Filter out grooves smaller than one pixel.
+  const horn=new T.MeshStandardMaterial({vertexColors:true,roughness:.6});
+  horn.onBeforeCompile=s=>{
+    s.vertexShader="varying vec2 hornUV;\n"+s.vertexShader.replace("#include <uv_vertex>",
+      "#include <uv_vertex>\n hornUV=uv;");
+    s.fragmentShader="varying vec2 hornUV;\n"+s.fragmentShader.replace("#include <color_fragment>",`
+      #include <color_fragment>
+      float grain=hornUV.x*1970.+1.4*sin(151.*hornUV.x+54.*hornUV.y);
+      float wear=(1.-smoothstep(.001,.006,length(fwidth(hornUV))));
+      float fluting=sin(grain)+.63*sin(1.73*grain+29.*hornUV.y);
+      float band=sin(hornUV.y*763.+.85*cos(hornUV.x*73.));
+      diffuseColor.rgb*=vec3(1.04,1.10,1.14)*(1.+wear*(.055*fluting+.044*band));
+    `);
+  };
+  materials.push(horn);lightField?.receive(horn,false);
   const herd=[];
   const {clamp,smoothstep}=T.MathUtils;
   function add(x,z,size,angle,stag=false){
     const young=size<.8;
-    const {animal,pose,segments,head}=sika(T,stag,fur,hide,ground,stocking,young,face);
+    const {animal,pose,segments,head}=sika(T,stag,fur,hide,ground,stocking,young,face,horn);
     group.add(animal);
     // A static pose still needs its new baked keys and close-range coat
     // if reduced motion is enabled or the visitor approaches a resting deer.
@@ -1152,7 +1193,11 @@ export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightFi
       turnRate+=(turn-turnRate)*(1-Math.exp(-7.1*dt));
       heading+=turnRate*dt;
       const pace=max(walk*.51*smoothstep(hypot(X-p.x,Z-p.z),.19,.94),retreat*1.22,follow*.81,separate*.34);
-      const intended=pace*(1-(.89-.07*retreat)*smoothstep(abs(error),.92,2.59))*(1-feed);
+      // An outside hoof travels farther in a turn, especially on the
+      // shorter fawn. Budget translation and rotation together so a
+      // planted hoof never has to skate to keep up with the torso.
+      const drive=pace*(1-(.89-.07*retreat)*smoothstep(abs(error),.92,2.59))*(1-feed);
+      const intended=min(drive,size*(1.15-.39*abs(turnRate)));
       speed+=(intended-speed)*(1-Math.exp(-(intended>speed?3.7:5.86)*dt));
       const move=dt*speed;
       const u=p.x+move*cos(heading),v=p.z+move*sin(heading);
@@ -1224,11 +1269,11 @@ function legCoat(T,animal,legs,segments,stocking,stag,young){
         if(j===0)continue;
         const next=start+(k+1)%n;
         indices.push(length-n,next-n,length,next-n,next,length);
-        if(h<1 || h>count-6)continue;
+        if(h<1 || h>count-3)continue;
         for(let q=0;q<(h<7?3:1);q++){
           const a=random(),b=random();
           const from=a+b<1;
-          const len=(.009+.018*random())*(h<7?1:.68);
+          const len=(.009+.018*random())*(h<7?1:h>count-6?.39:.68);
           strands.push([from?length-n:next,next-n,length,from?1-a-b:a+b-1,
             from?a:1-b,from?b:1-a,len,(random()-.5)*len*.47,
             len*(.13+.16*random()),(.0005+.0014*random()),.71+.59*random()]);

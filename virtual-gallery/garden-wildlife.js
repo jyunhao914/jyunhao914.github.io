@@ -1,7 +1,8 @@
+import {turfPressure} from "./living-lawn.js?v=fauna163";
 import {animalFinish} from "./fauna-finish.js?v=fibre153b";
 import {wildlifeLevel} from "./soundscape.js?v=stride152";
-import {makeCat} from "./garden-cat.js?v=touch157";
-import {makeOwl} from "./garden-owl.js?v=atrium147";
+import {makeCat} from "./garden-cat.js?v=fauna163";
+import {makeOwl} from "./garden-owl.js?v=fauna163";
 
 // Walk each side of a path and round the ends, using the distance along
 // the curve (not a clock) to keep footfalls in step even as the cat slows.
@@ -14,11 +15,14 @@ function patrol(T,centre,near,far){
     point(sign*.34,b+sign*.39);point(0,b+sign*.51);point(-sign*.35,b+sign*.36);
   }
   const curve=new T.CatmullRomCurve3(points,true);
+  // The long straights and short turns have very different parametric
+  // speeds. Sample by distance within each span, including every knot.
+  curve.arcLengthDivisions=256*points.length;
   const length=curve.getLength(),ahead=new T.Vector3();
-  return (root,distance)=>{
+  return (root,distance,lead=0)=>{
     const u=(distance%length)/length;
     curve.getPointAt(u,root.position);
-    curve.getTangentAt(u,ahead);
+    curve.getTangentAt(((distance+lead)%length)/length,ahead);
     return Math.atan2(ahead.x,ahead.z);
   };
 }
@@ -39,7 +43,7 @@ function companion(T,root,route,origin,canWalk,heightAt){
     }
     return true;
   }
-  let yawRate=0;
+  let yawRate=0,vx=0,vz=0,quiet=0;
   state.lookAhead=0;
   function steer(angle,dt){
     // The eyes pick up a turn before the shoulders load. Allow the
@@ -68,10 +72,21 @@ function companion(T,root,route,origin,canWalk,heightAt){
     const range=gap(visitor,p);
     const facing=atan2(visitor.x-p.x,visitor.z-p.z);
     const homeRange=gap(visitor,home);
-    walking+=(min(3,gap(last,visitor)/max(.001,dt))-walking)*(1-Math.exp(-7*dt));
+    // Estimate velocity in the ground plane. A teleport or a camera cut
+    // must not send the cat chasing an imaginary fast-moving visitor.
+    const sample=gap(last,visitor),blend=1-Math.exp(-7*dt);
+    if(!dt || sample>max(.42,dt*6)){
+      vx=vz=walking=0;
+    }else{
+      const rate=min(1/dt,3/max(.00001,sample));
+      vx+=((visitor.x-last.x)*rate-vx)*blend;
+      vz+=((visitor.z-last.z)*rate-vz)*blend;
+      walking=hypot(vx,vz);
+    }
+    quiet=walking<.25 && sample<.04 ? quiet+dt : 0;
     last.copy(visitor);
     if(selected){
-      stop.copy(visitor);waiting=false;hold=2.25;walking=0;
+      stop.copy(visitor);waiting=false;hold=2.25;vx=vz=walking=0;
     }
     hold=max(0,hold-dt);
     if(!waiting && (!onFoot || gap(visitor,stop)>.12))hold=0;
@@ -92,7 +107,7 @@ function companion(T,root,route,origin,canWalk,heightAt){
       const go=smoothstep(sin(.59*t)+.24*sin(.86*t),-.33,.19);
       // Rejoining the patrol from a visit can leave the cat facing the
       // opposite direction. Turn in place before taking the first stride.
-      const align=steer(route(root,patrolAt),dt);
+      const align=steer(route(root,patrolAt,.18*speed),dt);
       speed+=(pace*go*smoothstep(align,.64,.96)-speed)*(1-Math.exp(-5*dt));
       patrolAt+=speed*dt;
       route(root,patrolAt);
@@ -105,7 +120,11 @@ function companion(T,root,route,origin,canWalk,heightAt){
     }
 
     const returning=state.mode==="return";
+    let tracking=false;
     if(returning){
+      // Skip a redundant waypoint behind the paws when leaving the
+      // visitor. A short segment inside a turn radius can cause circling.
+      while(trail.length>1&&clear(p,trail.at(-2)))trail.pop();
       goal.copy(trail.at(-1));
       if(gap(p,goal)<1e-6){
         trail.pop();
@@ -129,6 +148,13 @@ function companion(T,root,route,origin,canWalk,heightAt){
       // Keep samples of the visitor's route around obstacles. Discard
       // old corners as soon as a shortcut is completely walkable.
       if(clear(p,goal)){
+        // Predict a moving flank instead of braking to a halt every time
+        // the visitor's current position is caught. Test the entire chord
+        // before looking ahead, including the inside of a bridge turn.
+        if(stride>0){
+          const x=goal.x+.45*vx*stride,z=goal.z+.45*vz*stride;
+          if(clear(p,{x,z})){goal.set(x,0,z);tracking=true;}
+        }
         guide.length=1;
         (guide[0]??=new T.Vector3()).copy(goal);
       }else{
@@ -140,9 +166,9 @@ function companion(T,root,route,origin,canWalk,heightAt){
         if(guide.length && clear(p,guide[0]))goal.copy(guide[0]);
         else goal.copy(p);
       }
-      const cuddle=walking<.25 && range<.77 && range>.26;
+      const cuddle=quiet>.13 && range<.77 && range>.26;
       state.mode=cuddle?"cuddle":"follow";
-      if((cuddle && range<.37) || (gap(p,goal)<.05 && range<.85)){
+      if((cuddle && range<.37) || (!tracking && gap(p,goal)<.05 && range<.85)){
         speed=0;blocked=0;
         // Settle once on this side. Moving the entire skeleton to
         // simulate affection repeatedly triggered empty corrective steps.
@@ -155,7 +181,7 @@ function companion(T,root,route,origin,canWalk,heightAt){
     if(!dt)return 0;
     const from=root.rotation.y;
     const align=steer(atan2(goal.x-p.x,goal.z-p.z),dt);
-    const desired=(returning?min(1.19,.42+2*remaining):min(2.15,2.16*remaining+.65*walking))*smoothstep(align,.54,.97);
+    const desired=(returning?min(1.19,.42+2*remaining):min(2.15,2.16*remaining+(tracking?0:.65*walking)))*smoothstep(align,.54,.97);
     speed+=clamp(desired-speed,-5*dt,3.2*dt);
     const length=min(remaining,speed*dt);
     // Sweep the shoulders about the loaded inner hind leg. The root
@@ -163,8 +189,10 @@ function companion(T,root,route,origin,canWalk,heightAt){
     // ground than the front ones, with no need to drag a planted pad.
     // Fade into a straight approach to land exactly on a trail point.
     const turn=root.rotation.y-from,mid=from+.5*turn;
-    const curve=(1-smoothstep(align,.43,.959))*smoothstep(remaining,.06,.32);
-    const chord=2*sin(.5*turn)*curve;
+    // Near a static target close the last few centimetres directly.
+    // A goal crossing behind the head must never pull the cat backwards.
+    const curve=max(1-smoothstep(align,.5,.97),smoothstep(remaining,.07,.35));
+    const chord=2*sin(.5*turn)*smoothstep(remaining,.06,.32)*(1-smoothstep(align,.43,.959));
     const across=.085*chord,ahead=.039*Math.abs(chord)+length*curve;
     const dx=(goal.x-p.x)*length/remaining,dz=(goal.z-p.z)*length/remaining;
     let x=p.x+dx*(1-curve)+across*cos(mid)+ahead*sin(mid);
@@ -197,23 +225,28 @@ function companion(T,root,route,origin,canWalk,heightAt){
 
 // Keep short-range contact even under the bridge rails or a cloudy sky.
 // The directional silhouette is drawn separately in the garden sun pass.
-function addContact(T,{root,paws},materials,floor){
+function addContact(T,{root,paws,gait},materials,floor){
   const feet=paws;
+  const soles=feet.map(()=>new T.Vector4());
   // Paw vectors are live references into the gait. A raised paw loses
   // contact gradually, while the belly casts a wider, softer patch.
   const material=new T.ShaderMaterial({
     transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
-    uniforms:{feet:{value:feet}},
+    uniforms:{feet:{value:feet},soles:{value:soles}},
     defines:{FEET:feet.length},
     vertexShader:`
       varying vec2 contactXZ;
+      varying float groundLevel;
       void main(){
         contactXZ=vec2(position.x,-position.y);
+        groundLevel=position.z;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader:`
       varying vec2 contactXZ;
+      varying float groundLevel;
       uniform vec3 feet[FEET];
+      uniform vec4 soles[FEET];
       float falloff(vec2 p){
         float v=max(0.,1.-dot(p,p));
         return v*v*v;
@@ -224,14 +257,23 @@ function addContact(T,{root,paws},materials,floor){
         float shade=.28*falloff(contactXZ/vec2(.29,.50));
         shade+=(1.-shade)*.16*falloff((contactXZ-.45*chest)/vec2(.215,.255));
         shade+=(1.-shade)*.13*falloff((contactXZ-.45*hip)/vec2(.208,.236));
-        vec2 size=vec2(.067,.088);
         for(int i=0;i<FEET;i++){
-          vec3 foot=feet[i];
-          float contact=.73*(1.-smoothstep(.0,.042,foot.y));
-          vec2 sole=contactXZ-foot.xz;
-          shade+=(1.-shade)*.58*contact*falloff(sole/vec2(.036,.051));
-          float near=1.-smoothstep(0.,.088,foot.y);
-          shade+=(1.-shade)*(.53*contact+.25*near)*falloff(sole/(size*(1.36-.36*near)));
+          // Rotate the toe and heel lobes with the planted foot, not the
+          // turning torso. A step below a stone sees a wider penumbra.
+          vec4 basis=soles[i];
+          vec2 delta=contactXZ-feet[i].xz;
+          vec2 pad=vec2(dot(delta,vec2(basis.x,-basis.y)),dot(delta,basis.yx));
+          float gap=max(feet[i].y,basis.z-groundLevel);
+          float load=1.-smoothstep(.001,.039,gap);
+          float close=1.-smoothstep(.0,.113,gap);
+          vec2 heel=pad+vec2(0.,.009);
+          vec2 toe=pad-vec2(0.,.014);
+          float imprint=.47*falloff(heel/vec2(.034,.043))+
+                        .36*falloff(toe/vec2(.035,.029));
+          vec2 penumbra=vec2(.063,.087)*(1.44-.44*close);
+          float soft=falloff((pad+vec2(0.,basis.w))/penumbra);
+          shade+=(1.-shade)*load*imprint;
+          shade+=(1.-shade)*(.4*load+.25*close)*soft;
         }
         gl_FragColor=vec4(0.,0.,0.,shade);
       }`
@@ -259,6 +301,9 @@ function addContact(T,{root,paws},materials,floor){
   let x0=Infinity,y0=Infinity,z0=Infinity,a0=Infinity,plain=false;
   const lastPaws=feet.map(()=>new T.Vector3());
   return ()=>{
+    for(const [i,foot] of gait.feet.entries()){
+      soles[i].set(Math.cos(foot.yaw),Math.sin(foot.yaw),foot.rise*.001,foot.fore?.006:.019);
+    }
     const {x,y,z}=root.position,a=root.rotation.y;
     if(x===x0&&Math.abs(y-y0)<.00005&&z===z0&&a===a0
       &&(plain||feet.every((f,i)=>f.equals(lastPaws[i]))))return;
@@ -341,11 +386,12 @@ function addContact(T,{root,paws},materials,floor){
   };
 }
 
-export function gardenWildlife(T,garden,{materials,textures,invalidate,pathCenter,lightField,night,ambient,perch,canWalk=()=>true,heightAt=()=>0,pawFloor=()=>0}){
+export function gardenWildlife(T,garden,{materials,textures,invalidate,pathCenter,lightField,night,ambient,perch,canWalk=()=>true,heightAt=()=>0,pawFloor=()=>0,lawnAt}){
   const colony=new T.Group();
   colony.name="garden-wildlife";
   garden.add(colony);
   const animals=[],hits=[],voices=[];
+  const press=turfPressure(garden);
   const finish=animalFinish(T,textures,invalidate);
   const focus=perch.clone().add(new T.Vector3(0,.186,garden.position.z));
   const hitMaterial=new T.MeshBasicMaterial({visible:false});
@@ -406,6 +452,15 @@ export function gardenWildlife(T,garden,{materials,textures,invalidate,pathCente
     pose(offset,0,0,0,true);
     if(cat)groundContact();
     let time=offset,distance=0,interest=0,speed=0,lastPose=-1;
+    function touchGrass(){
+      // Press in garden coordinates, at the four actual support points.
+      // Ignore bare paving and bridge decks suspended above the grass.
+      if(!cat || !lawnAt)return;
+      for(const f of model.gait.feet){
+        const h=Math.max(f.lift,f.y-lawnAt(f.x,f.z));
+        if(h<.05)press(f.x,f.z,f.heading,.072,.09,1-T.MathUtils.smoothstep(h,.006,.05));
+      }
+    }
     let lookUp=0;
     function frame(eye,dt,still,visitorYaw,onFoot,chosen){
       const active=root.visible || (cat && cat.state.mode!=="patrol");
@@ -426,7 +481,7 @@ export function gardenWildlife(T,garden,{materials,textures,invalidate,pathCente
       root.visible=view<39;
       if(!root.visible)return;
       for(const light of lighting)light();
-      if(still)return;
+      if(still){if(view<8)touchGrass();return;}
       const yaw=root.rotation.y;
       const bearing=Math.atan2(dx*Math.cos(yaw)-dz*Math.sin(yaw),dz*Math.cos(yaw)+dx*Math.sin(yaw));
       const watch=(1-T.MathUtils.smoothstep(range,1.5,5))*(1-T.MathUtils.smoothstep(Math.abs(bearing),1.47,2.3));
@@ -442,6 +497,7 @@ export function gardenWildlife(T,garden,{materials,textures,invalidate,pathCente
         if(cat)groundContact();
         lastPose=time;
       }
+      if(view<8)touchGrass();
     }
     animals.push({frame,observe(){
       cat?.observe();

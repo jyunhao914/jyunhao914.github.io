@@ -4,7 +4,7 @@ import {experience} from "./experience.js?v=stride152";
 import {lobbyId} from "./lobby-walls.js?v=touch157";
 import {relatedSections,wing} from "./sections.js?v=studio85";
 import {lobbyMusic} from "./lobby-music.js?v=threshold130";
-import {lobbyPage} from "./lobby-page.js?v=atrium162";
+import {lobbyPage} from "./lobby-page.js?v=fauna163";
 import {visitorGuide,preferences} from "./visitor-controls.js?v=touch157";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=walk120";
 

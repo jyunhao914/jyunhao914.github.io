@@ -5,13 +5,13 @@ import {pathFoundation} from "./path-foundation.js?v=court154";
 import {mountMuseumName} from "./pier-lettering.js?v=light142";
 import {gardenOrchard} from "./garden-orchard.js?v=sky161";
 import {gardenFlock} from "./garden-flock.js?v=sky161";
-import {gardenDeer} from "./garden-deer.js?v=walk156";
+import {gardenDeer} from "./garden-deer.js?v=fauna163";
 import {gardenInsects} from "./garden-insects.js?v=water155";
 import {blossomTrees} from "./garden-blossom.js?v=sky161";
 import {openPark,lakeRadius} from "./garden-districts.js?v=herds133";
 import {buildWings} from "./garden-wings.js?v=sky161";
 import {ridgeLife,ridgeShade} from "./ridge-life.js?v=walk156";
-import {gardenWildlife} from "./garden-wildlife.js?v=touch157";
+import {gardenWildlife} from "./garden-wildlife.js?v=fauna163";
 import {waterResponse} from "./water-response.js?v=land159";
 import {gardenOcclusion} from "./garden-occlusion.js?v=sky161";
 import {buildEnvelope} from "./pavilion-envelope.js?v=sky161";
@@ -19,7 +19,7 @@ import {gardenCourts} from "./garden-courts.js?v=land159";
 import {runningWater} from "./water-features.js?v=land159";
 import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=land159";
 import {buildGrove,woodlandYear} from "./grove.js?v=sky161";
-import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=sky161";
+import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=fauna163";
 import {buildSculptures} from "./sculpture-garden.js?v=sky161";
 import {gardenDoors} from "./entrance-doors.js?v=fold150";
 import {parkTrees,parkBirds} from "./park-life.js?v=sky161";
@@ -794,7 +794,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
     return height;
   }
   const deer=gardenDeer(T,root,{...kit,ground:pawFloor,lightField});
-  const wildlife=gardenWildlife(T,root,{materials,textures,invalidate,pathCenter,lightField,perch,canWalk,heightAt,pawFloor,
+  const wildlife=gardenWildlife(T,root,{materials,textures,invalidate,pathCenter,lightField,perch,canWalk,heightAt,pawFloor,lawnAt:meadowY,
     night:daylight.uniforms.gardenNight,ambient:daylight.uniforms.gardenAmbient});
   function canWalk(x,worldZ,radius=.16) {
     const z=worldZ-d;
@@ -818,7 +818,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
     const dry=targetMoisture<moisture.value;
     moisture.value+=(targetMoisture-moisture.value)*(1-Math.exp(-delta/(dry?52:3.2)));
     const moving=gardenLife?.(position,now,reduced);
-    moveMeadow(position);
+    moveMeadow(position,now,reduced);
     let flowering=false;
     const shedding=root.visible && forest.frame(now,reduced);
     if(root.visible){

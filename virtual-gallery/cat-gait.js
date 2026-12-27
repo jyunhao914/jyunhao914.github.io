@@ -162,7 +162,28 @@ export function catGait(root){
     const pivot=ease((abs(headingVelocity)-1.2)/4.5);
     const ahead=path>1e-6?travelSign/path:0;
     const lateral=path>1e-6?(dx*cos(yaw)-dz*sin(yaw))/path:0;
-    let settling=feet.some(f=>!f.planted);
+    // At the end of a tight turn the inner pad can be occupying its
+    // neighbour's resting place. Move the paw which can actually improve
+    // the stance first. Repeatedly lifting the same blocked paw produces
+    // an endless shuffle even when the visitor is standing still.
+    let settle;
+    if(stopped>.09 && feet.every(f=>f.planted)){
+      const c=cos(yaw),s=sin(yaw);
+      let score=0;
+      for(let i=0;i<feet.length;i++){
+        const f=feet[i],mate=feet[i^1];
+        const hx=f.hipX,hz=f.hipZ+f.side*(f.fore?.013:-.015);
+        const x=p.x+c*hx+s*hz,z=p.z-s*hx+c*hz;
+        const error=hypot(x-f.x,z-f.z),twist=abs(angle(yaw-f.heading));
+        if(error<=.043 && twist<=.29)continue;
+        const avoid=sidestep(x-mate.x,z-mate.z,c,s,f.side);
+        const sx=x+c*avoid,sz=z-s*avoid;
+        const shorten=f.fore?0:toeRoom(sx,sz,c,s);
+        purchase(f,sx-s*shorten,sz-c*shorten,yaw,floor);
+        const gain=error-hypot(x-f.goalX,z-f.goalZ)+.08*twist;
+        if(gain>score+.003){score=gain;settle=f;}
+      }
+    }
     // Reconstruct the movement between low-rate frames. Touchdown at a
     // skipped frame still plants on the ground at the right point in time.
     for(let k=1;k<=subdivisions;k++){
@@ -199,8 +220,8 @@ export function catGait(root){
             if(!other.planted){f.due=true;continue;}
             f.due=false;
             release(f,(f.fore?.038:.033)*(.62+.38*gait.walking)+.022*gait.trot);
-          }else if(!settling && stopped>.09 && (error>.043||abs(angle(a-f.heading))>.29)){
-            release(f,.022,true);settling=true;
+          }else if(f===settle){
+            release(f,.022,true);settle=null;
           }else continue;
         }
         // Keep a lifted leg moving when the visitor stops, but never drag
