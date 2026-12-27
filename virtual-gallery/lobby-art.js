@@ -3,7 +3,7 @@ import {cableShader,gripperGeometry} from "./gallery-hanging.js?v=room158";
 import {mountRenderer,disposeMount} from "./mount-render.js?v=room158";
 import {artworkSource,paperFinish} from "./art-surface.js?v=estate119";
 import {makeLabel,placeLabels,refreshLabel} from "./wall-label.js?v=estate119";
-import {wallByName,wallPoint} from "./lobby-walls.js?v=zen179";
+import {wallByName,wallPoint} from "./lobby-walls.js?v=retry185";
 
 const font=(size,weight)=>weight+" "+size+"px system-ui, sans-serif";
 function lines(ctx,text,x,y,width,step,limit){

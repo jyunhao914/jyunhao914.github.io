@@ -1,7 +1,7 @@
 import {gateViews} from "./garden-stops.js?v=sun181";
 import {axis,portal} from "./south-gate.js?v=hall180";
 import {openPark} from "./garden-districts.js?v=ground183";
-import {pavilionProfile} from "./museum-glazing.js?v=hall180";
+import {pavilionProfile} from "./museum-glazing.js?v=retry185";
 
 // The walk controller accepts garden-local z but tests collisions in world z.
 // Bring the visitor to the clear side of a door, never to a point on its roof.

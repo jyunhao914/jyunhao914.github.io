@@ -1,8 +1,8 @@
 import {curtainViews} from "./curtain-reflection.js?v=sky161";
 import {lights} from "./roof-lantern.js?v=lantern143";
 import {lowerStairs} from "./lower-stairs.js?v=zen179";
-import {gardenShader} from "./garden-lighting.js?v=touch157";
-import {stairs} from "./lobby-stairs.js?v=zen179";
+import {gardenShader} from "./garden-lighting.js?v=retry185";
+import {stairs} from "./lobby-stairs.js?v=retry185";
 
 // Clear opening above the two southern bays of the timber screen. Distances
 // along the wall are measured from the main threshold, as on the exterior.

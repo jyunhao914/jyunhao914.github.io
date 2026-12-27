@@ -89,12 +89,56 @@ async function scanPixels(blob,texture,signal){
   }
 }
 
+// Some mobile connections drop a response after the headers have arrived.
+// Keep the preview and share the retry as well as the initial transfer.
+async function scanTransfer(url,signal){
+  for(let attempt=0;;attempt++){
+    let response;
+    try{
+      response=await fetch(url,{priority:"low",signal});
+      if(response.ok)return await response.blob();
+      throw new Error("Material request failed ("+response.status+")");
+    }catch(error){
+      const permanent=response && !response.ok && response.status<500;
+      if(signal.aborted || permanent || attempt>=2)throw error;
+      await new Promise(resolve=>{
+        const done=()=>{
+          clearTimeout(timer);
+          signal.removeEventListener("abort",done);
+          resolve();
+        };
+        const timer=setTimeout(done,500*3**attempt);
+        signal.addEventListener("abort",done,{once:true});
+      });
+      if(signal.aborted)throw error;
+    }
+  }
+}
+
 // Apply at most one large scan per animation frame. A burst of cached
 // responses must not force a synchronous upload of the entire estate.
 export function finishQueue(renderer){
   const requests=new Map(),controller=new AbortController();
   const {signal}=controller;
   let pending=[],frame=0,active=false,closed=false;
+  // Prevent dozens of concurrent full scans from starving one another.
+  // The lawn and the shared panorama are visible throughout the grounds.
+  const waiting=[];
+  let inFlight=0;
+  function transfer(url){
+    if(/\/(?:garden-grass|garden-canopy)\.webp(?:\?|$)/.test(url))return scanTransfer(url,signal);
+    return new Promise((resolve,reject)=>{
+      const start=()=>{
+        inFlight++;
+        scanTransfer(url,signal).then(resolve,reject).finally(()=>{
+          inFlight--;
+          if(!closed)waiting.shift()?.start();
+        });
+      };
+      if(inFlight<4)start();
+      else waiting.push({start,reject});
+    });
+  }
   function schedule(){
     if(active && !closed && pending.length && !frame)frame=requestAnimationFrame(flush);
   }
@@ -131,10 +175,7 @@ export function finishQueue(renderer){
       // Concurrent uses of a surface can have different flip settings and
       // lifetimes. Share only the transfer, not the resulting bitmaps.
       if(!requests.has(url)){
-        const request=fetch(url,{priority:"low",signal}).then(response=>{
-          if(!response.ok)throw new Error("Material request failed ("+response.status+")");
-          return response.blob();
-        }).finally(()=>requests.delete(url));
+        const request=transfer(url).finally(()=>requests.delete(url));
         requests.set(url,request);
       }
       let image;
@@ -153,6 +194,7 @@ export function finishQueue(renderer){
     start(){active=true;schedule();},
     dispose(){
       closed=true;cancelAnimationFrame(frame);controller.abort();
+      for(const item of waiting.splice(0))item.reject(signal.reason);
       for(const entry of pending)entry.image.close?.();
       pending.length=0;
     }

@@ -1,4 +1,4 @@
-import {lobbyId} from "../lobby-walls.js?v=zen179";
+import {lobbyId} from "../lobby-walls.js?v=retry185";
 import {withoutDirectory} from "../visitor-catalogue.js?v=walk120";
 
 // The foyer has its own music player even when it has no exhibition walls in use.

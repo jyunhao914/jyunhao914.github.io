@@ -1,5 +1,5 @@
-import {streamGrasses} from "./stream-grasses.js?v=cliff185";
-import {stream} from "./perimeter-garden.js?v=cliff185";
+import {streamGrasses} from "./stream-grasses.js?v=retry185";
+import {stream} from "./perimeter-garden.js?v=retry185";
 import {makeFireflies} from "./garden-fireflies.js?v=glow129";
 
 // Local coordinates share the same beds and waterline as the perimeter walk.

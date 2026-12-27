@@ -96,13 +96,22 @@ try{
       queue.dispose();await task;
     }
     const failed=finishQueue(renderer);
-    let failures=0;
-    window.fetch=async()=>new Response(null,{status:404});
+    let failures=0,permanent=0;
+    window.fetch=async()=>{permanent++;return new Response(null,{status:404})};
     await failed.load({},url,unexpected,()=>failures++);failed.dispose();
+    // Saturate the queue and cancel while its first jobs are backing off.
+    const burst=finishQueue(renderer);
+    let starts=0;
+    window.fetch=async()=>{starts++;throw new TypeError("connection lost")};
+    const batch=Array.from({length:12},(_,i)=>burst.load({},base+"materials/test-"+i+".webp",unexpected,unexpected));
+    await new Promise(r=>setTimeout(r,30));
+    burst.dispose();
+    await Promise.all(batch);
+    await new Promise(r=>setTimeout(r,540));
     window.fetch=fetchScan;window.createImageBitmap=bitmap;
     const gl=renderer.getContext().getError();
     plane.material.dispose();plane.geometry.dispose();target.dispose();renderer.dispose();
-    return {requests,decodes,badSource,aborted:signal.aborted,callbacks,released,failures,gl,results};
+    return {starts,permanent,requests,decodes,badSource,aborted:signal.aborted,callbacks,released,failures,gl,results};
   },base);
   console.log(engine,JSON.stringify(result));
   assert.deepEqual(errors,[]);
@@ -113,6 +122,8 @@ try{
   assert.equal(result.callbacks,0);
   assert.equal(result.released,2);
   assert.equal(result.failures,1);
+  assert.equal(result.permanent,1);
+  assert.equal(result.starts,4);
   assert(result.aborted);
   assert(result.results[1].html);
   for(const {errors,flipped} of result.results){

@@ -1,5 +1,5 @@
 import {lampGLSL} from "./roof-lantern.js?v=lantern143";
-import {gardenUniformGLSL} from "./garden-lighting.js?v=touch157";
+import {gardenUniformGLSL} from "./garden-lighting.js?v=retry185";
 
 // Finite room reflections for two small exhibits. Project into the bays,
 // clipping each reflected ray against the wood partitions and the walls.

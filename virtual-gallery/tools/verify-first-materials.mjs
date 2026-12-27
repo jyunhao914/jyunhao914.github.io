@@ -13,10 +13,17 @@ try{
   page.on("pageerror",e=>errors.push(e.message));
   page.on("console",m=>{if(/webgl: invalid|gl_invalid|shader error/i.test(m.text()))errors.push(m.text().slice(0,120));});
   await page.route("**/media/music/**",r=>r.abort());
+  const dropped=new Set();
   await page.route(/\/materials\/.*\.webp/,async r=>{
     const file=new URL(r.request().url()).pathname;
     if(file.endsWith("arrival-mips.webp"))await atlas;
     else if(!file.includes("/arrival-")&&!file.endsWith("garden-grass.webp"))await full;
+    // Drop the first fetch and first HTML image. A new request for each must
+    // restore the full scans without recreating the park or losing its previews.
+    if(/\/(garden-canopy|sky-cloud-atlas)\.webp$/.test(file) && !dropped.has(file)){
+      dropped.add(file);
+      return r.abort("connectionreset");
+    }
     await r.continue();
   });
   await page.addInitScript(async url=>{
@@ -34,20 +41,23 @@ try{
         if(t?.name)maps[t.name]=t;
       });
       maps.stone=ridge.material.map;
-      maps.sky=this.getObjectByName("museum-reflective-glazing").material.uniforms.environs.value;
+      const glass=this.getObjectByName("museum-reflective-glazing").material.uniforms;
+      maps.panorama=glass.environs.value;
+      maps.clouds=glass.msAtlas;
     };
   },base);
   await page.goto(new URL("?entry=grounds",base).href,{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.maps && document.getElementById("lobbyMessage").hidden);
-  const snapshot=()=>page.evaluate(()=>[maps.stone,maps.sky,maps["garden-grass.webp"]].map(t=>t?.image?.width));
+  const snapshot=()=>page.evaluate(()=>[maps.stone,maps.panorama,maps["garden-grass.webp"]].map(t=>t?.image?.width));
   await page.waitForFunction(()=>maps["garden-grass.webp"]?.image?.width>64);
   const first=await snapshot();
   assert.deepEqual(first.slice(0,2),[4,32]);
   releaseAtlas();
-  await page.waitForFunction(()=>maps.sky.image.width===512);
+  await page.waitForFunction(()=>maps.panorama.image.width===512);
   assert.deepEqual(await snapshot(),[64,512,first[2]]);
   releaseFull();
-  await page.waitForFunction(()=>maps.stone.image.width>64 && maps.sky.image.width>512);
+  await page.waitForFunction(()=>maps.stone.image.width>64 && maps.panorama.image.width>512 && maps.clouds.value.image?.width===2048);
+  assert.equal(dropped.size,2);
   assert.deepEqual(errors,[]);
-  console.log(engine,"PASS first materials, late preview and full scans",first,await snapshot());
+  console.log(engine,"PASS first materials, late preview and recovery after two interrupted transfers",first,await snapshot());
 }finally{releaseAtlas();releaseFull();await browser.close()}

@@ -14,7 +14,22 @@ function acquireAtlas(T,invalidate) {
       asset.settled=true;
       for(const redraw of asset.listeners)redraw();
     };
-    asset.texture=new T.TextureLoader().load(atlasURL,()=>finish(true),undefined,()=>finish(false));
+    // Keep the same sampler when a mobile connection drops mid-image.
+    const loader=new T.ImageLoader();
+    asset.texture=new T.Texture();
+    function load(retry){
+      loader.load(atlasURL,image=>{
+        if(shared!==asset)return;
+        asset.texture.image=image;
+        asset.texture.needsUpdate=true;
+        finish(true);
+      },undefined,()=>{
+        if(shared!==asset)return;
+        if(retry<2)asset.timer=setTimeout(()=>load(retry+1),750*3**retry);
+        else finish(false);
+      });
+    }
+    load(0);
     asset.texture.colorSpace=T.NoColorSpace;
     asset.texture.flipY=false;
     asset.texture.wrapS=T.RepeatWrapping;
@@ -23,7 +38,7 @@ function acquireAtlas(T,invalidate) {
   asset.listeners.add(invalidate);
   return {asset,release(){
     asset.listeners.delete(invalidate);
-    if(!asset.listeners.size && shared===asset){shared=null;asset.texture.dispose();}
+    if(!asset.listeners.size && shared===asset){shared=null;clearTimeout(asset.timer);asset.texture.dispose();}
   }};
 }
 

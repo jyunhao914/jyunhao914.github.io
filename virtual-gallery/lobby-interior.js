@@ -1,20 +1,20 @@
-import {finishMap} from "./arrival-mips.js?v=cliff185";
+import {finishMap} from "./arrival-mips.js?v=retry185";
 import {skyRadius} from "./highlands.js?v=sky161";
 import {lobbyGranite,stripLighting,benchLight} from "./atrium-stone.js?v=hall180";
 import {roofLighting,lampGLSL} from "./roof-lantern.js?v=lantern143";
 import {lobbyLightField} from "./lobby-light-field.js?v=clear153";
 import {lowerStairs,buildLowerStairs} from "./lower-stairs.js?v=zen179";
 import {indoorPlan,planter} from "./interior-planting.js?v=atrium162";
-import {upperDisplays,installDisplays} from "./upper-displays.js?v=touch157";
+import {upperDisplays,installDisplays} from "./upper-displays.js?v=retry185";
 import {atriumLight,cutTravertine} from "./atrium-finish.js?v=glide123";
-import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=touch157";
-import {buildSkylight} from "./lobby-skylight.js?v=touch157";
+import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=retry185";
+import {buildSkylight} from "./lobby-skylight.js?v=retry185";
 import {mountPierLetters} from "./pier-lettering.js?v=light142";
 import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=hall180";
-import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=zen179";
-import {stairs,buildStairGallery} from "./lobby-stairs.js?v=zen179";
+import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=retry185";
+import {stairs,buildStairGallery} from "./lobby-stairs.js?v=retry185";
 import {floorContacts} from "./lobby-contact.js?v=glide123";
-import {westWindow} from "./pavilion-envelope.js?v=hall180";
+import {westWindow} from "./pavilion-envelope.js?v=retry185";
 
 // Use the same solid envelope for a walking visitor and a planned route.
 function walkingPlan(w,d,obstacles){

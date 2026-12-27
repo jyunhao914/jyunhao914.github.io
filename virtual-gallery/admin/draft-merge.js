@@ -1,4 +1,4 @@
-import {samePublication as equal} from "./publication.js?v=zen179";
+import {samePublication as equal} from "./publication.js?v=retry185";
 
 // Take a snapshot without serializing multi-megabyte image strings again.
 const record=v=>v && typeof v==="object" && !Array.isArray(v);
