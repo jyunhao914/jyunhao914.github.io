@@ -14,7 +14,10 @@ try{
   const stats=await page.evaluate(async base=>{
     const T=await import(base+"vendor/three.module.js");
     const {gardenDeer}=await import(base+"garden-deer.js?v=estate174");
-    const {pressureField,turfPressure}=await import(base+"living-lawn.js?v=estate174");
+    // Share the exact turf module instance imported by the herd. The
+    // pressure map belongs to its module-scoped WeakMap.
+    const lawn=performance.getEntriesByType("resource").find(entry=>entry.name.startsWith(base+"living-lawn.js"));
+    const {pressureField,turfPressure}=await import(lawn.name);
     const root=new T.Group(),eye=new T.Vector3(37,1,-7),textures=[];
     const ground=()=>0,mark=pressureField(T,root,textures);
     const step=gardenDeer(T,root,{ground,materials:[],textures});

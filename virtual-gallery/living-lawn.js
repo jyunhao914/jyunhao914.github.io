@@ -1,6 +1,6 @@
-import {feedingGround} from "./dovecote-site.js?v=roost176";
+import {feedingGround} from "./dovecote-site.js?v=meadow177";
 import {forestEdge} from "./forest-edge.js?v=gate173";
-import {vergeFlowers} from "./flora-understory.js?v=estate174";
+import {vergeFlowers} from "./flora-understory.js?v=meadow177";
 import {paintFlora} from "./flora-atlas.js?v=clear153";
 import {districtPath,lakeRadius} from "./garden-districts.js?v=estate174";
 // The underlayer is resolved at a fixed scale irrespective of how many
@@ -45,34 +45,84 @@ function growthMap(T){
   return tex;
 }
 
+// Dirt along the east paths, between the parterres and around tree trunks.
+// Bake from the same footprints used to exclude grass. One sample per
+// 12.5 cm is enough for wear; the finer ragged edges come from the thatch.
+function vergeMap(T,barriers){
+  const density=8,w=64*density,h=64*density,left=16,top=-50;
+  const pixels=new Uint8Array(w*h);
+  for(let j=0;j<h;j++){
+    const z=top+(j+.5)/density;
+    for(let i=0;i<w;i++){
+      const x=left+(i+.5)/density;
+      if(districtPath(x,z)||feedingGround(x,z))pixels[j*w+i]=255;
+    }
+  }
+  for(const {x,z,width,depth} of barriers){
+    const u=(x-left)*density-.5,v=(z-top)*density-.5;
+    const halfX=width*density*.5,halfZ=depth*density*.5;
+    const r=Math.max(halfX,halfZ);
+    // Broad root flare under trees, tighter contact under stone borders.
+    const stem=r<2.4 && Math.min(halfX,halfZ)>1;
+    const span=stem?density*.76:1;
+    const minX=Math.max(1,Math.floor(u-halfX-span)),maxX=Math.min(w-2,u+halfX+span);
+    const minZ=Math.max(1,Math.floor(v-halfZ-span)),maxZ=Math.min(h-2,v+halfZ+span);
+    for(let j=minZ;j<=maxZ;j++)for(let i=minX;i<=maxX;i++){
+      const d=stem?Math.hypot(i-u,j-v)-r:Math.max(Math.abs(i-u)-halfX,Math.abs(j-v)-halfZ);
+      const k=j*w+i;
+      pixels[k]=Math.max(pixels[k],255*(1-T.MathUtils.smoothstep(d,0,span)));
+    }
+  }
+  // Fade to untouched grass at the four edges. A clamped sampler must
+  // never extend a stone or trunk beyond the edge of the survey.
+  const temp=new Uint8Array(pixels.length);
+  for(let j=0;j<h;j++)for(let i=j*w+2;i<(j+1)*w-2;i++)
+    temp[i]=(pixels[i-2]+4*pixels[i-1]+6*pixels[i]+4*pixels[i+1]+pixels[i+2])>>4;
+  pixels.fill(0);
+  for(let i=2*w;i<pixels.length-2*w;i++)
+    pixels[i]=(temp[i-2*w]+4*temp[i-w]+6*temp[i]+4*temp[i+w]+temp[i+2*w])>>4;
+  const tex=new T.DataTexture(pixels,w,h,T.RedFormat);
+  tex.magFilter=tex.minFilter=T.LinearFilter;
+  tex.name="Garden verges";tex.needsUpdate=true;
+  function wear(x,z){
+    const u=Math.floor((x-left)*density),v=Math.floor((z-top)*density);
+    return u>=0&&u<w&&v>=0&&v<h?pixels[v*w+u]/255:0;
+  }
+  return {verge:tex,wear};
+}
+
 // The cut lawn, wooded banks and stream bed share one surface. Vary the
 // undergrowth at plot, patch and blade scales to avoid repeating sod squares.
 export function groundCover(shader,woodland,depth,footing){
   shader.uniforms.footing={value:footing};
   shader.uniforms.woodland={value:woodland};
-  shader.uniforms.sward={value:swards.get(shader.uniforms.parkShadows)};
-  shader.fragmentShader="uniform sampler2D woodland,footing,sward;\n"+shader.fragmentShader.replace("#include <map_fragment>",`
+  const {sward,verge}=swards.get(shader.uniforms.parkShadows)??{};
+  shader.uniforms.sward={value:sward};
+  shader.uniforms.verge={value:verge};
+  shader.fragmentShader="uniform sampler2D woodland,footing,sward,verge;\n"+shader.fragmentShader.replace("#include <map_fragment>",`
     vec2 bed=groundPoint.xz-vec2(0.,${depth.toFixed(3)});
     vec3 weights=vec3(.2126,.7152,.0722);
     mat2 turn=mat2(.819,.574,-.574,.819);
-    float slope=dot(texture2D(map,turn*bed*.049).rgb,weights);
-    float patchiness=dot(texture2D(map,bed*.137+vec2(.07,.34)).rgb,weights);
-    vec2 variation=clamp((vec2(slope,patchiness)-.102)*vec2(20.,16.),-.8,.9);
-    vec2 patchUV=bed*.46;
+    // Keep the large irregular patches when looking along the grass.
+    // Their slow warp breaks up the smaller repeated fibres below.
+    float slope=dot(texture2D(map,turn*bed*.039,3.).rgb,weights);
+    float patchiness=dot(texture2D(map,bed*.091+vec2(.07,.34),2.).rgb,weights);
+    vec2 variation=clamp((vec2(slope,patchiness)-.112)*vec2(29.,26.),-.8,.9);
+    vec2 patchUV=bed*.46+variation*.015;
     vec3 leaves=texture2D(woodland,turn*patchUV).rgb;
     vec3 cut=texture2D(map,patchUV*.96).rgb;
     float grain=clamp(1.+5.8*(dot(cut,weights)-.106)+1.8*(dot(leaves,weights)-.204),.41,1.87);
-    float fertility=clamp(.49+.46*variation.x+.30*variation.y+.15*(grain-1.),0.,1.);
-    vec3 turf=mix(vec3(.113,.144,.047),vec3(.031,.093,.036),fertility);
+    float fertility=clamp(.54+.51*variation.x+.32*variation.y+.15*(grain-1.),0.,1.);
+    vec3 turf=mix(vec3(.126,.157,.048),vec3(.026,.092,.036),fertility);
     vec3 leafTint=gardenLeaf/max(.02,dot(gardenLeaf,weights));
     turf=mix(turf,dot(turf,weights)*leafTint,.28);
     float along=max(abs(bed.x)-20.,max(-bed.y-57.,bed.y-22.));
     float wild=smoothstep(-2.,9.,along+variation.x*6.+variation.y*3.);
     vec2 samplePos=bed+vec2(0.,19.);
     float mulch=texture2D(parkShadows,.5+samplePos/128.).r*(1.-smoothstep(55.,64.,max(abs(samplePos.x),abs(samplePos.y))));
-    float floorMix=clamp(wild*.36+mulch*.78+.21*variation.y-.24*variation.x,0.,1.);
-    turf*=mix(1.,.79+.19*variation.x,wild);
-    vec3 floorColor=leaves*vec3(.39,.52,.36)*mix(1.,.78,wild);
+    float floorMix=clamp(wild*.24+mulch*.78+.21*variation.y-.24*variation.x,0.,1.);
+    turf*=mix(1.,.86+.13*variation.x,wild);
+    vec3 floorColor=leaves*vec3(.39,.52,.36)*mix(1.,.84,wild);
     turf=mix(turf*grain,floorColor,floorMix);
     // Widen the hummocks under crown cover on both forest banks.
     // Keep the soil variable at distance as the individual leaves resolve
@@ -95,8 +145,12 @@ export function groundCover(shader,woodland,depth,footing){
     vec2 fibreUV=turn*bed*vec2(1.73,.95);
     float fibre=dot(texture2D(map,fibreUV).rgb,weights)-.105;
     float foot=abs(bed.x-.28+2.65*smoothstep(1.,14.,bed.y))-(2.43-1.115*smoothstep(1.,8.,bed.y));
-    float worn=step(.0,bed.y)*(1.-smoothstep(.04,.30,foot+.14*(grain-1.)));
-    turf=mix(turf,vec3(.103,.088,.052)*(.76+.21*grain),.56*worn);
+    float curve=length(max(vec2(abs(bed.x)-15.,abs(bed.y+18.75)-33.25),0.));
+    // Cap the entrance walk where the last flagstone meets the gate.
+    float vergeGap=min(abs(curve-3.)-1.28,max(foot,abs(bed.y-13.5)-13.5));
+    float rim=1.-smoothstep(.04,.34,vergeGap+.16*(grain-1.));
+    float walking=texture2D(verge,(bed-vec2(16.,-50.))/64.).r;
+    float worn=max(rim,smoothstep(.01,.61,walking*(1.4-.39*grain)));
     float macro=texture2D(woodland,bed*.81+turn*variation*.016).g;
     // Fescue swirls at the border of each mowing pass. The tightest fibres
     // fade into a bed of cool green as their footprint falls below a pixel.
@@ -113,8 +167,23 @@ export function groundCover(shader,woodland,depth,footing){
     turf*=mix(vec3(.86,.94,.97),vec3(1.19,1.13,.96),growth);
     turf+=vec3(.057,.040,.009)*smoothstep(.54,.8,film)*close;
     turf*=mix(1.,clamp(1.+2.45*(film-.383),.42,1.75),close);
-    vec2 turfSlope=relief*(1.17*close);
+    // Low tufts keep catching the sun after individual geometry folds
+    // away. Their mipped blades are the height and slope of whole clumps
+    // here, rather than individual leaves. Two different grain directions
+    // keep the newly cut and mature tufts from marching in rows.
+    vec4 bent=texture2D(sward,turn*bed*.173+variation*.006);
+    vec4 tufted=texture2D(sward,bed*.281+variation*.008);
+    float tuftLight=mix(bent.r,tufted.r,mixBlade);
+    float tips=smoothstep(.48,.72,tuftLight);
+    float meadow=(1.-.64*close)*(1.-.62*mulch);
+    turf*=mix(1.,clamp(1.+1.93*(tuftLight-.383),.52,1.61),meadow);
+    turf+=vec3(.047,.048,.012)*tips*meadow;
+    vec2 lean=mix((bent.gb-.5)*turn,tufted.gb-.5,mixBlade);
+    vec2 turfSlope=relief*(1.17*close)+lean*(.88*meadow);
     turf*=clamp(.68+1.14*macro+2.19*fibre+.13*variation.y,.50,1.48);
+    vec3 gravelly=vec3(.103,.073,.035)*(.72+.21*grain+.61*(film-.38));
+    turf=mix(turf,gravelly,.65*worn)*(1.-.39*worn);
+    turfSlope*=1.-.73*worn;
     float bank=1.-smoothstep(-.36,-.096,groundPoint.y);
     turf=mix(turf,vec3(.114,.083,.049)*grain,bank);
     // A shallow gravel bed raked around the two stone groups. Follow the
@@ -557,8 +626,8 @@ export function meadow(T,root,{trees,beds,materials,textures,daylight,parkShadow
   const createBlades=nearTurf(T,daylight,lightField,phone,materials,field);
   const stoneGap=slabClearance(slabs),sample=lawnSurface(turf),plots=[],group=new T.Group();
   const edge=forestEdge(T,root,{materials,daylight,lightField,trees,beds,barriers,sample,pathCenter,pathWidth,phone});
-  const sward=growthMap(T);
-  textures.push(sward);swards.set(parkShadows,sward);
+  const sward=growthMap(T),{verge,wear}=vergeMap(T,barriers);
+  textures.push(sward,verge);swards.set(parkShadows,{sward,verge});
   vergeFlowers(T,root,materials,daylight,sample,stoneGap,pathCenter,pathWidth,phone,lightField);
   group.name="nearby-grasses";root.add(group);
   function plot(){
@@ -612,7 +681,7 @@ export function meadow(T,root,{trees,beds,materials,textures,daylight,parkShadow
       const cut=T.MathUtils.smoothstep(border,0,.74);
       const fringe=1-T.MathUtils.smoothstep(lip,1.03,1.17);
       const height=(.067+.023*clumps+.048*forest+.025*fringe)*(.73+rand()*.67)*(.64+.36*cut);
-      const length=Math.min(height,.018+gap*.43);
+      const length=Math.min(height*(1.-.82*wear(x,z)),.018+gap*.43);
       const type=rand()<.037?1:2+Math.floor(rand()*2);
       clump.setXYZW(count,x,h,z,length);
       straw.setXYZW(count,rand()*Math.PI*2,Math.floor(rand()*4)*4+(rand()<.3?0:type),

@@ -1,7 +1,7 @@
 import {manorHouse} from "./manor-house.js?v=estate174";
 import {manorCourt} from "./manor-court.js?v=estate174";
 import {manorSpa} from "./manor-spa.js?v=estate174";
-import {manorPark} from "./manor-park.js?v=estate174";
+import {manorPark} from "./manor-park.js?v=meadow177";
 import {puttingGreen} from "./manor-green.js?v=estate174";
 
 // Limit the pedestrian lookup to nearby walls and furniture. Tapping a

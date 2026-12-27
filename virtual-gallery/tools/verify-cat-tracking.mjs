@@ -12,7 +12,8 @@ try{
     const T=await import(base+"vendor/three.module.js");
     const {gardenWildlife}=await import(base+"garden-wildlife.js?v=estate174");
     const {max,min,sin,cos,atan2,hypot,abs,PI}=Math;
-    const {pressureField}=await import(base+"living-lawn.js?v=estate174");
+    const lawn=performance.getEntriesByType("resource").find(entry=>entry.name.startsWith(base+"living-lawn.js"));
+    const {pressureField}=await import(lawn.name);
     const rows=[];
     for(const fps of [15,30,60]){
       const scene=new T.Group(),eye=new T.Vector3(3,1.6,-5);

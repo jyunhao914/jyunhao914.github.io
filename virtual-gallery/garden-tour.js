@@ -1,9 +1,9 @@
 import {mountainFloor,mountainHeight} from "./mountain-land.js?v=peak172";
 import {manorPlaces,manorStops} from "./manor-plan.js?v=estate174";
 import {manorGuide} from "./manor-guide.js?v=estate174";
-import {landingAt} from "./garden-landing.js?v=roost176";
+import {landingAt} from "./garden-landing.js?v=meadow177";
 import {gardenMarkers} from "./garden-markers.js?v=estate174";
-import {aerialViews,gardenStops,inReserve,lookout,mountainViews,gateViews,walkingViews} from "./garden-stops.js?v=roost176";
+import {aerialViews,gardenStops,inReserve,lookout,mountainViews,gateViews,walkingViews} from "./garden-stops.js?v=meadow177";
 // The ground camera follows the centreline of the perimeter promenade.
 // Air and ground tours are deliberately separate from the gallery's walking rig.
 export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate,reset,locked,reduced,call,blocked,land,enterPark,onFoot,onView,leaveRidge,visitLobby,play,tapPath,sensitivity,resumeLook}){
@@ -349,9 +349,11 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
       // From a façade stop, sweep across the court without sending the
       // orbit through the wall. Keep the eye outside the overhanging eave.
       const court=view.id==="courtyard",west=view.id==="westcourt";
+      const deer=view.id==="deer";
       // Keep the visitor on the open side of the tree trunk.
       const orbit=view.id==="scops" ? view.angle+.87*Math.sin((angle-view.angle)*1.15)
         : court||west ? view.angle+(court?.89:.62)*Math.sin((angle-view.angle)*1.18)
+        : deer ? angle-.72*(1-T.MathUtils.smoothstep(aspect,.48,.92))
         : animal?.flying?angle+animal.root.rotation.y:angle;
       const sin=Math.sin(orbit),cos=Math.cos(orbit),tan=Math.tan(degToRad(lens/2));
       // A constant orbital radius prevents the building pulsing larger and
@@ -360,10 +362,14 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
       // Check both axes against the full spread through a bank, including
       // the outer primary on the camera side of a turn.
       const entry=view.id==="arrival";
+      // A group needs horizontal breathing room even with a tall screen.
+      // Keep the observer's actual landing point on the dry side of the pond.
+      const groupWidth=deer?7.46:view.id==="doves"?6.19:0;
+      const stopRadius=groupWidth ? Math.max(view.radius*(deer?1:1.1),Math.min(11.2,groupWidth/(2*tan*aspect))) : view.radius;
       // Keep portrait visitors above the street instead of pulling the
       // camera over the bookshop roof, which hides the nearer lanes.
       const framing=view.id==="estate"?view.radius*clamp(.71/aspect,1,1.34):view.id==="boulevard"?view.radius:view.id==="mountain"?view.radius*clamp(.53/aspect,1,1.24):entry ? view.radius*clamp(.92/aspect,1,1.35) : view.id==="eagle"?Math.max(1.35,1.44/aspect)/tan:
-        view.tabby?Math.max(.41,.65/aspect)/tan:view.subject ? view.radius*(view.id==="dragonfly"?.31:.46) : view.eye ? view.radius : animal ? Math.max(animal.length/(1.35*aspect), (animal.height||3)/1.06)/tan :
+        view.tabby?Math.max(.41,.65/aspect)/tan:view.subject ? view.radius*(view.id==="dragonfly"?.31:.46) : view.eye ? stopRadius : animal ? Math.max(animal.length/(1.35*aspect), (animal.height||3)/1.06)/tan :
         view.radius ? view.radius*clamp(1/aspect,1,1.53) :
         Math.max(33/aspect,23+9*Math.sin(pitch))/tan+11;
       // The front approach is open. Gain height smoothly before an orbit
@@ -389,6 +395,18 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
         }
       }else aim.set(view.x,view.y,front+view.z);
       camera.position.set(sin*Math.cos(pitch),Math.sin(pitch),cos*Math.cos(pitch)).multiplyScalar(radius).add(aim);
+      if(deer){
+        // As the orbit nears the cypress line, turn the extra distance
+        // into elevation above the pasture, keeping the subject's scale.
+        const reach=camera.position.z-aim.z;
+        if(reach>4.66){
+          const clear=4.66+.97*Math.tanh((reach-4.66)/.97);
+          camera.position.z=aim.z+clear;
+          const rise=Math.sqrt((camera.position.y-aim.y)**2+reach*reach-clear*clear);
+          const lift=T.MathUtils.smoothstep(reach,4.66,5.4);
+          camera.position.y=lerp(camera.position.y,aim.y+rise,lift);
+        }
+      }
       if(overview()){
         const x=camera.position.x,z=camera.position.z-front;
         if(view.id==="estate")camera.position.y=Math.max(camera.position.y,14.5);

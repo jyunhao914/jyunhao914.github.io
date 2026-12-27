@@ -58,20 +58,29 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
   const size=mobile?1024:1792,aoSize=mobile?384:640;
   const casters=new T.Scene(),centre=new T.Vector3(0,0,root.position.z-18);
   const atlas=new T.WebGLRenderTarget(aoSize,aoSize,{format:T.RedFormat,depthBuffer:false});
-  const depth=new T.DepthTexture(size,size,T.UnsignedIntType);
-  depth.compareFunction=T.LessEqualCompare;
-  depth.minFilter=depth.magFilter=T.LinearFilter;
-  const sunMap=new T.WebGLRenderTarget(size,size,{format:T.RedFormat,depthTexture:depth});
-  const sunView=new T.OrthographicCamera(-52,52,52,-52,1,161);
-  sunView.name="garden-sun";
-  const matrix=new T.Matrix4(),lastDirection=new T.Vector3();
+  // Keep the moving high-resolution map underfoot. A second, low-frequency
+  // exposure of the static architecture and crowns covers the next district.
+  // Both share the depth materials, geometry and world-space sun direction.
+  function sunlightMap(width,name){
+    const depth=new T.DepthTexture(width,width,T.UnsignedIntType);
+    depth.compareFunction=T.LessEqualCompare;
+    depth.minFilter=depth.magFilter=T.LinearFilter;
+    const map=new T.WebGLRenderTarget(width,width,{format:T.RedFormat,depthTexture:depth});
+    const view=new T.OrthographicCamera(-52,52,52,-52,1,161);
+    view.name=name;
+    return {view,map,matrix:new T.Matrix4(),focus:new T.Vector3(Infinity,0,0),ray:new T.Vector3()};
+  }
+  const near=sunlightMap(size,"garden-sun");
+  const farSpan=120,farSize=mobile?768:1280;
+  const far=sunlightMap(farSize,"garden-distant-sun");
   // Centre the shadow frustum in the visitor's district. Bind the
   // horizontal axes to world-space texels, so panning doesn't shift a
   // stationary leaf's shadow across the paving.
-  const anchor=new T.Vector3(),lastFocus=new T.Vector3(Infinity,0,0);
+  const anchor=new T.Vector3(),farAnchor=new T.Vector3();
   const lightOrigin=new T.Vector3();
   const pitch={value:104/size};
-  function frameSun(anchor,ray,span){
+  function frameSun(layer,anchor,ray,span){
+    const {view:sunView,map,matrix}=layer;
     sunView.left=sunView.bottom=-span/2;
     sunView.right=sunView.top=span/2;
     sunView.updateProjectionMatrix();
@@ -79,14 +88,18 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
     sunView.lookAt(anchor);
     sunView.updateMatrixWorld();
     lightOrigin.set(0,0,0).applyMatrix4(sunView.matrixWorldInverse);
-    const step=pitch.value=span/size;
+    const step=span/map.width;
     sunView.translateX(lightOrigin.x-Math.round(lightOrigin.x/step)*step);
     sunView.translateY(lightOrigin.y-Math.round(lightOrigin.y/step)*step);
     sunView.updateMatrixWorld();
     matrix.multiplyMatrices(sunView.projectionMatrix,sunView.matrixWorldInverse);
+    layer.focus.copy(anchor);
+    layer.ray.copy(ray);
+    renderer.setRenderTarget(map);renderer.clear();renderer.render(casters,sunView);
   }
   const {parkWind,gardenRay,gardenBeam}=daylight.uniforms;
-  const cells={estatePitch:pitch,estateRay:gardenRay,estateSun:{value:matrix},estateDepth:{value:depth},estateAO:{value:atlas.texture},
+  const cells={estatePitch:pitch,estateRay:gardenRay,estateSun:{value:near.matrix},estateDepth:{value:near.map.depthTexture},estateAO:{value:atlas.texture},
+    distantSun:{value:far.matrix},distantDepth:{value:near.map.depthTexture},distantWeight:{value:0},
     estateStrength:{value:0},estateBeam:gardenBeam,estateCentre:{value:centre}};
   const surfaces=new Set(),depths=new Map(),beds=[];
   const sharedDepth=new T.MeshDepthMaterial({side:T.DoubleSide,colorWrite:false});
@@ -106,7 +119,9 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
   }
   const uniforms=`
     uniform mat4 estateSun;uniform vec3 estateRay;uniform float estatePitch;
-    uniform highp sampler2DShadow estateDepth;
+    uniform highp sampler2DShadow estateDepth,distantDepth;
+    uniform mat4 distantSun;
+    uniform float distantWeight;
     uniform sampler2D estateAO;
     uniform vec3 estateCentre;
     uniform float estateStrength,estateBeam;
@@ -115,6 +130,24 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
       float edge=1.-smoothstep(.465,.50,max(abs(uv.x-.5),abs(uv.y-.5)));
       return texture2D(estateAO,uv).r*edge*(1.-smoothstep(.25,3.,p.y));
     }
+    float distantShade(vec3 p,vec3 n,float facing){
+      const float pitch=${farSpan/farSize};
+      vec3 uv=.5+.5*(distantSun*vec4(p+n*pitch*(.36+1.13*(1.-facing)),1.)).xyz;
+      float limit=max(abs(uv.x-.5),abs(uv.y-.5));
+      if(limit>=.498 || uv.z<=0. || uv.z>=1.)return 0.;
+      uv.z-=pitch*(.14+.39*(1.-facing))/160.;
+      float falloff=1.-smoothstep(.36,.498,limit);
+      // Bilinear depth comparison is already a four-tap filter. Widen
+      // the footprint over the exposed ground between the trees.
+      #ifdef ESTATE_GROUND
+        vec2 o=vec2(.62,.26)/${farSize}.;
+        float sun=.25*(texture(distantDepth,uv+vec3(o,0.))+texture(distantDepth,uv-vec3(o,0.))
+                    +texture(distantDepth,uv+vec3(o.y,-o.x,0.))+texture(distantDepth,uv-vec3(o.y,-o.x,0.)));
+      #else
+        float sun=texture(distantDepth,uv);
+      #endif
+      return (1.-sun)*falloff*distantWeight;
+    }
     float estateShade(vec3 p,vec3 n){
       if(estateStrength<=0.)return 0.;
       float facing=clamp(dot(n,estateRay),0.,1.);
@@ -122,7 +155,10 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
       // enough to lift feet and roots several centimetres off the floor.
       vec3 q=.5+.5*(estateSun*vec4(p+n*estatePitch*(.31+1.36*(1.-facing)),1.)).xyz;
       float edge=1.-smoothstep(.345,.498,max(abs(q.x-.5),abs(q.y-.5)));
-      if(edge<=0. || q.z<.0 || q.z>1.)return 0.;
+      if(q.z<.0 || q.z>1.)edge=0.;
+      float distant=0.;
+      if(edge<1. && distantWeight>0.)distant=distantShade(p,n,facing);
+      if(edge<=0.)return distant*estateStrength;
       q.z-=(.0012+estatePitch*(.11+.52*(1.-facing)))/160.;
       #ifdef STONE_SUN
         // Probe comparative depth at two separations in metres. A remote
@@ -157,7 +193,7 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
         `.25*(texture(estateDepth,q+vec3(o,0.))+texture(estateDepth,q-vec3(o,0.))
               +texture(estateDepth,q+vec3(o.y,-o.x,0.))+texture(estateDepth,q-vec3(o.y,-o.x,0.)))`};
       #endif
-      return (1.-sun)*estateStrength*edge;
+      return mix(distant,1.-sun,edge)*estateStrength;
     }`;
   function receive(material,leaves){
     if(surfaces.has(material))return;
@@ -165,6 +201,7 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
     const compile=material.onBeforeCompile;
     const key=material.customProgramCacheKey();
     if(material.userData.softSun)material.defines={...material.defines,STONE_SUN:1};
+    if(material===grass.material||material.userData.softSun)material.defines={...material.defines,ESTATE_GROUND:1};
     material.customProgramCacheKey=()=>key+"-estate-"+(leaves?"leaf":"solid");
     material.onBeforeCompile=function(s,r){
       compile.call(this,s,r);Object.assign(s.uniforms,cells);
@@ -215,6 +252,7 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
   function register(group){
     group.updateWorldMatrix(true,true);
     group.traverse(registerMesh);
+    far.focus.x=near.focus.x=Infinity;
   }
   function registerMesh(o){
     if(o.name==="garden-reflecting-pool" || o.name==="garden-rill"){
@@ -272,17 +310,23 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
   const forest=new T.Vector3(0,6,root.position.z-80);
   const estateFocus=new T.Vector3(118,2,root.position.z-17);
   let baked=false,last=-Infinity,previousCentre;
-  function reset(){baked=false;last=-Infinity;}
+  function reset(){
+    baked=false;last=-Infinity;far.focus.x=Infinity;
+    cells.distantDepth.value=near.map.depthTexture;
+  }
   renderer.domElement.addEventListener("webglcontextrestored",reset);
   return {
     receive,castMoving,register,
-    frame(position,now,still,north=false,canopyChanged=false){
+    frame(position,now,still,north=false,canopyChanged=false,yaw){
       const target=north?forest:position.x>78?estateFocus:centre;
       if(!root.visible||position.y<-.2)return false;
       const ray=gardenRay.value;
       // Cloud transmission changes radiance, not the position of blockers.
       const power=daylight.solarPower;
       const sun=power>.07&&ray.y>.02;
+      // Animals can leave a sunlit spot while the light is off, even
+      // under reduced motion with an unchanged camera and sun direction.
+      if(!sun)last=-Infinity;
       cells.estateStrength.value=sun?T.MathUtils.smoothstep(power,.07,.67):0;
       // Behind the entrance glass and on high aerial passes, the eye resolves
       // considerably less foliage motion. Never throttle a new sun angle.
@@ -295,6 +339,9 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
       const span=elevation>34?146:elevation>16?102:elevation>7?65:north?51:34;
       anchor.copy(position);
       anchor.y=north?6:0;
+      // Centre the long-range cache on the walker, independent of gaze.
+      // Turning in place should only move the high-detail footprint.
+      farAnchor.copy(anchor);
       // Keep the entrance and the visitor inside the same shadow footprint.
       // At the start of the path the building is behind the previous map edge.
       if(!north && elevation<7){
@@ -303,14 +350,29 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
           (1-T.MathUtils.smoothstep(front,22,32))*(1-T.MathUtils.smoothstep(Math.abs(position.x),9,17));
         anchor.z-=10.5*bias;
         anchor.x-=.42*position.x*bias;
+        // Spend more of the fine map in front of a walking visitor.
+        // Keep at least eight metres behind them for long shadows from
+        // the rear and don't pan the map while looking down from above.
+        if(Number.isFinite(yaw)&&!throughGlass){
+          const advance=8.6*(1-bias)*(1-T.MathUtils.smoothstep(elevation,3.5,7));
+          anchor.x-=advance*Math.sin(yaw);
+          anchor.z-=advance*Math.cos(yaw);
+        }
       }
       if(elevation>16)anchor.lerp(target,target===estateFocus?.78:.35);
-      const shifted=lastFocus.distanceToSquared(anchor)>1 || Math.abs(pitch.value*size-span)>.5;
-      const refresh=sun&&(canopyChanged||shifted||previousCentre!==target||last===-Infinity||lastDirection.distanceToSquared(ray)>.000001||moving);
+      const shifted=near.focus.distanceToSquared(anchor)>1 || Math.abs(pitch.value*size-span)>.5;
+      const refresh=sun&&(canopyChanged||shifted||previousCentre!==target||last===-Infinity||near.ray.distanceToSquared(ray)>.000001||moving);
+      // No second pass for a high aerial view: the primary footprint
+      // already covers the site. Cache wind and exclude mobile silhouettes
+      // so a passing animal cannot leave an old shadow across the walk.
+      if(canopyChanged)far.focus.x=Infinity;
+      const useFar=sun&&span<100&&!throughGlass;
+      const expose=useFar&&(far.focus.distanceToSquared(farAnchor)>144||far.ray.distanceToSquared(ray)>.00000625);
+      cells.distantWeight.value=useFar ? .85 : 0;
       // The reduction in canopy also exposes sky at the foot of the tree.
       // Refresh the stationary sky once when a change has settled.
       if(canopyChanged)baked=false;
-      if(baked&&!refresh)return false;
+      if(baked&&!refresh&&!expose)return false;
       const previous=renderer.getRenderTarget();
       try{
         if(!baked){
@@ -318,23 +380,27 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
           updateCasters(true);
           bakeSky(T,renderer,casters,centre,atlas);
           if(mobile)for(const b of beds)b.visible=false;
-          if(!sun){renderer.setRenderTarget(sunMap);renderer.clear();}
+          if(!sun){renderer.setRenderTarget(near.map);renderer.clear();}
           baked=true;
+        }
+        if(expose){
+          updateCasters(true);
+          frameSun(far,farAnchor,ray,farSpan);
+          cells.distantDepth.value=far.map.depthTexture;
         }
         if(refresh){
           updateCasters(false,north);
           previousCentre=target;
-          frameSun(anchor,ray,span);
-          lastFocus.copy(anchor);
-          renderer.setRenderTarget(sunMap);renderer.clear();renderer.render(casters,sunView);
-          last=now;lastDirection.copy(ray);
+          pitch.value=span/size;
+          frameSun(near,anchor,ray,span);
+          last=now;
         }
       }finally{renderer.setRenderTarget(previous);}
       return true;
     },
     dispose(){
       renderer.domElement.removeEventListener("webglcontextrestored",reset);
-      atlas.dispose();sunMap.dispose();sharedDepth.dispose();
+      atlas.dispose();near.map.dispose();far.map.dispose();sharedDepth.dispose();
       for(const m of depths.values())m.dispose();
       for(const mesh of casters.children)if(mesh.isInstancedMesh)mesh.dispose();
       casters.clear();

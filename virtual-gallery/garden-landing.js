@@ -1,5 +1,5 @@
 import {manorPlaces} from "./manor-plan.js?v=estate174";
-import {gateViews} from "./garden-stops.js?v=roost176";
+import {gateViews} from "./garden-stops.js?v=meadow177";
 import {axis,portal} from "./south-gate.js?v=gate173";
 import {openPark} from "./garden-districts.js?v=estate174";
 import {pavilionProfile} from "./museum-glazing.js?v=fast167";

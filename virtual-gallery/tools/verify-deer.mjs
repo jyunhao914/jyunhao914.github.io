@@ -12,6 +12,8 @@ try{
   const stats=await page.evaluate(async base=>{
     const T=await import(base+"vendor/three.module.js");
     const {gardenDeer}=await import(base+"garden-deer.js?v=estate174");
+    const {gardenStops}=await import(base+"garden-stops.js");
+    const [ex,,ez]=gardenStops.find(([id])=>id==="doves")[2];
     const root=new T.Group(),eye=new T.Vector3(),v=new T.Vector3();
     const ground=(x,z)=>-.06+.05*Math.sin(x*1.15-z*.65)+.022*Math.cos(z*2);
     const step=gardenDeer(T,root,{ground,materials:[],textures:[]});
@@ -39,6 +41,11 @@ try{
     });
     let lowest=1,minSpacing=10,maxStep=0,slip=0,rests=0,eating=0,alert=0,frames=0,far=0;
     const position=herd.map(o=>o.position.clone());
+    let viewGap=Infinity,bodyGap=Infinity,fawnRange=0;
+    // Cover rump, chest and the moving muzzle with discs in the
+    // horizontal plane. Check both separation and the angle subtended
+    // by those discs at the dovecote during the opening grazing cycle.
+    const landmarks=herd.map(()=>[new T.Vector3(),new T.Vector3(),new T.Vector3()]);
     let ms=0;
     for(const [fps,seconds] of [[30,12],[15,9],[60,5],[30,7]]){
       for(let n=0;n<fps*seconds;n++){
@@ -49,6 +56,19 @@ try{
         frames++;
         for(const [i,o] of herd.entries()){
           const h=heads[i];
+          const [rump,chest,nose]=landmarks[i];
+          rump.set(-.42,.74,0).applyMatrix4(o.matrixWorld);
+          chest.set(.28,.74,0).applyMatrix4(o.matrixWorld);
+          nose.set(.195,-.07,0).applyMatrix4(h.matrixWorld);
+          for(let k=0;k<i;k++)for(const a of landmarks[i])for(const b of landmarks[k]){
+            const r=.21*o.scale.x,s=.21*herd[k].scale.x;
+            bodyGap=Math.min(bodyGap,Math.hypot(a.x-b.x,a.z-b.z)-r-s);
+            if(t>8)continue;
+            const da=Math.atan2(a.z-ez,a.x-ex),db=Math.atan2(b.z-ez,b.x-ex);
+            viewGap=Math.min(viewGap,Math.abs(da-db)
+              -Math.asin(r/Math.hypot(a.x-ex,a.z-ez))-Math.asin(s/Math.hypot(b.x-ex,b.z-ez)));
+          }
+          if(i===2)fawnRange=Math.max(fawnRange,o.position.distanceTo(herd[1].position));
           if(t>20)far++;
           alert=Math.max(alert,h.morphTargetInfluences[4],h.morphTargetInfluences[5]);
           for(let k=0;k<i;k++)minSpacing=Math.min(minSpacing,o.position.distanceTo(herd[k].position));
@@ -80,11 +100,12 @@ try{
     const frozen=()=>herd.flatMap((o,i)=>[...o.position,...o.quaternion,...heads[i].morphTargetInfluences]);
     const pose=frozen();
     step(eye,ms+900,true);
-    return {frames,far,rests,eating,lowest,minSpacing,maxStep,slip,alert,still:frozen().every((v,i)=>v===pose[i])};
+    return {viewGap,bodyGap,fawnRange,frames,far,rests,eating,lowest,minSpacing,maxStep,slip,alert,still:frozen().every((v,i)=>v===pose[i])};
   },base);
   console.log(engine,stats);
   assert(stats.still&&stats.far>0&&stats.rests>3000&&stats.eating>40);
   assert(stats.lowest>0&&stats.lowest<.03&&stats.alert>.55);
   assert(stats.minSpacing>=1.24&&stats.maxStep<.16);
   assert(stats.slip<.001);
+  assert(stats.viewGap>0&&stats.bodyGap>.04&&stats.fawnRange<5);
 }finally{await browser.close();}

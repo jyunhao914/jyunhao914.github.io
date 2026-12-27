@@ -29,7 +29,7 @@ try {
     const {T,r,s}=window.survey;
     const g=s.getObjectByName("nearby-grasses");
     const active=g.children.filter(o=>o.visible && o.userData.decorative && o.geometry.instanceCount>0);
-    let tex,triangles=0,heads=0,folds=0;
+    let tex,verge,triangles=0,heads=0,folds=0;
     const errors=[];
     const grounds=s.getObjectByName("museum-grounds");
     const turf=grounds.children.find(o=>o.geometry?.parameters?.heightSegments>185);
@@ -38,7 +38,10 @@ try {
     s.traverse(o=>{
       if(!o.isMesh)return;
       const uniforms=r.properties.get(o.material).uniforms;
-      if(uniforms?.sward)tex=uniforms.sward.value;
+      if(uniforms?.sward){
+        tex=uniforms.sward.value;
+        verge=uniforms.verge.value;
+      }
       if(o.name.endsWith("-water-garden")){
         const q=o.geometry,{position,bend,strand,normal,color}=q.attributes;
         beds++;bankFaces+=q.index.count/3;
@@ -77,8 +80,14 @@ try {
       for(let k=c;k<data.length;k+=4){lo=Math.min(lo,data[k]);hi=Math.max(hi,data[k]);}
       return hi-lo;
     });
+    // From the cherry walk to open lawn. Bounds should remain black so
+    // the map never extrudes a wear stripe into the western grounds.
+    const {data,width:w,height:h}=verge.image;
+    const profile=[6,7.56,7.68,7.81,9].map(z=>data[w*Math.floor((z+50)*h/64)+Math.floor((25-16)*w/64)]);
+    for(let j=0;j<h;j++)if(data[j*w]||data[(j+1)*w-1])errors.push("east/west verge seam");
+    for(let i=0;i<w;i++)if(data[i]||data[(h-1)*w+i])errors.push("north/south verge seam");
     const wind=r.properties.get(active[0].material).uniforms?.parkWind?.value.w;
-    return {active:active.length,beds,bankFaces,rooted,drift,pads,triangles,heads,folds,wind,errors,channelSpread,
+    return {active:active.length,beds,bankFaces,rooted,drift,pads,triangles,heads,folds,wind,errors,channelSpread,profile,
       filtering:tex.generateMipmaps&&tex.minFilter===T.LinearMipmapLinearFilter&&tex.wrapT===T.RepeatWrapping&&tex.wrapS===T.RepeatWrapping,
       gl:r.getContext().getError()};
   });
@@ -92,6 +101,7 @@ try {
     assert(m.beds===3 && m.bankFaces>12000 && m.rooted>750 && m.drift<.0001 && m.pads>20);
     assert(m.active>0 && m.triangles>5000 && m.heads>1000 && m.folds>2500);
     assert(m.filtering && m.channelSpread.every(x=>x>140));
+    assert(m.profile[0]===255 && m.profile.at(-1)===0 && m.profile.every((v,i,a)=>!i||v<a[i-1]));
     assert(Number.isFinite(m.wind));
   }
   assert.notEqual(start.wind,end.wind);

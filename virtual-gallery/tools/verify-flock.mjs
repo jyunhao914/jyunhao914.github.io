@@ -27,7 +27,7 @@ try{
       });
       let tip=0;
       for(let i=1;i<a.count;i++)if(a.getZ(i)>a.getZ(tip))tip=i;
-      return {mesh,toes,tip};
+      return {mesh,toes,tip,previous:mesh.position.clone()};
     }
 
     for(const fps of [15,30,60]){
@@ -41,6 +41,7 @@ try{
       const sparrows=root.getObjectsByProperty("name","garden-sparrow");
       const birds=[...pigeons,...sparrows].map(landmarks);
       const point=new T.Vector3(),beat=new Set(),airborne=new Set(),landed=new Set();
+      let maxYaw=0,separation=Infinity;
       let low=1,minFoot=1,miss=0;
       let movement=0,planted=0,hops=0,minBill=1,grounded=0,launch=0;
       for(let n=0;n<19*fps;n++){
@@ -48,9 +49,23 @@ try{
         observer.set(roost.x+.2,1.6,roost.z+(t>3 && t<6?2.14:6.14));
         flock(observer,n*1000/fps,false);
         root.updateMatrixWorld();
-        for(const {mesh,toes,tip} of birds){
+        for(const [index,{mesh,toes,tip,previous}] of birds.entries()){
           const w=mesh.morphTargetInfluences;
           assert(w.every(Number.isFinite));
+          const dx=mesh.position.x-previous.x,dz=mesh.position.z-previous.z;
+          previous.copy(mesh.position);
+          // Measure facing during powered travel, excluding the initial
+          // push-off and the final low-speed turn onto the shelf.
+          if(w[0]>.8 && Math.hypot(dx,dz)*fps>2){
+            const error=Math.atan2(dx,dz)-mesh.rotation.y;
+            maxYaw=Math.max(maxYaw,Math.abs(Math.atan2(Math.sin(error),Math.cos(error))));
+          }
+          for(let j=0;j<index;j++){
+            const peer=birds[j].mesh;
+            const spacing=peer.position.distanceTo(mesh.position)/(peer.scale.x+mesh.scale.x);
+            assert(spacing>.18,"Birds occupying the same space");
+            if(w[0]>.8 && peer.morphTargetInfluences[0]>.8)separation=Math.min(separation,spacing);
+          }
           const y=mesh.position.y;
           const floor=[-.001,1.492,1.945].find(h=>Math.abs(y-h)<1e-9);
           // Look for wing, tail and body clipping near the walk.
@@ -99,8 +114,11 @@ try{
       assert(minBill>=0 && minBill<.001,"Bill misses the ground or goes through it");
       assert(minFoot>=0 && low>=0,"Clipping through paving");
       assert(movement<.00055,"Planted claw moved over 0.55 mm");
+      assert(maxYaw<.65,"Moving across the flight path");
+      assert(Number.isFinite(separation)&&separation>.31,"Insufficient space between open wings");
       checks.push({fps,planted,slipMm:+(movement*1000).toFixed(4),hops,grounded,launch,
-        billMm:+(minBill*1000).toFixed(4),landed:landed.size});
+        billMm:+(minBill*1000).toFixed(4),landed:landed.size,maxYawDeg:+(maxYaw*180/Math.PI).toFixed(1),
+        separation:+separation.toFixed(3)});
     }
     return checks;
   },base);

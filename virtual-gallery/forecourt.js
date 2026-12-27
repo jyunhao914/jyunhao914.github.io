@@ -1,8 +1,8 @@
-import {roost} from "./dovecote-site.js?v=roost176";
-import {bankSoil} from "./bank-flora.js?v=estate174";
+import {roost} from "./dovecote-site.js?v=meadow177";
+import {bankSoil} from "./bank-flora.js?v=meadow177";
 import {districtPath,district} from "./garden-districts.js?v=estate174";
 import {herd,ridge} from "./ridge-habitat.js?v=light138";
-import {shrubSway} from "./garden-occlusion.js?v=estate174";
+import {shrubSway} from "./garden-occlusion.js?v=meadow177";
 import {stream} from "./perimeter-garden.js?v=estate174";
 
 // Nine linear-intensity masks for the finest details on the stems. Each is

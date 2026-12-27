@@ -1,4 +1,4 @@
-import {turfPressure} from "./living-lawn.js?v=roost176";
+import {turfPressure} from "./living-lawn.js?v=meadow177";
 import {animalFinish} from "./fauna-finish.js?v=fibre153b";
 // Sika deer. Metres, +X from tail to nose, +Y toward the withers.
 const {sin,cos,PI,max,min,hypot,atan2,abs,sqrt}=Math,tau=2*PI;
@@ -1114,9 +1114,26 @@ export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightFi
     animal.position.copy(p);
     animal.scale.setScalar(size);
     const index=herd.length,delay=index*3.12;
+    // The herd browses across the pasture together, sampling different
+    // tufts. Hold a destination through the approach and change patches
+    // between walks. A continuously orbiting target makes an animal pivot
+    // around the same bare patch instead of stopping to graze there.
+    const rate=young?.472:stag?.46:.441,phase=young?1.6:stag?1.82:2.87;
+    const width=young?1.02:stag?1.56:1.26;
+    const target=new T.Vector2();
+    function patch(u){
+      const cycle=u/tau,stop=Math.floor(cycle),blend=ramp((cycle-stop-.52)/.33);
+      const from=stop*2.4+phase,to=from+2.4;
+      const sway=width*((1-blend)*cos(from)+blend*cos(to));
+      const across=(1-blend)*sin(from)+blend*sin(to);
+      const drift=(stop+blend)*tau/rate-delay;
+      const east=1.52*sin(.058*drift),north=.48*sin(.084*drift);
+      return target.set(x+east+sway,z+north-.44*sway+.63*across);
+    }
+    const clearance=other=>1.04*(size+other.animal.scale.x);
     let heading=angle,speed=0,feed=index===1?1:0,look=0,lastPose=-1;
     let turnRate=0,attention=0,lastRange=-1,retreat=0;
-    const signal={alarm:0,prior:0};
+    const signal={alarm:0,prior:0,heading};
     let ears=0,watch=0,glimpse=0,returning=false;
     animal.rotation.y=-heading;
     const tick=(eye,t,dt)=>{
@@ -1137,7 +1154,7 @@ export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightFi
       for(const other of herd){
         if(other.p===p||!other.signal.prior)continue;
         const ox=other.p.x-p.x,oz=other.p.z-p.z;
-        const strength=other.signal.prior*(1-smoothstep(hypot(ox,oz),3.1,8.8))*
+        const strength=sqrt(other.signal.prior)*(1-smoothstep(hypot(ox,oz),3.1,8.8))*
           (young&&other===herd[1]?1:.84);
         if(strength>warning){
           warning=strength;bearing=sin(atan2(oz,ox)-heading);
@@ -1149,42 +1166,53 @@ export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightFi
       const alert=max(startled,watch);
       attention+=(alert-attention)*(1-Math.exp(-(alert>attention?9:1.55)*dt));
       retreat+=(alarm-retreat)*(1-Math.exp(-(alarm>retreat?6:1.95)*dt));
-      const walk=smoothstep(sin(.46*a)+.26*cos(.93*a),.31,.82);
-      let X=x+1.48*cos(.259*a+angle),Z=z+1.3*sin(.392*a+angle);
+      const beat=rate*a+.17*sin(a*.28+angle);
+      let {x:X,y:Z}=patch(beat);
+      const arrive=smoothstep(hypot(X-p.x,Z-p.z),.19,.94);
+      const walk=smoothstep(sin(beat)+.26*cos(.93*a),.31,.82)*arrive;
       let follow=0;
       if(young){
         // Rejoin the doe at her flank rather than walking to her centre.
-        const mother=herd[1].animal;
-        const alpha=-mother.rotation.y,side=.56*sin(.31*t);
+        // Use the simulated pose even when the distant mesh updates
+        // less often, so her route does not depend on camera distance.
+        const mother=herd[1];
+        const alpha=mother.signal.heading,side=.56*sin(.31*t);
         // Stay with the doe after a scare. Distinct thresholds keep
         // the fawn from starting and stopping at the edge of her range.
-        const distance=hypot(mother.position.x-p.x,mother.position.z-p.z);
+        const distance=hypot(mother.p.x-p.x,mother.p.z-p.z);
         if(distance>3.58-.91*watch)returning=true;
         if(distance<2.24)returning=false;
         follow=returning?smoothstep(distance,2.24,3.8):smoothstep(distance,2.6,4.8);
-        X+=(mother.position.x-1.22*cos(alpha)+side*sin(alpha)-X)*follow;
-        Z+=(mother.position.z-1.22*sin(alpha)-side*cos(alpha)-Z)*follow;
+        X+=(mother.p.x-1.22*cos(alpha)+side*sin(alpha)-X)*follow;
+        Z+=(mother.p.z-1.22*sin(alpha)-side*cos(alpha)-Z)*follow;
       }
-      const calm=1-smoothstep(max(walk,follow),.03,.32);
-      const graze=calm*(1-smoothstep(attention,.18,.62))*smoothstep(cos(.51*a+1),-.69,-.06);
-      feed+=(graze-feed)*(1-Math.exp(-(2.62+2.4*attention)*dt));
       const away=smoothstep(retreat,.09,.38);
       let vx=(X-p.x)*(1-away)-dx*away,vz=(Z-p.z)*(1-away)-dz*away;
       // Steer before the shoulders meet. Keep extra room in front of
       // a grazing head while still allowing the fawn to approach a flank.
-      let separate=0;
+      let separate=0,space=1;
       for(const other of herd){
         if(other.p===p)continue;
         const ex=p.x-other.p.x,ez=p.z-other.p.z,len=hypot(ex,ez);
-        if(len>2.9)continue;
-        const y=other.animal.rotation.y;
+        if(len>3.1)continue;
+        const y=other.signal.heading;
         const facing=max(0,-(ex*cos(heading)+ez*sin(heading))/len);
-        const toward=max(0,(ex*cos(y)-ez*sin(y))/len);
-        const limit=1.31+.36*(facing**3+toward**3);
-        const pressure=1-smoothstep(len,limit-.08,limit+.56);
-        separate=max(separate,1-smoothstep(len,limit-.15,limit+.07));
-        vx+=pressure*ex*1.81;vz+=pressure*ez*1.81;
+        const toward=max(0,(ex*cos(y)+ez*sin(y))/len);
+        // Ease off before reaching the other animal. On a head-on
+        // approach, both take their own right to pass. A feeding
+        // companion can keep grazing while the walker gives way.
+        const radius=clearance(other);
+        const limit=radius+.18*(facing**3+toward**3);
+        const pressure=1-smoothstep(len,limit-.04,limit+.61);
+        const giveWay=pressure*facing*toward*.83;
+        space=min(space,1-facing*(1-smoothstep(len,radius,radius+.55)));
+        separate=max(separate,1-smoothstep(len,radius,radius+.24));
+        vx+=pressure*ex*1.53+giveWay*ez;
+        vz+=pressure*ez*1.53-giveWay*ex;
       }
+      const calm=1-smoothstep(max(walk,follow,separate),.03,.32);
+      const graze=calm*(1-smoothstep(attention,.18,.62))*smoothstep(cos(.51*a+(stag?1.86:1)),-.69,-.06);
+      feed+=(graze-feed)*(1-Math.exp(-(2.62+2.4*attention)*dt));
       vx+=max(0,34.3-p.x)*2.9-max(0,p.x-43.64)*2.9;
       vz+=max(0,-16.86-p.z)*2.9-max(0,p.z+12.02)*2.9;
       const desired=atan2(vz,vx);
@@ -1194,25 +1222,26 @@ export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightFi
       const turn=clamp(error*2.44,-turnLimit,turnLimit)*moving*(1-feed);
       turnRate+=(turn-turnRate)*(1-Math.exp(-7.1*dt));
       heading+=turnRate*dt;
-      const pace=max(walk*.51*smoothstep(hypot(X-p.x,Z-p.z),.19,.94),retreat*1.22,follow*.81,separate*.34);
+      signal.heading=heading;
+      const pace=max(walk*.51,retreat*1.22,follow*.81,separate*.34);
       // An outside hoof travels farther in a turn, especially on the
       // shorter fawn. Budget translation and rotation together so a
       // planted hoof never has to skate to keep up with the torso.
       const drive=pace*(1-(.89-.07*retreat)*smoothstep(abs(error),.92,2.59))*(1-feed);
-      const intended=min(drive,size*(1.15-.39*abs(turnRate)));
+      const intended=min(drive*space,size*(1.15-.39*abs(turnRate)));
       speed+=(intended-speed)*(1-Math.exp(-(intended>speed?3.7:5.86)*dt));
       const move=dt*speed;
       const u=p.x+move*cos(heading),v=p.z+move*sin(heading);
       const safe=u>32.8&&u<45.14&&v< -10.82&&v> -18.21 &&
         !barriers.some(b=>abs(u-b.x)<.37+b.width/2&&abs(v-b.z)<.37+b.depth/2) &&
-        !herd.some(other=>other.p!==p&&hypot(other.p.x-u,other.p.z-v)<1.25);
+        !herd.some(other=>other.p!==p&&hypot(other.p.x-u,other.p.z-v)<clearance(other));
       if(safe)p.set(u,ground(u,v),v);
       const aim=atan2(dz,dx)-heading;
       const glance=(1-smoothstep(range,3,7))*(1-feed)*(1-.56*moving);
       const focus=glance*sin(aim)+.19*sin(.85*a)-.12*sin(.28*a)+.28*sin(error)*moving+
         .82*glimpse*(1-alarm)*(1-feed);
       look+=(clamp(focus,-1,1)-look)*(1-Math.exp(-3.9*dt));
-      if(refresh || near!==(range<9) || lastPose<0 || (dt>0 && t-lastPose>=(range>17?.10:range>9?.05:0))){
+      if(refresh || near!==(range<9) || lastPose<0 || (dt>0 && t-lastPose>=(range>17?.10:range>11?.05:0))){
         refresh=false;near=range<9;
         animal.rotation.y=-heading;
         animal.position.copy(p);
@@ -1222,9 +1251,9 @@ export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightFi
     };
     herd.push({p,tick,animal,signal,segments,head});
   }
-  add(36.74,-13.92,1.09,.44,true);
-  add(39.44,-13.61,.93,2.75);
-  add(38.22,-15.75,.72,1.06);
+  add(36.14,-15.74,1.09,.34,true);
+  add(40.04,-12.58,.93,3.49);
+  add(38.42,-14.14,.72,.12);
   let field;
   lightField?.castMoving(group);
   let previous,time=0;

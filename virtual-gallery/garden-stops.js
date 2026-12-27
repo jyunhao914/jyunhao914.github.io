@@ -1,4 +1,4 @@
-import {roost} from "./dovecote-site.js?v=roost176";
+import {roost} from "./dovecote-site.js?v=meadow177";
 import {manorPlaces} from "./manor-plan.js?v=estate174";
 import {ridge,herd} from "./ridge-habitat.js?v=light138";
 // Landing points on the paths. The smaller wildlife also has a close
