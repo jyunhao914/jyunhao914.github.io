@@ -1,7 +1,8 @@
-import {treeSway} from "./garden-occlusion.js?v=sun181";
+import {treeSway} from "./garden-occlusion.js?v=park182";
 // Flowering walks, in the same local metres as the paths. The blossom atlas
 // is built once; individual twigs grow out of the tips of the woody branches.
-export function blossomTrees(T,root,{materials,textures,ground,barriers,daylight}){
+export function blossomTrees(T,root,kit){
+  const {materials,textures,ground,barriers,daylight}=kit;
   const {sin,cos,PI,max,abs}=Math,tau=PI*2,V=T.Vector3;
   let seed=708665;
   const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
@@ -798,7 +799,7 @@ export function blossomTrees(T,root,{materials,textures,ground,barriers,daylight
     zones.push({petals,fine,year,id:gold?"gold":kind.name,center:new V(kind.first+width*.5,2,kind.z+root.position.z),range:width*.5+18});
   }
 
-  plantingWalk(T,group,{materials,textures,ground,barriers});
+  plantingWalk(T,group,kit,bloomLight);
   let last,season="夏季",focus,watch;
   function frame(position,now,reduced,frustum,focusId){
     // A named flower stop is a local, peak-bloom exhibit. Walking out
@@ -831,7 +832,7 @@ export function blossomTrees(T,root,{materials,textures,ground,barriers,daylight
 
 // One mesh per garden, including the soil, low cedar edging and the plants.
 // Plots are local [x, z, width, depth]; their bottom lies on the room floor.
-export function flowerBed(T,root,{materials},plots){
+export function flowerBed(T,root,{materials},plots,bloomLight){
   let seed=912051;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const {sin,cos,PI}=Math,tau=PI*2;
@@ -901,6 +902,11 @@ export function flowerBed(T,root,{materials},plots){
     }
   }
   function planter(x,z,w,d){
+    if(bloomLight){
+      // The garden's oak kerbs are part of the shared timber batch.
+      panel(x,0,z,w-.07,.149,d-.07,0x39261a);
+      return;
+    }
     panel(x,0,z,w,.136,d,0x6d4128);
     panel(x,.136,z,w-.055,.014,d-.055,0x39261a);
     for(const s of [-1,1]){
@@ -943,7 +949,41 @@ export function flowerBed(T,root,{materials},plots){
       }else bloom(tx,h,tz,.036+.04*rand(),tint,type);
     }
   }
+  // The outer border grows in clumps beyond the kerb. Preserve both
+  // the cross paths and the lawn beyond. Build the two distances from
+  // the same tussocks so the seed heads keep their place on approach.
+  const fringe=[];
+  if(bloomLight)for(const [x,z,w,d] of plots){
+    const side=Math.sign(z+24.5),phase=rand()*tau;
+    for(let j=0;j<22;j++){
+      const u=(j+rand())/22;
+      const arch=.5+.5*sin(9*u+phase);
+      const bx=x+(u-.5)*(w-.53),bz=z+side*(d/2+.12+rand()*(.18+.43*arch));
+      const h=.27+.32*arch+.21*rand(),leaf=rand()<.42?0x668042:0x4b6640;
+      const plume=rand()<.46?0xb8a174:0xd8cc97;
+      const heads=[];
+      for(let k=0;k<24;k++){
+        const f=rand(),l=(.17+.25*f)*(.7+.45*rand());
+        blade(bx,-.012,bz,k*2.4+phase,l,h*(.94-.76*f)*(.6+.41*rand()),
+          .006+.011*rand(),h*(.11+.24*f),leaf,.65+.39*rand());
+      }
+      for(let k=0;k<3;k++){
+        const a=k*2.1+phase+rand(),l=.05+.18*rand(),y=h*(.96+.37*rand());
+        const tx=bx+cos(a)*l,tz=bz+sin(a)*l;
+        blade(bx,0,bz,a,l,y,.003,0,leaf,.89);
+        const tip=.08+.084*rand();
+        for(let m=0;m<9;m++){
+          const f=m/9;
+          blade(tx+cos(a)*f*.038,y+tip*f,tz+sin(a)*f*.038,m*2.4,
+            .022*(1-.62*f),.044,.005,.004,plume,.83+.23*f);
+        }
+        heads.push([tx,y,tz,tip,a]);
+      }
+      fringe.push({bx,bz,h,leaf,plume,heads});
+    }
+  }
   const m=new T.MeshStandardMaterial({roughness:.86,vertexColors:true,side:T.DoubleSide});
+  if(bloomLight)m.onBeforeCompile=s=>bloomLight(s,false);
   materials.push(m);
   const x=plots.reduce((a,b)=>a+b[0],0)/plots.length;
   const z=plots.reduce((a,b)=>a+b[1],0)/plots.length;
@@ -954,6 +994,11 @@ export function flowerBed(T,root,{materials},plots){
     g.setAttribute("position",new T.Float32BufferAttribute(p,3));
     g.setAttribute("color",new T.Float32BufferAttribute(rgb,3));
     g.setIndex(idx);g.computeVertexNormals();
+    if(bloomLight){
+      const bend=new Float32Array(p.length/3);
+      for(let j=0;j<bend.length;j++)bend[j]=.62*Math.max(0,p[j*3+1]-.15)**2;
+      g.setAttribute("bend",new T.BufferAttribute(bend,1));
+    }
     const bed=new T.Mesh(g,m);
     bed.position.set(-x,0,-z);
     bed.name=name;bed.raycast=()=>{};
@@ -982,37 +1027,53 @@ export function flowerBed(T,root,{materials},plots){
       cap(tx,h+.014,tz,spike?.054:.071,spike?.135:.031,tint,phase+.68);
     }
   }
+  for(const {bx,bz,h,leaf,plume,heads} of fringe){
+    cap(bx,h*.76,bz,.26,h*.78,leaf,rand()*tau);
+    for(const [x,y,z,tip,a] of heads){
+      const i=p.length/3;
+      point(bx,h*.57,bz,leaf,.62);
+      point(x-.007*sin(a),y,z+.007*cos(a),plume,.86);
+      point(x+.007*sin(a),y,z-.007*cos(a),plume,.86);
+      idx.push(i,i+1,i+2);
+      blade(x,y,z,a,.04,tip,.015,0,plume,.87);
+    }
+  }
   detail("parterre-from-above",49);
   root.add(lod);
   return lod;
 }
 
-function plantingWalk(T,root,{materials,textures,ground,barriers}){
-  const plots=[];
+function plantingWalk(T,root,kit,bloomLight){
+  const {block,pale,timber,bronze,ground,barriers}=kit;
+  const plots=[],base=ground(40,-24.5);
   for(const side of [-1,1])for(const [x,w] of [[33.9,3.2],[38.4,3.25],[42.83,3.2],[47.2,3.12]]){
-    const z=-24.5+side*2.07;
-    plots.push([x,z,w,1.72]);
-    barriers.push({x,z,width:w,depth:1.72,height:.18});
+    const z=-24.5+side*2.07,d=1.72;
+    plots.push([x,z,w,d]);
+    barriers.push({x,z,width:w,depth:d,height:.18});
+    for(const s of [-1,1]){
+      // Recessed lower boards, a narrow top rail and strapped corners.
+      for(const [level,height,thickness,tone] of [[.066,.15,.045,.74],[.159,.032,.057,1.07]]){
+        block(timber,x+s*(w/2-.022),base+level,z,thickness,height,d,tone);
+        block(timber,x,base+level,z+s*(d/2-.022),w-thickness-.044,height,thickness,tone);
+      }
+      for(const t of [-1,1])block(bronze,x+s*(w/2-.093),base+.083,z+t*d/2,.038,.166,.016,1.12);
+    }
   }
-  const beds=flowerBed(T,root,{materials,textures},plots);
-  beds.position.y=ground(40,-24.5);
-  // Stagger warm limestone pavers across the axis and between parterres.
-  const slabs=[];
-  for(let i=0;i<24;i++)for(let j=0;j<3;j++){
-    slabs.push([30+(i+.5)*.875,-24.5+(j-1)*.69,.866,.684]);
+  const beds=flowerBed(T,root,kit,plots,bloomLight);
+  beds.position.y=base;
+  // Match the flanking promenades, including their picking surface,
+  // wet stone response and filtered joints. Stop at their inside edges.
+  const run=18.6/22;
+  for(let j=-1;j<=1;j++){
+    const offset=j?.5:0;
+    for(let i=0;i<22+offset;i++){
+      const l=Math.max(0,i-offset),r=Math.min(22,i+1-offset);
+      block(pale,31.2+run*(l+r)*.5,-.074,-24.5+j*.69,run*(r-l),.144,.69,
+        .89+.057*Math.sin(4.51*i+1.71*j),false,"xz");
+    }
   }
   for(const x of [36.14,40.63,45.02])for(const s of [-1,1])for(let i=0;i<3;i++){
-    slabs.push([x,-24.5+s*(1.418+.771*i),1.066,.761]);
+    block(pale,x,-.074,-24.5+s*(1.035+.771*(i+.5)),1.066,.144,.771,
+      .86+.055*Math.cos(x+s*i),false,"xz");
   }
-  const stone=new T.MeshStandardMaterial({roughness:.83});
-  materials.push(stone);
-  const paving=new T.InstancedMesh(new T.BoxGeometry(),stone,slabs.length);
-  const transform=new T.Matrix4(),shade=new T.Color();
-  slabs.forEach(([x,z,w,d],i)=>{
-    paving.setMatrixAt(i,transform.makeScale(w,.053,d).setPosition(x,-.033,z));
-    paving.setColorAt(i,shade.setHex(0xb9a993).multiplyScalar(.81+.085*Math.sin(i*5.49)));
-  });
-  paving.name="parterre-path";paving.raycast=()=>{};
-  root.add(paving);
-  return beds;
 }

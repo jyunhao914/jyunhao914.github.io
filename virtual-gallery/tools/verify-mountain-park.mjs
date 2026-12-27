@@ -54,6 +54,20 @@ try{
     const beds=plots.map(o=>{
       const [near,far]=o.levels.map(l=>l.object);
       const cast=mesh=>sun.children.filter(p=>p.geometry===mesh.geometry);
+      // Flowers sway in the outdoor plot. Soil and timber stay fixed.
+      // The indoor greenhouse shouldn't inherit the outdoor wind field.
+      for(const mesh of [near,far]){
+        const {position,bend}=mesh.geometry.attributes;
+        if(o.position.x<0){if(bend)throw Error("Wind in the greenhouse");continue;}
+        if(bend?.count!==position.count)throw Error("Missing outdoor wind field");
+        let tips=0;
+        for(let i=0;i<position.count;i++){
+          const v=bend.getX(i);
+          if(!Number.isFinite(v)||v<0||position.getY(i)<.15&&v!==0)throw Error("Unanchored bed");
+          if(v>0)tips++;
+        }
+        if(!tips)throw Error("Missing moving plants");
+      }
       const shadow=cast(far);
       const same=shadow.length===1&&shadow[0].matrix.equals(far.matrixWorld);
       const initial=far.visible&&!near.visible;

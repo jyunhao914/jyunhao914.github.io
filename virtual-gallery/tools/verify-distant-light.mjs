@@ -20,8 +20,9 @@ try{
     const camera=new T.OrthographicCamera(-6,6,20,-20,.1,12);
     camera.up.set(0,0,-1);camera.position.set(0,8,-16);camera.lookAt(0,0,-16);
     const stone=new T.MeshStandardMaterial({color:0xababab,roughness:1});
-    const ground=new T.Mesh(new T.PlaneGeometry(12,40),stone);
-    ground.rotation.x=-Math.PI/2;ground.position.z=-16;
+    const orchardX=69;
+    const ground=new T.Mesh(new T.PlaneGeometry(12+orchardX,40),stone);
+    ground.rotation.x=-Math.PI/2;ground.position.set(orchardX/2,0,-16);
     const slab=new T.BoxGeometry(1.5,.1,1.5);
     function block(x,z){
       const m=new T.Mesh(slab,stone);
@@ -30,7 +31,8 @@ try{
     root.add(ground,block(0,-2),block(0,-31));
     const sun=new T.DirectionalLight(0xffffff,2.5),wind=new T.Vector4(1,0,0,0);
     sun.position.set(1,1,0).normalize();
-    world.add(root,sun,new T.HemisphereLight(0xffffff,0xffffff,.68));
+    const sky=new T.HemisphereLight(0xffffff,0xffffff,.68);
+    world.add(root,sun,sky);
     const light={solarPower:1,uniforms:{gardenRay:{value:sun.position},gardenBeam:{value:1},parkWind:{value:wind}}};
     const field=gardenOcclusion(T,r,root,light,ground);
     const moving=block(4,-31);
@@ -96,14 +98,39 @@ try{
     const aerial=sample(),highPasses={...passes};
     eye.y=1.6;
     const landed=sample();
+    // Warm both sun maps over bare orchard ground. Registering a group
+    // after this point must invalidate them even with no camera movement.
+    camera.position.x=eye.x=orchardX;
+    function orchardSample(){
+      const day=sample();
+      // Isolate sky fill on the sunny side, just outside each footprint.
+      // Increase the fill for this readback to resolve it in 8-bit colour.
+      sun.intensity=0;sky.intensity=4;
+      r.render(world,camera);
+      const fill={near:red(.875,-2),far:red(.875,-31),open:red(4,-31)};
+      sun.intensity=2.5;sky.intensity=.68;
+      return {day,fill,passes:{...passes}};
+    }
+    const bare=orchardSample();
+    const structures=new T.Group();
+    structures.position.x=orchardX;
+    for(const z of [-2,-31]){
+      const post=block(0,z);
+      post.position.y=1;post.scale.y=20;
+      structures.add(post);
+    }
+    root.add(structures);field.register(structures);
+    const shaded=orchardSample();
+    for(let i=0;i<12;i++)tick();
+    const settled=orchardSample();
     const gl=r.getContext().getError();
     field.dispose();target.dispose();ground.geometry.dispose();slab.dispose();stone.dispose();r.dispose();
     return {first,initial,windPasses,brightest,close,walkPasses,morning,back,backPasses,reversed,anglePasses,
-      dusk,restored,dayPasses,aerial,highPasses,landed,gl};
+      dusk,restored,dayPasses,aerial,highPasses,landed,bare,shaded,settled,gl};
   });
   console.log(engine,result);
   const {first,initial,windPasses,brightest,close,walkPasses,morning,back,backPasses,reversed,anglePasses,
-    dusk,restored,dayPasses,aerial,highPasses,landed,gl}=result;
+    dusk,restored,dayPasses,aerial,highPasses,landed,bare,shaded,settled,gl}=result;
   assert.deepEqual(errors,[]);assert.equal(gl,0);
   assert.deepEqual(initial,{near:1,far:1,sky:1});
   assert.ok(windPasses.near>initial.near&&windPasses.near<12&&windPasses.far===initial.far);
@@ -121,4 +148,9 @@ try{
   assert.ok(Math.abs(dusk.east-dusk.west)<5&&Math.abs(dusk.near-dusk.west)<5);
   assert.equal(highPasses.near,dayPasses.near+1);
   assert.equal(highPasses.far,dayPasses.far);assert.equal(highPasses.sky,1);
+  for(const layer of ["near","far","sky"])assert.equal(shaded.passes[layer],bare.passes[layer]+1,layer);
+  for(const key of ["near","west"])assert.ok(shaded.day[key]<bare.day[key]-35,"Orchard sun shadow missing: "+key);
+  for(const key of ["near","far"])assert.ok(shaded.fill[key]<bare.fill[key]-5,"Orchard sky contact missing: "+key);
+  assert.ok(Math.abs(shaded.fill.open-bare.fill.open)<3,"Open sky changed away from the structures");
+  assert.deepEqual(settled,shaded,"Static orchard rebaked or changed while idle");
 }finally{await browser.close();}

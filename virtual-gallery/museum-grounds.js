@@ -10,29 +10,29 @@ import {facadeStone} from "./facade-stone.js?v=hall180";
 import {gardenSightlines} from "./garden-sightlines.js?v=sight151";
 import {pathFoundation} from "./path-foundation.js?v=court154";
 import {mountMuseumName} from "./pier-lettering.js?v=light142";
-import {gardenOrchard} from "./garden-orchard.js?v=sun181";
+import {gardenOrchard} from "./garden-orchard.js?v=park182";
 import {gardenFlock} from "./garden-flock.js?v=path178";
-import {gardenDeer} from "./garden-deer.js?v=sun181";
+import {gardenDeer} from "./garden-deer.js?v=park182";
 import {gardenInsects} from "./garden-insects.js?v=water155";
-import {blossomTrees} from "./garden-blossom.js?v=sun181";
+import {blossomTrees} from "./garden-blossom.js?v=park182";
 import {southGate,onPavement} from "./south-gate.js?v=hall180";
 import {boulevard} from "./boulevard.js?v=gate173";
 import {openPark,lakeRadius} from "./garden-districts.js?v=sun181";
-import {buildWings} from "./garden-wings.js?v=sun181";
+import {buildWings} from "./garden-wings.js?v=park182";
 import {ridgeLife,ridgeShade} from "./ridge-life.js?v=flow168";
-import {gardenWildlife} from "./garden-wildlife.js?v=sun181";
+import {gardenWildlife} from "./garden-wildlife.js?v=park182";
 import {waterResponse} from "./water-response.js?v=land159";
-import {gardenOcclusion} from "./garden-occlusion.js?v=sun181";
+import {gardenOcclusion} from "./garden-occlusion.js?v=park182";
 import {buildEnvelope} from "./pavilion-envelope.js?v=hall180";
-import {gardenCourts} from "./garden-courts.js?v=land159";
+import {gardenCourts} from "./garden-courts.js?v=park182";
 import {runningWater} from "./water-features.js?v=land159";
-import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=sun181";
-import {buildGrove,woodlandYear} from "./grove.js?v=sun181";
-import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=sun181";
-import {buildSculptures} from "./sculpture-garden.js?v=sun181";
+import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=park182";
+import {buildGrove,woodlandYear} from "./grove.js?v=park182";
+import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=park182";
+import {buildSculptures} from "./sculpture-garden.js?v=park182";
 import {gardenDoors} from "./entrance-doors.js?v=fold150";
-import {parkTrees,parkBirds} from "./park-life.js?v=sun181";
-import {plantBanks} from "./forecourt.js?v=sun181";
+import {parkTrees,parkBirds} from "./park-life.js?v=park182";
+import {plantBanks} from "./forecourt.js?v=park182";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=touch157";
 import {waterMaterial,waterMirror} from "./museum-water.js?v=sky161";
@@ -133,7 +133,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
       if(dressed.has(m)||m.userData.dressed){
         const u=nx?p.getZ(i):p.getX(i),v=ny?p.getZ(i):p.getY(i);
         const hw=(nx?depth:width)*.5,hh=(ny?depth:height)*.5;
-        joint(b,u+hw,v+hh,hw-u,hh-v,ny>0&&jointAxis==="x" ? .008 : 0,ny>0&&jointAxis==="z" ? .008 : 0);
+        joint(b,u+hw,v+hh,hw-u,hh-v,ny>0&&jointAxis?.includes("x") ? .008 : 0,ny>0&&jointAxis?.includes("z") ? .008 : 0);
       }
       if(m===timber||m.userData.uprightOak){
         // Saw each length from a different strip of the scan. Follow the
@@ -156,6 +156,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
         b.uv.push(run/(1.87+.25*along)+across,vertical/(1.08+.10*across)+along);
       }
       else if(m===concrete||m===exposed)b.uv.push(horizontal/2.05+across,vertical/1.54+along);
+      else if(m===pale && jointAxis)b.uv.push(horizontal/1.88+across,vertical/1.88+along);
       else b.uv.push(horizontal/2.1,vertical/2.1);
     }
     for(const i of g.index.array)b.idx.push(base+i);
@@ -753,7 +754,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
   const sports=buildWings(T,root,{...kit,envelope,block,ashlar,pale,timber,dark,bronze,lampLens,material,lamps,surroundings});
   const orchard=gardenOrchard(T,root,kit);
   yield;
-  const blossoms=blossomTrees(T,root,kit);
+  const blossoms=blossomTrees(T,root,{...kit,block,pale,timber,bronze});
   const beds=plantBanks(T,root,materials,daylight,ground,trees,parkShadows,textures,barriers);
   const sidewalk=southGate(T,root,{...kit,block,lamps,ashlar,bronze,concrete,pale,timber,fascia,lampLens});
   const northSign=northLookout(T,root,{block,barrier,timber,bronze,ashlar,textures,materials});

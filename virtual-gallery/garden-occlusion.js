@@ -15,10 +15,13 @@ export const shrubSway=`
 // hemispherical sky loss at grade by integrating the horizons of the
 // actual roofs, tree crowns, planted beds and sculptures in eight sectors.
 // The intermediate depth map can be discarded immediately after baking.
+// Include the orchard and both ends of the sports courts at the same
+// sample spacing as the central forecourt. Only the stationary bake grows.
+const skyWidth=144,skyDepth=104;
 function bakeSky(T,renderer,casters,centre,target){
-  const side=target.width;
-  const top=new T.WebGLRenderTarget(side,side,{format:T.RedFormat,depthTexture:new T.DepthTexture(side,side,T.UnsignedIntType)});
-  const view=new T.OrthographicCamera(-52,52,52,-52,1,41);
+  const {width,height}=target;
+  const top=new T.WebGLRenderTarget(width,height,{format:T.RedFormat,depthTexture:new T.DepthTexture(width,height,T.UnsignedIntType)});
+  const view=new T.OrthographicCamera(-skyWidth/2,skyWidth/2,skyDepth/2,-skyDepth/2,1,41);
   view.name="garden-sky-occlusion";
   view.position.copy(centre);view.position.y=21;view.up.set(0,0,-1);view.lookAt(centre);
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
@@ -28,8 +31,9 @@ function bakeSky(T,renderer,casters,centre,target){
       uniform sampler2D overhead;
       varying vec2 coord;
       float horizon(vec2 axis,float radius){
-        float h=20.-40.*texture2D(overhead,coord+axis*(radius/104.)).r;
-        return max(0.,h-.14)/radius;
+        float h=20.-40.*texture2D(overhead,coord+axis*radius/vec2(${skyWidth}.,${skyDepth}.)).r;
+        // Near the receiver, even a short timber curb blocks low sky.
+        return max(0.,h-mix(.045,.14,smoothstep(.31,.74,radius)))/radius;
       }
       void main(){
         float loss=0.;
@@ -57,7 +61,8 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
   const mobile=matchMedia("(pointer:coarse)").matches;
   const size=mobile?1024:1792,aoSize=mobile?384:640;
   const casters=new T.Scene(),centre=new T.Vector3(0,0,root.position.z-18);
-  const atlas=new T.WebGLRenderTarget(aoSize,aoSize,{format:T.RedFormat,depthBuffer:false});
+  const skyCentre=centre.clone();skyCentre.x=12;
+  const atlas=new T.WebGLRenderTarget(Math.ceil(aoSize*skyWidth/skyDepth),aoSize,{format:T.RedFormat,depthBuffer:false});
   // Keep the moving high-resolution map underfoot. A second, low-frequency
   // exposure of the static architecture and crowns covers the next district.
   // Both share the depth materials, geometry and world-space sun direction.
@@ -100,7 +105,7 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
   const {parkWind,gardenRay,gardenBeam}=daylight.uniforms;
   const cells={estatePitch:pitch,estateRay:gardenRay,estateSun:{value:near.matrix},estateDepth:{value:near.map.depthTexture},estateAO:{value:atlas.texture},
     distantSun:{value:far.matrix},distantDepth:{value:near.map.depthTexture},distantWeight:{value:0},
-    estateStrength:{value:0},estateBeam:gardenBeam,estateCentre:{value:centre}};
+    estateStrength:{value:0},estateBeam:gardenBeam,estateCentre:{value:skyCentre}};
   const surfaces=new Set(),depths=new Map(),beds=[];
   const sharedDepth=new T.MeshDepthMaterial({side:T.DoubleSide,colorWrite:false});
   function casterMaterial(object){
@@ -126,7 +131,7 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
     uniform vec3 estateCentre;
     uniform float estateStrength,estateBeam;
     float estateSky(vec3 p){
-      vec2 uv=.5+(p.xz-estateCentre.xz)*vec2(1.,-1.)/104.;
+      vec2 uv=.5+(p.xz-estateCentre.xz)*vec2(1.,-1.)/vec2(${skyWidth}.,${skyDepth}.);
       float edge=1.-smoothstep(.465,.50,max(abs(uv.x-.5),abs(uv.y-.5)));
       return texture2D(estateAO,uv).r*edge*(1.-smoothstep(.25,3.,p.y));
     }
@@ -249,7 +254,7 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
         reflectedLight.indirectSpecular*=1.-.30*skyLoss;`);
     };
   }
-  root.traverse(o=>{
+  function registerMesh(o){
     if(o.name==="garden-reflecting-pool" || o.name==="garden-rill"){
       // Attenuate the light at the bed and the highlights, leaving the
       // reflected sky exposed. The water plane itself must not cast a shadow.
@@ -272,7 +277,7 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
     proxy.matrixAutoUpdate=false;proxy.matrix.copy(o.matrixWorld);
     if(o.name==="garden-understory")beds.push(proxy);
     casters.add(proxy);
-  });
+  }
   // Moving meshes share their source geometry. Exclude them from the static
   // sky bake and refresh joint transforms only when drawing the sun map.
   const movingGroups=[];
@@ -307,9 +312,17 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
     baked=false;last=-Infinity;far.focus.x=Infinity;
     cells.distantDepth.value=near.map.depthTexture;
   }
+  // Fixed structures such as the dovecote can arrive after the first
+  // terrain pass. Include their world transforms and invalidate all maps.
+  function register(group){
+    group.updateWorldMatrix(true,true);
+    group.traverse(registerMesh);
+    reset();
+  }
+  register(root);
   renderer.domElement.addEventListener("webglcontextrestored",reset);
   return {
-    receive,castMoving,
+    receive,castMoving,register,
     frame(position,now,still,north=false,canopyChanged=false,yaw){
       const target=north?forest:centre;
       if(!root.visible||position.y<-.2)return false;
@@ -371,7 +384,7 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
         if(!baked){
           for(const b of beds)b.visible=true;
           updateCasters(true);
-          bakeSky(T,renderer,casters,centre,atlas);
+          bakeSky(T,renderer,casters,skyCentre,atlas);
           if(mobile)for(const b of beds)b.visible=false;
           if(!sun){renderer.setRenderTarget(near.map);renderer.clear();}
           baked=true;

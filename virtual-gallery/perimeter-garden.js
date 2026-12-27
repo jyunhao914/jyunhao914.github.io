@@ -31,11 +31,13 @@ export function ground(x,z){
   const channel=x>8 && x<28 && z> -34 && z< -20 ? .75*smooth((.62-bankDistance(x,z))/.89) : 0;
   // Level the gravel court. Blend its outer lip back into the east bank.
   const terrace=smooth((Math.hypot((x-5.32)/2.72,(z-9.54)/3.83)-1.12)*2.68);
-  const height=-.09+rise*swell*terrace+knoll+hills-channel;
+  // Lower the bed after grading. Interpolating the already-cut terrain
+  // with the eastern lawn filled the entire downstream reach with grass.
+  const height=-.09+rise*swell*terrace+knoll+hills;
   const w=district(x,z);
   const pond=x>29 && x<51 && z> -10 && z<5 ?
     .48*smooth((1.15-lakeRadius(x,z))/.33):0;
-  const natural=slope(x,z,height+(-.06-height)*w-pond);
+  const natural=slope(x,z,height+(-.06-height)*w-pond-channel);
   // Cut a shallow, level corridor through the southern forest. Keep the
   // road below the pavement and feather the cut beyond the shop gardens.
   if(z<20 || z>90 || Math.abs(x)>122)return natural;
@@ -266,14 +268,31 @@ export function gardenWalk(T,root,{block,joint,barrier,materials,daylight,textur
       const z=-30.6+1.2*i,h=rail(z),end=i===0||i===6;
       block(end?ashlar:timber,x,h*.46,z,end?.17:.073,h+.091,end?.17:.073,.89,true);
       block(bronze,x,.033,z,end?.19:.117,.10,end?.19:.117);
+      // Flashed post shoes and compression collars where the bowed rail
+      // crosses each upright. The fittings stay within the existing kerb.
+      block(bronze,x,.09,z,end?.195:.124,.017,end?.195:.124,1.62);
+      if(!end){
+        block(bronze,x,h-.156,z,.093,.087,.098,1.14);
+        block(bronze,x,h-.027,z,.134,.052,.114,1.44);
+        block(bronze,x,.31,z,.093,.03,.093,1.35);
+      }
       if(end){
         block(bronze,x,h+.032,z,.204,.062,.204);
         block(lampLens,x,h+.114,z,.112,.099,.112);
         block(bronze,x,h+.177,z,.183,.034,.183);
+        block(bronze,x,h+.199,z,.151,.014,.151,1.49);
+        for(const a of [-1,1])for(const b of [-1,1])
+          block(bronze,x+a*.056,h+.113,z+b*.056,.012,.109,.012);
       }else block(lampLens,18+side*1.171,h-.061,z,.018,.025,.057);
       lamps.push([18+side*1.04,z]);
     }
     for(let i=1;i<=5;i++)block(bronze,x,.109*i,-27,.009,.009,7.2);
+    // Continuous capping over the exposed end grain, with a darker reveal
+    // just above the water. Keep the walking surface level at both ends.
+    block(timber,x+side*.058,-.073,-27,.034,.132,7.19,.56);
+    block(bronze,x+side*.051,.001,-27,.048,.014,7.19,1.62);
+    block(timber,x-side*.109,.015,-27,.082,.033,7.18,.81);
+    block(bronze,x-side*.155,.011,-27,.012,.024,7.18,1.32);
     barrier(x,-27,.162,7.38,.94);
   }
   for(let i=0;i<48;i++)block(timber,18,-.046,-30.525+.15*i,2.57,.09,.145,.8+rand()*.19);

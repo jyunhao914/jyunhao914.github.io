@@ -195,6 +195,13 @@ export function gardenCourts(T,root,{materials,texture,textures,daylight,limesto
       block(ashlar,X,.108,Z,.219,.23,.219);
       block(bronze,X,.232,Z,.182,.056,.182);
       block(timber,X,1.38,Z,.142,2.26,.142,.82,true);
+      // Mortised shoulders transfer the two crossing beams to the posts.
+      block(timber,X,2.205,Z,.204,.076,.207,.72);
+      block(timber,X,2.277,Z,.221,.082,.406,.87);
+      block(timber,X,2.394,Z,.47,.116,.106,.74);
+      block(bronze,X,.302,Z,.154,.084,.154,1.26);
+      block(bronze,X,.349,Z,.163,.015,.163,1.79);
+      block(timber,X+s*.114,2.279,Z,.021,.028,.064,.46);
       barrier(X,Z,.22,.22,2.54);
     }
     block(timber,x+s*1.99,2.408,z,.132,.184,3.83);
@@ -208,20 +215,84 @@ export function gardenCourts(T,root,{materials,texture,textures,daylight,limesto
   for(let i=0;i<20;i++)block(timber,x+1.95,1.29,z-1.14+.12*i,.069,2.25,.051,.82,true);
   barrier(x+1.95,z,.09,2.47,2.3);
   for(let j=-10;j<=10;j++)block(timber,x+j*.245,2.64,z,.07,.128,3.9,.78);
-  // Copper-clad hip roof with a raised ridge and a deep shadow below the eaves.
+  // Soffit boards, fascia and a recessed shadow line behind a copper drip.
+  for(let j=-9;j<=9;j++)block(timber,x,2.68,z+j*.21,5.32,.026,.206,.72+.13*random());
   block(dark,x,2.716,z,5.38,.079,4.09);
-  const roof=batch(bronze);
-  for(let i=0;i<4;i++){
-    const start=roof.p.length/3;
-    for(const j of [i,(i+1)%4]){
-      const sx=j===0||j===1?-1:1,sz=j===0||j===3?-1:1;
-      for(const [w,h,d] of [[2.724,2.701,2.067],[2.724,2.79,2.067],[1.94,2.91,1.27],[.886,3.276,.08]]){
-        roof.p.push(x+w*sx,h,z+d*sz);roof.uv.push(w*sx,d*sz);
-        roof.n.push(.22*sx,1,.3*sz);roof.color.push(.8,.93,.83);
+  for(const side of [-1,1]){
+    block(timber,x,2.65,z+side*1.992,5.364,.116,.072,.97);
+    block(timber,x+side*2.646,2.65,z,.072,.116,3.91,.97);
+    block(bronze,x,2.725,z+side*2.049,5.448,.091,.036);
+    block(bronze,x+side*2.706,2.725,z,.036,.091,4.062);
+  }
+  // Rolled copper strips run toward the ridge. Shorter strips end exactly
+  // on the hip; each folded rib follows the same shallow concave profile.
+  // Use the existing mottled mineral scan for the oxidised top layer.
+  const copper=new T.MeshStandardMaterial({vertexColors:true,map:limestone,normalMap:limeNormal,
+    metalness:.19,roughness:.61,normalScale:new T.Vector2(.115,.115)});
+  materials.push(copper);
+  const roof=batch(copper);
+  const width=2.724,depth=2.067,ridge=.86;
+  const rise=t=>2.77+.505*t*(.47+.53*t);
+  for(const side of [-1,1])for(const end of [false,true]){
+    const run=end?width-ridge:depth,base=end?depth:width,peak=end?0:ridge;
+    const reach=t=>base+(peak-base)*t;
+    // Positive lateral coordinates run to the right as seen from outside.
+    function corner(u,t,h,tone){
+      const v=(end?width:depth)-run*t,q=.505*(.47+1.06*t)/run;
+      const nx=end?side*q:0,nz=end?0:side*q,norm=1/Math.hypot(q,1);
+      roof.p.push(x+side*(end?v:u),rise(t)+h,z+side*(end?-u:v));
+      roof.n.push(nx*norm,norm,nz*norm);
+      roof.uv.push(.76*u+side*.73,t*.88+side*.31);
+      roof.color.push(.178*tone,.32*tone,.303*tone);
+    }
+    function strip(a,b,low,high,y0,y1,tone){
+      const index=roof.p.length/3;
+      for(const t of [a,b]){
+        const limit=reach(t),clamp=u=>Math.max(-limit,Math.min(limit,u));
+        corner(clamp(low),t,y0,tone);
+        corner(clamp(high),t,y1,tone);
+      }
+      roof.idx.push(index,index+1,index+2);
+      if(low<reach(b)-1e-6 && high>-reach(b)+1e-6)
+        roof.idx.push(index+2,index+1,index+3);
+    }
+    const n=end?10:14,step=base*2/n;
+    const stop=v=>Math.min(1,(base-Math.abs(v))/(base-peak));
+    const intervals=[0,.23,.51,.78,1];
+    for(let i=1;i<n/2;i++)intervals.push(stop(-base+i*step));
+    intervals.sort((a,b)=>a-b);
+    for(let i=0;i<n;i++){
+      const u=-base+i*step,patina=.8+.33*random();
+      for(let k=1;k<intervals.length;k++){
+        const a=intervals[k-1],b=intervals[k];
+        if(b-a<1e-6 || u>=reach(a)-1e-6 || u+step<=-reach(a)+1e-6)continue;
+        strip(a,b,u,u+step,0,0,patina);
+        if(i && b<=stop(u)+1e-6){
+          strip(a,b,u-.022,u-.008,0,.032,.31);
+          strip(a,b,u-.008,u+.008,.032,.032,1.58);
+          strip(a,b,u+.008,u+.022,.032,0,.62);
+        }
       }
     }
-    for(let j=start;j<start+3;j++)roof.idx.push(j,j+4,j+1,j+1,j+4,j+5);
+    // The hip cover straddles both planes and closes the folded ends.
+    for(const sign of [-1,1]){
+      for(let i=0;i<12;i++){
+        const start=roof.p.length/3;
+        for(const t of [i/12,(i+1)/12]){
+          const u=reach(t);
+          corner(sign*Math.max(0,u-.105),t,.005,.59);
+          corner(sign*Math.max(0,u-.041),t,.054,1.45);
+          corner(sign*u,t,.059,.93);
+        }
+        for(let j=start;j<start+2;j++){
+          const a=sign>0?j:j+1,b=sign>0?j+1:j;
+          roof.idx.push(a,b,a+3,a+3,b,b+3);
+        }
+      }
+    }
   }
-  block(bronze,x,3.306,z,1.854,.098,.189);
+  block(bronze,x,3.287,z,1.854,.098,.189,1.28);
+  block(copper,x,3.339,z,1.854,.032,.214,.27);
+  for(const u of [-.87,0,.87])block(bronze,x+u,3.326,z,.035,.067,.228,2.2);
   return {deck,slabs,footing,boulders,river};
 }

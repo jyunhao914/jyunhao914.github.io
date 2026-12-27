@@ -1,4 +1,4 @@
-import {treeSway} from "./garden-occlusion.js?v=sun181";
+import {treeSway} from "./garden-occlusion.js?v=park182";
 import {orchardHarvest} from "./orchard-harvest.js?v=pick134";
 // Each planting is one indexed mesh. Local +Z faces the promenade on
 // both sides, so signs and crops can share the same dimensions in metres.
@@ -11,6 +11,8 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
   // Keep the planting survey and all pick IDs independent of visual detail.
   let finishSeed=425312;
   const detail=()=>((finishSeed=Math.imul(1664525,finishSeed)+1013904223>>>0)/4294967296);
+  let boardSeed=71652;
+  const finish=()=>((boardSeed=Math.imul(1664525,boardSeed)+1013904223>>>0)/4294967296);
   const names=["香蕉","酪梨","柳丁","草莓","椰子","蕃茄","西瓜","蘋果","葡萄","鳳梨"];
   const kinds=["Banana","Avocado","Orange","Strawberry","Coconut","Tomato","Watermelon","Apple","Grape","Pineapple"];
   const orchard=new T.Group();orchard.name="garden-orchard";root.add(orchard);
@@ -332,8 +334,8 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
       float sky=max(0.,reflect(-view,n).y);
       vec3 skyColour=mix(vec3(.58,.64,.37),vec3(.72,.86,1.),sky);
       outgoingLight+=skin*gardenAmbient*skyColour*(1.-.39*grape)*
-        (.018+.109*fresnel+(.158+.062*apple)*pow(sky,8.))*(1.35-wax);
-      outgoingLight+=diffuseColor.rgb*(.046+.17*skin+.084*bark)*(1.-gardenNight);
+        (.011+.069*fresnel+(.129+.047*apple)*pow(sky,11.))*(1.35-wax);
+      outgoingLight+=diffuseColor.rgb*(.031+.096*skin+.067*bark)*(1.-gardenNight);
       #include <opaque_fragment>
     `);
   };
@@ -414,6 +416,15 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
     const size=.88+.2*rand();
     const shade=new T.Color(tint).multiplyScalar(.88+.24*rand());
     if(!n)return;
+    // Each plant ripens at its own rate. Derive the tint from the survey
+    // position so simplifying rear rows never changes a neighbour's fruit.
+    const stage=.5+.5*sin(101.1*p.x+179.7*p.y+78.6*p.z);
+    const apple=kind===7;
+    const pigment=kind===9||kind===3||kind===5||apple ? .71 : 1;
+    if(kind===3)shade.lerp(new T.Color(0xb8523a),.39*stage);
+    if(kind===9)shade.lerp(new T.Color(0x709955),.67*stage);
+    if(apple)shade.lerp(new T.Color(0x902327),.42*stage);
+    if(kind===2)shade.lerp(new T.Color(0xcdb13f),.38*stage);
     // Spend radial samples at the pedestrian edge. The rear rows and
     // phone geometry retain their original density beyond the first bed.
     const close=p.z>-.96;
@@ -446,11 +457,11 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
         const y=h*level;
         const tone=shade.clone().lerp(sunSide,.25*max(0,radial)**3*s);
         if(kind===7)tone.lerp(sunSide,.086*sin(a*16+phase+.71*q)**6*s);
-        if(kind===9)tone.lerp(new T.Color(0x6a8c46),.77*t**3);
+        if(kind===9)tone.lerp(new T.Color(0x547d31),.84*t**2);
         if(kind===4)tone.lerp(new T.Color(0x9ac53d),.38*s*(.69+.25*cos(17*a)));
         if(kind===2)tone.lerp(new T.Color(0xbbc349),.44*t**5);
         if(kind===1)tone.lerp(new T.Color(0x89953a),.29*t*t);
-        const volume=.63+.37*t+.12*cos(a)+.075*radial;
+        const volume=(.62+.38*t+.12*cos(a)+.075*radial)*pigment;
         const point=offset(p,sin(a)*radius+lean*y,y,cos(a)*radius*stretch);
         vertex(point,tone,tex,i/n,t,volume*(kind===8?.73+.34*s:1),0,kind>=0?kind+5:2);
         if(j&&i)strip(count()-1,n+1);
@@ -710,18 +721,85 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
     }
   }
   const deepBrown=0x4f3423;
+  // The same shallow camber supports both the soil mesh and the straw.
+  // Keep the crop anchors at survey level; let the lip drop at the boards.
+  function soilY(x,z,bed){
+    const d=min(3.5-abs(x),bed.width*.5-abs(z-bed.z));
+    const rim=1-min(1,max(0,d)*7.5);
+    const q=bed.phase;
+    return .114-.031*rim*rim+.004*sin(q+x*15+z*17)*cos(x*8-z*12)+.002*sin(z*38+x*27);
+  }
+  function raisedBed(bed,plants,k){
+    const {z,width,phase}=bed,transverse=mobile?6:10,across=mobile?4:6;
+    // Mirror adjacent soil tiles at their shared edge. Longer colour
+    // variation and broad contact under the foliage cross those seams.
+    for(let tile=0;tile<7;tile++)for(let j=0;j<=transverse;j++)for(let i=0;i<=across;i++){
+      const u=i/across,v=j/transverse,x=tile-3.5+u,t=z+(.5-v)*width;
+      const height=soilY(x,t,bed),d=min(3.5-abs(x),width*.5-abs(t-z));
+      let visibility=.82+.14*sin(phase+2.7*x)*cos(6*t+x)+.09*cos(t*9.71+x*8.24);
+      visibility*=1-.61*max(0,1-7*d)**2;
+      const reach=k===6?.46:k===3?.23:.32;
+      for(const p of plants){
+        const weight=max(0,1-((p.x-x)**2+(p.z-t)**2)/(reach*reach));
+        visibility*=1-.64*weight*weight;
+      }
+      vertex(V(x,height,t),0xefdcc5,10,tile%2?1-u:u,v,visibility);
+      if(i&&j)strip(count()-1,across+1);
+    }
+    // A weathered timber board has separate long-grain faces, clipped
+    // arrises and sealed ends. Local X follows the fibres.
+    function plank(cx,cz,length,depth,top,cross=false){
+      const col=new T.Color(0xf6e4ca).lerp(new T.Color(0xa9967e),finish()*.68);
+      const at=(x,y,t)=>cross?V(cx-t,y,cz+x):V(cx+x,y,cz+t);
+      const r=depth/2,b=.009;
+      const rim=[[-r,-.012,.37],[r,-.012,.37],[r,top-b,.95],[r-b,top,1.25],[-r+b,top,1.25],[-r,top-b,.95]];
+      const pieces=Math.ceil(length/1.14),grain=finish()*.47;
+      for(let j=0;j<pieces;j++)for(let f=0;f<rim.length;f++){
+        const begin=count();
+        for(const [u,v] of [[0,0],[1,0],[1,1],[0,1]]){
+          const [t,y,shade]=rim[(f+u)%rim.length],x=length*((j+v)/pieces-.5);
+          vertex(at(x,y,t),col,6,grain+.48*u,j%2?1-v:v,shade);
+        }
+        index.push(begin,begin+2,begin+1,begin,begin+3,begin+2);
+      }
+      for(const side of [-1,1]){
+        const begin=count();
+        for(const [t,y,shade] of rim)vertex(at(side*length*.5,y,t),col,6,.5+4*t,.11+4*y,shade*.74);
+        for(let j=2;j<rim.length;j++){
+          if(side<0)index.push(begin,begin+j-1,begin+j);
+          else index.push(begin,begin+j,begin+j-1);
+        }
+      }
+    }
+    for(const side of [-1,1]){
+      plank(side*3.535,z,width,.07,.15,true);
+      for(const sign of [-1,1]){
+        plank(sign*1.779,z+side*(width*.5+.035),3.552,.07,.133);
+      }
+      // Recess the stakes into the soil, within the existing walking limits.
+      for(const x of [-3.41,0,3.41]){
+        const lateral=z+side*(width*.5-.038);
+        plank(x,lateral,.088,.082,.167+finish()*.019);
+        const bolt=V(x,.094,z+side*(width*.5+.069));
+        branch(bolt,offset(bolt,0,0,side*.005),.012,.0003,0x534a38,0,6);
+      }
+    }
+  }
   // Loosely crossed straw on raised beds, with a few bent ends.
   // Low crowns sit in the straw and young runners start at the crown.
-  function mulch(p,k){
+  function mulch(p,k,bed){
     const n=(k===3?112:k===6?163:68)*(mobile?.43:1)*(p.z<0?.28:1);
     for(let i=0;i<n;i++){
       const a=tau*detail(),angle=tau*detail(),distance=(k===3?.24:k===6?.51:.38)*detail()**.72;
-      const pt=polar(p,a,distance,.001+.019*detail()),l=.034+.111*detail();
+      const pt=polar(p,a,distance,0),bow=.002+.004*detail(),l=.034+.111*detail();
       const shade=[0xf2c788,0xd6ad64,0xaa7438,0xc4925c,0xe5cc92][i%5];
       const begin=count(),w=.0012+.003*detail();
       for(let j=0;j<3;j++){
-        const q=polar(pt,angle+.053*j,.5*l*j,.005*j*(2-j));
-        for(let side of [-1,1])vertex(polar(q,angle+1.57,side*w,0),shade,0,.5,.5,.31+.41*detail());
+        const q=polar(pt,angle+.053*j,.5*l*j,0);
+        q.x=T.MathUtils.clamp(q.x,-3.49,3.49);
+        q.z=T.MathUtils.clamp(q.z,bed.z-bed.width*.5+.008,bed.z+bed.width*.5-.008);
+        q.y=soilY(q.x,q.z,bed)+.0018+bow*j*(2-j);
+        for(let side of [-1,1])vertex(polar(q,angle+1.57,side*w,0),shade,0,.5,.5,.44+.42*detail());
       }
       for(const j of [0,1,2,1,3,2,2,3,4,3,5,4])index.push(begin+j);
     }
@@ -735,13 +813,13 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
     }
     tube(curl,3,0);
   }
-  function groundCrop(p,k){
-    mulch(p,k);
+  function groundCrop(p,k,bed){
+    mulch(p,k,bed);
     if(k===9){
       for(let j=0;j<28;j++){
         const f=j/28;
         leaf(p,2.4*j+.3*vary(),(.45+.18*rand())*(1-f*.84),.062,.067+f*.52+vary()*.14,.094,
-          j<4?0x968a49:j%2?0x497453:0x6e915d,5,mobile&&j%4===2?0:3);
+          j<4?0x967446:j%2?0x365942:0x617849,5,mobile&&j%4===2?0:3);
       }
       const top=offset(p,vary()*.12,.494+.17*rand(),vary()*.09);
       const bud=offset(top,0,-.153,0);
@@ -749,14 +827,16 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
       harvestable(bud,()=>{
         fruit(top,.116,.163,rand()<.67?0xfef5d3:0xc7e48a,9,12);
         for(let i=0;i<9;i++)leaf(bud,i*.7,.144,.027,.118,.042,0x98a351,5,2);
-        for(let j=0;j<13;j++)leaf(offset(top,0,.141,0),j*2.4,.127-.009*j,.03,.106+.011*j,.028,green,5);
+        const cant=.39*sin(29*top.x+43*top.y);
+        for(let j=0;j<13;j++)leaf(offset(top,0,.141,0),j*2.4+cant,.156-.009*j,.037,
+          (.113+.015*j)*(1+cant*.53),.032,j%3?0x497153:0x678650,5);
       });
     }
     if(k===3){
       for(let j=0;j<9;j++){
-        const a=j*2.4,t=polar(p,a,.09,.064+.126*rand());
+        const a=j*2.4+sin(p.x*12+p.z*9),t=polar(p,a,.111,.069+.139*rand());
         branch(p,t,.004,.003,green,0,3);
-        for(const s of [-1,0,1])leaf(t,a+s,.117,.044,.01,.018,j%3?0x608632:0x80a63d,3);
+        for(const s of [-1,0,1])leaf(t,a+s,.123+.022*cos(a*4),.052,.016+.034*sin(a+s),.018,j%3?0x46702a:0x799534,3);
       }
       if(p.x*p.z%1>.47){
         const bloom=offset(p,.121,.226,.051);
@@ -810,7 +890,8 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
         branch(base,q,.011,.006,stem,0,4);
         for(let i=0;i<5;i++){
           const t=q.clone().lerp(base,.16*i);
-          leaf(t,a+(i%2?1:-1),.182,.069,-.103,.064,i%2?0x6e9333:0x486c2b,4);
+          const age=sin(3.21*a+4.37*i);
+          leaf(t,a+(i%2?1:-1)+.34*age,.196+.048*age,.076,-.107+.062*age,.058,i%2?0x627f2e:0x395c26,4);
         }
         if(j%2)continue;
         for(let i=0;i<3;i++){
@@ -922,16 +1003,15 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
       for(let row=0;row<3;row++){
         const v=.65-row*2.28;
         const width=k===6?1.58:k===3?.74:1.02;
-        for(let i=-3;i<=3;i++)panel(V(i,.113,v),1,width,white,10,true);
-        for(const sign of [-1,1]){
-          branch(V(-3.57,.058,v+sign*width*.5),V(3.57,.058,v+sign*width*.5),.075,.075,white,6,6);
-          branch(V(3.5*sign,.058,v-width*.5),V(3.5*sign,.058,v+width*.5),.074,.074);
-        }
+        const bed={z:v,width,phase:k*4.73+row*1.2},plants=[];
         obstacle(0,v,7.14,width+.14,.18);
         for(let j=-Math.floor(3.24/step);j<=Math.floor(3.24/step);j++){
           const u=j*step+.16*vary();
-          groundCrop(V(u,.113,v+vary()*(k===6?.36:.19)),k);
+          const p=V(u,.113,v+vary()*(k===6?.36:.19));
+          plants.push(p);
+          groundCrop(p,k,bed);
         }
+        raisedBed(bed,plants,k);
       }
     }
     // The name boards sit just outside the stone paving, leaving the

@@ -11,7 +11,7 @@ const T=await import("../vendor/three.module.js");
 const {onPavement}=await import("../south-gate.js");
 const {landingAt}=await import("../garden-landing.js");
 const {openPark,lakeRadius}=await import("../garden-districts.js?v=estate174");
-const {ground,inStream}=await import("../perimeter-garden.js?v=estate174");
+const {ground,inStream,stream,lawnGeometry}=await import("../perimeter-garden.js?v=estate174");
 const {gardenPlaces,walkingViews,isGardenView}=await import("../garden-stops.js");
 hooks.deregister();
 
@@ -58,11 +58,25 @@ for(const [x,z,id] of [[0,1,"lobby"],[0,-43,"lobby"],[-39,-7,"sports"],[-36,-36,
   safe(hit);
   assert.equal(hit.destination,id);
 }
-for(const [x,z] of [[-7.27,8.62],[11.05,8.85],[40,-2],[14,-27]]){
+for(const [x,z] of [[-7.27,8.62],[11.05,8.85],[40,-2],[14,-27],[23,stream(23)[0]]]){
   const hit=tap(x,z,grounds.heightAt(x,z+front));
   safe(hit);
   assert(Math.hypot(x-hit.eye[0],z-hit.eye[2])<6.5,"landing should stay nearby");
 }
+// Check the rendered terrain itself at each cross section. The eastern
+// garden used to be levelled after cutting the channel, hiding the water.
+const terrain=lawnGeometry(T),soil=new T.Mesh(terrain,new T.MeshBasicMaterial({side:T.DoubleSide}));
+const down=new T.Raycaster(),waterLine=-.278;
+down.ray.direction.set(0,-1,0);
+for(let x=10;x<=26;x+=.25){
+  const [axis,r]=stream(x);
+  down.ray.origin.set(x,1,axis);
+  const y=down.intersectObject(soil,false)[0]?.point.y;
+  assert(y<waterLine-.18,`stream bed too high at ${x} m`);
+  for(const side of [-1,1])assert(ground(x,axis+side*(r+.75))>waterLine,"submerged bank");
+  if(Math.abs(x-18)>1.21)assert(inStream(x,axis,.16),"unprotected water");
+}
+terrain.dispose();soil.material.dispose();
 assert(Math.abs(tap(18,-27).eye[0]-18)<.01,"footbridge remains accessible");
 const gate=tap(-2.37,30.5,4.5);
 safe(gate);
