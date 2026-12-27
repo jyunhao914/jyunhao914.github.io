@@ -1,37 +1,37 @@
 import {layFeedingGround} from "./dovecote-site.js?v=path178";
 import {mountainPark,mountainHeight,mountainFloor} from "./mountain-land.js?v=cliff185";
-import {mountainFalls} from "./mountain-falls.js?v=cliff185";
+import {mountainFalls} from "./mountain-falls.js?v=pass190";
 import {mountainRoad} from "./mountain-road.js?v=peak172";
 import {mountainClouds} from "./mountain-clouds.js?v=peak172";
 import {lookout} from "./garden-stops.js?v=forest186";
-import {finishMap} from "./arrival-mips.js?v=retry185";
+import {finishMap} from "./arrival-mips.js?v=pass190";
 import {rakeCourt} from "./raked-court.js?v=land159";
 import {facadeStone} from "./facade-stone.js?v=hall180";
-import {gardenSightlines} from "./garden-sightlines.js?v=sight151";
+import {gardenSightlines} from "./garden-sightlines.js?v=pass190";
 import {pathFoundation} from "./path-foundation.js?v=feet188";
-import {mountMuseumName} from "./pier-lettering.js?v=light142";
-import {gardenOrchard} from "./garden-orchard.js?v=forest186";
+import {mountMuseumName} from "./pier-lettering.js?v=pass190";
+import {gardenOrchard} from "./garden-orchard.js?v=pass190";
 import {gardenFlock} from "./garden-flock.js?v=feet188";
-import {gardenDeer} from "./garden-deer.js?v=feet188";
+import {gardenDeer} from "./garden-deer.js?v=pass190";
 import {gardenInsects} from "./garden-insects.js?v=feet188";
-import {blossomTrees} from "./garden-blossom.js?v=forest186";
+import {blossomTrees} from "./garden-blossom.js?v=pass190";
 import {southGate,onPavement} from "./south-gate.js?v=hall180";
 import {boulevard} from "./boulevard.js?v=court189";
 import {openPark,lakeRadius} from "./garden-districts.js?v=ground183";
-import {buildWings} from "./garden-wings.js?v=forest186";
-import {ridgeLife,ridgeShade} from "./ridge-life.js?v=feet188";
-import {gardenWildlife} from "./garden-wildlife.js?v=feet188";
+import {buildWings} from "./garden-wings.js?v=pass190";
+import {ridgeStages,ridgeShade} from "./ridge-life.js?v=pass190";
+import {wildlifeStages} from "./garden-wildlife.js?v=pass190";
 import {waterResponse} from "./water-response.js?v=land159";
 import {gardenOcclusion} from "./garden-occlusion.js?v=forest186";
 import {buildEnvelope} from "./pavilion-envelope.js?v=light187";
 import {gardenCourts} from "./garden-courts.js?v=cliff185";
 import {runningWater} from "./water-features.js?v=court189";
 import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=court189";
-import {buildGrove,woodlandYear} from "./grove.js?v=forest186";
+import {buildGroveStages,woodlandYear} from "./grove.js?v=pass190";
 import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=feet188";
 import {buildSculptures} from "./sculpture-garden.js?v=court189";
 import {gardenDoors} from "./entrance-doors.js?v=fold150";
-import {parkTrees,parkBirds} from "./park-life.js?v=court189";
+import {parkTreeStages,parkBirds} from "./park-life.js?v=pass190";
 import {plantBanks} from "./forecourt.js?v=court189";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=retry185";
@@ -84,7 +84,7 @@ export function buildMuseumGrounds(...args){
   do{part=steps.next();}while(!part.done);
   return part.value;
 }
-export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,invalidate,panorama,daylight,sharedTexture,finishesQueue,onAllocate}) {
+export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,invalidate,panorama,daylight,sharedTexture,finishesQueue,onAllocate,coats,primeLandscape}) {
   const poolX=-7.27,poolZ=8.62,poolW=3.54,poolD=10.55;
   const root=new T.Group(), textures=[], materials=[], batches=new Map();
   root.name="museum-grounds";
@@ -817,7 +817,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
   const water=new T.Mesh(new T.PlaneGeometry(poolW-.13,poolD-.13),waterMat);
   water.name="garden-reflecting-pool";water.rotation.x=-Math.PI/2;water.position.set(poolX,.047,poolZ);root.add(water);
   yield;
-  parkTrees(T,root,materials,daylight,parkShadows,barrier);
+  yield* parkTreeStages(T,root,materials,daylight,parkShadows,barrier);
   const birds=parkBirds(T,root,materials,daylight);
   const trees=[{x:11.05,z:8.85,height:8,radius:4},{x:-11.42,z:9.36,height:8,radius:4},{x:-10.15,z:15.64,height:5.8,radius:2.6}];
   const lamps=[];
@@ -826,6 +826,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
   const shell=barriers.slice(shellStart);
   gardenWalk(T,root,{block,joint,barrier,materials,daylight,textures,surroundings,rand,
     timber,pale,bronze,ashlar,dark,lampLens,d,batch,lamps});
+  yield;
   const courts=gardenCourts(T,root,{materials,texture,textures,daylight,limestone,limeNormal,parkShadows,
     block,batch,barrier,ground,lamps,ashlar,bronze,timber,dark,pale,lampLens});
   floors.push(courts.deck);
@@ -835,19 +836,24 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
   const court=rakeCourt(T,meadowY,lawn,!!renderer?.isWebGLRenderer && matchMedia("(pointer:coarse)").matches);
   root.add(court);
   yield;
-  const perch=buildGrove(T,root,{materials,textures,invalidate,daylight,parkShadows,barrier,ground,trees,soil:meadowY});
+  const perch=yield* buildGroveStages(T,root,{materials,textures,invalidate,daylight,parkShadows,barrier,ground,trees,soil:meadowY});
   yield;
   const forest=woodlandYear(root);
   const gardenLife=buildSculptures(T,root,{materials,textures,daylight,barrier,ground,trees});
   barrier(perch.x,perch.z,.46,.38);
   const kit={materials,textures,invalidate,ground,barriers,barrier,daylight};
+  yield;
   const sports=buildWings(T,root,{...kit,envelope,block,ashlar,pale,timber,dark,bronze,lampLens,material,lamps,surroundings});
+  yield;
   const orchard=gardenOrchard(T,root,kit);
   yield;
   const blossoms=blossomTrees(T,root,{...kit,block,pale,timber,bronze});
+  yield;
   const beds=plantBanks(T,root,materials,daylight,ground,trees,parkShadows,textures,barriers);
+  yield;
   const sidewalk=southGate(T,root,{...kit,block,lamps,ashlar,bronze,concrete,pale,timber,fascia,lampLens});
   const northSign=northLookout(T,root,{block,barrier,timber,bronze,ashlar,textures,materials});
+  yield;
   const shadows=gardenShade(T,barriers,trees,lamps,beds);
   parkShadows.value=shadows.tex;textures.push(shadows.tex);
   // Use a single unobstructed plane for timber deck picking. Otherwise the
@@ -883,6 +889,9 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     if(m===courts.river)mesh.name="garden-shingle";
     if(m===pale || m===courts.slabs || m===bedding)floors.push(mesh);
   }
+  // Release the temporary JS vertex lists now that the typed GPU buffers
+  // own their data. Walking and shade sampling retain the builder closure.
+  batches.clear();
   const hitMaterial=new T.MeshBasicMaterial({visible:false,side:T.DoubleSide});materials.push(hitMaterial);
   const hit=new T.Mesh(new T.PlaneGeometry(4.80,3.64),hitMaterial);
   hit.name="museum-entry-hit";hit.position.set(0,1.82,.24);root.add(hit);
@@ -906,11 +915,15 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
   const moveMeadow=meadow(T,root,{materials,textures,invalidate,daylight,parkShadows,canopy,trees,beds,
     pathCenter,pathWidth,pathBorder:underpin.border,barriers:[...barriers,apron],turf,lightField,slabs:floors.find(o=>o.material===courts.slabs)?.geometry});
   yield;
-  const prehistoric=ridgeLife(T,root,materials,daylight,lightField,meadowY,textures,invalidate);
+  const prehistoric=yield* ridgeStages(T,root,materials,daylight,lightField,meadowY,textures,invalidate);
   yield;
+  if(primeLandscape)yield* primeLandscape(root);
   releaseSightlines=gardenSightlines(T,renderer,root,grass);
+  yield;
   const insects=gardenInsects(T,root,kit);
+  yield;
   const flock=gardenFlock(T,root,{...kit,lightField,sharedTexture});
+  yield;
   // Visitors have a level eye path. Paws also need the real depressions
   // in the turf and the tops of the stepping stones below that eye path.
   // Bin just the upward-facing triangles by 25 cm squares. This also
@@ -993,9 +1006,9 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
   const road=mountainRoad(T,root,mountainKit),clouds=mountainClouds(T,root,mountainKit);
   let falls;
   yield;
-  const deer=gardenDeer(T,root,{...kit,ground:pawFloor,lightField});
+  const deer=gardenDeer(T,root,{...kit,coats,ground:pawFloor,lightField});
   yield;
-  const wildlife=gardenWildlife(T,root,{materials,textures,invalidate,pathCenter,lightField,perch,canWalk,heightAt,pawFloor,lawnAt:meadowY,
+  const wildlife=yield* wildlifeStages(T,root,{coats,materials,textures,invalidate,pathCenter,lightField,perch,canWalk,heightAt,pawFloor,lawnAt:meadowY,
     night:daylight.uniforms.gardenNight,ambient:daylight.uniforms.gardenAmbient});
   function canWalk(x,worldZ,radius=.16) {
     const z=worldZ-d;

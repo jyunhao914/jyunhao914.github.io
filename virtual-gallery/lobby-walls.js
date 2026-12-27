@@ -1,6 +1,6 @@
 import {lowerStairs} from "./lower-stairs.js?v=zen179";
 import {corridor} from "./lobby-corridor.js?v=light187";
-import {screens,upperDisplays} from "./upper-displays.js?v=retry185";
+import {screens,upperDisplays} from "./upper-displays.js?v=pass190";
 import {stairs} from "./lobby-stairs.js?v=light187";
 
 // Local U runs to the right when facing the wall. Y is always height above

@@ -1,8 +1,8 @@
 import {turfPressure} from "./living-lawn.js?v=feet188";
 import {animalFinish} from "./fauna-finish.js?v=fibre153b";
 import {wildlifeLevel} from "./soundscape.js?v=call186";
-import {makeCat} from "./garden-cat.js?v=feet188";
-import {makeOwl} from "./garden-owl.js?v=fauna163";
+import {catStages} from "./garden-cat.js?v=pass190";
+import {makeOwl} from "./garden-owl.js?v=pass190";
 
 // Walk each side of a path and round the ends, using the distance along
 // the curve (not a clock) to keep footfalls in step even as the cat slows.
@@ -388,7 +388,13 @@ function addContact(T,{root,paws,gait},materials,floor){
   };
 }
 
-export function gardenWildlife(T,garden,{materials,textures,invalidate,pathCenter,lightField,night,ambient,perch,canWalk=()=>true,heightAt=()=>0,pawFloor=()=>0,lawnAt}){
+export function gardenWildlife(...args){
+  const steps=wildlifeStages(...args);
+  let part;
+  do{part=steps.next();}while(!part.done);
+  return part.value;
+}
+export function* wildlifeStages(T,garden,{coats,materials,textures,invalidate,pathCenter,lightField,night,ambient,perch,canWalk=()=>true,heightAt=()=>0,pawFloor=()=>0,lawnAt}){
   const colony=new T.Group();
   colony.name="garden-wildlife";
   garden.add(colony);
@@ -506,12 +512,16 @@ export function gardenWildlife(T,garden,{materials,textures,invalidate,pathCente
       return route ? hit.getWorldPosition(new T.Vector3()) : focus.clone();
     }});
   }
-  add(makeCat(T,{materials,textures,floor:pawFloor,coat:"ginger"}),patrol(T,pathCenter,10.52,12.38),1.7);
-  add(makeCat(T,{materials,textures,floor:pawFloor,coat:"silver"}),patrol(T,()=>18,-29.46,-24.54),7.8);
-  const owl=makeOwl(T,{materials,textures});
+  yield;
+  add(yield* catStages(T,{materials,textures,coats,floor:pawFloor,coat:"ginger"}),patrol(T,pathCenter,10.52,12.38),1.7);
+  yield;
+  add(yield* catStages(T,{materials,textures,coats,floor:pawFloor,coat:"silver"}),patrol(T,()=>18,-29.46,-24.54),7.8);
+  yield;
+  const owl=makeOwl(T,{materials,textures,plumage:coats?.owl});
   owl.root.position.copy(perch);
   owl.root.rotation.y=Math.PI+.12;
   add(owl);
+  coats?.done?.();
   let previous;
   function frame(eye,now,still,visitorYaw=0,onFoot=true,chosenAnimal=-1){
     const dt=T.MathUtils.clamp((now-(previous??now))*.001,0,.12);

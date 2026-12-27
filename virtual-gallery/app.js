@@ -2,12 +2,12 @@ import {visitorMenus} from "./visitor-menu.js?v=forest186";
 import {isGardenView,walkingViews} from "./garden-stops.js?v=forest186";
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
 import {experience} from "./experience.js?v=call186";
-import {lobbyId} from "./lobby-walls.js?v=light187";
+import {lobbyId} from "./lobby-walls.js?v=pass190";
 import {relatedSections,wing} from "./sections.js?v=studio85";
 import {lobbyMusic} from "./lobby-music.js?v=audio166";
-import {lobbyPage} from "./lobby-page.js?v=court189";
+import {lobbyPage} from "./lobby-page.js?v=pass190";
 import {visitorGuide,preferences} from "./visitor-controls.js?v=entry175";
-import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=walk120";
+import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=pass190";
 
 const $ = (id) => document.getElementById(id),
   node = (tag, txt) => {
@@ -101,7 +101,10 @@ $("detail").onclose = () => {
   clearMedia($("content"));
   $("content").replaceChildren();
 };
-function disposeViewer(){
+// One revisitable room, keyed by the actual directory revision and room.
+// Changing either always releases the old wall, media and renderer first.
+let lastRoom;
+function disposeViewer(keep=false){
   screening?.dispose();
   screening=null;
   $("visit").classList.remove("screening");
@@ -109,7 +112,18 @@ function disposeViewer(){
   $("visit").setAttribute("aria-label","3D 展廳");
   viewerEvents?.abort();
   viewerEvents=null;
-  viewer?.dispose();
+  if(keep && viewer && !privatePreview && lastRoom && viewer.park()){
+    lastRoom.parked=true;
+    // Dispose dormant resources before the browser restores a different
+    // GL context. They cannot be reused or deleted in the new context.
+    viewerEvents=new AbortController();
+    $("stage").querySelector("canvas").addEventListener("webglcontextlost",()=>{
+      disposeViewer();
+    },{once:true,signal:viewerEvents.signal});
+  }else if(!keep || viewer){
+    (viewer || lastRoom?.viewer)?.dispose();
+    lastRoom=null;
+  }
   viewer=null;
   $("startRoomTour").disabled=true;
   tourLaunch.hidden=true;
@@ -127,8 +141,8 @@ function leave(entireFullscreen=false) {
   const exit=document.fullscreenElement && (entireFullscreen || document.fullscreenElement===$("visit")) ? document.exitFullscreen().catch(()=>{}) : null;
   setExpandLabel(false);
   seq++;
-  disposeViewer();
-  $("stage").replaceChildren();
+  disposeViewer(true);
+  if(!lastRoom)$("stage").replaceChildren();
   $("roomWait").hidden=true;
   $("visit").hidden = true;
   document.querySelector(".hero").hidden = false;
@@ -197,11 +211,14 @@ function offerCatalogue(message) {
   browse.focus({preventScroll:true});
   return notice;
 }
-async function enter(workId,throughDoor=false,walking=false) {
+async function enter(workId,throughDoor=false,walking=false,recovering=false) {
   const target=current.works.find(work=>work.id===workId);
   if(target)$("room").value=target.room;
-  let n = ++seq;
-  disposeViewer();
+  const n = ++seq;
+  const roomName = $("room").value;
+  const same=lastRoom?.show===current && lastRoom.room===roomName && lastRoom.viewer.usable();
+  disposeViewer(same);
+  const reuse=lastRoom?.parked;
   $("visit").hidden = false;
   $("visit").inert = throughDoor;
   document.body.classList.add("visiting");
@@ -209,11 +226,10 @@ async function enter(workId,throughDoor=false,walking=false) {
   menu(false);
   showFocus(null);
   syncExpand();
-  const roomName = $("room").value;
   const plan=privatePreview?null:arcadePlan(doors);
   const door=plan?.doors.find(d=>d.showId===current.id && d.room===roomName);
   const connection=door?{plan,door,preparedRoom,title:current.title,walking,exit:()=>{
-    if(n===seq)go(arcadeUrl(door));
+    if(n===seq && viewer)go(arcadeUrl(door));
   }}:null;
   $("backToArcade").hidden=!door;
   $("backToArcade").onclick=connection?.exit ?? null;
@@ -235,9 +251,9 @@ async function enter(workId,throughDoor=false,walking=false) {
     ...roomWorks.map((a, i) => new Option(a.title, i)),
   );
   document.querySelector(".hero").hidden = true;
-  $("stage").replaceChildren();
-  $("roomWait").hidden=throughDoor;
-  if(!throughDoor)$("roomWait").querySelector("[role=status]").textContent=(roomName || current.title)+"載入中…";
+  if(!reuse)$("stage").replaceChildren();
+  $("roomWait").hidden=throughDoor || !!reuse;
+  if(!throughDoor && !reuse)$("roomWait").querySelector("[role=status]").textContent=(roomName || current.title)+"載入中…";
   if(!throughDoor)$("stage").focus({preventScroll:true});
   function releaseDoor() {
     lobby.close();
@@ -268,22 +284,29 @@ async function enter(workId,throughDoor=false,walking=false) {
       revealControls();
       return;
     }
-    // Paint the loading status before WebGL construction, even on a warm cache.
-    const [{gallery}]=await Promise.all([loadRoomRenderer(),
-      new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))]);
+    if(reuse){
+      viewer=lastRoom.viewer;
+      lastRoom.parked=false;
+      viewer.reenter(connection);
+    }else{
+      // Paint the loading status before WebGL construction, even on a warm cache.
+      const [{gallery}]=await Promise.all([loadRoomRenderer(),
+        new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))]);
 
-    if (n === seq)
-      viewer = gallery(
-        $("stage"),
-        roomWorks,
-        showFocus,
-        undefined,
-        fraction => {
-          $("scrollPosition").value = Math.round(fraction*1000);
-          $("scrollPosition").setAttribute("aria-valuetext", "自卷首向左 " + Math.round((1-fraction)*100) + "%");
-          $("readPosition").textContent = Math.round((1-fraction)*100) + "%";
-        }, undefined, throughDoor, !privatePreview, connection,
-      );
+      if (n === seq)
+        viewer = gallery(
+          $("stage"),
+          roomWorks,
+          showFocus,
+          undefined,
+          fraction => {
+            $("scrollPosition").value = Math.round(fraction*1000);
+            $("scrollPosition").setAttribute("aria-valuetext", "自卷首向左 " + Math.round((1-fraction)*100) + "%");
+            $("readPosition").textContent = Math.round((1-fraction)*100) + "%";
+          }, undefined, throughDoor, !privatePreview, connection,
+        );
+      if(n===seq && viewer)lastRoom={viewer,show:current,room:roomName};
+    }
     if (n === seq && viewer) {
       if(!throughDoor)viewer.ready.then(()=>{if(n===seq)$("roomWait").hidden=true;});
       $("startRoomTour").disabled=!roomWorks.some(a=>a.guide?.include!==false);
@@ -293,28 +316,37 @@ async function enter(workId,throughDoor=false,walking=false) {
       viewerEvents=new AbortController();
       const {signal}=viewerEvents;
       bindExperience(viewer,current,roomWorks,signal);
-      let notice;
-      canvas.addEventListener("webglcontextlost",()=>{
-        if(n===seq && !notice) {
-          tourLaunch.hidden=true;
-          $("startRoomTour").disabled=true;
-          $("nextStop").hidden=true;
-          if(museumTrip || !$("tourBar").hidden){viewer?.endTour();finishTourPresentation();}
-          if(throughDoor)releaseDoor();
-          $("roomWait").hidden=true;
-          notice=offerCatalogue("3D 畫面暫停，正在等待圖形服務恢復。");
-        }
-      },{signal});
-      canvas.addEventListener("webglcontextrestored",()=>{
+      function recoverRoom(event){
         if(n!==seq)return;
-        $("startRoomTour").disabled=!roomWorks.length;
-        offerTourLaunch(visit,roomWorks.length);
-        $("nextStop").hidden=roomWorks.length<2;
-        const restoreFocus=notice?.contains(document.activeElement);
-        notice?.remove();
-        notice=null;
-        if(restoreFocus)canvas.focus({preventScroll:true});
-      },{signal});
+        event.preventDefault();
+        if(museumTrip || !$("tourBar").hidden){viewer.endTour();finishTourPresentation();}
+        if(visit.inert)releaseDoor();
+        const ticket=++seq;
+        const href=location.href;
+        disposeViewer();
+        $("roomWait").hidden=true;
+        if(recovering){
+          const notice=offerCatalogue("無法恢復 3D 畫面，可重試或查看作品。");
+          const retry=node("button","重試");
+          retry.onclick=()=>{if(ticket===seq)enter(workId);};
+          notice.append(retry);
+          return;
+        }
+        offerCatalogue("正在恢復展廳畫面…");
+        // Some mobile GPUs discard the old canvas altogether. Rebuild
+        // once even if no restored event arrives. Navigation cancels it.
+        viewerEvents=new AbortController();
+        const pending=viewerEvents.signal;
+        const restart=()=>{
+          if(!pending.aborted && ticket===seq && location.href===href)
+            enter(workId,false,false,true);
+        };
+        const timer=setTimeout(restart,event.type==="webglcontextlost"?1800:100);
+        pending.addEventListener("abort",()=>clearTimeout(timer),{once:true});
+        canvas.addEventListener("webglcontextrestored",restart,{once:true,signal:pending});
+      }
+      canvas.addEventListener("webglcontextlost",recoverRoom,{once:true,signal});
+      canvas.addEventListener("galleryrendererror",recoverRoom,{once:true,signal});
       if(throughDoor) {
         await viewer.ready;
         if(n!==seq || !visit.inert)return;
@@ -334,6 +366,7 @@ async function enter(workId,throughDoor=false,walking=false) {
     if(n!==seq)return;
     if(museumTrip)finishTourPresentation();
     if(throughDoor)releaseDoor();
+    disposeViewer();
     $("stage").replaceChildren();
     $("roomWait").hidden=true;
     offerCatalogue("此裝置暫時無法開啟 3D 展廳。");
@@ -656,7 +689,7 @@ let collectionReady=false;
 const doors=[];
 let incomingDoor;
 function loadRoomRenderer(show) {
-  return show?.id==="cinema"?import("./cinema.js?v=zen179"):import("./gallery.js?v=light187");
+  return show?.id==="cinema"?import("./cinema.js?v=zen179"):import("./gallery.js?v=pass190");
 }
 // Reuse a small public wall response only for its own directory revision.
 // A directory refresh creates new row objects, so stale arrivals cannot replace new shows.
@@ -688,7 +721,7 @@ const lobby=lobbyPage(door=>{
   incomingDoor=door;
   openRoom(door.show,door.room);
 },prepareRooms,(zone,replace=false,view)=>{
-  if(privatePreview)return;
+  if(privatePreview || roomRequest || incomingDoor || !lobby.active || lobby.crossing)return;
   // Record an actual crossing without rebuilding the scene under the moving visitor.
   const url=entranceUrl(zone==="lobby");
   const light=new URLSearchParams(location.search).get("light");
@@ -703,6 +736,7 @@ const lobby=lobbyPage(door=>{
 function showEntrance() {
   if(museumTrip || tourScreen)finishTourPresentation();
   $("collection-status")?.remove();
+  if(publicDirectory && !lobbyLoad)loadLobbyWorks(publicDirectory);
   const zone=new URLSearchParams(location.search).get("entry")==="lobby" ? "lobby" : "grounds";
   if(!incomingDoor && visit.hidden && lobby.follow(zone)){
     offerTourLaunch($("hallEntrance"),doors.length);
@@ -729,9 +763,11 @@ function restorePageFocus(target,exit) {
 function displayShow(show,room,work,catalogue) {
   if(!museumTrip && tourScreen)finishTourPresentation();
   if(museumTrip && (catalogue || work || !isTourRoom(show.id,room || roomsOf(show)[0]?.[0])))finishTourPresentation();
-  const throughDoor=Boolean(incomingDoor && incomingDoor.show.id===show.id &&
-    (!room || incomingDoor.room===room) && !work && !catalogue);
-  const walking=throughDoor && incomingDoor.walking;
+  // The menu, a wall sign, a history entry and a physical doorway all
+  // cross the same visible lobby. Only a walk uses the doorway camera.
+  const throughDoor=lobby.active && !catalogue;
+  const walking=throughDoor && incomingDoor?.show.id===show.id &&
+    (!room || incomingDoor.room===room) && !work && incomingDoor.walking;
   incomingDoor=null;
   if(throughDoor)$("portalWait").querySelector("[role=status]").textContent=(room || show.title)+"載入中…";
   const expanded=throughDoor ? lobby.hold() : lobby.close();
@@ -778,16 +814,37 @@ async function applyRoute() {
   const catalogueAnchor=["#exhibits","#works"].includes(location.hash);
   let show=catalogueAnchor ? shows.find(s=>s.id===current?.id) || shows.find(s=>!s.unlisted) :
     shows.find(s=>"#"+encodeURIComponent(s.id)===location.hash);
+  const roomLink=location.hash && location.hash!=="#entrance" && !catalogueAnchor;
+  if(roomLink && !show && !publicDirectory?.shows.some(s=>"#"+encodeURIComponent(s.id)===location.hash)){
+    // A link can be newer than a tab's directory. Check once before
+    // treating it as unavailable, and never apply a superseded response.
+    const request=new AbortController();
+    roomRequest=request;
+    try{
+      const fresh=await readDirectory(true);
+      if(request.signal.aborted || location.href!==target)return;
+      installDirectory(fresh);
+      show=shows.find(s=>"#"+encodeURIComponent(s.id)===location.hash);
+    }catch{
+      if(!request.signal.aborted && location.href===target)collectionStatus("展覽資料暫時無法讀取",true);
+      return;
+    }finally{if(roomRequest===request)roomRequest=null;}
+  }
   if(!show || !valid(show)){
-    if(location.hash && publicDirectory?.shows.some(s=>"#"+encodeURIComponent(s.id)===location.hash && !valid(s))){
+    if(roomLink){
       history.replaceState(null,"",entranceUrl(true));
       lastRoute=location.href;
     }
-    showEntrance();return;
+    showEntrance();
+    if(roomLink)$("hallStatus").textContent="此展覽目前未開放，請選擇其他展覽。";
+    return;
   }
   if(!Array.isArray(show.works)){
+    // Invalidate pending reveals before awaiting the new room bytes.
+    // A late first frame must not hide this destination's loading state.
+    ++seq;
     if(!catalogueAnchor && params.get("view")!=="works")loadRoomRenderer(show).catch(()=>{});
-    const fromLobby=Boolean(incomingDoor);
+    const fromLobby=lobby.active;
     const wait=fromLobby ? $("portalWait") : $("roomWait");
     const loading=(params.get("room") || show.title)+"載入中…";
     if(!fromLobby && !catalogueAnchor && params.get("view")!=="works")wait.hidden=false;
@@ -804,6 +861,9 @@ async function applyRoute() {
       });
       if(request.signal.aborted || location.href!==target || lastRoute!==target)return;
       if(result.directory)installDirectory(result.directory);
+      // A direct URL loads this wall before the lobby warms its doors.
+      // Share that response with the matching directory row only.
+      else if(!prepared && result.show)preparedWalls.set(show,Promise.resolve(result));
       const index=shows.findIndex(s=>s.id===show.id);
       show=index<0 ? null : result.show;
       if(show)shows[index]=show;
@@ -906,6 +966,7 @@ window.addEventListener("popstate",applyRoute);
 window.addEventListener("hashchange",applyRoute);
 
 function collectionStatus(message, retry) {
+  incomingDoor=null;
   if(museumTrip || tourScreen)finishTourPresentation();
   lobby.close();leave(true);
   showCatalogue(false);
@@ -968,7 +1029,9 @@ function installDirectory(catalogue) {
   clearTimeout(dateTimer);
   const midnight=Date.parse(directoryDate+"T00:00:00+08:00")+86400000;
   dateTimer=setTimeout(refreshDates,Math.max(1,midnight-Date.now()+50));
-  loadLobbyWorks(catalogue);
+  // A direct exhibition link only needs its own record. The foyer
+  // retrieves its walls when it becomes the destination.
+  if(lobby.active || lobbyLoad)loadLobbyWorks(catalogue);
   shows=catalogue.shows.filter(s=>s.id!==lobbyId && valid(s) && roomsOf(s).length);
   collectionReady=true;
   $("collection-status")?.remove();

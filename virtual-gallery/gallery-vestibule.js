@@ -1,7 +1,7 @@
 import {wellSection,wellOpening,courtVisibility} from "./west-aperture.js?v=court154";
 import {lowerStairs,buildLowerStairs} from "./lower-stairs.js?v=zen179";
 import {buildAuditorium} from "./auditorium.js?v=zen179";
-import {buildArcade} from "./exhibition-arcade.js?v=zen179";
+import {buildArcade} from "./exhibition-arcade.js?v=pass190";
 import * as T from "./vendor/three.module.js";
 import {passageWidth,passageHeight,passageLength} from "./gallery-passage.js?v=walk120";
 import {courtGarden} from "./court-garden.js?v=court154";
@@ -110,9 +110,11 @@ export function buildVestibule(scene,passage,texture,textures){
     block(lamp,.024,.012,d-.17,k*(half-.093),h-.009,-d/2);
     block(dark,.082,h,.085,k*(half-.04),h/2,-d+.075);
   }
-  barriers.push(block(dark,2*half+.28,.15,.14,0,h+.075,.038));
-  block(bronze,2*half+.06,.028,.017,0,h+.014,.114);
-  block(walnut,2*half,.08,d,0,h+.04,-d/2);
+  // Drop the lintel reveal below the timber soffit. Its underside
+  // must not compete with either the lining or the threshold ceiling.
+  barriers.push(block(dark,2*half+.28,.152,.14,0,h+.074,.038));
+  block(bronze,2*half+.06,.028,.017,0,h+.012,.114);
+  block(walnut,2*half,.08,d,0,h+.039,-d/2);
   block(dark,2*half,.09,.084,0,h-.043,-d+.074);
   block(dark,.16,.034,.092,0,h-.102,-d+.1);
   block(lamp,.028,.007,.002,0,h-.105,-d+.147);
@@ -145,7 +147,7 @@ export function buildVestibule(scene,passage,texture,textures){
   if(door){
     opposite.rotation.y=-door.side*Math.PI/2;
     opposite.position.set(door.side*door.z,-plan.y,-d-door.side*door.x);
-    arcade=buildArcade(T,opposite,plan,null,door);
+    arcade=buildArcade(T,opposite,plan,null,door,texture);
     arcade.art.update(door.z,passage.arcade.preparedRoom);
     const film=plan.doors.find(d=>d.cinema);
     if(film && film!==door)cinema=buildAuditorium(T,arcade.group,film);

@@ -89,7 +89,13 @@ function stepArc(site,distance,length,sweep){
     1.15*hypot(distance+.092*length*sweep,.156*length*sweep);
 }
 
-export function ridgeHerds(T,habitat,materials,surface){
+export function ridgeHerds(...args){
+  const steps=herdStages(...args);
+  let part;
+  do{part=steps.next();}while(!part.done);
+  return part.value;
+}
+export function* herdStages(T,habitat,materials,surface){
   const {smoothstep:smooth}=T.MathUtils;
   const families=[],land=[],contacts=[];
   for(const [i,site] of [ridge,...herd].entries()){
@@ -327,6 +333,7 @@ export function ridgeHerds(T,habitat,materials,surface){
       body.userData.gait={};
       family.animals.push(a);
     }
+    yield;
   }
   // One menu entry per species. The visitor can also pick each individual.
   for(const f of families)land.push(f.animals[0]);

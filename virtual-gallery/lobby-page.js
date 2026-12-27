@@ -149,7 +149,14 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom,op
     home.textContent=outside ? "回到園區起點" : "回到大廳起點";
     document.title=el("entranceTitle").textContent+"｜虛擬策展工作室";
   }
+  // Keep at most one suspended park. A new catalogue can arrive while it
+  // is hidden, so apply those changes before the next visible frame.
+  let queuedVisit,startingSports=false;
+  let parked=false, refreshDoors=false, refreshWorks=false;
+  const signs=()=>rooms.map(({title,room,show,sections})=>({title,room,showId:show.id,show,sections}));
   function destroyScene() {
+    queuedVisit=null;startingSports=false;
+    parked=refreshDoors=refreshWorks=false;
     ++generation;
     directCentre?.dispose();directCentre=null;
     sceneEvents?.abort();
@@ -208,7 +215,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom,op
     if(active && new URLSearchParams(location.search).get("view")==="sports")
       recordZone("grounds",true,"sports-entrance");
   }
-  async function start(startZone,exit) {
+  async function start(startZone,exit,recovering=false) {
     destroyScene();
     const version=generation;
     unavailable=false;
@@ -225,6 +232,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom,op
     el("lobbyGrounds").disabled=true;
     message.dataset.loading="";
     const target=destination(startZone);
+    startingSports=target.playSports;
     message.textContent=startZone==="lobby"?"大廳載入中…":target.playSports?"運動中心載入中…":"戶外園區載入中…";
     message.hidden=false;
     el("lobbyHint").hidden=true;
@@ -254,14 +262,14 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom,op
           stage.dispatchEvent(new Event("discardnavigation"));
         }
       }
-      const {loadLobby}=await import("./lobby.js?v=court189").catch(error=>{
+      const {loadLobby}=await import("./lobby.js?v=pass190").catch(error=>{
         // Older browsers may ignore modulepreload and only report the
         // missing module here. Keep the existing retry UI in source mode.
         if(active && version===generation)window.dispatchEvent(new Event("visitorloaderror"));
         throw error;
       });
       if(!active || version!==generation)return;
-      const signs=()=>rooms.map(({title,room,show,sections})=>({title,room,showId:show.id,show,sections}));
+      startingSports=false;
       let initialRooms=rooms,initialState=directoryState,initialWorks=works;
       const current=()=>active && version===generation;
       const ready=await loadLobby(stage,signs(),index=>{
@@ -281,14 +289,15 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom,op
           el("lobbyHint").hidden=false;
         },
         ...target,
-        onFoot:view=>{if(current())recordZone("grounds",true,view);},
-        onView:view=>{if(current())recordZone("grounds",true,view);},
+        onFoot:view=>{if(current() && !queuedVisit)recordZone("grounds",true,view);},
+        onView:view=>{if(current() && !queuedVisit)recordZone("grounds",true,view);},
         enterArcade:door=>{
           if(!active || panel.open || crossing)return;
           const entry=rooms.find(r=>r.show.id===door.showId);
           if(entry)enterRoom({...entry,room:door.room,walking:true});
         },
         directoryState,works,previewWork,onZone:value=>{
+          if(!current() || queuedVisit)return;
           if(zone!==value)recordZone(value);
           setZone(value,true);
         },onDirectory:showDirectory,onEntranceBearing:entranceBearing,
@@ -309,13 +318,30 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom,op
       scene=ready;
       if(initialRooms!==rooms || initialState!==directoryState)scene.setDoors(signs(),directoryState);
       if(initialWorks!==works)scene.setWorks(works);
+      if(queuedVisit){
+        const next=queuedVisit;
+        queuedVisit=null;
+        scene.visit({...next,directoryState},leftSports);
+      }
       scene.acceptInput();
       const canvas=stage.querySelector("canvas");
       sceneEvents=new AbortController();
-      canvas.addEventListener("webglcontextlost",e=>{
-        if(!active || version!==generation)return;
-        e.preventDefault();failed();
-      },{once:true,signal:sceneEvents.signal});
+      function recoverLobby(e){
+        if(version!==generation)return;
+        if(!active){destroyScene();return;}
+        e.preventDefault();
+        // Discard the old GPU objects while their context is lost. A
+        // hidden backdrop must never take over from an incoming gallery.
+        if(crossing){destroyScene();return;}
+        if(recovering){failed();return;}
+        start(zone,null,true);
+      }
+      canvas.addEventListener("webglcontextlost",recoverLobby,{once:true,signal:sceneEvents.signal});
+      canvas.addEventListener("lobbyrendererror",recoverLobby,{once:true,signal:sceneEvents.signal});
+      if(canvas.getContext("webgl2").isContextLost()){
+        recoverLobby(new Event("webglcontextlost"));
+        return;
+      }
       nightWalk.hidden=zone!=="grounds";
       arcadeLink.hidden=el("upperGallery").hidden=false;
       home.disabled=false;
@@ -337,18 +363,28 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom,op
     entrance.classList.remove("portal-approach","portal-outgoing","portal-blending","portal-walking");
   }
   return {
-    get controller(){return scene;},
+    get active(){return active;},
+    get crossing(){return crossing;},
+    get controller(){return active ? scene : null;},
     follow(startZone){
-      if(!active || !scene || unavailable || crossing)return false;
+      if(!active || unavailable || crossing || startingSports || directCentre)return false;
+      if(!scene && destination(startZone).playSports)return false;
       if(panel.open)panel.close();
       music.close();
       arrivalRoute=null;
       pendingEntry=false;
       // This transition already has a history entry. Only a subsequent
       // crossing on foot should push another one.
-      zone=startZone;
+      setZone(startZone);
+      // A new outdoor stop or floor during construction only changes the
+      // camera. Finish the same park once and land at the latest request.
+      if(!scene){
+        queuedVisit=destination(startZone);
+        message.textContent=startZone==="lobby"?"大廳載入中…":"戶外園區載入中…";
+        return true;
+      }
       scene.setPaused(false);
-      scene.visit(destination(startZone),leftSports);
+      scene.visit({...destination(startZone),directoryState},leftSports);
       reveal();
       return true;
     },
@@ -364,11 +400,13 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom,op
     setExhibition(show,selected){
       music.setExhibition(show);
       works=show?.works || [];previewWork=selected;
-      if(active)scene?.setWorks(works);
+      if(parked)refreshWorks=true;
+      else if(active)scene?.setWorks(works);
     },
     setRooms(doors,state="ready") {
       rooms=doors;directoryState=state;
-      if(active)scene?.setDoors(rooms.map(({title,room,show,sections})=>({title,room,showId:show.id,show,sections})),state);
+      if(parked)refreshDoors=true;
+      else if(active)scene?.setDoors(signs(),state);
     },
     open(doors,zone,exit,expanded) {
       resetCrossing();
@@ -376,6 +414,23 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom,op
       document.body.classList.add("in-lobby");
       directory.disabled=false;
       syncFullscreen();
+      if(parked){
+        parked=false;
+        try{
+          pendingEntry=false;
+          setZone(zone);
+          if(refreshDoors)scene.setDoors(signs(),directoryState);
+          if(refreshWorks)scene.setWorks(works);
+          refreshDoors=refreshWorks=false;
+          message.hidden=true;
+          el("lobbyHint").hidden=false;
+          enter.disabled=false;
+          scene.setPaused(false);
+          scene.visit({...destination(zone),directoryState},leftSports);
+          reveal();
+          return;
+        }catch{ /* A discarded graphics surface can always start clean. */ }
+      }
       start(zone,exit);
     },
     choose(index) {
@@ -388,6 +443,9 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom,op
     hold() {
       if(crossing)return fallbackFull;
       crossing=true;
+      // A corridor still being built must not publish its initial
+      // viewpoint after the visitor has already chosen an exhibition.
+      if(!scene){destroyScene();message.hidden=true;}
       music.setAvailable(false);
       scene?.setPaused(true);
       stage.inert=true;
@@ -415,7 +473,10 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom,op
       document.body.classList.remove("in-lobby");
       delete document.body.dataset.zone;
       if(panel.open)panel.close();
-      destroyScene();rooms=[];
+      if(scene && message.hidden && !previewWork){
+        scene.park();
+        parked=true;
+      }else destroyScene();
       return inherited;
     }
   };

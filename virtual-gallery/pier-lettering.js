@@ -1,51 +1,105 @@
+// A mask cell has four corners and up to four interpolated edge crossings.
+// Trace each occupied arc independently so a diagonal contact stays open.
+// The topology is shared across all the letters on both sides of the foyer.
+const outlines=Array.from({length:16},(_,mask)=>{
+  const occupied=k=>mask&(1<<(k%4));
+  const arcs=[];
+  if(mask!==15)for(let k=0;k<4;k++){
+    if(!occupied(k)||occupied(k+3))continue;
+    const arc=[4+(k+3)%4];
+    let j=k;
+    while(occupied(j))arc.push(j++%4);
+    arc.push(4+(j+3)%4);
+    arcs.push(arc);
+  }
+  return arcs;
+});
+
 // Trace the visitor's own Chinese sans-serif glyphs. Solid interior spans form
 // the front caps; antialiased boundary samples form the cut edges and returns.
 function cutLetters(T,mask,width,height,depth) {
   const {width:w,height:h}=mask;
   const pixels=mask.getContext("2d").getImageData(0,0,w,h).data;
-  const caps=[],edges=[];
-  const point=(x,y,z)=>[(x/w-.5)*width,(.5-y/h)*height,z];
-  function cap(poly) {
-    for(let i=1;i<poly.length-1;i++)
-      caps.push(...point(...poly[0],depth),...point(...poly[i+1],depth),...point(...poly[i],depth));
-  }
-  const alpha=(x,y)=>pixels[(y*w+x)*4+3];
+  // Count spans and boundary vertices in a single scan. Retain the cell
+  // masks so the second pass can write straight into the GPU upload buffer.
+  const cells=new Uint8Array(w*h);
+  let caps=0,edges=0;
   for(let y=0;y<h-1;y++){
-    let run=-1;
+    let solid=false;
     for(let x=0;x<w-1;x++){
-      const tl=alpha(x,y),tr=alpha(x+1,y),br=alpha(x+1,y+1),bl=alpha(x,y+1);
-      if(tl>=128 && tr>=128 && br>=128 && bl>=128){if(run<0)run=x;continue;}
-      if(run>=0){cap([[run,y],[x,y],[x,y+1],[run,y+1]]);run=-1;}
-      if(tl<128 && tr<128 && br<128 && bl<128)continue;
-      const a=[tl,tr,br,bl],inside=a.map(v=>v>=128);
-      const corners=[[x,y],[x+1,y],[x+1,y+1],[x,y+1]],cross=[];
-      for(let k=0;k<4;k++){
-        const j=(k+1)%4;
-        if(inside[k]===inside[j])continue;
-        const t=(127.5-a[k])/(a[j]-a[k]);
-        cross[k]=corners[k].map((v,n)=>v+t*(corners[j][n]-v));
-      }
-      // Trace each occupied arc independently so a diagonal contact stays open.
-      for(let k=0;k<4;k++)if(inside[k]&&!inside[(k+3)%4]){
-        const start=cross[(k+3)%4],poly=[start];
-        let j=k;
-        while(inside[j]){poly.push(corners[j]);j=(j+1)%4;}
-        const end=cross[(j+3)%4];poly.push(end);cap(poly);
-        const p=point(...start,0),q=point(...end,0),u=point(...start,depth),v=point(...end,depth);
-        edges.push(...u,...v,...p,...v,...q,...p);
+      const k=y*w+x,p=k*4+3,q=p+w*4;
+      const code=(pixels[p]>>7)|((pixels[p+4]>>7)<<1)|((pixels[q+4]>>7)<<2)|((pixels[q]>>7)<<3);
+      cells[k]=code;
+      if(code===15){solid=true;continue;}
+      if(solid){caps+=6;solid=false;}
+      if(code)for(const arc of outlines[code]){
+        caps+=3*(arc.length-2);
+        edges+=6;
       }
     }
   }
-  const geo=new T.BufferGeometry();
-  geo.setAttribute("position",new T.Float32BufferAttribute(caps.concat(edges),3));
-  const positions=geo.attributes.position,uv=new Float32Array(positions.count*2);
-  for(let i=0;i<positions.count;i++){
-    uv[2*i]=positions.getX(i)/width+.5;
-    uv[2*i+1]=positions.getY(i)/height+.5;
+  const positions=new Float32Array(3*(caps+edges)),uv=new Float32Array(2*(caps+edges));
+  let front=0,side=caps*3;
+  const a=new Uint8Array(4),X=new Float64Array(8),Y=new Float64Array(8);
+  function triangle(i,j,k){
+    positions[front++]=X[i];positions[front++]=Y[i];positions[front++]=depth;
+    positions[front++]=X[j];positions[front++]=Y[j];positions[front++]=depth;
+    positions[front++]=X[k];positions[front++]=Y[k];positions[front++]=depth;
   }
+  function edge(i,z){
+    positions[side++]=X[i];positions[side++]=Y[i];positions[side++]=z;
+  }
+  for(let y=0;y<h-1;y++){
+    let run=-1;
+    Y[0]=Y[1]=(.5-y/h)*height;
+    Y[2]=Y[3]=(.5-(y+1)/h)*height;
+    for(let x=0;x<w-1;x++){
+      const k=y*w+x,code=cells[k];
+      if(code===15){if(run<0)run=x;continue;}
+      if(run>=0){
+        X[0]=X[3]=(run/w-.5)*width;X[1]=X[2]=(x/w-.5)*width;
+        triangle(0,2,1);triangle(0,3,2);run=-1;
+      }
+      if(!code)continue;
+      const p=k*4+3,q=p+w*4;
+      a[0]=pixels[p];a[1]=pixels[p+4];a[2]=pixels[q+4];a[3]=pixels[q];
+      X[0]=X[3]=(x/w-.5)*width;X[1]=X[2]=((x+1)/w-.5)*width;
+      for(let i=0;i<4;i++){
+        const j=(i+1)%4;
+        if((a[i]>>7)===(a[j]>>7))continue;
+        const t=(127.5-a[i])/(a[j]-a[i]);
+        X[i+4]=i===0?((x+t)/w-.5)*width:i===2?((x+1-t)/w-.5)*width:X[i];
+        Y[i+4]=i===1?(.5-(y+t)/h)*height:i===3?(.5-(y+1-t)/h)*height:Y[i];
+      }
+      for(const arc of outlines[code]){
+        const start=arc[0],end=arc[arc.length-1];
+        for(let i=1;i<arc.length-1;i++)triangle(start,arc[i+1],arc[i]);
+        edge(start,depth);edge(end,depth);edge(start,0);
+        edge(end,depth);edge(end,0);edge(start,0);
+      }
+    }
+  }
+  for(let i=0;i<caps+edges;i++){
+    uv[2*i]=positions[3*i]/width+.5;
+    uv[2*i+1]=positions[3*i+1]/height+.5;
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute("position",new T.BufferAttribute(positions,3));
   geo.setAttribute("uv",new T.BufferAttribute(uv,2));
-  geo.addGroup(0,caps.length/3,0);geo.addGroup(caps.length/3,edges.length/3,1);
-  geo.computeVertexNormals();
+  geo.addGroup(0,caps,0);geo.addGroup(caps,edges,1);
+  // Every cap faces forward. Each pair of return triangles shares a normal
+  // perpendicular to its traced edge. Calculate it just once per segment.
+  const normals=new Float32Array(positions.length);
+  for(let i=2;i<caps*3;i+=3)normals[i]=1;
+  for(let i=caps*3;i<positions.length;i+=18){
+    const nx=Math.fround((positions[i+1]-positions[i+4])*positions[i+2]);
+    const ny=Math.fround((positions[i+3]-positions[i])*positions[i+2]);
+    const gain=1/(Math.sqrt(nx*nx+ny*ny)||1);
+    for(let j=i;j<i+18;j+=3){
+      normals[j]=nx*gain;normals[j+1]=ny*gain;
+    }
+  }
+  geo.setAttribute("normal",new T.BufferAttribute(normals,3));
   return geo;
 }
 

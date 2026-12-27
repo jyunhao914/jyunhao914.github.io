@@ -1,62 +1,12 @@
+import {sikaTexels} from "./fauna-texels.js?v=pass190";
 import {turfPressure} from "./living-lawn.js?v=feet188";
 import {animalFinish} from "./fauna-finish.js?v=fibre153b";
 // Sika deer. Metres, +X from tail to nose, +Y toward the withers.
 const {sin,cos,PI,max,min,hypot,atan2,abs,sqrt}=Math,tau=2*PI;
 function ramp(v){v=max(0,min(1,v));return v*v*(3-2*v);}
 
-// Paint in continuous hide coordinates. Warp the lines of spots around
-// the croup, break up the edges with strokes swept toward the rump.
-function coat(T,textures,plain=false){
-  const w=plain?256:1024,h=plain?256:384;
-  const bytes=new Uint8ClampedArray(w*h*4);
-  let seed=421;
-  const rand=()=>(seed=seed*16807%2147483647)/2147483647;
-  const spots=[];
-  // Short broken chains flank the spinal stripe. Leave the white
-  // rump unpatterned, or the dark-to-white edge magnifies every spot.
-  if(!plain)for(let j=0;j<6;j++)for(let i=0;i<14;i++){
-    const x=.119+.033*(i+.65*rand()+.5*(j%2));
-    const arch=.052*cos(13.1*x-1.83)-.026*ramp((x-.42)*8);
-    const y=.321+.104*j+arch*(1-.14*j)+.078*rand();
-    if(rand()<(j===5?.12:.24)||x>.576||y>.933||y<.29)continue;
-    const rad=(.0059+.0049*rand())*(1-.39*ramp((x-.38)*5));
-    const width=.69+.22*ramp((x-.16)*11)+.16*rand();
-    spots.push([x,y,rad*width,rad*(3.1+1.2*rand())]);
-  }
-  for(let i=0;i<w*h;i++){
-    const x=(i%w)/w,y=Math.floor(i/w)/h;
-    const grain=.892+.149*rand()+.025*cos(161*x+7*y)+.039*sin(9*x+12*y)
-      +.022*sin(39*x+1.7*cos(26*y))+.018*cos(83*y-32*x);
-    const tint=255*grain;
-    bytes.set([tint,tint,tint,255],i*4);
-  }
-  // Rasterise only the small patch occupied by each spot.
-  for(const [x,y,rx,ry] of spots){
-    const tint=.68+.31*rand();
-    for(let k=Math.floor((y-1.26*ry)*h);k<=min(h-1,(y+1.26*ry)*h);k++)
-      for(let j=Math.floor((x-1.26*rx)*w);j<=(x+1.26*rx)*w;j++){
-        const b=(k/h-y)/ry,a=(j/w-x)/rx-.14*sin(.42*k+x*41)-b*.12;
-        const d=a*a+b*b;
-        const f=tint*ramp(1.32-1.28*d+.17*sin(.48*j+k)+.25*rand());
-        const n=4*(k*w+j);
-        bytes[n+3]=min(bytes[n+3],255*(1-f));
-      }
-  }
-  // The ivory pattern modulates the base pigment of both halves of the hide.
-  if(!plain)for(let i=0;i<w*h;i++){
-    const n=i*4,g=bytes[n]/255,s=1-bytes[n+3]/255;
-    bytes.set([g*(142+89*s),g*(98+115*s),g*(69+114*s),255],n);
-  }
-  for(let j=0;j<w*h*.29;j++){
-    const x=16+Math.floor((w-17)*rand()),y=8+Math.floor((h-16)*rand());
-    const dl=plain?4+rand()*11:2+rand()*7, slope=(y/h-.84)*.34+.17*sin(.031*x)+.18*rand();
-    const gain=plain?.8+.39*rand():.71+.55*rand();
-    for(let k=1;k<dl;k++){
-      const t=(1-k/dl)*(plain?.81:.69);
-      const idx=4*(x-k+Math.round(y+slope*k)*w);
-      for(let c=0;c<3;c++)bytes[idx+c]=(1-t)*bytes[idx+c]+t*gain*bytes[4*(x+w*y)+c];
-    }
-  }
+function coat(T,textures,plain=false,data){
+  const {bytes,w,h}=data || sikaTexels(plain);
   const map=new T.DataTexture(bytes,w,h);textures.push(map);
   map.colorSpace=T.SRGBColorSpace;map.generateMipmaps=true;
   if(plain)map.wrapS=map.wrapT=T.RepeatWrapping;
@@ -1054,10 +1004,10 @@ function pasture(T,root,herd,ground,materials,lightField){
   };
 }
 
-export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightField,invalidate}){
+export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightField,invalidate,coats}){
   const group=new T.Group();group.name="garden-deer";root.add(group);
-  const fur=new T.MeshStandardMaterial({vertexColors:true,map:coat(T,textures),roughness:.96});
-  const hide=new T.MeshStandardMaterial({vertexColors:true,map:coat(T,textures,true),roughness:.91});
+  const fur=new T.MeshStandardMaterial({vertexColors:true,map:coat(T,textures,false,coats?.flank),roughness:.96});
+  const hide=new T.MeshStandardMaterial({vertexColors:true,map:coat(T,textures,true,coats?.hide),roughness:.91});
   // Soft hair scattering rises on the silhouettes of neck and haunch.
   fur.onBeforeCompile=shader=>{
     shader.fragmentShader=shader.fragmentShader.replace("#include <lights_fragment_end>",`

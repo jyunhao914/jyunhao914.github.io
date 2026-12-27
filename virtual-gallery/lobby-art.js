@@ -1,9 +1,10 @@
+import {galleryUploads} from "./gallery-uploads.js?v=pass190";
 import * as T from "./vendor/three.module.js";
 import {cableShader,gripperGeometry} from "./gallery-hanging.js?v=room158";
-import {mountRenderer,disposeMount} from "./mount-render.js?v=room158";
-import {artworkSource,paperFinish} from "./art-surface.js?v=estate119";
+import {mountRenderer,disposeMount} from "./mount-render.js?v=pass190";
+import {artworkSource,paperFinish} from "./art-surface.js?v=pass190";
 import {makeLabel,placeLabels,refreshLabel} from "./wall-label.js?v=estate119";
-import {wallByName,wallPoint} from "./lobby-walls.js?v=light187";
+import {wallByName,wallPoint} from "./lobby-walls.js?v=pass190";
 
 const font=(size,weight)=>weight+" "+size+"px system-ui, sans-serif";
 function lines(ctx,text,x,y,width,step,limit){
@@ -104,13 +105,17 @@ function wallSpill(uniforms){
   return mesh;
 }
 
-export function hangLobby(scene,renderer,works,invalidate,resolveSource){
+export function hangLobby(scene,renderer,works,invalidate,resolveSource,visit){
   const root=new T.Group(),entries=[],byWall=new Map(),textures=[],videos=[],targets=[],updates=[];
   root.name="lobby-exhibition";scene.add(root);
-  const mounts=mountRenderer(renderer,invalidate),loader=new T.TextureLoader();
+  // Public walls share the gallery decoder. A single synchronous upload
+  // of all six mounts used to block the first turn towards the entrance.
+  const loading=visit && !resolveSource ? new AbortController() : null;
+  const uploads=loading?galleryUploads(renderer,loading.signal,visit.compact,works[0],invalidate):null;
+  const mounts=mountRenderer(renderer,invalidate,undefined,undefined,uploads),loader=new T.TextureLoader();
   let disposed=false,focus,voice;
   const withSource=artworkSource(resolveSource,()=>disposed);
-  function texture(a){
+  function texture(a,g){
     let tex;
     const video=a.type==="影片" || (a.type==="動態" && !/^data:image|\.gif$/i.test(a.src));
     if(video){
@@ -118,9 +123,9 @@ export function hangLobby(scene,renderer,works,invalidate,resolveSource){
       v.muted=v.loop=v.playsInline=true;videos.push(v);
       withSource(a.src,src=>{v.src=src;v.play().catch(()=>{});});
       tex=new T.VideoTexture(v);
-    }else if((a.type==="圖片" && a.preview) || (resolveSource && (a.type==="圖片" || a.type==="動態"))){
+    }else if((a.type==="圖片" && (a.preview || (uploads && !/\.gif$/i.test(a.src)))) || (resolveSource && (a.type==="圖片" || a.type==="動態"))){
       tex=new T.Texture();
-      if(resolveSource){
+      if(resolveSource || uploads){
         const paper=document.createElement("canvas");
         paper.width=paper.height=1;
         const ctx=paper.getContext("2d");
@@ -135,7 +140,8 @@ export function hangLobby(scene,renderer,works,invalidate,resolveSource){
         tex.image=image;tex.needsUpdate=true;invalidate();
       }
       if(a.preview)withSource(a.preview,src=>images.load(src,image=>{if(!full)apply(image);}));
-      withSource(a.src,src=>images.load(src,image=>{full=true;apply(image);}));
+      if(!uploads?.queue(a.src,g,tex,()=>{full=true;invalidate();}))
+        withSource(a.src,src=>images.load(src,image=>{full=true;apply(image);}));
       if(resolveSource && (a.type==="動態" || /^data:image\/gif|\.gif$/i.test(a.src)))updates.push(tex);
     }else if(a.type==="圖片" || a.type==="動態"){
       tex=loader.load(a.src,()=>{if(!disposed)invalidate();});
@@ -170,7 +176,7 @@ export function hangLobby(scene,renderer,works,invalidate,resolveSource){
     if(!w)continue;
     const {rail}=track(w);
     const g=new T.Group();g.name="lobby-mounted-work";g.userData.wallYaw=w.yaw;root.add(g);
-    const tex=texture(a);
+    const tex=texture(a,g);
     const face=new T.Mesh(new T.PlaneGeometry(),new T.MeshStandardMaterial({
       map:tex,roughness:.93,emissive:0xffffff,emissiveMap:tex,emissiveIntensity:.19
     }));
@@ -250,7 +256,22 @@ export function hangLobby(scene,renderer,works,invalidate,resolveSource){
     root.updateMatrixWorld(true);invalidate();
   }
   sync();
-  function frame(){
+  // An aerial visitor sees each work at thumbnail scale. Start full
+  // scans before approaching the glazing and never downgrade on exit.
+  // A collection without thumbnails still gets all scans immediately.
+  let started=false;
+  function startScans(camera){
+    started=true;
+    camera.updateMatrixWorld();
+    uploads.start(camera);
+  }
+  if(uploads && (!visit.outside || works.some(a=>a.type==="圖片" && !a.preview)))startScans(visit.camera);
+  function frame(camera,now,moving,outside){
+    if(uploads && !started && (!outside || camera.position.lengthSq()<19*19))startScans(camera);
+    if(uploads?.awaitingFrame){
+      uploads.present(now,moving);
+      if(uploads.awaitingFrame)invalidate();
+    }
     updates.forEach(t=>{if(t.image)t.needsUpdate=true;});
   }
   function clearFocus(){
@@ -288,8 +309,15 @@ export function hangLobby(scene,renderer,works,invalidate,resolveSource){
     }
   }
   return {targets,entries,sync,frame,detail,clearFocus,makeMount,
+    pause(value){
+      if(started)uploads?.pause(value);
+      for(const v of videos){
+        if(value)v.pause();
+        else if(v.hasAttribute("src"))v.play().catch(()=>{});
+      }
+    },
     dispose(){
-      disposed=true;clearFocus();
+      disposed=true;loading?.abort();clearFocus();
       for(const v of videos){v.pause();v.removeAttribute("src");v.load();}
       textures.forEach(tex=>tex.dispose());
       disposeMount(root);mounts.dispose();

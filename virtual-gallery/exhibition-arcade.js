@@ -1,4 +1,4 @@
-import {arcadeArt} from "./arcade-art.js?v=owl127";
+import {arcadeArt} from "./arcade-art.js?v=pass190";
 import {passageHeight,passageWidth,passageLength} from "./gallery-passage.js?v=walk120";
 import {arcadeIrradiance,arcadeLightingGLSL} from "./arcade-light.js?v=owl127";
 // The B1 spine grows with the public catalogue. Door centres, aisle and
@@ -356,11 +356,15 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null,sharedTexture){
     const centre=-(d+depth/2);
     const tone=door.room==="書法展廳"?.54:door.room==="映像廳"?.71:1;
     fit(paving,-d/2,-.042,0,d,.084,width);
-    fit(cypress,-d/2,h+.045,0,d,.09,width);
+    // Stop the tunnel lining against the return wall. Running both skins
+    // through the last 110 mm makes plaster and timber fight for depth.
+    const reveal=d-.11;
+    fit(cypress,-(reveal+.01)/2,h+.045,0,reveal-.01,.09,width+.10);
     for(const sign of [-1,1]){
-      fit(plasterWall,-d/2,h/2,sign*(half+.05),d,h,.10,.84);
+      fit(plasterWall,-reveal/2,h/2,sign*(half+.05),reveal,h,.10,.84);
       fit(bronze,-d/2,.044,sign*(half-.009),d,.088,.018,.74);
-      fit(cypress,-d/2,.72,sign*(half-.012),d,.055,.024);
+      // Butt the rail against the back of the bronze jamb.
+      fit(cypress,-(d+.073)/2,.72,sign*(half-.012),d-.073,.055,.024);
       fit(lamp,-d/2,h-.012,sign*(half-.093),d-.17,.016,.028,1.44);
     }
     fit(boards,centre,-.05,mid,depth,.10,span,door.room==="主展廳"?.45:.72);
@@ -391,8 +395,10 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null,sharedTexture){
     fixtures.push({side,z,radius:margin,door:true,stair});
     const fitting=(material,out,h,offset,depth,high,wide,gain)=>
       box(material,x-side*out,h,z+offset,depth,high,wide,gain);
+    // Terminate the jambs and fascia at the joint plane. The real stair
+    // and gallery skins begin there even when this side is a reverse view.
     for(const hand of [-1,1]){
-      fitting(black,.012,height/2,hand*(margin+.06),.062,height,.12);
+      fitting(black,.022,height/2,hand*(margin+.06),.044,height,.12);
       fitting(cypress,.057,height/2,hand*(margin+.064),.041,height,.097);
       fitting(bronze,.072,height/2,hand*(margin+.018),.016,height,.008,.80);
       fitting(lamp,.042,height/2,hand*(margin+.007),.013,height-.06,.009,.86);
@@ -415,7 +421,7 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null,sharedTexture){
     const detail=stair?"":door.room&&door.room!==title?door.room:"";
     const sign=plaque(title,detail);
     const size=stair?1.53:2.28,mid=height+(head-.09-height)/2;
-    fitting(cypress,.025,mid,0,.063,head-.09-height,width+.24,.74);
+    fitting(cypress,.028,mid,0,.056,head-.09-height,width+.24,.74);
     fitting(cypress,.072,height+.013,0,.086,.044,width+.311);
     fitting(cypress,.072,head-.118,0,.086,.055,width+.311);
     fitting(bronze,.058,mid,0,.009,size*224/1024+.027,size+.025,.82);
@@ -442,7 +448,12 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null,sharedTexture){
     slots.sort((a,b)=>b.z-a.z);
     let end=front;
     for(const slot of [...slots,{z:back,width:0}]){
-      const start=slot.z+slot.width/2;
+      // The stone opening needs clearance around the finished reveal.
+      // Without the rebate, all 205 mm of masonry shares the exact depth
+      // of the jambs and soffit, including in the reverse gallery view.
+      const rebate=slot.width && !doors[slot.index]?.cinema ? .008 : 0;
+      const roughWidth=slot.width+2*rebate;
+      const start=slot.z+roughWidth/2;
       const length=end-start,z=(end+start)/2;
       if(length>0){
         box(stone,x+side*.1025,head/2,z,.205,head,length);
@@ -464,9 +475,10 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null,sharedTexture){
         }
       }
       if(!slot.width)break;
-      box(stone,x+side*.1025,(head+slot.height)/2,slot.z,.205,head-slot.height,slot.width);
+      const lintel=slot.height+rebate;
+      box(stone,x+side*.1025,(head+lintel)/2,slot.z,.205,head-lintel,roughWidth);
       entrance(x,slot.z,side,slot.width,slot.height,slot.index);
-      end=slot.z-slot.width/2;
+      end=slot.z-roughWidth/2;
     }
   }
   // Arriving at B1 one faces the first exhibition. The end wall turns

@@ -106,8 +106,12 @@ export function rollSurface(face,count){
     if(overview)remove(overview);
     overview=rest.length ? section(face,"artwork-preview",rest) : null;
   }
-  function fill(texture,index){
+  function fill(texture,index,replace){
     if(tiles.has(index))return;
+    if(tiles.has(replace)){
+      remove(tiles.get(replace));
+      tiles.delete(replace);
+    }
     const tile=section(face,"artwork-tile",[[index/count,0,(index+1)/count,1]],texture);
     tile.userData.tile={index,count};
     tiles.set(index,tile);

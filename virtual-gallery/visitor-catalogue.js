@@ -171,11 +171,13 @@ function readDirectory(bytes, total, etag) {
   return {shows, etag, total};
 }
 
-function readFull(data) {
+function readFull(data,etag) {
   if (!Array.isArray(data) || !data.every(s=>typeof s?.id==="string" && Array.isArray(s.works))) {
     throw Error("公開展覽格式異常");
   }
-  return {shows:withoutDirectory(data).map(attachParts)};
+  // Even a full-file server can identify an unchanged catalogue. Keep
+  // the revision so polling need not evict a still valid room.
+  return {shows:withoutDirectory(data).map(attachParts),etag};
 }
 function fetchFile(headers,timeout,signal,url=catalogueURL) {
   const deadline=AbortSignal.timeout?.(timeout);
@@ -185,7 +187,7 @@ function fetchFile(headers,timeout,signal,url=catalogueURL) {
 async function fullCatalogue(signal) {
   const r=await fetchFile({},180000,signal);
   if (!r.ok || r.status===206) throw Error("無法取得完整展覽資料");
-  return readFull(await r.json());
+  return readFull(await r.json(),r.headers.get("ETag"));
 }
 function contentRange(r) {
   const m=/^bytes (\d+)-(\d+)\/(\d+)$/.exec(r.headers.get("Content-Range") || "");
@@ -201,11 +203,11 @@ export async function fetchDirectory(signal,refresh=false) {
   try {
     for (let size=8192; size<=524288; size*=4) {
       const r=await fetchFile({Range:"bytes=0-"+(size-1)},10000,signal,url);
-      if (r.status===200) return readFull(await r.json());
+      if (r.status===200) return readFull(await r.json(),r.headers.get("ETag"));
       if (r.status!==206) break;
       const bytes=new Uint8Array(await r.arrayBuffer()), range=contentRange(r);
       if (!range || range[0]!==0 || bytes.length!==range[1]+1) break;
-      if (bytes.length===range[2]) return readFull(JSON.parse(decoder.decode(bytes)));
+      if (bytes.length===range[2]) return readFull(JSON.parse(decoder.decode(bytes)),r.headers.get("ETag"));
       if (!decoder.decode(bytes.subarray(0,marker.length)).startsWith(marker)) break;
       if (bytes.includes(10)) {
         const etag = r.headers.get("ETag");

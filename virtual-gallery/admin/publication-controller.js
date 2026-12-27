@@ -1,7 +1,7 @@
-import {lobbyId} from "../lobby-walls.js?v=light187";
-import {hasExhibitionContent} from "./publication.js?v=light187";
-import {cachedPublication, readPublication, publicationState, publicationChanges, checkPublicationMedia} from "./storage.js?v=light187";
-import {createPublicationControls, publicationTitle} from "./publication-ui.js?v=light187";
+import {lobbyId} from "../lobby-walls.js?v=pass190";
+import {hasExhibitionContent} from "./publication.js?v=pass190";
+import {cachedPublication, readPublication, publicationState, publicationChanges, checkPublicationMedia} from "./storage.js?v=pass190";
+import {createPublicationControls, publicationTitle} from "./publication-ui.js?v=pass190";
 
 const pending = state => state === "deploying" || state === "withdrawing";
 const taipeiDate = new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Taipei"});

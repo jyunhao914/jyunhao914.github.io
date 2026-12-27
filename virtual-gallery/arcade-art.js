@@ -1,6 +1,6 @@
 // A distant view through an open bay uses the tiny images in the existing
 // public wall response. Never request originals or video for a sightline.
-import {wallThumbnail} from "./visitor-catalogue.js?v=walk120";
+import {wallThumbnail} from "./visitor-catalogue.js?v=pass190";
 import {galleryPassage,passageLength} from "./gallery-passage.js?v=walk120";
 import {mountSpec} from "./mount-spec.js?v=touch100";
 import {workPoint} from "./space-model.js?v=museum98";
@@ -20,10 +20,12 @@ export function arcadeArt(T,group,doors,invalidate,omitDoor){
   }
   function display(door,slot,show){
     if(installed.get(door)!==slot || !show?.works)return;
+    slot.show=show;
     const works=show.works.filter(w=>w.room===door.room);
     if(!works.length)return;
-    if(show.spaces?.[door.room])works[0]={...works[0],space:show.spaces[door.room]};
-    const passage=galleryPassage(works);
+    // Preserve thumbnail identity: wallThumbnail is keyed by the work.
+    const space=show.spaces?.[door.room];
+    const passage=galleryPassage(space ? [{...works[0],space},...works.slice(1)] : works);
     const {size,side}=passage;
     const end=door.bounds.right-door.bounds.left;
     const rear=side>0?0:2;
@@ -39,7 +41,10 @@ export function arcadeArt(T,group,doors,invalidate,omitDoor){
       const yaw=(-door.side+wall-rear)*Math.PI/2;
       const z=door.z+door.side*right;
       const spec=mountSpec(work);
-      if(z<door.bounds.north || z>door.bounds.south || forward>end+.01 || forward<passageLength)continue;
+      // Side-wall centres lie on the boundary. A quarter-turn can shift
+      // them by a few floating-point units, especially in long rooms.
+      if(z<door.bounds.north-1e-6 || z>door.bounds.south+1e-6 ||
+         forward>end+.01 || forward<passageLength-1e-6)continue;
       const score=Math.abs(right)/forward;
       views.push({work,spec,src,forward,z,yaw,score});
     }
@@ -83,9 +88,15 @@ export function arcadeArt(T,group,doors,invalidate,omitDoor){
       if(!source || (lastSource===source && Math.abs(z-lastZ)<1))return;
       lastZ=z;lastSource=source;
       for(const door of doors){
-        if(door===omitDoor || door.cinema || Math.abs(z-door.z)>10){remove(door);continue;}
+        if(door===omitDoor || door.cinema)continue;
+        const prior=installed.get(door);
+        // Allow a short turn back without freeing and decoding the same
+        // thumbnails on every crossing of the preload boundary.
+        if(Math.abs(z-door.z)>(prior?12:10)){remove(door);continue;}
         const wall=source(door.showId);
-        if(installed.get(door)?.wall===wall)continue;
+        // A prepared response becomes the active show on first entry.
+        // Both refer to the same content; keep the existing textures.
+        if(prior && (prior.wall===wall || (wall && prior.show===wall)))continue;
         remove(door);
         if(!wall)continue;
         const slot={wall,items:[]};

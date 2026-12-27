@@ -1,6 +1,13 @@
+import {guardHairs} from "./fauna-texels.js?v=pass190";
 import {catGait} from "./cat-gait.js?v=feet188";
 // Measurements in mm inside the rig. +Z follows the spine from rump to nose.
-export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
+export function makeCat(...args){
+  const steps=catStages(...args);
+  let part;
+  do{part=steps.next();}while(!part.done);
+  return part.value;
+}
+export function* catStages(T, { materials, textures, coat, floor=()=>0, coats }) {
   const { sin, cos, abs, PI, max, min } = Math;
   const tau = 2 * PI;
   const clamp = (t) => max(0, min(1, t));
@@ -172,9 +179,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
   // Bake continuous mackerel stripes at fur resolution, independent of the
   // mesh tessellation. The two atlas halves are the trunk and head.
   const pixels = new Uint8Array(256 * 256 * 4);
-  const size = 1024;
-  const pelage = new Uint8ClampedArray(size * size * 4);
-  const markings = new T.DataTexture(pelage, size, size);
+  const markings = new T.DataTexture(pixels,256,256);
   markings.anisotropy=4;
   markings.generateMipmaps = true;
   markings.magFilter = T.LinearFilter;
@@ -202,69 +207,6 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
         pixels[k + 1] = min(255, col.g * gain);
         pixels[k + 2] = min(255, col.b * gain);
         pixels[k + 3] = 255;
-      }
-    }
-  }
-
-  // Interpolate pigment once, then lay fine, overlapping fibres along
-  // the spine, away from the forehead and out over the temples.
-  function guardHairs() {
-    const scale = size / 256, half = size / 2;
-    for (let y = 0; y < size; y++) {
-      // Clamp each half independently. Wrap the ventral seam.
-      const firstRow = y < half ? 0 : 128;
-      const b = max(firstRow, min(firstRow + 127, (y + .5) / scale - .5)),
-        j = min(firstRow + 126, b | 0), ty = b - j;
-      for (let x = 0; x < size; x++) {
-        const a = (x + .5) / scale - .5, i = Math.floor(a), tx = a - i;
-        const l = (j * 256 + (i & 255)) * 4, r = (j * 256 + ((i + 1) & 255)) * 4;
-        const n = (y * size + x) * 4;
-        for (let c = 0; c < 3; c++) {
-          const top = pixels[l + c] * (1 - tx) + pixels[r + c] * tx;
-          const bottom = pixels[l + c + 1024] * (1 - tx) + pixels[r + c + 1024] * tx;
-          pelage[n + c] = top + (bottom - top) * ty;
-        }
-        pelage[n + 3] = 255;
-      }
-    }
-    // Each strand transports its root pigment over the adjacent skin.
-    // Filter across its width as we paint so diagonal hairs stay fine.
-    function strand(k, weight, red, green, blue) {
-      pelage[k] += weight * (red - pelage[k]);
-      pelage[k + 1] += weight * (green - pelage[k + 1]);
-      pelage[k + 2] += weight * (blue - pelage[k + 2]);
-    }
-    for (let n = 0; n < 57000; n++) {
-      const x = random() * size, y = random() * size;
-      const head = y >= half, theta = (x / size - .5) * tau;
-      const root = 4 * ((y | 0) * size + (x | 0));
-      const zone = (y % half) / half;
-      const length = 6 + random() * (head ? 14 : 12);
-      const gain = .35 + 1.31 * random();
-      const ripple = .092 * sin(x * .13 + 1.6 * sin(.072 * y)) + .047 * sin(.31 * x - .074 * y);
-      const spread = ramp((abs(theta) - .06) / 1.1);
-      // The hair parts above the bridge, fans across both cheeks and
-      // turns under the jaw. On the breast it falls towards the feet.
-      const flow = head
-        ? Math.atan2(1.84 * sin(theta),
-            1 - 1.68 * spread - 1.94 * ramp((zone - .54) / .21))
-        : Math.atan2(1.47 * sin(theta), 1.15 - 1.08 * ramp((zone - .57) / .31));
-      const bend = .23 * (random() - .5);
-      const dx = sin(flow + ripple + bend), dy = -cos(flow + ripple + bend);
-      const r = pelage[root] * gain, g = pelage[root + 1] * gain, b = pelage[root + 2] * gain;
-      for (let i = 0; i < length; i++) {
-        const t = i / length, curve = i * bend * (1 - t);
-        const u = x + i * dx - curve * dy, v = y + i * dy + curve * dx;
-        if (v < (head ? half : 0) || v >= (head ? size : half)) break;
-        const l = Math.floor(u), j = Math.floor(v);
-        const w = u - l, h = v - j;
-        const strength = 3.65 * t * (1 - t);
-        const a = l & (size - 1), c = (l + 1) & (size - 1);
-        strand(4 * (j * size + a), strength * (1 - w) * (1 - h), r, g, b);
-        strand(4 * (j * size + c), strength * w * (1 - h), r, g, b);
-        if (j + 1 === half || j + 1 === size) continue;
-        strand(4 * ((j + 1) * size + a), strength * (1 - w) * h, r, g, b);
-        strand(4 * ((j + 1) * size + c), strength * w * h, r, g, b);
       }
     }
   }
@@ -828,7 +770,12 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
         -.23*r*liner-.25*wing*r);
   }
   paintFur(128, skullPoint, maskPigment);
-  guardHairs();
+  if(coats?.paint)coats.paint(coat,pixels,seed,markings);
+  else markings.image={data:guardHairs(pixels,seed),width:1024,height:1024};
+  // The 57,000 strands consume five samples each. Advance the same
+  // sequence for the rig and whiskers even with the painter off-thread.
+  for(let k=0;k<57000*5;k++)random();
+  yield;
   mask.rings(48, 60, skullPoint, maskPigment);
   const head=mask.mesh("tabby mask");
   undercoat(head);
@@ -887,6 +834,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
 
   const whiskers = [], detail = part(face, wet),
     ears = [];
+  yield;
   const eyes = new T.Group();
   face.add(eyes);
   eyes.position.y = 6;
@@ -1103,6 +1051,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
 
   // Weight each vertex to the paw, elbow / hock and shoulder. The full foot
   // stays flat through stance and the back knee flexes forward on recovery.
+  yield;
   const legs = [], limbs = [],
     paws = [], gait = catGait(root);
   for (const fore of [true, false])
@@ -1567,6 +1516,7 @@ export function makeCat(T, { materials, textures, coat, floor=()=>0 }) {
 
   // Secondary short hair is attached only to the moving rig. Keep the
   // original Blender AO vertex order independent of this render layer.
+  yield;
   const brush=typeof document!=="undefined" ? comb(T,rig,body,limbs,tail,coatMat,random) : null;
   // Locate weight on the supporting pads. A planted paw stays behind as
   // the chest turns. The longer lever of the hindquarters follows later.

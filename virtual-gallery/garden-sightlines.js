@@ -2,8 +2,9 @@
 // For each camera keep consecutive *visible* runs of the same index buffer.
 // No proxy copies of the leaves, changes to winding, or per-frame uploads.
 // The picking mesh, exporter, sunlight and reflections see the same surfaces.
-const terrain=new Set(["central-highlands","woodland-foothills","distant-timber"]);
-const planting=new Set(["woodland-canopy","woodland-branches","garden-understory","garden-flower-beds",
+const terrain=new Set(["central-highlands","woodland-foothills","distant-timber","mountain-west-ridge","raked-court"]);
+const planting=new Set(["woodland-undergrowth",
+  "woodland-canopy","woodland-branches","garden-understory","garden-flower-beds",
   "forecourt-anemones","garden-outcrops","glasshouse-palm-and-fern","glasshouse-branches-and-blooms",
   "ridge-basalt-and-tree-ferns","ridge-cycads-ferns-and-rushes","trumpet-branches","cherry-branches","plum-branches"]);
 
@@ -22,7 +23,7 @@ function tile(T,g,land){
   const {min,max}=g.boundingBox;
   const size=Math.max(max.x-min.x,max.z-min.z);
   if(size<7)return null;
-  const density=land?64:size>45?32:size>17?16:8;
+  const density=land?(size>100?64:16):size>45?32:size>17?16:8;
   const step=(density-.001)/(size*3);
   const v=point.array,index=g.index.array,keys=new Uint16Array(index.length/3);
   const ends=new Int32Array(density*density);
@@ -60,7 +61,87 @@ function tile(T,g,land){
   }
   if(tiles.length<2)return null;
   index.set(sorted);g.index.needsUpdate=true;
-  return {tiles,index:g.index,point,first:new Int32Array(tiles.length),last:new Int32Array(tiles.length)};
+  const box=g.boundingBox.clone().expandByScalar(land?.07:.68);
+  return {tiles,box,land,version:point.version,indexVersion:g.index.version,index:g.index,point,
+    first:new Int32Array(tiles.length),last:new Int32Array(tiles.length)};
+}
+
+// Signed distance of the outermost corner of an axis-aligned box.
+// Reverse the arguments for the corner closest to the negative side.
+function farthest({normal:n,constant:d},l,h){
+  return (n.x>=0?h.x:l.x)*n.x+(n.y>=0?h.y:l.y)*n.y+(n.z>=0?h.z:l.z)*n.z+d;
+}
+
+// Recover only the large, solid faces of the static architectural blocks.
+// Every opening is preserved. Nothing is inferred from the building footprint.
+function screens(T,renderer,root,atrium){
+  const walls=[],active=[];
+  const A=new T.Vector3(),B=A.clone(),C=A.clone(),D=A.clone();
+  for(const o of [...root.children,...(atrium?.children??[])]){
+    if(!["grounds","atrium"].includes(o.userData.pavilionBatch))continue;
+    const g=o.geometry,p=g.attributes.position,idx=g.index?.array;
+    if(!idx || g.groups.length || o.matrixWorld.determinant()<=0)continue;
+    const matrix=o.matrixWorld.clone();
+    for(let i=0;i+5<idx.length;i+=6){
+      const k=idx[i];
+      if(idx[i+1]!==k+2||idx[i+2]!==k+1||idx[i+3]!==k+2||idx[i+4]!==k+3||idx[i+5]!==k+1)continue;
+      A.fromBufferAttribute(p,k).applyMatrix4(matrix);
+      B.fromBufferAttribute(p,k+2).applyMatrix4(matrix);
+      C.fromBufferAttribute(p,k+3).applyMatrix4(matrix);
+      D.fromBufferAttribute(p,k+1).applyMatrix4(matrix);
+      if(A.distanceToSquared(B)<4||A.distanceToSquared(D)<4)continue;
+      const area=A.distanceTo(B)*A.distanceTo(D);
+      if(area<13||!A.clone().add(C).equals(B.clone().add(D)))continue;
+      const points=[A.clone(),B.clone(),C.clone(),D.clone()];
+      const face=new T.Plane().setFromCoplanarPoints(A,B,C);
+      walls.push({o,matrix,points,face,area,index:g.index,indexVersion:g.index.version,point:p,version:p.version,
+        centre:A.clone().lerp(C,.5),
+        box:new T.Box3().setFromPoints(points),sides:points.map(()=>new T.Plane())});
+    }
+  }
+  const eye=new T.Vector3(),pv=new T.Matrix4(),f=new T.Frustum();
+  let frame=-1,lastCamera;
+  function prepare(camera,scene){
+    if(camera.isArrayCamera || !camera.isPerspectiveCamera || renderer.getRenderTarget() || !root.visible || root.parent!==scene ||
+       !scene?.visible || scene.overrideMaterial || renderer.clippingPlanes.length)return false;
+    if(lastCamera===camera&&frame===renderer.info.render.frame)return active.length!==0;
+    frame=renderer.info.render.frame;lastCamera=camera;
+    active.length=0;
+    eye.setFromMatrixPosition(camera.matrixWorld);
+    f.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    for(const wall of walls){
+      const {o,face,box,points,centre,sides}=wall,g=o.geometry,m=o.material;
+      const d=face.distanceToPoint(eye);
+      if(d<camera.near+.1 || !f.intersectsBox(box) || !o.visible || !o.parent?.visible || !o.layers.test(camera.layers) ||
+         o.parent.parent!==scene || !m.visible || m.transparent || !m.depthWrite || !m.colorWrite ||
+         !m.isMeshStandardMaterial || m.wireframe || m.alphaHash || m.displacementMap ||
+         m.side===T.BackSide || m.alphaTest || m.clippingPlanes || !wall.matrix.equals(o.matrixWorld) ||
+         g.drawRange.start || Number.isFinite(g.drawRange.count) || g.index!==wall.index ||
+         g.attributes.position!==wall.point || wall.index.version!==wall.indexVersion || wall.point.version!==wall.version)continue;
+      const distance=eye.distanceTo(centre);
+      wall.score=wall.area*d/(distance*distance*distance);
+      if(wall.score<.004)continue;
+      for(let i=0;i<4;i++){
+        const side=sides[i].setFromCoplanarPoints(eye,points[i],points[(i+1)%4]);
+        if(side.distanceToPoint(centre)>0)side.negate();
+      }
+      active.push(wall);
+    }
+    active.sort((a,b)=>b.score-a.score);
+    if(active.length>12)active.length=12;
+    return active.length!==0;
+  }
+  // Verify the *entire* outer envelope lies behind one solid face and
+  // strictly inside all four sight planes. Never combine partial coverage.
+  function hidden({min:l,max:h}){
+    check:for(const wall of active){
+      if(farthest(wall.face,l,h)>=-.05)continue;
+      for(let j=0;j<4;j++)if(farthest(wall.sides[j],l,h)>=-.05)continue check;
+      return true;
+    }
+    return false;
+  }
+  return {prepare,hidden};
 }
 
 // The same geometry is also used by the separate sun and sky scenes.
@@ -79,11 +160,23 @@ export function gardenSightlines(T,renderer,root,grass){
   }
   root.traverse(register);
   // The far terrain arrives asynchronously.
-  function added({child}){if(child.name==="central-highlands")register(child);}
+  function added({child}){register(child);}
   root.addEventListener("childadded",added);
+  const atrium=root.parent?.getObjectByName("lobby-interior");
+  const sky=atrium?.getObjectByName("park-sky-and-canopy"),skyOrder=sky?.renderOrder;
+  // The dome encloses the entire relief. Shade it last in the opaque
+  // queue so the depth buffer can reject pixels already covered by land.
+  if(sky)sky.renderOrder=24;
+  const barriers=screens(T,renderer,root,atrium),world=new T.Box3();
+  const cut=[];
   function draw(camera,scene,g,mat,o,group){
     const chunks=meshes.get(g);
+    if(o.name==="ceramic-and-foliage" && barriers.prepare(camera,scene)){
+      if(!g.boundingBox)g.computeBoundingBox();
+      if(barriers.hidden(world.copy(g.boundingBox).applyMatrix4(o.matrixWorld).expandByScalar(.3)))return;
+    }
     if(!chunks || group || mat.wireframe || g.index!==chunks.index || g.attributes.position!==chunks.point ||
+       chunks.point.version!==chunks.version || chunks.index.version!==chunks.indexVersion ||
        g.drawRange.start || Number.isFinite(g.drawRange.count) || camera.isArrayCamera)
       return previous.apply(this,arguments);
     pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
@@ -93,11 +186,18 @@ export function gardenSightlines(T,renderer,root,grass){
     // The floor uses a tilted near plane. Its logarithmic depth buffer
     // replaces the oblique far plane, so never clip against that plane.
     if(camera.isPerspectiveCamera)view.planes[4].constant=Infinity;
-    const {tiles,first,last}=chunks;
+    const {tiles,first,last,land,box}=chunks;
+    cut.length=0;
+    for(const plane of view.planes){
+      if(farthest(plane,box.min,box.max)<0)return;
+      if(farthest(plane,box.max,box.min)<0)cut.push(plane);
+    }
+    if(!land&&barriers.prepare(camera,scene)&&barriers.hidden(world.copy(box).applyMatrix4(o.matrixWorld)))return;
+    if(!cut.length)return previous.apply(this,arguments);
     let runs=0;
-    for(let i=0;i<tiles.length;i++){
-      const cell=tiles[i];
-      if(!view.intersectsBox(cell.box))continue;
+    next:for(let i=0;i<tiles.length;i++){
+      const cell=tiles[i],{min,max}=cell.box;
+      for(let j=0;j<cut.length;j++)if(farthest(cut[j],min,max)<0)continue next;
       // A fresh draw costs more than a small gap of invisible triangles.
       // Join short gaps. Never approximate a visible tile as invisible.
       if(runs && cell.start-last[runs-1]<=2700)last[runs-1]=cell.end;
@@ -110,6 +210,7 @@ export function gardenSightlines(T,renderer,root,grass){
   }
   renderer.renderBufferDirect=draw;
   return ()=>{
+    if(sky)sky.renderOrder=skyOrder;
     root.removeEventListener("childadded",added);
     if(renderer.renderBufferDirect===draw)renderer.renderBufferDirect=previous;
   };

@@ -13,6 +13,42 @@ export function drawingRatio(mode,compact,width,height,moving=false,budget=1.75)
   return Math.min(target,cap,Math.sqrt(pixels/Math.max(1,width*height)));
 }
 
+// A visitor often makes tiny alternating steps while reading. Hold the
+// same indoor resolution through each pause. Only sustained camera motion
+// can change the budget, and fast recovery needs more evidence than a cut.
+export function indoorResolution(){
+  let limit,slow,fast,frames,elapsed;
+  function reset(){
+    limit=Infinity;
+    slow=fast=frames=elapsed=0;
+  }
+  reset();
+  return {reset,sample(mode,compact,w,h,moving,ms){
+    const full=drawingRatio(mode,compact,w,h);
+    if(mode!=="自動")return full;
+    if(!moving || !(ms>0 && ms<160)){
+      frames=elapsed=0;
+      return Math.min(full,limit);
+    }
+    frames++;
+    elapsed+=Math.min(ms,65);
+    if(frames>=12 && elapsed>=650){
+      const mean=elapsed/frames;
+      slow=mean>25?slow+1:0;
+      fast=mean<18?fast+1:0;
+      if(slow>=2){
+        limit=Math.max(1,Math.min(full,limit)*.82);
+        slow=0;
+      }else if(fast>=5 && limit<Infinity){
+        limit=limit+.16>=full-.06 ? Infinity : limit+.16;
+        fast=0;
+      }
+      frames=elapsed=0;
+    }
+    return Math.min(full,limit);
+  }};
+}
+
 // Learn only from consecutive steps. A single upload, a resize or a
 // background tab should never dictate the resolution of a whole visit.
 export function motionBudget(){

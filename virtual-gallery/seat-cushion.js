@@ -1,7 +1,7 @@
 // Closed, crowned cushions. Work in a single flat pattern and turn the
 // back pads upright afterwards. Concentrate samples around the rolled
 // hems. Use the same mould at every cut edge so the cover never opens up.
-export function seatCushion(T,x,z,width,height,depth,back=false){
+export function seatCushion(T,x,z,width,height,depth,back=false,dress){
   const a=width/2,b=depth/2,c=height/2,r=Math.min(.031,c*.8);
   const g=new T.BoxGeometry(2,2,2,back?52:28,8,16);
   const {position,normal,uv}=g.attributes;
@@ -30,6 +30,7 @@ export function seatCushion(T,x,z,width,height,depth,back=false){
     const end=Math.abs(normal.getX(i))>.5,side=Math.abs(normal.getZ(i))>.5;
     uv.setXY(i,(end?pz:px)/.152+seed,(side||end?py:pz)/.152+seed*.47);
   }
+  dress?.(g,width,height,depth,x,back);
   g.computeVertexNormals();
   return g;
 }

@@ -120,23 +120,29 @@ async function scanTransfer(url,signal){
 export function finishQueue(renderer){
   const requests=new Map(),controller=new AbortController();
   const {signal}=controller;
-  let pending=[],frame=0,active=false,closed=false;
+  let pending=[],frame=0,active=false,paused=false,closed=false;
   // Prevent dozens of concurrent full scans from starving one another.
   // The lawn and the shared panorama are visible throughout the grounds.
   const waiting=[];
   let inFlight=0;
+  // Finish responses already in flight, but never drain the outdoor
+  // download queue behind a gallery. Bound the decoded backlog as well.
+  function pump(){
+    while(!paused && !closed && inFlight<4 && pending.length<7 && waiting.length)
+      waiting.shift().start();
+  }
   function transfer(url){
-    if(/\/(?:garden-grass|garden-canopy)\.webp(?:\?|$)/.test(url))return scanTransfer(url,signal);
+    if(!paused && /\/(?:garden-grass|garden-canopy)\.webp(?:\?|$)/.test(url))return scanTransfer(url,signal);
     return new Promise((resolve,reject)=>{
       const start=()=>{
         inFlight++;
         scanTransfer(url,signal).then(resolve,reject).finally(()=>{
           inFlight--;
-          if(!closed)waiting.shift()?.start();
+          pump();
         });
       };
-      if(inFlight<4)start();
-      else waiting.push({start,reject});
+      waiting.push({start,reject});
+      pump();
     });
   }
   function schedule(){
@@ -155,7 +161,7 @@ export function finishQueue(renderer){
       renderer.initTexture(texture);
       loaded?.(texture);
     }while(pending.length && pixels<600000 && performance.now()<end);
-    schedule();
+    pump();schedule();
   }
   return {
     followPreview(texture,file){
@@ -191,7 +197,8 @@ export function finishQueue(renderer){
       pending.push({texture,image,loaded});
       schedule();
     },
-    start(){active=true;schedule();},
+    start(){active=true;paused=false;pump();schedule();},
+    pause(){active=false;paused=true;cancelAnimationFrame(frame);frame=0;},
     dispose(){
       closed=true;cancelAnimationFrame(frame);controller.abort();
       for(const item of waiting.splice(0))item.reject(signal.reason);

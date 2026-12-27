@@ -1,4 +1,4 @@
-import {readingSurface} from "./art-surface.js?v=estate119";
+import {readingSurface} from "./art-surface.js?v=pass190";
 import * as T from "./vendor/three.module.js";
 
 export function artworkDetails(host,renderer,invalidate,signal) {
@@ -15,6 +15,7 @@ export function artworkDetails(host,renderer,invalidate,signal) {
   signal.addEventListener("abort",()=>prepare(null),{once:true});
   const ray=new T.Raycaster(),normal=new T.Vector3(),hit=new T.Vector3(),plane=new T.Plane();
   const small=matchMedia("(pointer:coarse), (max-width:700px)").matches;
+  const initialRatio=renderer.getPixelRatio();
   const max=renderer.capabilities.maxTextureSize;
   const limit={overview:Math.min(max,small?3072:4096),region:Math.min(max,small?1536:2048)};
   function state(item,name,loaded,total){
@@ -33,13 +34,19 @@ export function artworkDetails(host,renderer,invalidate,signal) {
     item.entry.face.userData.readingReady=false;
   }
   function releaseOriginal(item){
+    clearTimeout(item.retryTimer);
+    clearTimeout(item.watchdog);
     item.url=null;item.controller?.abort();item.worker?.terminate();item.worker=null;
-    if(item.overview&&item.entry.face.material.map===item.overview)useMap(item,item.reading||item.entry.previewTexture);
+    if(item.overview&&item.entry.face.material.map===item.overview)useMap(item,item.reading||wallMap(item));
     item.overview?.dispose();item.overview=null;
     item.region?.dispose();item.region=null;item.requested=null;
   }
+  function wallMap(item){
+    const preview=item.entry.previewTexture;
+    return preview?.image ? preview : item.wall;
+  }
   function release(item){
-    if(item.entry.face.material.map===item.reading&&item.reading)useMap(item,item.entry.previewTexture);
+    if(item.entry.face.material.map===item.reading&&item.reading)useMap(item,wallMap(item));
     releaseOriginal(item);releaseReading(item);
   }
   function clear(){
@@ -52,13 +59,46 @@ export function artworkDetails(host,renderer,invalidate,signal) {
   // original. Stop both stages before releasing this document.
   function stopTransfer(){
     prepare(null);
-    if(current?.state==="loading")clear();
+    if(current?.state==="loading" || current?.state==="preview")clear();
   }
   window.addEventListener("beforeunload",stopTransfer,{signal});
   window.addEventListener("pagehide",stopTransfer,{signal});
-  function fail(item){
+  function fail(item,retry=false){
     if(current!==item||item.state==="error")return;
+    // The overview and most recent crop are valid on their own even if the
+    // worker dies while servicing a later request.
+    if(item.overview){
+      item.worker?.terminate();item.worker=null;
+      return;
+    }
     releaseOriginal(item);state(item,"error");
+    if(retry && !item.retried){
+      item.retried=true;
+      item.retryTimer=setTimeout(()=>{if(current===item && item.state==="error")choose(item.entry);},1400);
+    }
+  }
+  // A large work can take minutes to download. Only interrupted progress,
+  // not the total elapsed time, is a reason to abandon the request.
+  function watch(item){
+    clearTimeout(item.watchdog);
+    item.watchdog=setTimeout(()=>fail(item,item.state==="loading"),45000);
+  }
+  function reconnect(){
+    if(current?.state!=="error")return;
+    choose(current.entry,!current.passive);
+  }
+  window.addEventListener("online",reconnect,{signal});
+  renderer.domElement.addEventListener("webglcontextrestored",reconnect,{signal});
+  function uploaded(texture){
+    let done=false;
+    texture.onUpdate=()=>{done=true;};
+    try{
+      renderer.initTexture(texture);
+      if(done && !renderer.getContext().isContextLost())return true;
+    }catch{/* Retain the last working surface. */}
+    finally{texture.onUpdate=null;}
+    texture.dispose();
+    return false;
   }
   function textureOf(data,name){
     const tex=new T.DataTexture(data.rgba,data.width,data.height,T.RGBAFormat);
@@ -68,18 +108,33 @@ export function artworkDetails(host,renderer,invalidate,signal) {
     tex.generateMipmaps=true;tex.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),6);
     tex.name=name;tex.needsUpdate=true;return tex;
   }
-  function receive(item,data){
+  function receive(item,data,retried=false){
     if(current!==item||item.controller.signal.aborted)return;
     const {face}=item.entry;
     if(data.type==="error"){fail(item);return;}
-    if(data.type==="region-error")return;
+    if(data.type==="region-error"){
+      item.requested=null;
+      item.cooldown=performance.now()+1600;
+      return;
+    }
     if(data.type==="overview"){
-      item.original=data.original;item.overview=textureOf(data,"artwork-original-overview");
+      clearTimeout(item.watchdog);
+      const map=textureOf(data,"artwork-original-overview");
+      if(!uploaded(map)){
+        // Retry the transferred buffer, not a multi-megabyte download.
+        if(retried)fail(item);
+        else item.retryTimer=setTimeout(()=>receive(item,data,true),400);
+        return;
+      }
+      item.original=data.original;item.overview=map;
       useMap(item,item.overview);releaseReading(item);state(item,"ready");return;
     }
     if(data.type!=="region")return;
+    item.requested=null;
+    const crop=textureOf(data,"artwork-original-region");
+    if(!uploaded(crop)){item.cooldown=performance.now()+1600;return;}
     item.region?.dispose();
-    item.region=readingSurface(face,textureOf(data,"artwork-original-region"),data.rect,item.original);
+    item.region=readingSurface(face,crop,data.rect,item.original);
     invalidate();
   }
   async function loadReading(item){
@@ -88,9 +143,10 @@ export function artworkDetails(host,renderer,invalidate,signal) {
     const controller=buffered?.controller||new AbortController();item.readingController=controller;
     const image=new Image();image.decoding="async";image.crossOrigin="anonymous";
     controller.signal.addEventListener("abort",()=>image.removeAttribute("src"),{once:true});
+    const timer=setTimeout(()=>controller.abort(),20000);
     try{
       const url=await (buffered?.url || item.entry.a.loadReading(controller.signal));
-      if(!url)return;
+      if(!url){controller.abort();return;}
       if(controller.signal.aborted)return;
       image.src=url;await image.decode();
       if(current!==item || controller.signal.aborted || item.overview)return;
@@ -103,39 +159,74 @@ export function artworkDetails(host,renderer,invalidate,signal) {
       }
       item.reading=new T.Texture(pixels);item.reading.name="artwork-reading-overview";
       item.reading.colorSpace=T.SRGBColorSpace;item.reading.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),6);item.reading.needsUpdate=true;
+      if(!uploaded(item.reading)){item.reading=null;controller.abort();return;}
       useMap(item,item.reading);item.entry.face.userData.readingReady=true;
       host.dispatchEvent(new CustomEvent("galleryreading",{detail:{id:item.entry.a.id}}));
-      state(item,item.state);
+      state(item,item.passive?"reading":item.state);
     }catch{controller.abort();}
+    finally{clearTimeout(timer);}
   }
   async function choose(entry,manual=true){
     if(typeof entry?.a?.loadOriginal!=="function"){clear();return;}
-    if(current?.entry===entry && (current.state!=="error"||!manual))return;
+    if(current?.entry===entry){
+      const upgrade=current.passive && manual;
+      const retry=current.state==="error" && (manual || current.passive);
+      if(!upgrade && !retry)return;
+    }
     if(current?.entry!==entry)clear();
-    const item=current??{entry};current=item;
+    const item=current??{entry,wall:entry.face.material.map};current=item;
+    clearTimeout(item.retryTimer);
+    // Merely walking past a large work should not trigger a multi-part
+    // original download. A deliberate selection can adopt the same in-flight
+    // reading image without dropping back to the wall thumbnail.
+    item.passive=!manual && !!entry.a.loadReading;
+    if(entry.a.loadReading && !item.reading && !item.readingPromise){
+      item.readingPromise=loadReading(item).finally(()=>{item.readingPromise=null;});
+    }
+    if(item.passive){
+      state(item,"preview");
+      await item.readingPromise;
+      if(current===item && item.passive && !item.reading){
+        state(item,"error");
+        if(!item.retriedReading){
+          item.retriedReading=true;
+          item.retryTimer=setTimeout(()=>{
+            if(current===item && item.passive && item.state==="error")choose(entry,false);
+          },1400);
+        }
+      }
+      return;
+    }
     const controller=new AbortController();item.controller=controller;state(item,"loading");
     try{
-      if(entry.a.loadReading && !item.reading && (!item.readingController||item.readingController.signal.aborted)){
+      if(item.readingPromise){
         // Give a small reading image the first transfer slot. If it stalls, the
         // original still starts and can replace the wall preview independently.
         let timer;
-        await Promise.race([loadReading(item),new Promise(resolve=>{timer=setTimeout(resolve,1800);})]);
+        await Promise.race([item.readingPromise,new Promise(resolve=>{timer=setTimeout(resolve,1800);})]);
         clearTimeout(timer);
       }
       if(current!==item || controller.signal.aborted)return;
+      watch(item);
       const url=await entry.a.loadOriginal(controller.signal,(loaded,total)=>{
-        if(current===item && !controller.signal.aborted)
+        if(current===item && !controller.signal.aborted){
+          watch(item);
           state(item,"loading",typeof loaded==="object"?loaded.loaded:loaded,typeof loaded==="object"?loaded.total:total);
+        }
       });
       if(current!==item || controller.signal.aborted)return;
+      watch(item);
       item.url=url;state(item,"decoding");
       const worker=new Worker(new URL("./art-detail-worker.js?v=focus75",import.meta.url),{type:"module"});
-      item.worker=worker;worker.onmessage=e=>receive(item,e.data);worker.onerror=()=>fail(item);
+      item.worker=worker;
+      worker.onmessage=e=>{if(item.worker===worker)receive(item,e.data);};
+      worker.onerror=worker.onmessageerror=()=>{if(item.worker===worker)fail(item);};
       worker.postMessage({type:"open",url,limit});
-    }catch{if(current===item&&!controller.signal.aborted)fail(item);}
+    }catch{if(current===item&&!controller.signal.aborted)fail(item,item.state==="loading");}
   }
   function update(camera){
-    const item=current;if(!item?.overview || item.state!=="ready")return;
+    const item=current;
+    if(!item?.overview || !item.worker || item.state!=="ready" || item.requested || item.cooldown>performance.now())return;
     const {face}=item.entry,W=item.original.width,H=item.original.height,fw=face.geometry.parameters.width,fh=face.geometry.parameters.height;
     face.getWorldDirection(normal);face.getWorldPosition(hit);plane.setFromNormalAndCoplanarPoint(normal,hit);
     const bounds={x0:Infinity,x1:-Infinity,y0:Infinity,y1:-Infinity};
@@ -149,21 +240,22 @@ export function artworkDetails(host,renderer,invalidate,signal) {
     }
     const {x0,x1,y0,y1}=bounds,spanX=x1-x0,spanY=y1-y0;
     if(x1<=0||y1<=0||x0>=1||y0>=1)return;
-    const px=renderer.getPixelRatio(),cv=renderer.domElement;
+    // The renderer may temporarily lower its pixel ratio to keep navigation
+    // smooth. Do not swap out a valid detail crop every time that happens.
+    const px=Math.max(initialRatio,renderer.getPixelRatio()),cv=renderer.domElement;
     // Ink strokes benefit from oversampling before one overview texel spans a whole screen pixel.
     const hasMore=W>item.overview.image.width || H>item.overview.image.height;
-    if(!hasMore || Math.max(cv.clientWidth*px/(item.overview.image.width*spanX),cv.clientHeight*px/(item.overview.image.height*spanY))<.59){
-      item.region?.show(false);
-      return;
-    }
+    if(!hasMore || Math.max(cv.clientWidth*px/(item.overview.image.width*spanX),cv.clientHeight*px/(item.overview.image.height*spanY))<.59)return;
     const x=Math.max(0,x0)*W,y=Math.max(0,y0)*H,endX=Math.min(1,x1)*W,endY=Math.min(1,y1)*H;
-    const covers=rect=>rect && rect.x<=x+.5 && rect.y<=y+.5 && rect.x+rect.w>=endX-.5 && rect.y+rect.h>=endY-.5 &&
-      Math.min(1,limit.region/Math.max(rect.w,rect.h))>=.80*Math.min(1,cv.clientWidth*px/(spanX*W),cv.clientHeight*px/(spanY*H));
-    if(covers(item.region?.rect)){item.region.show(true);return;}
-    if(covers(item.requested))return;
     const pad=.18,left=Math.max(0,Math.floor(x-(endX-x)*pad)),top=Math.max(0,Math.floor(y-(endY-y)*pad));
     const rect={x:left,y:top,w:Math.min(W,Math.ceil(endX+(endX-x)*pad))-left,h:Math.min(H,Math.ceil(endY+(endY-y)*pad))-top};
-    if(item.requested && ['x','y','w','h'].every(k=>item.requested[k]===rect[k]))return;
+    // A wide crop in a smaller texture can actually have fewer source pixels
+    // per metre than the full overview. Never replace detail with that crop.
+    const density=r=>Math.min(1,limit.region/Math.max(r.w,r.h));
+    const best=density(rect),previous=item.region?.rect;
+    if(best<=Math.min(item.overview.image.width/W,item.overview.image.height/H))return;
+    if(previous && previous.x<=x+.5 && previous.y<=y+.5 && previous.x+previous.w>=endX-.5 && previous.y+previous.h>=endY-.5 &&
+       density(previous)>=.80*Math.min(best,cv.clientWidth*px/(spanX*W),cv.clientHeight*px/(spanY*H)))return;
     item.requested=rect;item.worker.postMessage({type:"region",rect});
   }
   return {choose,clear,update,prepare,original:a=>current?.entry.a===a?current.url:null,get active(){return current?.entry;}};

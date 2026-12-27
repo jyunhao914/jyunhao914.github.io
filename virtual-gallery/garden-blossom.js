@@ -41,24 +41,31 @@ export function blossomTrees(T,root,kit){
   let barkSeed=497418;
   const scar=()=>((barkSeed=Math.imul(1664525,barkSeed)+1013904223>>>0)/4294967296);
   const barkMap=tile(256,512,c=>{
-    c.fillStyle="#897e6d";c.fillRect(0,0,256,512);
+    c.fillStyle="#837264";c.fillRect(0,0,256,512);
     for(let i=0;i<7200;i++){
       const x=rand()*256,y=rand()*512,d=rand()**3;
-      line(c,x,y,x+vary()*4,y+5+d*57,d*2+1,rand()<.45?"#120d101e":"#eadcc00e");
+      // Displace the fibres together along the grain, then separate
+      // the short ridges. Keep the original seeded planting sequence.
+      const drift=4*sin(.09*x+.21*y)+1.3*cos(.12*y);
+      const reach=2+d*39,tip=x+vary()*5,weight=.62+2.8*d;
+      const tone=rand()<.45?"#120d1036":"#eadcc01d";
+      line(c,x,y,tip+drift*.52,y+reach,weight,tone);
     }
     // Mottled patches of lichen and deeper ridges near old forks.
     for(let j=0;j<630;j++){
       const x=detail()*256,y=detail()*512,r=detail()**2;
       const g=c.createRadialGradient(x,y,0,x,y,4+14*r);
-      g.addColorStop(0,detail()<.5?"#adba8a65":"#23192572");
+      g.addColorStop(0,detail()<.5?"#abab807a":"#23192572");
       g.addColorStop(1,"#5a626000");
       c.fillStyle=g;c.fillRect(x-18,y-18,36,36);
     }
     // Horizontal lenticels catch light along one edge of the fissure.
     for(let i=0;i<540;i++){
       const x=rand()*256,y=rand()*512,d=rand()**3;
-      line(c,x,y,x+d*16+2,y+1,d*2+.8,"#20131399");
-      line(c,x,y-1,x+d*15+1,y,.75,"#ffe4bc6c");
+      const w=d*17+1.7;
+      const slant=sin(y*.22)*w*.078;
+      line(c,x-.5*w,y-slant,x+.5*w,y+slant,.8+1.82*d,"#28171680");
+      line(c,x-.35*w,y-.63-slant,x+.37*w,y-.42+slant,.78,"#ffe1b688");
     }
     // Narrow, ragged fissures split broad strips of older bark. Wrap
     // both edges of the repeat, including the lighter ridges on their lips.
@@ -71,8 +78,8 @@ export function blossomTrees(T,root,kit){
         const X=x+lean+5*(scar()-.5),Y=y+1.9+6.6*scar();
         const u=x>249?-256:x<7?256:0,v=Y>506?-512:0;
         function split(dx,dy){
-          line(c,x+dx,y+dy,X+dx,Y+dy,r*2,"#1d131118");
-          line(c,x+dx,y+dy,X+dx,Y+dy,r,"#170e0d7a");
+          line(c,x+dx,y+dy,X+dx,Y+dy,r*3.3,"#1d13111c");
+          line(c,x+dx,y+dy,X+dx,Y+dy,r,"#170e0d95");
           line(c,x+dx+r,y+dy,X+dx+r,Y+dy,r*.49,"#e8d0a941");
         }
         split(0,0);
@@ -278,29 +285,46 @@ export function blossomTrees(T,root,kit){
     // Interpolating the original samples also conserves the placement seed.
     const shades=points.map(()=>Array.from({length:n+1},random));
     const div=compact||n<=4?1:2,sides=compact||n===3?n:n===4?5:n+1;
+    const leader=n===11,limb=n===6,joint=leader||limb||n===5;
+    // Redistribute the existing rings towards the collar and root flare.
+    // Keep every original growth node and the handheld triangle budget.
     const steps=(points.length-1)*div;
-    const knots=div===1?points:new T.CatmullRomCurve3(points).getPoints(steps);
+    const curve=div===1?null:new T.CatmullRomCurve3(points);
+    const tight=curve&&(leader||limb);
+    const parameter=i=>{
+      if(!tight)return i/div;
+      if(i<=(limb?4:6))return i/(limb?4:3);
+      return i>=steps-2?points.length-1-(steps-i):(i-2)/2;
+    };
+    const knots=tight?Array.from({length:steps+1},(_,i)=>curve.getPoint(parameter(i)/(points.length-1)))
+      :curve?curve.getPoints(steps):points;
     const axis=new V(),lateral=new V(),binormal=new V(),up=new V(0,0,1);
     const normal=new V();
     g.normals??=[];
     let length=0;
     // Differentiate trees without rotating the grain across the trunk.
     const offset=scar(),shift=scar();
+    const golden=g.species===1,plum=g.species===2;
+    const colour=.89+.24*offset;
     const stretch=n>6?.77+.29*scar():1.15+.84*scar();
     for(let j=0;j<=steps;j++){
-      const p=knots[j],prev=knots[j-1],t=j/div;
+      const p=knots[j],prev=knots[j-1],t=parameter(j);
       const q=Math.min(points.length-2,Math.floor(t)),f=t-q;
       axis.subVectors(knots[j+1]??p,prev??p).normalize();
       lateral.crossVectors(j?binormal:up,axis).normalize();
       binormal.crossVectors(axis,lateral);
       if(j)length+=p.distanceTo(prev);
-      const radius=radii[q]*(1-f)+radii[q+1]*f;
+      const collar=limb?Math.exp(-(((length-.174)/.11)**2)):0;
+      const flare=leader?1-T.MathUtils.smoothstep(length,.17,.61):0;
+      const radius=(radii[q]*(1-f)+radii[q+1]*f)*(1+.235*collar);
+      const shade=limb?.51+.49*T.MathUtils.smoothstep(length,.124,.33):1;
+      const damp=joint?1-T.MathUtils.smoothstep(p.y,.065,.71):0;
       // Tilt surface normals at flared roots, and join the two sides of
       // the bark UV seam in the same transported frame.
       const taper=(radii[q]-radii[q+1])/max(.01,points[q].distanceTo(points[q+1]));
       for(let i=0;i<=sides;i++){
         const a=tau*i/sides;
-        const swell=n>6?.07:.026;
+        const swell=n>6?.069+.099*flare:.026+.041*collar;
         const r=radius*(1+swell*sin(5*a+.38*t+tau*offset)+.063*cos(3*a+.5*t+tau*shift));
         normal.copy(lateral).multiplyScalar(cos(a)).addScaledVector(binormal,sin(a));
         const b=g.p.length/3,id=Math.round(i/sides*n)%n;
@@ -308,8 +332,12 @@ export function blossomTrees(T,root,kit){
         g.p.push(p.x+normal.x*r,p.y+normal.y*r,p.z+normal.z*r);
         normal.addScaledVector(axis,taper).normalize();
         g.normals.push(normal.x,normal.y,normal.z);
-        g.uv.push(i/sides+offset,length*stretch+shift);
-        g.rgb.push(value,value*.91,value*.9);
+        const armpit=limb?1-.38*max(0,normal.y)*collar:1;
+        const moss=damp?damp*T.MathUtils.smoothstep(sin(3*a+shift*6)+.67*cos(5*a+t),-.8,.7):0;
+        const face=value*colour*shade*armpit*(1-.25*damp);
+        g.uv.push(i/sides+offset,length*stretch+shift+(joint?.012*sin(a*2+shift)+.027*collar*cos(a):0));
+        g.rgb.push(face*(golden?.99:plum?.84:1.1)*(1-.29*moss),
+          face*(golden?1.08:plum?.815:.97)*(1+.32*moss),face*(golden?1.02:plum?.75:.95)*(1-.31*moss));
         if(j&&i)g.idx.push(b-sides-2,b-sides-1,b-1,b-sides-1,b,b-1);
       }
     }
@@ -714,7 +742,7 @@ export function blossomTrees(T,root,kit){
   for(const [k,kind] of kinds.entries()){
     const wood=batch(),crown=batch(),roots=batch(),buds=[],spurs=batch();
     const settled=batch(),litter=batch(),leafBank=batch();
-    spurs.petals=[];
+    spurs.petals=[];wood.species=k;
     const plum=k===2,gold=k===1;
     const half=plum?1.1:1.6,color=new T.Color(kind.petal);
     for(const side of [-1,1])for(let j=0;j<kind.count;j++){

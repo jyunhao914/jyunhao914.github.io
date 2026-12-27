@@ -7,10 +7,15 @@ export function glasshousePlants(T,root,{materials,textures,invalidate,daylight,
   let seed=431793;
   const rnd=()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296);
   const noise=()=>rnd()-.5;
+  // Independent of the bed layout, so changing a blossom never repositions
+  // a neighbouring tree, basket or trunk.
+  let detailSeed=63791;
+  const detail=()=>((detailSeed=(1664525*detailSeed+1013904223)>>>0)/4294967296);
   const shift=(p,a,d,h)=>new V(p.x+d*cos(a),p.y+h,p.z+d*sin(a));
   const garden=new T.Group();
   garden.name="conservatory-plants";root.add(garden);
-  const color=new T.Color(),flex=[];
+  const color=new T.Color(),flex=[],sample=new V();
+  let lastTint;
   // Each path light actually installed between the beds contributes to the
   // nearest leaves, with most of the light emitted through its side panels.
   // Bake the distance term only. Dusk and sunrise still use the live dimmer.
@@ -52,7 +57,7 @@ export function glasshousePlants(T,root,{materials,textures,invalidate,daylight,
     const p=[],rgb=[],uv=[],idx=[];
     function add(v,c,b=1,u=0,t=0){
       const i=p.length/3;
-      color.setHex(c);
+      if(lastTint!==c)color.setHex(lastTint=c);
       rgb.push(color.r*b,color.g*b,color.b*b);
       p.push(v.x,v.y,v.z);uv.push(u,t);
       return i;
@@ -88,7 +93,7 @@ export function glasshousePlants(T,root,{materials,textures,invalidate,daylight,
       v.crossVectors(axis,u);
       for(let i=0;i<n;i++){
         const t=i*tau/n,r=radii[j];
-        const b=a.clone().addScaledVector(u,r*cos(t)).addScaledVector(v,r*sin(t));
+        const b=sample.copy(a).addScaledVector(u,r*cos(t)).addScaledVector(v,r*sin(t));
         const q=wood.add(b,c,(.95+.085*sin(t*3+j*.17)+.13*rnd())*(skin===2&&j%2?.92:1),skin,j);
         if(j){
           const k=i===n-1?q+1-n:q+1;
@@ -96,6 +101,7 @@ export function glasshousePlants(T,root,{materials,textures,invalidate,daylight,
         }
       }
     }
+    return points;
   }
   function map(w,h,draw){
     const canvas=document.createElement("canvas");
@@ -159,21 +165,32 @@ export function glasshousePlants(T,root,{materials,textures,invalidate,daylight,
   // as a frond rolls and tapers toward its outer end.
   function frond(slot,base,a,len,rise,sag,width,c,n=7){
     const roll=noise()*.94;
+    const phase=detail()*tau,shade=.91+detail()*.18;
+    const ripple=slot===2?.061:slot===3?.035:.028;
     const wax=slot===2,lateral=slot===0?.24:.14;
     for(let j=0;j<=n;j++){
       const t=j/n;
       const center=shift(base,a+t*roll*.49,len*t,rise*t+sag*t*(1-t));
+      const fold=sin(3.7*t+phase)*.16+.057*sin(12.3*t+a);
       // A gradual twist along the midrib opens the older leaves toward the light.
       // The palm and heliconia have tapered petioles, never a square hinge.
       const openness=Math.min(1,.11+4.5*t)*(.83+.17*sin(PI*t));
-      const torsion=roll*(.43+.65*t)+.22*sin(a+t*4.1);
+      const torsion=roll*(.43+.65*t)+.22*sin(a+t*4.1)+fold;
+      // Share the transverse frame and wind weight across this folded strip.
+      // Only its two edges need a curvature sample; the rib is the centre.
+      const angle=a+PI/2+t*roll*.39,dx=cos(angle),dz=sin(angle);
+      const wave=ripple*sin(13*t+phase),light=shade*(.62+.53*t+.24*sin(t*PI));
+      const bend=(slot===0?.145:wax?.09:.049)*t*t;
       for(let i=-1;i<=1;i++){
-        const surface=width*openness;
-        const p=shift(center,a+PI/2+t*roll*.39,i*surface,
-          surface*(torsion*i-i*i*(slot<2?.44:.22)+i*i*lateral*sin(9*t+a+2*i)));
-        flex.push((slot===0?.145:wax?.09:.049)*t*t);
-        const vi=leaves.add(p,c,(.76+.39*t+.19*sin(t*PI))*(i===0?1.19:1.02),
-          (slot+.5+.493*i)/4,.007+t*.986);
+        const surface=width*openness*(1+i*wave);
+        const p=i===0?center:sample.set(center.x+i*surface*dx,
+          center.y+surface*(torsion*i-(slot<2?.44:.22)+lateral*sin(9*t+a+2*i)+ripple*sin(22*t+phase+i)),
+          center.z+i*surface*dz);
+        flex.push(bend);
+        // The atlas has a narrow transparent gutter beneath the petiole.
+        // Begin on the painted midrib so every stem meets the live blade.
+        const vi=leaves.add(p,c,light*(i===0?1.18:1.02),
+          (slot+.5+.493*i)/4,.024+t*.967);
         if(j&&i>-1)leaves.quad(vi-4,vi-3,vi-1,vi);
       }
     }
@@ -196,38 +213,80 @@ export function glasshousePlants(T,root,{materials,textures,invalidate,daylight,
       frond(0,tip,a,reach,-1.54+2.36*t+.22*rnd(),3.8-2.3*t,.31+.23*rnd(),j<6?0x62713b:j<14?0x779a59:0x9ba856,9);
     }
   }
-  // Folded petals overlap in a spiral around a lemon-yellow throat.
-  function plumeria(center,angle,r,c){
+  // Five overlapping, cupped petals. The local plane tilts away from
+  // the inflorescence axis, so the outer flowers face across the aisle.
+  function plumeria(hub,axis,angle,r,c){
+    const radial=new V(),across=new V(),up=new V(0,1,0);
+    const xAxis=new V().crossVectors(axis,up).normalize();
+    const yAxis=new V().crossVectors(axis,xAxis);
+    const center=hub.clone().addScaledVector(axis,r*.33);
+    const throat=wood.add(center,0xff9f18,.87,4);
     for(let i=0;i<5;i++){
-      const a=angle+i*tau/5,mid=shift(center,a,r*.66,r*.29),tip=shift(center,a+.3,r*.95,r*.38);
-      const b=wood.add(center,0xffbc2c);
-      wood.add(shift(mid,a-PI/2,r*.39,0),c,.78);wood.add(shift(mid,a+PI/2,r*.32,.01),c);
-      wood.add(shift(tip,a-PI/2,r*.21,0),c);wood.add(shift(tip,a+PI/2,r*.2,-.004),c);
-      wood.idx.push(b,b+1,b+2);wood.quad(b+1,b+3,b+2,b+4);
+      const a=angle+i*tau/5;
+      radial.copy(xAxis).multiplyScalar(cos(a)).addScaledVector(yAxis,sin(a));
+      across.crossVectors(axis,radial);
+      const reach=r*(.92+.16*detail());
+      function petal(d,w,h,tint,gain){
+        return wood.add(sample.copy(center).addScaledVector(radial,d*reach)
+          .addScaledVector(across,w*r).addScaledVector(axis,h*r),tint,gain,4);
+      }
+      const j=petal(.35,-.15,.26,0xffcb46,1);
+      petal(.35,.19,.24,0xffda79,1.15);
+      petal(.71,-.19,.31,c,.92);
+      petal(.67,.49,.49,c,1.15);
+      petal(.98,.01,.38,c,1.03);
+      petal(.92,.41,.46,c,1.18);
+      petal(.99,.24,.42,c,1.09);
+      wood.idx.push(throat,j,j+1);
+      wood.quad(j,j+2,j+1,j+3);
+      wood.quad(j+2,j+4,j+3,j+5);
+      wood.idx.push(j+4,j+6,j+5);
     }
   }
   function flowerTree(base,scale,rose){
-    const fork=shift(base,1,.18,1.41*scale);
-    stem([base,shift(base,2,.1,.65*scale),fork],[.14,.095,.079],0x96846e,10,1);
+    const rotation=detail()*tau;
+    const fork=shift(base,rotation,.19,1.41*scale);
+    const trunk=stem([base,shift(base,rotation+.7,.1,.65*scale),fork],[.14,.095,.079],0x96846e,10,1);
     for(let i=0;i<7;i++){
-      const a=2.39*i;
-      const start=shift(fork,1,-.027*(i%3),-.19*(i%3));
-      const elbow=shift(start,a,.44*scale,.32+.59*rnd());
-      const joint=shift(elbow,a+noise(),.28*scale,.51*scale);
-      stem([start,elbow,joint],[.061,.044,.031],0x988367,7,1);
+      const a=rotation+2.39996*i+.28*(detail()-.5);
+      // Branch from actual rings, not from estimates of trunk height.
+      const start=trunk[6-i%3];
+      const span=.33+.32*detail();
+      const elbow=shift(start,a,span*scale,.31+.62*rnd());
+      const joint=shift(elbow,a+noise(),.27*scale,(.36+.28*detail())*scale);
+      const arm=stem([start,elbow,joint],[.061,.044,.029],0x958774,7,1);
       for(let k=0;k<4;k++){
-        const angle=a+k*1.67,tip=shift(joint,angle,.29+.34*rnd(),scale*(.15+.74*rnd()));
-        stem([joint,shift(joint,angle,.26,.1),tip],[.026,.023,.012],0xa09075,5,1);
+        const origin=arm[6-k%3];
+        const angle=a+(k===3?-.78:k===1?.85:k===2?-1.79:.07)+.47*(detail()-.5);
+        const tip=shift(origin,angle,.23+.36*rnd(),scale*(.18+.59*rnd()));
+        const twig=stem([origin,shift(origin,angle,.18,.12),tip],[.025,.019,.009],0x948673,5,1);
         for(let j=0;j<9;j++){
-          frond(3,tip,j*2.41+angle,.32+.21*rnd(),.38*noise(),.49,.09,j%3===1?0x87a45e:0x679267,4);
+          // Older leaves arch below the branch tip, the newest stand
+          // upright. Successive petioles emerge at different leaf scars.
+          const age=j/8,turn=j*2.39996+angle+.37*(detail()-.5);
+          const base=tip.clone().lerp(twig[5],.51*age);
+          const length=(.18+.152*rnd())*scale;
+          const spread=.32+.76*Math.sqrt(age);
+          const reach=length*spread;
+          const height=length*(.82-1.46*age+.52*noise());
+          frond(3,base,turn,reach,height,length*(.71+.63*age),length*(.135+.093*detail()),
+            j===0?0xa8bf66:j<4?0x78a35c:j<7?0x578958:0x497950,4);
         }
         if(rnd()<.24)continue;
-        const cluster=shift(tip,angle,.053,.133);
-        stem([tip,cluster],[.007,.004],0x83a145);
-        for(let j=0;j<9;j++){
-          const center=shift(cluster,j*2.4,.011*j,.065-j*.006);
-          plumeria(center,j,.04+.018*rnd(),rose?(j%3?0xff8694:0xffd0c4):0xfff6d3);
+        const cluster=shift(tip,angle,.056,.212+.06*detail());
+        stem([tip,cluster],[.006,.004],0x83a145);
+        const layout=seed;
+        for(let j=0;j<6;j++){
+          const tilt=.28+.925*Math.sqrt(j/5),a=j*2.39996+angle;
+          const axis=new V(cos(a)*sin(tilt),cos(tilt),sin(a)*sin(tilt));
+          const r=.032+.012*detail(),size=.047+.024*detail()+.027*j/5;
+          const center=cluster.clone().addScaledVector(axis,size);
+          const throat=center.clone().addScaledVector(axis,r*.34);
+          stem([cluster,throat],[.0023,.0032],j>2?0xc3805e:0xa6a44a,3);
+          plumeria(center,axis,a,r,rose?(j%3?0xff8895:0xffcdc3):0xfff8ed);
         }
+        seed=layout;
+        for(let j=0;j<9;j++)rnd(); // Preserve the original rosette sequence.
       }
     }
   }
@@ -237,7 +296,7 @@ export function glasshousePlants(T,root,{materials,textures,invalidate,daylight,
       const tip=shift(base,a,s*(.12+.075*sin(a+base.x)),h);
       stem([base,tip],[.018,.012],0x48722f);
       frond(2,tip,a,(.32+.38*rnd())*s,s*(.25+.52*rnd()),1.13*s,.13*s,
-        i%2?0x6e9b6c:0x48826a,11);
+        i%2?0x6e9b6c:0x48826a,8);
     }
     for(let j=0;j<2;j++){
       const a=PI*j+s+.63*sin(base.x*2.9+j+base.z);
@@ -273,6 +332,13 @@ export function glasshousePlants(T,root,{materials,textures,invalidate,daylight,
     // Three wires converge on the steel rafter above each basket.
     stem([shift(base,0,0,-.001),base,shift(base,0,0,.16),rim,shift(rim,0,0,.029)],
       [.001,.116,.21,.23,.218],0xa05734,18,3);
+    const lip=shift(rim,0,0,.029);
+    for(let i=0;i<18;i++){
+      const a=tau*i/18,b=tau*(i+1)/18;
+      const q=wood.add(lip,0x2c200d);
+      wood.add(shift(lip,a,.218,0),0x3e331f);wood.add(shift(lip,b,.218,0),0x3e331f);
+      wood.idx.push(q,q+1,q+2);
+    }
     for(let i=0;i<3;i++){
       const anchor=shift(rim,i*tau/3,.217,0);
       stem([hook,anchor],[.004,.004],0x393932,4);
@@ -281,16 +347,22 @@ export function glasshousePlants(T,root,{materials,textures,invalidate,daylight,
       const a=i*2.4,t=i/32;
       const start=shift(rim,a,.17*rnd(),.01);
       frond(1,start,a,.28+rnd()*.33,-.75+1.22*t,1.37-.91*t,
-        .091+.039*rnd(),i%3===0?0x8fba58:0x659359,7);
+        .091+.039*rnd(),i%3===0?0x8fba58:0x659359,5);
     }
     for(let i=0;i<4;i++){
-      const a=i*1.56+drop,points=[],radii=[];
+      const a=i*1.56+drop,stretch=.64+.5*detail(),phase=detail()*tau;
+      const points=[shift(lip,a,.12,-.01),shift(lip,a,.22,.013)],radii=[.004,.004];
       for(let j=0;j<13;j++){
-        const tip=shift(rim,a,.27+.091*sin(.35*j),-j*.091);
+        const tip=shift(lip,a+.075*sin(phase+.65*j),.258+.052*sin(.41*j),-j*.091*stretch);
         points.push(tip);radii.push(.003);
-        frond(3,tip,a+1.1*(j%2?1:-1),.094,-.075,.158,.061,0x6f9c32,3);
+        const size=(.86+.33*detail())*(1-.45*j/12);
+        frond(3,tip,a+(.81+.54*detail())*(j%2?1:-1),.093*size,-.072*size,.14*size,.059*size,
+          j<8?0x547e44:0x91b452,2);
       }
+      const layout=seed;
       stem(points,radii,0x457338,4);
+      seed=layout;
+      for(let j=0;j<13*4;j++)rnd();
     }
   }
   const contact=map(96,96,c=>{
@@ -313,7 +385,7 @@ export function glasshousePlants(T,root,{materials,textures,invalidate,daylight,
         for(let i=0;i<4;i++){
           const start=new V(x+d*(.34+.441*i),.15,z-.82*side);
           for(let k=0;k<12;k++){
-            frond(1,start,k*2.4,.23+.27*rnd(),.17+.5*rnd(),.78,.096,0x759952,5);
+            frond(1,start,k*2.4,.23+.27*rnd(),.17+.5*rnd(),.78,.096,0x759952,4);
           }
         }
       }
@@ -345,7 +417,7 @@ export function glasshousePlants(T,root,{materials,textures,invalidate,daylight,
           mix(mix(speck(b+i.yzx),speck(b+i+i.yzx),a.x),mix(speck(b+i.yxz+i.yzx),speck(b+1.),a.x),a.y),a.z);
       }
     `+s.fragmentShader.replace("#include <color_fragment>",`#include <color_fragment>
-      if(skin.x>.5){
+      if(skin.x>.5 && skin.x<3.5){
         float palm=step(1.5,skin.x)*(1.-step(2.5,skin.x));
         float clay=step(2.5,skin.x);
         float stain=mottling(bark*vec3(13.,7.,13.));
@@ -358,7 +430,10 @@ export function glasshousePlants(T,root,{materials,textures,invalidate,daylight,
         diffuseColor.rgb*=1.-.47*palm*(1.-smoothstep(.01,.086,ring));
         diffuseColor.rgb+=vec3(.081,.093,.057)*smoothstep(.64,.83,stain+.16*grain)*(1.-clay);
         diffuseColor.rgb*=1.+clay*.13*sin(133.*bark.y);
-      }`);
+      }`)
+      .replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
+        if(skin.x>3.5)reflectedLight.indirectDiffuse+=
+          diffuseColor.rgb*ambientLightColor*vec3(.47,.41,.32);`);
   };
   wood.finish("glasshouse-branches-and-blooms",stems);
   // The bake already supplies occlusion between leaflets. Scatter a little
@@ -379,9 +454,17 @@ export function glasshousePlants(T,root,{materials,textures,invalidate,daylight,
     shader.fragmentShader=shader.fragmentShader.replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
       vec3 N=inverseTransformDirection(normal,viewMatrix);
       float through=max(0.,-dot(N,gardenRay));
+      vec3 eye=normalize(vViewPosition);
+      float wax=smoothstep(.48,.55,vMapUv.x);
+      float rib=1.-smoothstep(.003,.024,abs(fract(vMapUv.x*4.)-.5));
+      float spec=max(0.,dot(normal,normalize(eye+mat3(viewMatrix)*gardenRay)));
+      float edge=1.-max(0.,dot(normal,eye));
       vec3 sun=gardenSun/max(.08,max(gardenSun.r,max(gardenSun.g,gardenSun.b)));
       reflectedLight.indirectDiffuse+=diffuseColor.rgb*
-        (ambientLightColor*vec3(.25,.21,.15)+sun*gardenSunPower*(.08+through*.79)*vec3(1.16,1.,.59));
+        (ambientLightColor*vec3(.25,.21,.15)+sun*gardenSunPower*(.06+through*.64)*vec3(.9,1.,.67));
+      float sky=max(0.,N.y);
+      vec3 gloss=sun*gardenSunPower*pow(spec,27.)*.13+ambientLightColor*(.018+.053*edge*edge)*sky;
+      reflectedLight.indirectDiffuse+=gloss*(.26+.58*wax+.16*rib)*vColor.g*(1.-.93*gardenNight);
     `);
   };
   leaves.finish("glasshouse-palm-and-fern",leafMat);

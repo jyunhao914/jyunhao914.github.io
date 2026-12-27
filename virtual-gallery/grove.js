@@ -633,7 +633,7 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
 // Deposit the projected area of the cutouts in the tree's local volume
 // once. Diffusing the downward flux broadens the penumbra below each tier.
 // Store the result in the existing vertex pigments and release the grid.
-function screenCrown({frame,crown,blades},compact){
+function* screenCrown({frame,crown,blades},compact,checkpoint){
   let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
   for(const g of [crown,blades]){
     const p=g.p;
@@ -658,6 +658,7 @@ function screenCrown({frame,crown,blades},compact){
       const area=(p[b]-p[a])*(p[c+2]-p[a+2])-(p[b+2]-p[a+2])*(p[c]-p[a]);
       volume[x+y*stride+z*nx]+=weight*Math.abs(area);
     }
+    yield* checkpoint();
   }
   for(let j=ny-2;j>=0;j--)for(let k=1;k<nz-1;k++)for(let i=1;i<nx-1;i++){
     const p=j*stride+k*nx+i,h=p+stride;
@@ -665,6 +666,7 @@ function screenCrown({frame,crown,blades},compact){
     volume[p]=Math.min(1.2,volume[p])+.28*volume[h]+.61*scattered;
   }
   for(const g of [frame,crown,blades]){
+    yield* checkpoint();
     const p=g.p,rgb=g.rgb;
     for(let i=0;i<p.length;i+=3){
       const x=2+(p[i]-x0)*scale,y=2.84+(p[i+1]-y0)*scale,z=2+(p[i+2]-z0)*scale;
@@ -715,6 +717,10 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
     if(!sections.has(key))sections.set(key,{frame:bank(),crown:bank(),blades:bank()});
     return sections.get(key);
   }
+  // These vectors are only used while emitting one vertex. The geometry
+  // stores their components, never the scratch objects. Avoid allocating a
+  // pair of temporary Vector3s for every pleat of every leaf.
+  const scratchPoint=new V(),scratchNormal=new V();
   function vertex(g,p,colour,tone,bend){
     g.p.push(p.x,p.y,p.z);
     g.rgb.push(colour.r*tone,colour.g*tone,colour.b*tone);
@@ -750,7 +756,7 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       for(let k=0;k<sides;k++){
         const a=tau*k/sides,groove=Math.sin(5*a+phase+.36*i)+.36*Math.sin(9*a-phase);
         const r=radius*(1+.075*groove);
-        const p=point.clone().addScaledVector(left,r*Math.cos(a)).addScaledVector(across,r*Math.sin(a));
+        const p=scratchPoint.copy(point).addScaledVector(left,r*Math.cos(a)).addScaledVector(across,r*Math.sin(a));
         const seam=join && i<3;
         const value=seam?(i===0?.61:i===1?.81:1):1;
         const variation=seam&&i>0?.5+.5*Math.sin(a*8.23+phase):textureRandom();
@@ -839,7 +845,7 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
     const twist=tile>3?Math.sin(base.x*31+tip.z*21)*.28:curl*.34;
     for(let row=0;row<=rows;row++)for(let i=-1;i<=1;i++){
       const f=row/rows,mid=row>0 && row<rows;
-      const p=base.clone().lerp(tip,f).addScaledVector(side,width*i*(mid?.56:.45));
+      const p=scratchPoint.copy(base).lerp(tip,f).addScaledVector(side,width*i*(mid?.56:.45));
       if(i)p.addScaledVector(arch,(.44+f*.75)*(1.+.36*curl*i));
       if(tipFlex===1)p.addScaledVector(side,curl*width*f*f*.083);
       if(mid)p.y+=width*(tile>3?.045:.085);
@@ -855,7 +861,7 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
         p.addScaledVector(arch,-.56*(1.-f)+.43*i*curl);
         p.y+=width*(.21*curl*i-.08);
       }
-      const normal=p.clone().sub(center).multiplyScalar(.5);
+      const normal=scratchNormal.copy(p).sub(center).multiplyScalar(.5);
       normal.addScaledVector(axis,.28).addScaledVector(side,i*.53);
       normal.y+=.37+(mid?.31:0)+twist*i;normal.normalize();
       const brightness=(.51+.65*f)*(.88+random()*.22)*(tile<=3?1.+curl*.16:1.);
@@ -990,9 +996,9 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
           const h=lift+rib+angle*x+(.07*tip-.26+.133*curl)*side;
           const offset=x*foldWidth*(1+.085*tip)+rise*rise*(.09*bias);
           const reach=u+.064*crest*tip*rise+.12*x*side*bias;
-          const pos=p.clone().addScaledVector(dir,size*reach)
+          const pos=scratchPoint.copy(p).addScaledVector(dir,size*reach)
             .addScaledVector(fold,size*offset).addScaledVector(n,size*h);
-          const normal=n.clone().addScaledVector(fold,x*(1.21-.43*curl)-angle-.44*tip)
+          const normal=scratchNormal.copy(n).addScaledVector(fold,x*(1.21-.43*curl)-angle-.44*tip)
             .addScaledVector(dir,.86*rise-.26-.25*tip-twist*x).normalize();
           const light=.84+.23*u+.125*crest+.083*tip;
           vertex(g,pos,leaf,tint*light,baseFlex+u*(.078+.052*variant+.059*x));
@@ -1016,8 +1022,8 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
           const droop=cedar?.31+.25*Math.sin(phase*1.4+v):.18+.23*variant;
           const h=arch+lift+w*(roll-droop*Math.abs(v))*Math.min(1,3*u);
           const offset=v+(.26*skew+.36*bias)*u*u;
-          const pos=p.clone().addScaledVector(dir,u*size).addScaledVector(fold,offset*w*size).addScaledVector(n,h*size);
-          const normal=n.clone().addScaledVector(fold,v*.49-skew*(u-.27)-.32*Math.sin(u*5.+phase))
+          const pos=scratchPoint.copy(p).addScaledVector(dir,u*size).addScaledVector(fold,offset*w*size).addScaledVector(n,h*size);
+          const normal=scratchNormal.copy(n).addScaledVector(fold,v*.49-skew*(u-.27)-.32*Math.sin(u*5.+phase))
             .addScaledVector(dir,1.01*u-.38-(cedar?1.4*u**3:0)).normalize();
           const flutter=u*(.057+.057*variant+.039*v);
           vertex(g,pos,leaf,tint*((cedar?.52:.79)+(cedar?.55:.28)*u+.12*(1-Math.abs(v))),baseFlex+flutter);
@@ -1040,11 +1046,11 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
         const side=bias<0?-1:1;
         for(let j=0;j<3;j++){
           const node=start+1+3*j;
-          const pos=new V().fromArray(g.p,node*3);
+          const pos=scratchPoint.fromArray(g.p,node*3);
           const reach=(.72+.19*curl)*w*side;
           const twist=.47*Math.sin(phase+j*1.6);
           pos.addScaledVector(n,size*reach).addScaledVector(fold,size*reach*twist);
-          const normal=fold.clone().multiplyScalar(-side).addScaledVector(n,.29+twist*side)
+          const normal=scratchNormal.copy(fold).multiplyScalar(-side).addScaledVector(n,.29+twist*side)
             .addScaledVector(dir,.28-.36*j).normalize();
           vertex(g,pos,leaf,tint*(.75+.19*j),g.bend[node]+.005*j);
           g.n.push(normal.x,normal.y,normal.z);
@@ -1617,10 +1623,12 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       }
     }
   }
-  function finish(){
-    if(forecourt)for(const section of sections.values())screenCrown(section,compact);
+  function finish(){complete(finishStages());}
+  function* finishStages(checkpoint=groveBudget()){
+    if(forecourt)for(const section of sections.values())yield* screenCrown(section,compact,checkpoint);
     for(const {frame,crown,blades} of sections.values())for(const g of [frame,crown,blades]){
       if(!g.idx.length)continue;
+      yield* checkpoint();
       const geo=new T.BufferGeometry();
       geo.setAttribute("position",new T.Float32BufferAttribute(g.p,3));
       geo.setAttribute("color",new T.Float32BufferAttribute(g.rgb,3));
@@ -1671,8 +1679,11 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       mesh.raycast=()=>{};
       root.add(mesh);
     }
+    // The packed attributes own their data. Release the temporary arrays
+    // before allocating the next section of the park.
+    sections.clear();
   }
-  return {plant,finish,spray,section,palette,lowBranch,limb};
+  return {plant,finish,finishStages,spray,section,palette,lowBranch,limb};
 }
 
 // Keep the lower valley open below the lip of the falls. This applies to
@@ -1686,9 +1697,31 @@ function inRavine(x,z){
   return x< -43 && x> -79 && z< -51 && z> -79 || mountainFloor(x,z,-3.25)!==null;
 }
 
-export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barrier,ground,soil=ground,trees,invalidate}){
+// Editing and the synchronous lobby still consume the same sequence.
+function complete(steps){
+  let part;
+  do{part=steps.next();}while(!part.done);
+  return part.value;
+}
+export function buildGrove(...args){
+  return complete(buildGroveStages(...args));
+}
+
+export function groveBudget(){
+  // Yield at natural boundaries without changing any of the planting
+  // streams. Count only active work, never time spent waiting for a frame.
+  let start=performance.now();
+  return function* checkpoint(){
+    if(performance.now()-start<12)return;
+    yield;
+    start=performance.now();
+  };
+}
+
+export function* buildGroveStages(T,root,{materials,textures,daylight,parkShadows,barrier,ground,soil=ground,trees,invalidate}){
   const V=T.Vector3,up=new V(0,1,0),tau=Math.PI*2,rand=generator(730741);
-  const {plant,finish,spray,section,palette,lowBranch,limb}=treeBuilder(T,root,materials,daylight,parkShadows);
+  const checkpoint=groveBudget();
+  const {plant,finishStages,spray,section,palette,lowBranch,limb}=treeBuilder(T,root,materials,daylight,parkShadows);
   // Keep the needle and palmate cutouts, including their actual stems.
   paintFlora(shared.get(root).leaves.map,"bough",invalidate,3);
   const occupied=[];
@@ -1703,8 +1736,10 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
     trees.push({x,z,radius,height});
     garden.plant(x,ground(x,z),z,height,radius,kind,0);
     barrier(x,z,.48,.48);
+    yield* checkpoint();
   }
-  garden.finish();
+  yield* garden.finishStages(checkpoint);
+  yield* checkpoint();
   for(const [inner,outer,spacing,count] of [[0,9,5.3,51],[9,22,5.7,120],[22,40,7.6,122]]){
     for(let i=0,n=0;i<count*24 && n<count;i++){
       const x=(rand()*2-1)*(21.7+outer),z=-18.55+(rand()*2-1)*(39.55+outer);
@@ -1713,6 +1748,7 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
         (Math.abs(x)<6 && z> -63 && z< -55) || (x>6 && x<27 && z> -34 && z< -20))continue;
       if(occupied.some(p=>(x-p.x)**2+(z-p.z)**2<spacing**2))continue;
       occupied.push({x,z});n++;
+      if(n%16===0)yield* checkpoint();
       const cedar=rand()<(inner?.22:.09),slender=rand()<.14;
       const height=(5.7+rand()*6.2)*(inner?1.07:.9)*(cedar?1.24:1);
       const radius=height*(cedar?.2:slender?.27:.34+rand()*.123);
@@ -1732,6 +1768,7 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
   }
   // A staggered line of shade trees reinforces the avenue. The gate,
   // bus stop and the two shop entrances retain their clear views.
+  yield* checkpoint();
   const avenue=generator(7768);
   for(const side of [-1,1]){
     for(let i=0;i<13;i++){
@@ -1768,7 +1805,8 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
   // quadrants so the aerial view requires no extra materials or calls.
   const bole=new T.Color(0x2e271f),slopeTint=new T.Color(0x385743);
   const treeColours=[0x566e44,0x617c47,0x446143,0x707340,0x808742,0x5e7541,0x4c6348];
-  foothills(T,root,materials,textures,daylight,ground,soil,invalidate,(base,rnd,layer,moisture)=>{
+  yield* checkpoint();
+  yield* foothills(T,root,materials,textures,daylight,ground,soil,invalidate,checkpoint,(base,rnd,layer,moisture)=>{
     const {frame,crown}=section(base.x,base.z);
     const coat=new T.Color(treeColours[Math.floor(rnd()*treeColours.length)]);
     coat.lerp(slopeTint,.14+.34*moisture);
@@ -1809,6 +1847,7 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
     apex.z-=r*(pine?.14:.6)*Math.cos(phase);
     spray(crown,center,apex,r*1.49,phase,pine?3:1,coat,light*1.21,center,.12);
   });
+  yield* checkpoint();
   const perch=lowBranch();
   // The outer shoulder of the bend has room for a trunk. Extend one
   // lateral towards each browsing stop, adjusting for the sloping ground.
@@ -1835,6 +1874,7 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
   // at the centre alone misses up to several decimetres on the bank.
   const swamp=generator(81278),compact=matchMedia("(pointer:coarse)").matches;
   for(let i=0;i<18;i++){
+    if(i%4===0)yield* checkpoint();
     const a=.13+i*.161,dx=7.87+1.25*rand(),dz=4.65+rand();
     const x=40+dx*Math.cos(a),z=-2-dz*Math.sin(a),h=6+5*rand();
     const habit=generator(5712+i*1847),rise=soil(x,z);
@@ -1974,6 +2014,7 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
     if(h>2.4)trees.push({x,z,radius:r,height:y+h});
   }
   for(const [x0,z0,dx,dz,extent] of [[27,-49,1,0,67],[81,-49,0,1,62],[83,10,-1,0,55]]){
+    yield* checkpoint();
     const tree=(u,v,h,r,species,level)=>fringe(x0+dx*u+dz*v,z0+dz*u-dx*v,h,r,species,level);
     for(let band=0;band<3;band++){
       const count=Math.ceil(extent/(band===0?3.39:4.18));
@@ -2013,7 +2054,7 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
     trees.push({x,z,radius:r,height:h});
     if(z>=-64)barrier(x,z,h*.056,h*.056);
   }
-  finish();
+  yield* finishStages(checkpoint);
   return perch;
 }
 // The outer foothills are a single continuous surface. A periodic field of
@@ -2104,7 +2145,7 @@ const hillLight=`
   }
 `;
 
-function foothills(T,root,materials,textures,daylight,ground,soil,invalidate,plant){
+function* foothills(T,root,materials,textures,daylight,ground,soil,invalidate,checkpoint,plant){
   // Keep the distant ridges independent of changes to the paths and trees.
   let state=20364;
   const rand=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};
@@ -2167,6 +2208,7 @@ function foothills(T,root,materials,textures,daylight,ground,soil,invalidate,pla
   }
   let previous=0,previousCount=0,timberStart=0;
   for(const [j,d] of rings.entries()){
+    if(j%12===0)yield* checkpoint();
     const count=j<transition?segments:segments*(mobile?2:3);
     const start=positions.length/3;
     for(let i=0;i<count;i++){
@@ -2199,6 +2241,7 @@ function foothills(T,root,materials,textures,daylight,ground,soil,invalidate,pla
   const base=new T.Vector3(),u=new T.Vector3(),v=new T.Vector3();
   const density=mobile?.76:1;
   for(let j=2;j<24;j++){
+    if(j%4===2)yield* checkpoint();
     const count=Math.ceil(density*(j<13?96:j<19?145:205));
     for(let i=0;i<count;i++){
       const a=Math.floor((i+rand())*segments/count);
@@ -2218,6 +2261,7 @@ function foothills(T,root,materials,textures,daylight,ground,soil,invalidate,pla
   }
   // A ragged margin beyond the migration clearing. Here the panoramic
   // hillside is still buried below the visible, more finely sampled terrace.
+  yield* checkpoint();
   for(let band=0;band<4;band++){
     const n=(mobile?25:35)+band;
     for(let i=0;i<n;i++){
@@ -2253,6 +2297,7 @@ function foothills(T,root,materials,textures,daylight,ground,soil,invalidate,pla
     }
   }
   // Allow the waterfall and the trail to read through a broken canopy.
+  yield* checkpoint();
   const fir=generator(37531);
   for(let k=0;k<(mobile?440:740);k++){
     const x=-42-fir()*72,z=-49-fir()*72,y=mountainHeight(x,z);
@@ -2276,6 +2321,7 @@ function foothills(T,root,materials,textures,daylight,ground,soil,invalidate,pla
   }
   // Broken bands of wind-pruned evergreens around the exposed ridge.
   // The summit sight cone, waterfall lip and stair landings stay clear.
+  yield* checkpoint();
   const sapling=generator(26132);
   for(let k=0;k<86;k++){
     const a=sapling()*2*Math.PI,r=6+sapling()*18;
@@ -2300,7 +2346,8 @@ function foothills(T,root,materials,textures,daylight,ground,soil,invalidate,pla
   geom.setIndex(faces);geom.computeVertexNormals();
   const cover=woodedRelief(T,geom);
   textures.push(cover);
-  const woodland=watershed(T,root,materials,textures,daylight,cover,geom,timberStart,generator(60691),mobile,soil);
+  yield* checkpoint();
+  const woodland=yield* watershed(T,root,materials,textures,daylight,cover,geom,timberStart,generator(60691),mobile,soil,checkpoint);
   buildHighlands(T,root,materials,daylight,relief,mobile,invalidate,woodland);
   const mat=new T.MeshBasicMaterial({map:relief});
   mat.onBeforeCompile=s=>{
@@ -2359,7 +2406,7 @@ function foothills(T,root,materials,textures,daylight,ground,soil,invalidate,pla
 // travels to the far watershed. Each swathe grows from an exact point of
 // the mountain TIN. This remains in place during turns and reflections;
 // no arrangement depends on the camera and nothing turns to face it.
-function watershed(T,root,materials,textures,daylight,cover,terrain,start,rand,mobile,soil){
+function* watershed(T,root,materials,textures,daylight,cover,terrain,start,rand,mobile,soil,checkpoint){
   const canvas=document.createElement('canvas'),pitch=128;
   canvas.width=pitch*4;canvas.height=pitch*2;
   const ctx=canvas.getContext("2d");
@@ -2451,20 +2498,22 @@ function watershed(T,root,materials,textures,daylight,cover,terrain,start,rand,m
       #include <opaque_fragment>
     `);
   };
-  const pos=terrain.attributes.position,norm=terrain.attributes.normal,idx=terrain.index.array;
+  const pos=terrain.attributes.position.array,norm=terrain.attributes.normal.array,idx=terrain.index.array;
   const v=new T.Vector3(),m=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
   const parts=()=>Array.from({length:8},()=>({p:[],n:[],uv:[],rgb:[],idx:[],axis:[]}));
   const outer=parts(),inner=parts(),sow=generator(3228219);
   for(let j=0;j<idx.length;j+=3){
+    if(j%12288===0)yield* checkpoint();
     const near=j<start,bank=near?inner:outer;
     const seed=near?sow:rand;
-    const A=idx[j],B=idx[j+1],C=idx[j+2];
-    a.fromBufferAttribute(pos,A);b.fromBufferAttribute(pos,B);c.fromBufferAttribute(pos,C);
+    const A=3*idx[j],B=3*idx[j+1],C=3*idx[j+2];
+    a.fromArray(pos,A);b.fromArray(pos,B);c.fromArray(pos,C);
     // Sample by projected area, so steep slopes keep a credible spacing
     // and the silhouettes never become regular rows at ring crossings.
     const area=.5*Math.abs((b.x-a.x)*(c.z-a.z)-(c.x-a.x)*(b.z-a.z));
     const n=Math.floor(area*(near?(mobile?.11:.157):(mobile?.082:.118))+seed());
-    m.fromBufferAttribute(norm,A).add(v.fromBufferAttribute(norm,B)).add(v.fromBufferAttribute(norm,C)).normalize();
+    if(!n)continue;
+    m.fromArray(norm,A).add(v.fromArray(norm,B)).add(v.fromArray(norm,C)).normalize();
     for(let i=0;i<n;i++){
       const r=Math.sqrt(seed()),t=seed();
       v.copy(a).multiplyScalar(1-r).addScaledVector(b,r*t).addScaledVector(c,r*(1-t));
@@ -2504,22 +2553,25 @@ function watershed(T,root,materials,textures,daylight,cover,terrain,start,rand,m
       const level=cover.image.data;
       const cell=Math.floor(x/3+128)+256*Math.floor((z+18.55)/3+128);
       level[cell]=Math.max(level[cell],Math.min(255,Math.round(24+2*(y+.73*h))));
-      for(const sign of [-1,1]){
-        const u=sign*radius;
-        const incline=u*(m.x*dx+m.z*dz)*(near?.63:1);
-        for(let row=0;row<=1;row++){
-          batch.axis.push(Math.round(127*turn*dx),Math.round(127*turn*dz));
-          batch.p.push(x+u*dx,y+(row?.94:-.48)*h-.49*incline,z+u*dz);
-          batch.n.push(m.x*.82+sign*dx*.32,m.y*.8+.28,m.z*.82+sign*dz*.32);
-          batch.uv.push(((tile%4)+.5+sign*turn*.49)*.25,((tile>>2)+.019+.962*row)*.5);
-          batch.rgb.push((.013+glade*(.057+.045*exposure))*tone,(.045+glade*.114)*tone,
-            (.034+.018*glade+.025*(1-exposure))*tone);
-        }
+      const X=Math.round(127*turn*dx),Z=Math.round(127*turn*dz);
+      const red=(.013+glade*(.057+.045*exposure))*tone,green=(.045+glade*.114)*tone;
+      const blue=(.034+.018*glade+.025*(1-exposure))*tone;
+      for(let sign=-1;sign<=1;sign+=2){
+        const u=sign*radius,incline=u*(m.x*dx+m.z*dz)*(near?.63:1);
+        const px=x+u*dx,pz=z+u*dz;
+        const nx=m.x*.82+sign*dx*.32,ny=m.y*.8+.28,nz=m.z*.82+sign*dz*.32;
+        const s=((tile%4)+.5+sign*turn*.49)*.25,t=(tile>>2)+.019;
+        batch.axis.push(X,Z,X,Z);
+        batch.p.push(px,y-.48*h-.49*incline,pz,px,y+.94*h-.49*incline,pz);
+        batch.n.push(nx,ny,nz,nx,ny,nz);
+        batch.uv.push(s,t*.5,s,(t+.962)*.5);
+        batch.rgb.push(red,green,blue,red,green,blue);
       }
       batch.idx.push(start,start+1,start+2,start+2,start+1,start+3);
     }
   }
   for(const bank of [inner,outer])for(const batch of bank){
+    yield* checkpoint();
     const g=new T.BufferGeometry();
     g.setIndex(batch.idx);
     g.setAttribute("position",new T.Float32BufferAttribute(batch.p,3));

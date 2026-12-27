@@ -1,4 +1,5 @@
-import {finishQueue,previewClouds} from "./arrival-mips.js?v=retry185";
+import {prepareCoats} from "./fauna-texels.js?v=pass190";
+import {finishQueue,previewClouds} from "./arrival-mips.js?v=pass190";
 import {walkingRhythm,floorSeconds,floorProgress,supportedHeight} from "./walking-rhythm.js?v=atrium162";
 import {parkFar} from "./highlands.js?v=sky161";
 import {contactLight} from "./contact-light.js?v=light138";
@@ -7,13 +8,13 @@ import {isGardenView,lookout,walkingViews} from "./garden-stops.js?v=forest186";
 import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=walk156";
 import {vestibuleReflection} from "./vestibule-reflection.js?v=pace122";
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
-import {buildArcade} from "./exhibition-arcade.js?v=zen179";
+import {buildArcade} from "./exhibition-arcade.js?v=pass190";
 import {buildAuditorium} from "./auditorium.js?v=zen179";
 import {connectWalk,below,lowerLevel} from "./lower-walk.js?v=zen179";
 import {lowerStairs as descent} from "./lower-stairs.js?v=zen179";
-import {drawingRatio,motionBudget,atriumDust} from "./rendering.js?v=speed165";
-import {hangLobby} from "./lobby-art.js?v=light187";
-import {wallPoint} from "./lobby-walls.js?v=light187";
+import {drawingRatio,motionBudget,indoorResolution,atriumDust} from "./rendering.js?v=pass190";
+import {hangLobby} from "./lobby-art.js?v=pass190";
+import {wallPoint} from "./lobby-walls.js?v=pass190";
 import {corridor} from "./lobby-corridor.js?v=light187";
 import {stairs} from "./lobby-stairs.js?v=light187";
 import * as T from "./vendor/three.module.js";
@@ -22,11 +23,11 @@ import { mobileControls } from "./mobile-controls.js?v=touch157";
 import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=entry175";
 import {buildingAcoustics} from "./building-acoustics.js?v=audio166";
 import {footsteps,wildlifeSound,leaveGarden,leaveRidge,ridgeCall} from "./soundscape.js?v=call186";
-import { buildGroundsInStages } from "./museum-grounds.js?v=court189";
+import { buildGroundsInStages } from "./museum-grounds.js?v=pass190";
 import {gardenTour} from "./garden-tour.js?v=court189";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=speed165";
 import { applyPavilionBake } from "./pavilion-bake.js?v=court189";
-import { buildLobby } from "./lobby-interior.js?v=light187";
+import { buildLobbyInStages } from "./lobby-interior.js?v=pass190";
 import {westWindow} from "./pavilion-envelope.js?v=light187";
 
 import {gardenLighting} from "./garden-lighting.js?v=retry185";
@@ -58,16 +59,27 @@ export function createLobby(...args){
 // a partial build without mounting its canvas or retaining a WebGL context.
 export async function loadLobby(host,doors,onEnter,options,current){
   const steps=assembleLobby(host,doors,onEnter,options);
-  let part;
-  while(!(part=steps.next()).done){
-    if(globalThis.scheduler?.yield)await scheduler.yield();
-    else await new Promise(resolve=>setTimeout(resolve,0));
-    if(!current()){
-      steps.return();
-      return null;
+  // WebKit clamps nested zero-delay timers. A posted task still yields to
+  // input/rendering, without adding a timer delay to every small batch.
+  const channel=globalThis.scheduler?.yield ? null : new MessageChannel();
+  try{
+    let part;
+    while(!(part=steps.next()).done){
+      if(channel)await new Promise(resolve=>{
+        channel.port1.onmessage=()=>resolve();
+        channel.port2.postMessage(null);
+      });
+      else await scheduler.yield();
+      if(!current()){
+        steps.return();
+        return null;
+      }
     }
+    return part.value;
+  }finally{
+    channel?.port1.close();
+    channel?.port2.close();
   }
-  return part.value;
 }
 function* assembleLobby(host, doors, onEnter, options = {}) {
   const plan = {halfWidth:5.7,halfDepth:5.9};
@@ -90,6 +102,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
   canvas.setAttribute("aria-label", "展場大廳");
   canvas.setAttribute("aria-keyshortcuts", "ArrowUp ArrowDown ArrowLeft ArrowRight W A S D E Q PageUp PageDown Enter R");
   const listeners = new AbortController();
+  const coats=options.editor?null:prepareCoats(listeners.signal,invalidate);
   const listen = (target, type, handler) => target.addEventListener(type, handler, {signal: listeners.signal});
   const keys = new Map();
   const raycaster = new T.Raycaster(), point = new T.Vector2();
@@ -108,7 +121,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
   const compact=matchMedia("(any-pointer:coarse), (max-width:700px)").matches;
   const contactPass=contactLight(T,renderer,compact,false);
   const quality=document.getElementById("quality");
-  const governor=motionBudget();
+  const governor=motionBudget(),interiorQuality=indoorResolution();
   const sampledPosition=new T.Vector3(),sampledRotation=new T.Quaternion();
   let reflectionDelay=28,outdoorFog=0,dayStrength=0,adaptedAt=0,stillSince=0,adjustedAt=-Infinity,settleTimer,dust;
   function adapt(now){
@@ -121,9 +134,11 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     const moving=now-stillSince<540;
     const mode=quality?.value||"自動";
     const adaptive=mode==="自動"||mode==="流暢";
-    const cap=governor.sample(adaptive && travel && now-adjustedAt>=95,now-adaptedAt);
+    const indoors=zone==="lobby";
+    const cap=governor.sample(!indoors && adaptive && travel && now-adjustedAt>=95,now-adaptedAt);
     const ceiling=drawingRatio(mode,compact,canvas.clientWidth,canvas.clientHeight,moving);
-    const ratio=moving&&adaptive?Math.min(cap,ceiling):ceiling;
+    const ratio=indoors ? interiorQuality.sample(mode,compact,canvas.clientWidth,canvas.clientHeight,
+      travel && now-adjustedAt>=95,now-adaptedAt) : moving&&adaptive?Math.min(cap,ceiling):ceiling;
     // Keep a close reflection responsive. The small strip visible from
     // the path and reflections in a stationary view can update less often.
     reflectionDelay=options.editor||mode==="極致"||mode==="高畫質"?28:
@@ -267,6 +282,9 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     if (value && !stereoOrigin) cancelApproach();
     clearTimeout(weatherTimer);
     paused = Boolean(value);
+    artwork?.pause(paused);
+    if(paused)finishesQueue?.pause();
+    else if(shown)finishesQueue?.start();
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
     if (!paused) invalidate();
@@ -555,7 +573,8 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     if(drag?.action?.startsWith("work:"))drag.action=null;
     artwork?.dispose();
     interior.field.refresh();
-    artwork=works.length ? hangLobby(scene,renderer,works,invalidate,options.resolveSource) : null;
+    artwork=works.length ? hangLobby(scene,renderer,works,invalidate,options.resolveSource,
+      options.editor?null:{camera,compact,outside:(zone??options.startZone)==="grounds"}) : null;
     // A slow catalogue can arrive during the first orbit. Link new mounts
     // together instead of waiting for every material inside the next draw.
     if(artwork && prepared && zone==="grounds"){
@@ -788,6 +807,29 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
   // front orbit sees the glazing, not the polished floor inside. Warm the
   // rear garden for that second mirror in small batches after first paint.
   let prepared=false;
+  // Start linking permanent materials while the CPU builds small moving
+  // objects. Do not prepare provisional signs, incomplete geometry, or
+  // temporary arcade walls that may change when the catalogue arrives.
+  const linked=new WeakSet();
+  function* primeLandscape(root){
+    releaseBake=applyPavilionBake(T,scene,invalidate);
+    if(!renderer.extensions.has("KHR_parallel_shader_compile"))return;
+    const batch=new T.Group();
+    for(const child of scene.children){
+      child.traverse(o=>{
+        if(!o.material || !o.geometry || o.parent===interior.signGroup)return;
+        batch.children.push(o);
+      });
+    }
+    const meshes=batch.children;
+    // Keep each link submission short enough for the browser to take input.
+    while(meshes.length){
+      batch.children=meshes.splice(0,140);
+      renderer.compile(batch,camera,scene);
+      for(const mesh of batch.children)linked.add(mesh);
+      yield;
+    }
+  }
   const floorQueue=[];
   function linearPrograms(subject){
     const target=new T.WebGLRenderTarget(1,1),previous=renderer.getRenderTarget();
@@ -818,7 +860,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
         if(!o.material || !o.geometry)return;
         if(o.parent===interior.signGroup && options.directoryState==="loading")return;
         // These are short-lived draw lists. Keep the live scene parents.
-        screen.children.push(o);
+        if(!linked.has(o))screen.children.push(o);
         if(front && child===grounds.root && o.frustumCulled){
           const g=o.boundingSphere===undefined?o.geometry:o;
           if(!g.boundingSphere)g.computeBoundingSphere();
@@ -948,6 +990,15 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     return depth>=westGlazing.min.z-.15;
   }
   function tick(now) {
+    if(renderer.getContext().isContextLost()){frame=0;return;}
+    try{renderTick(now);}
+    catch(error){
+      frame=0;
+      if(canvas.dispatchEvent(new CustomEvent("lobbyrendererror",{cancelable:true,detail:error})))throw error;
+      console.warn("重新建立園區畫面",error);
+    }
+  }
+  function renderTick(now) {
     // A nonzero frame ID suppresses duplicate requests from input applied in this tick.
     if (disposed || paused || document.hidden) { frame = 0; return; }
     const elapsed = Math.max(0, (now-last)/1000), dt = Math.min(.09,elapsed);
@@ -1088,7 +1139,10 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
       (belowLintel && (eye.z>corridor.doorZ || visibleSpace.intersectsBox(passage)) &&
         (visibleSpace.intersectsBox(southGlazing) || visibleSpace.intersectsBox(westGlazing)));
     const basement=zone==="lobby" && below(eye);
-    if(basement)grounds.root.visible=false;
+    // The level landing belongs to the stairs for walking, but visitors
+    // there can still see the garden and the daylight on the lobby floor.
+    const underground=basement && eye.x<descent.start;
+    if(underground)grounds.root.visible=false;
     // Prime the outdoor shadow maps without rendering a second world
     // through the entrance mirror when the initial view faces inwards.
     const warmOnly=firstFrame&&!grounds.root.visible&&!basement&&!options.editor;
@@ -1131,10 +1185,10 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
       scene.fog.density=eye.y>32 && eye.x< -50?clamp(outdoorFog*.24,.002,.006):tour?.air?clamp(outdoorFog*.34,.0043,.0094):
         outdoorFog*(zone==="grounds"?T.MathUtils.smoothstep(Math.hypot(camera.position.z-mainDoor.z,camera.position.x),.15,5.2):0);
       interior.field.render(renderer,scene,interior.corridorDoor,
-        !basement && eye.z> -13.1 && (zone==="lobby" || Math.abs(eye.x)<9 && eye.z<13));
+        !underground && (zone==="lobby" || Math.abs(eye.x)<9 && eye.z<13));
       arcade.group.visible=basement || (zone==="lobby" && eye.z< -10 && eye.z> -17.2);
       if(arcade.group.visible)arcade.art.update(eye.z,options.preparedRoom);
-      artwork?.frame(camera);
+      artwork?.frame(camera,now,now-stillSince<540,zone==="grounds");
       editView?.draw();
       const level=camera.position.z<stairs.start-(stairs.start-stairs.top)/2 && camera.position.y>stairs.rise ? stairs.rise : 0;
       const seeLobby=zone==="lobby" || (!tour?.active && camera.position.z>mainDoor.z && Math.abs(camera.position.x)<12);
@@ -1157,7 +1211,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
         }
         try{
           const inArcade=basement && eye.x<descent.end+2;
-          doorReflection.render(eye,!basement && seeLobby && visibleSpace.intersectsBox(passage),now);
+          doorReflection.render(eye,!underground && seeLobby && visibleSpace.intersectsBox(passage),now);
           floorReflection?.render(camera,!inArcade && seeLobby && visibleSpace.intersectsObject(interior.reflectionFloor),now,level,reflectionDelay);
           arcadeMirror?.render(camera,inArcade && visibleSpace.intersectsObject(arcade.floors[0]),now,lower.y);
         }
@@ -1525,17 +1579,17 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
   try {
     daylight=gardenLighting(T,invalidate);
     clouds=previewClouds(T,daylight);
-    renderer.setPixelRatio(options.editor?Math.min(devicePixelRatio,1.65):drawingRatio(quality?.value,compact,host.clientWidth,host.clientHeight,true));
+    renderer.setPixelRatio(options.editor?Math.min(devicePixelRatio,1.65):drawingRatio(quality?.value,compact,host.clientWidth,host.clientHeight,options.startZone!=="lobby"));
     renderer.outputColorSpace = T.SRGBColorSpace;
     renderer.toneMapping = T.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.04;
-    interior = buildLobby(T, scene, doors, {...plan, invalidate, finishesQueue,daylight,directoryState:options.directoryState});
+    interior = yield* buildLobbyInStages(T, scene, doors, {...plan, invalidate, finishesQueue,daylight,directoryState:options.directoryState});
     doorReflection=vestibuleReflection(T,renderer,scene,interior.corridorDoor,compact);
     floorReflection=createFloorReflection(T,renderer,scene,interior.reflectionFloor,invalidate);
     yield;
     grounds = yield* buildGroundsInStages(T,scene,{renderer,halfWidth:plan.halfWidth,halfDepth:plan.halfDepth,
       panorama:interior.panorama,invalidate,daylight,sharedTexture:interior.sharedTexture,finishesQueue,
-      onAllocate:partial=>{grounds=partial;}});
+      onAllocate:partial=>{grounds=partial;},coats,primeLandscape:options.editor?null:primeLandscape});
     yield;
     // Take a fresh snapshot at the final task boundary. Otherwise a
     // directory delivered mid-build replaces a provisional corridor
@@ -1546,7 +1600,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
       options={...options,directoryState:catalogue.directoryState,works:catalogue.works,previewWork:catalogue.previewWork};
       interior.mountDirectory(doors,options.directoryState);
     }
-    releaseBake=applyPavilionBake(T,scene,invalidate);
+    if(!releaseBake)releaseBake=applyPavilionBake(T,scene,invalidate);
     floorTargets=[interior.reflectionFloor,...grounds.floors];
     stairSigns=["stairs-up","stairs-down","lower-down","lower-up","lower-upper","lower-return","lower-foyer"]
       .map(name=>scene.getObjectByName(name)).filter(Boolean);
@@ -1562,7 +1616,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     scene.add(destinationRing);
     if(!options.editor){
       dust=atriumDust(T,scene);
-      if(quality)listen(quality,"change",()=>{governor.reset();adjustedAt=-Infinity;invalidate();});
+      if(quality)listen(quality,"change",()=>{governor.reset();interiorQuality.reset();adjustedAt=-Infinity;invalidate();});
     }
     let lightPreview=options.lightPreview;
     const applyDaylight=sample=>{
@@ -1677,6 +1731,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
       visit=(target,leftSports)=>{
         const {startZone,gardenView,fromRoom}=target;
         centre?.dispose();
+        resize();
         tour.stop(false);clearInput();cancelApproach();artwork?.clearFocus();
         pendingReturn=null;
         if(lightPreview!==target.lightPreview){
@@ -1711,6 +1766,13 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     if(building && !disposed)dispose(true);
   }
   return { dispose,setWorks,editView,setDoors,setPaused,upperGallery,landInArcade,visit,
+    park(){
+      centre?.dispose();
+      tour?.stop(false);
+      cancelApproach();
+      setPaused(true);
+      leaveGarden();
+    },
     acceptInput(){
       if(earlyInput)host.dispatchEvent(new CustomEvent("viewerready",{detail:earlyInput}));
     },

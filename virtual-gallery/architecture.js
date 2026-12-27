@@ -2,7 +2,7 @@ import {buildSunroom,sunroomLight} from "./sunroom.js?v=sun181";
 import {studyAperture,studySection,wellOpening,courtVisibility} from "./west-aperture.js?v=court154";
 import {roomGlass} from "./gallery-glass.js?v=light142";
 import {endWallRuns,passageHeight,passageWidth} from "./gallery-passage.js?v=walk120";
-import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=zen179";
+import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=pass190";
 import {roomClimate} from "./room-climate.js?v=light187";
 import {roomJoinery,aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=light187";
 import {roomBounce} from "./gallery-bounce.js?v=light187";
@@ -29,7 +29,7 @@ function loadScanPreview(){
 
 // The atlas contains diffuse interreflection from the garden window and roof apertures.
 // UV sets are independent: scanned textures tile in metres, irradiance spans the whole room.
-export function architecture(scene, box, renderer, theme = "", halfWidth = 6, halfDepth = 7, roomHeight, invalidate, design, passage, sun) {
+export function architecture(scene, box, renderer, theme = "", halfWidth = 6, halfDepth = 7, roomHeight, invalidate, design, passage, sun, uploads) {
   // The door interrupts the wall. Use distance to the nearest actual jamb
   // for the slab contact, not distance to an imaginary skirting across it.
   function openThreshold(point,depth){
@@ -145,15 +145,23 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     }
     // Decode away from render() so a burst of large scans cannot force
     // synchronous image decoding when the visitor turns towards a window.
-    const scan=new Image(),foliage=file.startsWith("flora-");
-    // Match the planter atlas URL and request mode to share one download.
-    if(!foliage)scan.crossOrigin="anonymous";
-    scan.decoding="async";
-    scan.src=new URL("./materials/"+file+(foliage?"?v=alive137":""),import.meta.url).href;
-    loads.push(scan.decode().then(()=>upload(scan,3),()=>{}));
+    const foliage=file.startsWith("flora-");
+    if(uploads && !foliage){
+      loads.push(uploads.surface(file,tex,()=>{currentLevel=3;}));
+    }else{
+      // Match the planter atlas URL and request mode to share one download.
+      const scan=new Image();
+      if(!foliage)scan.crossOrigin="anonymous";
+      scan.decoding="async";
+      scan.src=new URL("./materials/"+file+(foliage?"?v=alive137":""),import.meta.url).href;
+      loads.push(scan.decode().then(()=>upload(scan,3),()=>{}));
+    }
     const index=scanNames.indexOf(file==="pavilion-lime.webp"?"plaster-normal.webp":file);
     const ashPreview=file.startsWith("mount/veneer/ash_veneer_")?scanNames.indexOf(color?"wood-color.webp":"wood-normal.webp"):index;
-    const arrivalSlot=file==="study-garden-detail.webp" ? 13 : file==="canopy-light.webp" ? 14 : ashPreview;
+    const stone=/^(limestone|vein-cut|reception-granite)-/.test(file);
+    const arrivalSlot=file==="study-garden-detail.webp" ? 13 : file==="canopy-light.webp" ? 14 :
+      stone ? scanNames.indexOf(color?"stone-color.webp":"stone-normal.webp") :
+      file.startsWith("mount/walnut-") ? scanNames.indexOf(color?"wood-color.webp":"wood-normal.webp") : ashPreview;
     function applySwatch(image,slot,level){
       if(!image || slot<0 || level<=currentLevel)return;
       const tile=document.createElement("canvas");
@@ -448,7 +456,9 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       // shadow gap and the picture channel are separate from the lamp track.
       for(const side of [-1,1]){
         box(scene,.18,.032,l*2-.12,0x48433b,side*(w-.159),height-.077,0,skirting);
-        box(scene,.018,.028,l*2-.16,0x99856b,side*(w-.24),height-.104,0,skirting);
+        // The brass lip projects 2 mm past the cove. A flush strip
+        // shares a 20 m face with it and shimmers at oblique angles.
+        box(scene,.018,.028,l*2-.16,0x99856b,side*(w-.242),height-.104,0,skirting);
         box(scene,.024,.008,l*2-.25,0xffe8ca,side*(w-.204),height-.094,0,diffuser);
         box(scene,.038,.019,l*2-.15,0x544f49,side*(w-.083),height-.114,0,skirting);
       }

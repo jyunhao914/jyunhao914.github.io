@@ -1,4 +1,4 @@
-import {seatCushion,seatPiping} from "./seat-cushion.js?v=sight151";
+import {seatCushion,seatPiping} from "./seat-cushion.js?v=pass190";
 import {buildStereo,stereoFootprint} from "./lobby-stereo.js?v=stereo114";
 
 // All sizes are metres. The same footprints are used to build the furniture,
@@ -96,22 +96,41 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
   // Batch each piece of furniture by finish to keep draw calls low.
   function batchJoinery(parent){
     parent.updateWorldMatrix(true,true);
-    const inverse=parent.matrixWorld.clone().invert(),batches=new Map(),original=[];
+    const inverse=parent.matrixWorld.clone().invert(),matrix=new T.Matrix4(),batches=new Map();
+    // Count first. Copy each transformed attribute once into its final typed
+    // buffer instead of spreading an entire cushion into an argument list.
     parent.traverse(o=>{
       if(!o.isMesh || o.material.transparent)return;
-      const g=o.geometry;g.applyMatrix4(new T.Matrix4().multiplyMatrices(inverse,o.matrixWorld));
-      if(!batches.has(o.material))batches.set(o.material,{position:[],normal:[],uv:[],indices:[]});
-      const b=batches.get(o.material),offset=b.position.length/3;
-      for(const key of ["position","normal","uv"])b[key].push(...g.getAttribute(key).array);
-      if(g.index)for(const i of g.index.array)b.indices.push(i+offset);
-      else for(let i=0;i<g.attributes.position.count;i++)b.indices.push(i+offset);
-      original.push(o);
+      if(!batches.has(o.material))batches.set(o.material,{parts:[],vertices:0,indices:0});
+      const batch=batches.get(o.material),g=o.geometry;
+      batch.parts.push(o);
+      batch.vertices+=g.attributes.position.count;
+      batch.indices+=g.index?.count??g.attributes.position.count;
     });
-    for(const o of original){o.removeFromParent();o.geometry.dispose();}
-    for(const [m,b] of batches){
+    for(const [m,{parts,vertices,indices}] of batches){
       const geo=new T.BufferGeometry();
-      for(const [key,stride] of [["position",3],["normal",3],["uv",2]])geo.setAttribute(key,new T.Float32BufferAttribute(b[key],stride));
-      geo.setIndex(b.indices);geo.computeBoundingSphere();add(parent,geo,m,0,0,0);
+      const positions=new Float32Array(vertices*3),normals=new Float32Array(vertices*3),uv=new Float32Array(vertices*2);
+      const index=vertices>65535?new Uint32Array(indices):new Uint16Array(indices);
+      let offset=0,cursor=0;
+      for(const part of parts){
+        const g=part.geometry;
+        g.applyMatrix4(matrix.multiplyMatrices(inverse,part.matrixWorld));
+        const attributes=g.attributes,count=attributes.position.count;
+        positions.set(attributes.position.array,offset*3);
+        normals.set(attributes.normal.array,offset*3);
+        uv.set(attributes.uv.array,offset*2);
+        if(g.index){
+          const source=g.index.array;
+          for(let i=0;i<source.length;i++)index[cursor++]=source[i]+offset;
+        }else for(let i=0;i<count;i++)index[cursor++]=i+offset;
+        offset+=count;
+        part.removeFromParent();g.dispose();
+      }
+      geo.setAttribute("position",new T.BufferAttribute(positions,3));
+      geo.setAttribute("normal",new T.BufferAttribute(normals,3));
+      geo.setAttribute("uv",new T.BufferAttribute(uv,2));
+      geo.setIndex(new T.BufferAttribute(index,1));
+      geo.computeBoundingSphere();add(parent,geo,m,0,0,0);
     }
   }
   // A low reading bench occupies the old rear bay. The plinth is recessed
@@ -145,6 +164,8 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
     const phase=x*7.16+(back?1.2:0),wide=width/2,deep=depth/2;
     for(let i=0;i<p.count;i++){
       const a=p.getX(i),b=p.getZ(i),h=p.getY(i),u=a/wide,v=b/deep;
+      uv.setXY(i,uv.getX(i)*.71,uv.getY(i)*.71);
+      if(h<=0)continue;
       const free=T.MathUtils.smoothstep(h,0,height*.415);
       const end=Math.max(.0,wide-Math.abs(a)),side=Math.max(.0,deep-Math.abs(b));
       // Cloth gathered towards the piping, alternating between ends.
@@ -155,13 +176,10 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
       const roll=.0035*Math.sin(9*a-2*b+phase)*Math.cos(14*b+phase)*Math.max(0,1-u*u);
       const pin=back?T.MathUtils.smoothstep(Math.hypot(Math.abs(a)-.247,b),.013,.048):1;
       p.setY(i,h+free*pin*(fold+roll-dip));
-      uv.setXY(i,uv.getX(i)*.71,uv.getY(i)*.71);
     }
-    g.computeVertexNormals();
   }
   function cushion(parent,material,x,y,z,width,height,depth,back=false){
-    const g=seatCushion(T,x,z,width,height,depth,back),c=height*.5;
-    dress(g,width,height,depth,x,back);
+    const g=seatCushion(T,x,z,width,height,depth,back,dress),c=height*.5;
     const pad=add(parent,g,material,x,y,z);
     const piping=seatPiping(T,g);
     // Lay the cord on the bias so its yarn winds around the welt.

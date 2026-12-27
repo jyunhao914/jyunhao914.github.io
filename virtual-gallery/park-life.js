@@ -1,4 +1,4 @@
-import {treeBuilder} from "./grove.js?v=forest186";
+import {treeBuilder,groveBudget} from "./grove.js?v=pass190";
 import {ground} from "./perimeter-garden.js?v=court189";
 
 // Extend selected living branches of the three specimen trees. Attach the
@@ -111,8 +111,14 @@ function crownEdges(T,front,trees){
 
 // Three older trees overhang the forecourt. Their planting positions match
 // the ground shadow and the fixed collision footprint of the root collars.
-export function parkTrees(T,root,materials,daylight,parkShadows,barrier){
+export function parkTrees(...args){
+  const stages=parkTreeStages(...args);
+  while(!stages.next().done){}
+}
+export function* parkTreeStages(T,root,materials,daylight,parkShadows,barrier){
+  const checkpoint=groveBudget();
   const front=treeBuilder(T,root,materials,daylight,parkShadows,true);
+  yield* checkpoint();
   const trees=[],frame=front.section(0,0).frame;
   for(const [x,z,h,r,scale,kind] of [[11.05,8.85,8.04,4,1.04,"oak"],
     [-11.42,9.36,7.86,4,.98,"oak"],[-10.15,15.64,5.8,2.65,.71,"willow"]]){
@@ -120,9 +126,11 @@ export function parkTrees(T,root,materials,daylight,parkShadows,barrier){
     front.plant(x,y,z,h,r,kind,0);
     trees.push({x,y,z,h,r,kind,start,end:frame.bend.length});
     barrier(x,z,.95*scale,.95*scale);
+    yield* checkpoint();
   }
   crownEdges(T,front,trees);
-  front.finish();
+  yield* checkpoint();
+  yield* front.finishStages(checkpoint);
 }
 
 // One indexed flock. Body rings, split rectrices and the two rows of swept

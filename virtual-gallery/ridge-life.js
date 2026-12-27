@@ -1,19 +1,25 @@
 import {ridgeWetland} from "./ridge-wetland.js?v=feet188";
 import {dinoRelief} from "./dino-relief.js?v=court154";
-import {ridgeHerds} from "./ridge-herds.js?v=feet188";
+import {herdStages} from "./ridge-herds.js?v=pass190";
 import {makePteranodon,wingLight,roost,soar} from "./pteranodon.js?v=sight151";
 import {ridge} from "./ridge-habitat.js?v=light138";
 
 // The animals occupy the far clearing, in the same coordinate space as
 // the trees. Keep picking separate from floor and navigation targets.
-export function ridgeLife(T,garden,materials,daylight,lightField,surface,textures=[],invalidate){
+export function ridgeLife(...args){
+  const steps=ridgeStages(...args);
+  let part;
+  do{part=steps.next();}while(!part.done);
+  return part.value;
+}
+export function* ridgeStages(T,garden,materials,daylight,lightField,surface,textures=[],invalidate){
   const {sin,cos,atan2,hypot}=Math;
   const habitat=new T.Group();
   habitat.name="prehistoric-ridge";
   habitat.userData.decorative=true;
   garden.add(habitat);
   habitat.position.set(ridge.x,ridge.y,ridge.z);
-  const {land,contacts,update}=ridgeHerds(T,habitat,materials,surface);
+  const {land,contacts,update}=yield* herdStages(T,habitat,materials,surface);
   // Sky light along the exposed spine softens into green reflected
   // light at the belly. At night the cool rim is strongest towards the sky.
   const lightSkin=shader=>{
@@ -67,6 +73,7 @@ export function ridgeLife(T,garden,materials,daylight,lightField,surface,texture
   }
   const tracks=land.find(a=>a.tracks).tracks;
   const giants=land.filter(a=>a.pads);
+  yield;
   const {shade}=ridgeWetland(T,garden,daylight,lightField,materials,textures,surface,tracks,giants);
   const animals=land.concat(flights);
   for(const a of animals){

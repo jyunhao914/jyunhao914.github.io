@@ -1,16 +1,16 @@
-import {finishMap} from "./arrival-mips.js?v=retry185";
+import {finishMap} from "./arrival-mips.js?v=pass190";
 import {skyRadius} from "./highlands.js?v=sky161";
 import {lobbyGranite,stripLighting,benchLight} from "./atrium-stone.js?v=light187";
 import {roofLighting,lampGLSL} from "./roof-lantern.js?v=lantern143";
 import {lobbyLightField} from "./lobby-light-field.js?v=clear153";
 import {lowerStairs,buildLowerStairs} from "./lower-stairs.js?v=zen179";
-import {indoorPlan,planter} from "./interior-planting.js?v=light187";
-import {upperDisplays,installDisplays} from "./upper-displays.js?v=retry185";
+import {indoorPlan,planter} from "./interior-planting.js?v=pass190";
+import {upperDisplays,installDisplays} from "./upper-displays.js?v=pass190";
 import {atriumLight,cutTravertine} from "./atrium-finish.js?v=glide123";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=retry185";
 import {buildSkylight} from "./lobby-skylight.js?v=retry185";
-import {mountPierLetters} from "./pier-lettering.js?v=light142";
-import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=hall180";
+import {mountPierLetters} from "./pier-lettering.js?v=pass190";
+import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=pass190";
 import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=light187";
 import {stairs,buildStairGallery} from "./lobby-stairs.js?v=light187";
 import {floorContacts} from "./lobby-contact.js?v=glide123";
@@ -93,13 +93,32 @@ function walkingPlan(w,d,obstacles){
   return {constrainLobbyStep,lobbyRoute};
 }
 
+// Synchronous previews use the same stages as the visitor entrance.
+export function buildLobby(...args){
+  const steps=buildLobbyInStages(...args);
+  let step;
+  do{step=steps.next();}while(!step.done);
+  return step.value;
+}
+
+// A cancelled entrance closes the delegated iterator before the caller owns
+// the lobby. Release partial batches, maps and the light field on that path.
+export function* buildLobbyInStages(T,scene,initialDoors,options){
+  let release;
+  try{
+    const lobby=yield* assembleInterior(T,scene,initialDoors,options,dispose=>{release=dispose;});
+    release=null;
+    return lobby;
+  }finally{release?.();}
+}
+
 // Coordinates are metres. Exhibit destinations are placed by the navigation controller.
-export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalidate,finishesQueue,daylight:period,directoryState="loading"}={}) {
+function* assembleInterior(T, scene, initialDoors, {halfWidth,halfDepth,invalidate,finishesQueue,daylight:period,directoryState="loading"}={},onAllocate) {
   const w=halfWidth ?? 5.7, d=halfDepth ?? 5.9, H=4.10;
   const root=new T.Group(), textures=[], materials=[], batches=new Map();
   root.name="lobby-interior";
   scene.add(root);
-  let disposed=false;
+  let disposed=false,field,releaseDirectory;
   const loading=new T.TextureLoader();
   const world={x:0,z:0,yaw:0};
   const arcRadius=.62,wallNorth=corridor.wallNorth,westStart=-d+1.00,westEnd=d-.34;
@@ -112,6 +131,15 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   // The foyer outlives its garden and every rebuild of the arcade. Keep one
   // copy of each static finish per visit, never share dynamic or artwork maps.
   const finishes=new Map();
+  function dispose(){
+    if(disposed)return;
+    disposed=true;
+    batches.clear();finishes.clear();field?.dispose();releaseDirectory?.();
+    root.removeFromParent();
+    root.traverse(node=>node.geometry?.dispose());
+    materials.forEach(mat=>mat.dispose());textures.forEach(tex=>{tex.dispose();tex.image?.close?.();});
+  }
+  onAllocate(dispose);
   function texture(file,color=true,repeat=true) {
     const key=file+"|"+color+"|"+repeat;
     if(finishes.has(key))return finishes.get(key);
@@ -144,7 +172,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   const oakMap=texture("boards-color.webp"),oakNormal=texture("boards-normal.webp",false);
   const oak=standard({color:0xe3caab,map:oakMap,normalMap:oakNormal,normalScale:new T.Vector2(.16,.16),roughness:.65});
   const shell=atriumLight(T,texture);
-  const field=lobbyLightField(T,texture,period,rim);
+  field=lobbyLightField(T,texture,period,rim);
   const vein=texture("vein-cut-color.webp"),surface=texture("vein-cut-surface.webp",false);
   vein.anisotropy=surface.anisotropy=4;
   const cutStone=(color,roughness)=>standard({color,map:vein,normalMap:surface,normalScale:new T.Vector2(.77,.77),
@@ -212,12 +240,14 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   const jambs=[galleryLeft+.026,galleryRight-.026].map(x=>piece("jamb",x,entryZ-.365,.052,.31,head));
   const walls=[...piers,...cheeks,...galleryLeaves,...corridorObstacles(w),...jambs];
   const partitions=walls.slice();
-  const pots=indoorPlan.map(([x,z,scale,tall],i)=>{
+  const pots=[];
+  for(const [i,[x,z,scale,tall]] of indoorPlan.entries()){
     const pot=planter(T,root,x,z<stairs.top?stairs.rise:0,z,91+i*1589,scale,tall);
     materials.push(...pot.materials);
     const r=.237*scale;
-    return {x,z,width:r*2,depth:r*2,radius:r};
-  });
+    pots.push({x,z,width:r*2,depth:r*2,radius:r});
+    if((i+1)%3===0)yield;
+  }
   walls.push(...pots,...upperDisplays);
   const walk=walkingPlan(w,d,[...walls,directorySlab,...furnitureObstacles]),gardenBays=[];
   // Cut the stair opening out of the west wall's ground contact, too.
@@ -929,6 +959,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   }
   reveal(firstTurn,doorLeft,doorRight,nearHead,"lobby-vestibule-first-reveal");
   reveal(secondTurn,doorLeft,farRight,farHead,"lobby-vestibule-second-reveal");
+  yield;
   const upperWall=buildStairGallery(T,root,corridor,{box:box.bind(null,world),standard,stone,floorName,plasterMap,plasterNormal,
     stoneMap,stoneNormal,jambFinish,lightLens,darkVeneer,oakMap,bronze,material,textures,period});
 
@@ -1231,7 +1262,10 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     });
     return true;
   }
+  yield;
+  releaseDirectory=clearDirectory;
   mountDirectory(initialDoors,directoryState);
+  yield;
   function highlightSign(action){
     for(const row of signRows)row.face.emissive.setHex(row.action===action?0xa57947:row.base);
   }
@@ -1249,9 +1283,5 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     bounce.intensity=.46*sample.ambientPower;
   }
   root.updateMatrixWorld(true);
-  return {field,partitions,frontOpening,stereo,sculptures,corridorDoor,signGroup,signHits,mountDirectory,highlightSign,setDaylight,reflectionFloor,floorMaterial:stone,panorama,garden,sharedTexture,constrainLobbyStep:walk.constrainLobbyStep,lobbyRoute:walk.lobbyRoute,dispose(){
-    disposed=true;finishes.clear();field.dispose();clearDirectory();root.removeFromParent();
-    root.traverse(node=>node.geometry?.dispose());
-    materials.forEach(mat=>mat.dispose());textures.forEach(tex=>{tex.dispose();tex.image?.close?.();});
-  }};
+  return {field,partitions,frontOpening,stereo,sculptures,corridorDoor,signGroup,signHits,mountDirectory,highlightSign,setDaylight,reflectionFloor,floorMaterial:stone,panorama,garden,sharedTexture,constrainLobbyStep:walk.constrainLobbyStep,lobbyRoute:walk.lobbyRoute,dispose};
 }

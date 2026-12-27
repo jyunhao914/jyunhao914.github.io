@@ -1,3 +1,4 @@
+import {galleryUploads} from "./gallery-uploads.js?v=pass190";
 import {sunroomPlan} from "./sunroom-plan.js?v=sun181";
 import {walkingRhythm,floorSeconds,floorProgress} from "./walking-rhythm.js?v=atrium162";
 import {galleryMirror} from "./gallery-glass.js?v=light142";
@@ -5,25 +6,25 @@ import {contactLight} from "./contact-light.js?v=light138";
 import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=walk156";
 import {galleryLighting} from "./gallery-lighting.js?v=studio145";
 import {galleryPassage,passageLength,passageWidth,passageHeight} from "./gallery-passage.js?v=walk120";
-import {drawingRatio,motionBudget} from "./rendering.js?v=speed165";
-import {roomPlanting} from "./interior-planting.js?v=light187";
+import {drawingRatio,indoorResolution} from "./rendering.js?v=pass190";
+import {roomPlanting} from "./interior-planting.js?v=pass190";
 import {footsteps} from "./soundscape.js?v=call186";
 import {circulation} from "./space-model.js?v=museum98";
 import {furnishing} from "./space-scene.js?v=light187";
-import {rollSurface,artworkSource,paperFinish} from "./art-surface.js?v=estate119";
+import {rollSurface,artworkSource,paperFinish} from "./art-surface.js?v=pass190";
 import {hangingSystem} from "./gallery-hanging.js?v=room158";
 import {makeLabel,refreshLabel,placeLabels} from "./wall-label.js?v=estate119";
 import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-camera.js?v=estate119";
 import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
-import {artworkDetails} from "./art-detail.js?v=transfer136";
+import {artworkDetails} from "./art-detail.js?v=pass190";
 import {mountFields} from "./mount-fields.js?v=touch100";
 import {mobileControls} from "./mobile-controls.js?v=touch157";
 import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=entry175";
 import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
-import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=room158";
-import { architecture } from "./architecture.js?v=light187";
+import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=pass190";
+import { architecture } from "./architecture.js?v=pass190";
 import { createFloorReflection } from "./lobby-floor-reflection.js?v=speed165";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
@@ -43,14 +44,14 @@ export function gallery(host, works, onPick, onMove, onRead = () => {}, tools, p
     }
   }
   try {
-    return buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connection,renderer,signal:events.signal,release});
+    return buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connection,renderer,publicVisit:!!lease && !onMove && !tools,signal:events.signal,release});
   } catch(error) {
     release(true);
     throw error;
   }
 }
 
-function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connection,renderer,signal,release}) {
+function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connection,renderer,publicVisit,signal,release}) {
   const family=getComputedStyle(host).getPropertyValue("--gallery-font-family").trim() || "sans-serif";
   const canvasFont=(px,weight)=>weight+" "+px+"px "+family;
   const scene = new T.Scene(),
@@ -68,7 +69,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     return !onMove && compact ? 64+14*(1-T.MathUtils.smoothstep(aspect,.48,1.14)) : 64;
   }
   cam.fov=visitorFov(host.clientWidth/Math.max(1,host.clientHeight));
-  renderer.setPixelRatio(Math.min(devicePixelRatio, !onMove && compact ? 1.3 : 1.75));
+  renderer.setPixelRatio(onMove?Math.min(devicePixelRatio,1.75):
+    drawingRatio("自動",compact,host.clientWidth,host.clientHeight));
   renderer.outputColorSpace = T.SRGBColorSpace;
   host.replaceChildren(renderer.domElement);
   const canvas = renderer.domElement;
@@ -105,10 +107,11 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   const station=new T.Vector3(0,1.65,2), entranceLook=new T.Vector3(0,1.65,-5);
   let queueProbe, lastAtmosphere;
   const sun=sunroomPlan(works,size,design);
+  const uploads=publicVisit ? galleryUploads(renderer,signal,compact,works[0]) : null;
   const building = architecture(scene, box, renderer, theme, halfWidth, halfDepth, roomHeight,()=>{
     invalidateReflection();
     queueProbe?.();
-  },design,passage,sun);
+  },design,passage,sun,uploads);
   const gate=building.vestibule;
   if(gate)signal.addEventListener("abort",gate.dispose,{once:true});
   const jamb=passageWidth/2-.28,sill=passageLength-.21;
@@ -145,7 +148,11 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   }
   signal.addEventListener("abort",()=>building.dispose?.(),{once:true});
   const roomExtents=new T.Vector3(halfWidth,building.height,halfDepth);
-  const mounts=mountRenderer(renderer,invalidateReflection,building.westWindow,roomExtents), mounted=new Map();
+  const mounts=mountRenderer(renderer,()=>{
+    invalidateReflection();
+    if(uploads)queueProbe?.();
+  },building.westWindow,roomExtents,uploads);
+  const mounted=new Map();
   for(const plant of foliage)plant.castShadow=plant.receiveShadow=true;
   const lighting=galleryLighting(T,scene,renderer,building,{...size,floor:design?.floor},walkFixtures,compact,signal,invalidateReflection);
   const stopDaylight = subscribeDaylight(light => {
@@ -188,7 +195,14 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   }
   const reflectedPosition=new T.Vector3(Infinity,Infinity,Infinity),reflectedRotation=new T.Quaternion();
   let lastReflection=-Infinity;
-  canvas.addEventListener("webglcontextrestored",invalidateReflection,{signal});
+  canvas.addEventListener("webglcontextrestored",()=>{
+    // The lost context has already destroyed the old cube and its framebuffers.
+    // Never dispose those GPU handles in the replacement context.
+    reflection=null;
+    renderer.shadowMap.needsUpdate=true;
+    invalidateReflection();
+    probeQueued=true;
+  },{signal});
   let markDrawn,surfaceReady=false;
   const ready=new Promise(resolve=>{markDrawn=resolve;});
   // Present the architecture as soon as it draws. Artwork resolves independently.
@@ -229,7 +243,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     }
   }
   function captureEnvironment() {
-    if (disposed) return;
+    if (disposed || renderer.getContext().isContextLost()) return;
     probeQueued=false;
     const cube = new T.WebGLCubeRenderTarget(compact?64:128, {type:T.HalfFloatType});
     const pmrem = new T.PMREMGenerator(renderer);
@@ -272,8 +286,17 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   // detach unfinished stills and roll tiles along with the playback elements.
   const pendingStills=new Set();
   const withSource=artworkSource(tools?.resolveSource,()=>disposed);
+  const rolls=[];
+  let nextRollCheck=0;
+  // Compile the mapped paper shader just once, even if the wall photos are slow.
+  const paper=publicVisit ? new T.DataTexture(new Uint8Array([255,255,255,255]),1,1) : null;
+  if(paper){
+    paper.colorSpace=T.SRGBColorSpace;
+    paper.needsUpdate=true;
+    textures.push(paper);
+  }
   let playbackPaused=false;
-  function artworkTexture(src,onLoad,onError,preview,onPreview) {
+  function artworkTexture(src,onLoad,onError,preview,onPreview,group) {
     const texture=new T.Texture();
     function request(url,loaded,failed) {
       const image=new Image();
@@ -299,16 +322,25 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       if(texture.image && (texture.image.width!==image.width || texture.image.height!==image.height))
         texture.dispose();
       texture.image=image;
+      texture.flipY=!(image instanceof ImageData);
       texture.needsUpdate=true;
       invalidateReflection();
-      queueProbe?.();
+      if(group || !uploads)queueProbe?.();
     }
     if(preview)request(preview,image=>{
       if(texture.image)return;
       upload(image);
       onPreview?.();
     });
-    request(src,image=>{
+    texture.colorSpace=T.SRGBColorSpace;
+    texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+    const queued=uploads?.queue(src,group,texture,image=>{
+      if(!image){onError?.();return;}
+      invalidateReflection();
+      if(group)queueProbe?.();
+      onLoad?.(image);
+    });
+    if(!queued)request(src,image=>{
       upload(image);
       onLoad?.(image);
     },onError);
@@ -386,7 +418,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     const {w,h}=spec;
     const gif=a.src.startsWith("data:image/gif") || (tools?.resolveSource && /\.gif$/i.test(a.src));
     const isStill=a.type==="圖片" && !gif;
-    let tex,artworkReady,roll;
+    let tex,artworkReady,roll,overviewDone=false;
     if (
       a.type === "影片" ||
       (a.type === "動態" &&
@@ -415,12 +447,13 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       function showArtwork() {
         if(face.userData.detailState==="ready" || face.userData.readingReady){markArtwork();return;}
         face.material.color.setHex(0xffffff);
+        if(!face.material.map)face.material.needsUpdate=true;
         face.material.map=face.material.emissiveMap=tex;
-        face.material.needsUpdate=true;
         roll?.refresh();
         markArtwork();
       }
       function loadedImage(image) {
+        overviewDone=true;
         showArtwork();
         if(disposed || a.loadOriginal || a.tiles?.length || (!spec.isHandscroll && w < 4*h) || image.width<=4096) return;
         const count=Math.ceil(image.width/2048);
@@ -434,7 +467,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
           addSection(new T.CanvasTexture(crop),i,count);
         }
       }
-      tex=artworkTexture(a.src,loadedImage,markArtwork,a.preview,showArtwork);
+      tex=artworkTexture(a.src,loadedImage,()=>{overviewDone=true;markArtwork();},a.preview,showArtwork,g);
     }
     else tex = labelTexture(a);
     tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -444,10 +477,10 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       new T.PlaneGeometry(w, h),
       new T.MeshStandardMaterial({
         color: isStill ? 0xc8bcaa : 0xffffff,
-        map: isStill ? null : tex,
+        map: isStill ? paper : tex,
         roughness: 0.92,
         emissive: 0xffffff,
-        emissiveMap: isStill ? null : tex,
+        emissiveMap: isStill ? paper : tex,
         emissiveIntensity: 0.045,
       }),
     );
@@ -461,16 +494,71 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     face.userData.picture = true;
     g.add(face);
     targets.push(face);
-    function addSection(tile,index,count) {
+    function addSection(tile,index,count,replace) {
       tile.colorSpace=T.SRGBColorSpace;
       tile.anisotropy=tex.anisotropy;
       textures.push(tile);
       roll??=rollSurface(face,count);
-      roll.fill(tile,index);
+      roll.fill(tile,index,replace);
     }
-    if (!a.loadOriginal && Array.isArray(a.tiles)) {
-      a.tiles.forEach((url,index)=>{
-        const tile=artworkTexture(url,()=>addSection(tile,index,a.tiles.length));
+    if (!a.loadOriginal && Array.isArray(a.tiles) && a.tiles.length) {
+      const count=a.tiles.length;
+      if(uploads && isStill){
+        // The room-scale overview covers the whole scroll. Only decode sections
+        // once their projected resolution needs it, nearest the gaze first.
+        const loaded=new Map(),failed=new Map(),point=new T.Vector3();
+        const limit=compact?6:9,margin=.75*Math.hypot(w/count,h);
+        let pending=false;
+        window.addEventListener("online",()=>failed.clear(),{signal});
+        function visibleSections(){
+          const wanted=[];
+          face.updateWorldMatrix(true,false);
+          // Rank in CSS pixels, independent of a temporary reduction in render
+          // resolution while moving. Prefer a sharp resident tile at a tie.
+          const focal=.5*canvas.clientHeight*cam.projectionMatrix.elements[5];
+          const px=drawingRatio(quality,compact,canvas.clientWidth,canvas.clientHeight);
+          for(let i=0;i<count;i++){
+            point.set(((i+.5)/count-.5)*w,0,0).applyMatrix4(face.matrixWorld).applyMatrix4(cam.matrixWorldInverse);
+            if(point.z>=0)continue;
+            const scale=focal/-point.z;
+            if(tex.image && scale*h*px<tex.image.height*.9)continue;
+            if(Math.abs(point.x)>canvas.clientWidth/(2*scale)+margin || Math.abs(point.y)>canvas.clientHeight/(2*scale)+margin)continue;
+            const bias=loaded.has(i) ? .25*w/count : 0;
+            wanted.push({i,range:scale*(Math.hypot(point.x,point.y)-bias)});
+          }
+          return wanted.sort((a,b)=>a.range-b.range).slice(0,limit).map(t=>t.i);
+        }
+        rolls.push(()=>{
+          if(!overviewDone || pending)return;
+          const now=performance.now();
+          const index=visibleSections().find(i=>!loaded.has(i) && !(failed.get(i)?.until>now));
+          if(index===undefined)return;
+          pending=true;
+          const tile=artworkTexture(a.tiles[index],()=>{
+            pending=false;
+            failed.delete(index);
+            let replace;
+            if(loaded.size>=limit){
+              // A late response from a previous seek must never evict the
+              // section currently being read.
+              const visible=visibleSections();
+              if(!visible.includes(index)){tile.dispose();return;}
+              replace=[...loaded.keys()].find(i=>!visible.includes(i));
+              const old=loaded.get(replace);
+              loaded.delete(replace);
+              textures.splice(textures.indexOf(old),1);
+              old.dispose();
+            }
+            loaded.set(index,tile);
+            addSection(tile,index,count,replace);
+          },()=>{
+            pending=false;
+            const attempts=(failed.get(index)?.attempts||0)+1;
+            failed.set(index,{attempts,until:attempts>=3?Infinity:performance.now()+attempts*6500});
+          });
+        });
+      }else a.tiles.forEach((url,index)=>{
+        const tile=artworkTexture(url,()=>addSection(tile,index,count));
       });
     }
     const plaque=makeLabel(a,hangingOrder.indexOf(artIndex)+1,canvasFont,drawLines,textures);
@@ -605,16 +693,18 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     station.x=T.MathUtils.clamp(station.x,-halfWidth+.4,halfWidth-.4);
     station.z=T.MathUtils.clamp(station.z,-halfDepth+.4,halfDepth-.4);
   }
+  const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
   setEntrance();
   cam.position.copy(station);
   cam.lookAt(entranceLook);
-  if(passage && connection.walking){
+  if(passage && connection.walking && !reducedMotion.matches){
     cam.position.set(passage.x,1.6,passage.side*(halfDepth+passageLength-.39));
     cam.lookAt(passage.x,1.55,0);
   }
   cam.aspect=Math.max(.22,host.clientWidth/Math.max(1,host.clientHeight));
   cam.updateProjectionMatrix();
   cam.updateMatrixWorld();
+  uploads?.start(cam);
   let arrivalArtworkReady=true,artworkTimer;
   if (portalEntry) {
     const visibleArtwork=Array.from(mounted.values()).filter(({g,artworkReady})=>{
@@ -883,7 +973,6 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     cam.updateMatrixWorld();
   }
   const rhythm=walkingRhythm();
-  const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
   function handleWheel(e) {
     if(e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || drag || fingers.size)return;
     const mode=e.deltaMode;
@@ -1229,7 +1318,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   function blocked(x, z) {
     return walking.blocked(x,z);
   }
-  let walked=false,nextDetailCheck=0;
+  let walked=false,nextDetailCheck=0,detailMissAt;
+  const detailBounds=new T.Box3(),detailView=new T.Frustum(),detailVP=new T.Matrix4();
   const inspectRay=new T.Raycaster(),nearAim=new T.Vector2();
   const deferredWorks=works.some(a=>typeof a.loadOriginal==="function");
   function resolveStep(pos,x,z) {
@@ -1358,7 +1448,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     remember();
     hideWaypoints();
     endTour();
-    walked=false;details.clear();
+    walked=false;detailMissAt=undefined;details.clear();
     blur();
     zoomed=false;
     travel=null;
@@ -1401,7 +1491,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   }
   const arrowStep=.14/walkMetres;
   function key(e) {
-    if(host.closest("[inert]"))return;
+    if(playbackPaused || host.closest("[inert]"))return;
     if(e.type==="keydown" && e.target.closest?.("#quickPanel"))return;
     if(e.key==="Escape" && (drag?.transfer || transfer?.aiming)){
       cancelDrag();transfer.cancel();return;
@@ -1505,26 +1595,31 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   let quality="自動",lastAdjust=-Infinity,stillSince=0;
   // Measure the continuous gesture itself. Idle frames and pauses spent
   // loading a new texture are a poor predictor of a phone's fill rate.
-  const governor=motionBudget();
+  const governor=indoorResolution();
   function movementRatio(now,ms){
     const moved=!cam.position.equals(lastPose)||!cam.quaternion.equals(lastRotation);
     if(moved){
       stillSince=now;lastPose.copy(cam.position);lastRotation.copy(cam.quaternion);
     }
-    const budget=governor.sample(moved && now-lastAdjust>=95,ms);
-    const moving=now-stillSince<430;
-    const ceiling=drawingRatio(quality,compact,canvas.clientWidth,canvas.clientHeight,moving,budget);
-    const adaptive=moving && (quality==="自動"||quality==="流暢");
-    const ratio=adaptive?Math.min(budget,ceiling):ceiling;
+    const ratio=governor.sample(quality,compact,canvas.clientWidth,canvas.clientHeight,
+      moved && now-lastAdjust>=95,ms);
     if(now-lastAdjust>650 && Math.abs(ratio-renderer.getPixelRatio())>.065){
       renderer.setPixelRatio(ratio);lastAdjust=now;invalidateReflection();
     }
-    return adaptive && budget<1;
   }
   const lastPose=new T.Vector3(),lastRotation=new T.Quaternion();
   let last = performance.now(),dialTick=null;
   function renderFrame(now) {
-    if(disposed)return;
+    if(disposed || playbackPaused || renderer.getContext().isContextLost())return;
+    try{drawFrame(now);}
+    catch(error){
+      // An animation callback is outside the promise that opened this
+      // room. Notify its owner instead of leaving a loading veil forever.
+      if(canvas.dispatchEvent(new CustomEvent("galleryrendererror",{cancelable:true,detail:error})))throw error;
+      console.warn("重新建立展廳畫面",error);
+    }
+  }
+  function drawFrame(now) {
     let dt = Math.min(onMove ? .045 : .09, Math.max(0, (now - last) / 1000));
     dialTick?.(now,dt);
     const ms=now-last;
@@ -1647,7 +1742,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     if(deferredWorks && !onMove && now>=nextDetailCheck && (walked || details.active)){
       nextDetailCheck=now+175;
       cam.updateMatrixWorld();
-      if(walked && guide<0){
+      if((walked || detailMissAt!=null) && guide<0 && !travel){
         walked=false;
         let nearby;
         inspectRay.far=1.9;
@@ -1656,7 +1751,20 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
           const hit=visibleHit(targets,inspectRay);
           if(hit?.object.userData.picture){nearby=mounted.get(hit.object.userData.a.id);break;}
         }
-        details.choose(nearby,false);
+        // A narrow scroll can fall between all three rays. Keep the
+        // current original while its edge is still close and on screen.
+        const active=details.active;
+        if(active && !nearby && detailBounds.setFromObject(active.face).distanceToPoint(cam.position)<2.35){
+          detailView.setFromProjectionMatrix(detailVP.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+          if(detailView.intersectsBox(detailBounds))nearby=active;
+        }
+        if(active && !nearby){
+          detailMissAt??=now;
+          if(now-detailMissAt>=500){details.clear();detailMissAt=undefined;}
+        }else{
+          detailMissAt=undefined;
+          if(nearby!==active)details.choose(nearby,false);
+        }
       }
       details.update(cam);
     }
@@ -1664,7 +1772,13 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       (!travel||!travel.look||travel.returning),preferences.naturalWalk&&!reducedMotion.matches);
     rhythm.apply(cam);
     try{
-      const busy=!onMove && movementRatio(now,ms);
+      if(!onMove)movementRatio(now,ms);
+      if(rolls.length && now>=nextRollCheck){
+        cam.updateMatrixWorld();
+        nextRollCheck=now+70;
+        for(const check of rolls)check();
+      }
+      uploads?.present(now,now===stillSince);
       if(probeQueued && (onMove || now-stillSince>430))captureEnvironment();
       const cameraChanged=!cam.position.equals(reflectedPosition)||!cam.quaternion.equals(reflectedRotation);
       const movingArtwork=animated.length || videos.some(video=>video.readyState>=2&&!video.paused);
@@ -1679,7 +1793,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       if(!onMove)footsteps(cam.position,"gallery",0,cam.rotation.y,theme==="calligraphy" || design?.floor==="木地板" ? "wood":"stone",stride.beat);
       paintWaypoints(now);
       renderer.render(scene, cam);
-      if(!busy)contactPass?.draw(cam,false,quality);
+      contactPass?.draw(cam,false,quality);
     }finally{rhythm.restore(cam);}
     if(surfaceReady && arrivalArtworkReady && markDrawn && !renderer.getContext().isContextLost()) {
       markDrawn();
@@ -1687,10 +1801,13 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     }
     rulers?.draw();
   }
-  if(passage && connection.walking && !reducedMotion.matches){
-    navigate(new T.Vector3(passage.x,1.6,passage.side*(halfDepth-.68)));
-    if(travel)travel.duration=950;
+  function walkIn(){
+    if(passage && connection.walking && !reducedMotion.matches){
+      navigate(new T.Vector3(passage.x,1.6,passage.side*(halfDepth-.68)));
+      if(travel)travel.duration=950;
+    }
   }
+  walkIn();
   prepareProbe();
   renderer.setAnimationLoop(renderFrame);
   // Measure the projected mounted envelope, including a rotated frame or an
@@ -2194,11 +2311,39 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       syncHanging(true);
       rulers?.dirty();
     },
+    usable(){return !disposed && !markDrawn && !renderer.getContext().isContextLost();},
+    park(){
+      if(!this.usable())return false;
+      this.setPaused(true);
+      endTour();
+      hideWaypoints();
+      details.clear();
+      stopInspection();
+      return true;
+    },
+    reenter(next){
+      connection=next;
+      if(passage)passage.arcade=next;
+      returning=false;
+      resetView();
+      history.length=0;
+      if(passage && connection?.walking && !reducedMotion.matches){
+        cam.position.set(passage.x,1.6,passage.side*(halfDepth+passageLength-.39));
+        cam.lookAt(passage.x,1.55,0);
+        cam.updateMatrixWorld();
+        walkIn();
+      }
+      // A suspended canvas can be blank after a resize or tab switch.
+      // Wait for a real new frame before fading away the lobby.
+      this.ready=new Promise(resolve=>{markDrawn=resolve;});
+      this.setPaused(false);
+    },
     setPaused(paused) {
       if(disposed)return;
       blur();
       last=performance.now();
       playbackPaused=paused;
+      uploads?.pause(paused);
       renderer.setAnimationLoop(paused ? null : renderFrame);
       for(const video of videos) {
         if(paused)video.pause();

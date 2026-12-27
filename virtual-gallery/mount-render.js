@@ -402,7 +402,7 @@ function projectRoom(material,room){
   };
 }
 
-export function mountRenderer(renderer,onTextureLoad,westWindow,room) {
+export function mountRenderer(renderer,onTextureLoad,westWindow,room,uploads) {
   const textures=new Map(), loader=new T.ImageLoader(), anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),8);
   function map(kind,channel) {
     const key=kind+"-"+channel;
@@ -423,7 +423,8 @@ export function mountRenderer(renderer,onTextureLoad,westWindow,room) {
       ink.fillRect(0,0,1,1);
       const texture=new T.Texture(swatch);
       texture.needsUpdate=true;
-      loader.load(new URL("./materials/"+file,import.meta.url).href,image=>{
+      if(uploads)uploads.surface(file,texture,onTextureLoad);
+      else loader.load(new URL("./materials/"+file,import.meta.url).href,image=>{
         if(textures.get(key)!==texture)return;
         texture.dispose();
         texture.image=image;

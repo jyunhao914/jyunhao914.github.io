@@ -1,4 +1,4 @@
-import {inlinePhoto,rememberWallImage,wallImage,rememberWallThumbnail,wallThumbnail,readingImage,rememberReadingImage} from "../visitor-catalogue.js?v=walk120";
+import {inlinePhoto,rememberWallImage,wallImage,rememberWallThumbnail,wallThumbnail,readingImage,rememberReadingImage} from "../visitor-catalogue.js?v=pass190";
 
 const longEdge=1600,readingEdge=4096;
 const mediaRoot=new URL("../media/",import.meta.url);

@@ -1,17 +1,17 @@
-import {wallTransfer} from "./wall-transfer.js?v=light187";
+import {wallTransfer} from "./wall-transfer.js?v=pass190";
 import {resized,sizeChanges} from "./display-fit.js?v=stairs115";
 import {cinemaId,addFilm,importFilm,filmLimitMB} from "./cinema-program.js?v=stairs115";
-import {arrangeWall} from "./arrange-wall.js?v=light187";
+import {arrangeWall} from "./arrange-wall.js?v=pass190";
 import {access,publishedMatcher} from "./cloud.js?v=studio112";
-import {lobbyId,wallByName,wallCaption} from "../lobby-walls.js?v=light187";
-import {lobbyIssues} from "./lobby-placement.js?v=light187";
+import {lobbyId,wallByName,wallCaption} from "../lobby-walls.js?v=pass190";
+import {lobbyIssues} from "./lobby-placement.js?v=pass190";
 import {detailButton} from "./mount-detail.js?v=stairs115";
-import {watchDisplay} from "./display-status.js?v=light187";
-import {copyDraft,mergeDraft,resolveDraftConflicts} from "./draft-merge.js?v=light187";
-import {samePublication,hasExhibitionContent} from "./publication.js?v=light187";
+import {watchDisplay} from "./display-status.js?v=pass190";
+import {copyDraft,mergeDraft,resolveDraftConflicts} from "./draft-merge.js?v=pass190";
+import {samePublication,hasExhibitionContent} from "./publication.js?v=pass190";
 import {showRoster} from "./show-roster.js?v=stairs115";
 import {resolveMount} from "./auto-mount.js?v=stairs115";
-import { exhibitionCheck } from "./exhibition-check.js?v=light187";
+import { exhibitionCheck } from "./exhibition-check.js?v=pass190";
 import { mountEditor, mountShortcut, paintWallMount } from "./mount-editor.js?v=stairs115";
 import { mountTemplates } from "./mount-templates.js?v=stairs115";
 import {editCopy,collect,ready,attributes,discipline,disciplines} from "./collection.js?v=touch100";
@@ -19,9 +19,9 @@ import * as wallTools from "./wall-tools.js?v=stairs115";
 import {roomSize} from "../room-size.js?v=touch100";
 import { artworkList, artworkDetail, bindPreviewSource } from "./art-preview.js?v=studio112";
 import { bindInventory, inventoryMarkup } from "./desk-inventory.js?v=studio112";
-import { addToExhibition, moveToRoom, roomChoices, defaultRoom } from "./inventory-placement.js?v=light187";
-import { state, post, versions, exhibition, latestDraft, acceptVersion, resolveMedia, cachedMedia } from "./storage.js?v=light187";
-import { publicationController } from "./publication-controller.js?v=light187";
+import { addToExhibition, moveToRoom, roomChoices, defaultRoom } from "./inventory-placement.js?v=pass190";
+import { state, post, versions, exhibition, latestDraft, acceptVersion, resolveMedia, cachedMedia } from "./storage.js?v=pass190";
+import { publicationController } from "./publication-controller.js?v=pass190";
 const $ = (s) => document.querySelector(s),
   app = $("#app"),
   status = $("#status"), saveState=$("#save-state");
@@ -499,7 +499,7 @@ function mountedPreview(host,a,allow3D=false){
       }
       toggle.disabled=true;
       try{
-        const {gallery}=await import("../gallery.js?v=light187");
+        const {gallery}=await import("../gallery.js?v=pass190");
         if(!host.isConnected)return;
         const stage=document.createElement("div");
         stage.id="stage";host.prepend(stage);
@@ -1549,7 +1549,7 @@ function layout(keepScene=false) {
       if(mode==="3D"){
         surface.innerHTML='<div id="stage"><span class="stage-loading">正在開啟大廳…</span></div>';
         const t=token;
-        import("./lobby-editor.js?v=court189").then(({gallery})=>{
+        import("./lobby-editor.js?v=pass190").then(({gallery})=>{
           if(t===token)viewer=gallery($("#stage"),[],null,null,null,{room:lobbyWall});
         }).catch(e=>{if(t===token){error(e);mode="2D";render();}});
       }else{
@@ -1622,7 +1622,7 @@ function layout(keepScene=false) {
         showDeskRulers();
       };
       let t = token;
-      import(isLobby?"./lobby-editor.js?v=court189":"../gallery.js?v=light187")
+      import(isLobby?"./lobby-editor.js?v=pass190":"../gallery.js?v=pass190")
         .then(({ gallery }) => {
           if (t !== token) return;
           viewer = gallery(

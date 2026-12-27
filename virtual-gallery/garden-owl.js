@@ -1,6 +1,7 @@
+import {owlTexels} from "./fauna-texels.js?v=pass190";
 // A perched collared scops owl. Measurements are cm from the upper surface
 // of the branch. The feet stay planted as the body and head move above them.
-export function makeOwl(T,{materials,textures}){
+export function makeOwl(T,{materials,textures,plumage:feathers}){
   const {PI,sin,cos,abs,max,min,pow}=Math, tau=2*PI;
   const clamp=x=>max(0,min(1,x));
   const smooth=x=>clamp(x)**2*(3-2*clamp(x));
@@ -13,39 +14,7 @@ export function makeOwl(T,{materials,textures}){
   root.add(rig);
   root.name="領角鴞";
 
-  // Each row of covert feathers overlaps the next. Dark shafts taper towards
-  // the tips, with staggered bars either side and a fine layer of pale barbs.
-  const n=512, down=new Uint8Array(n*n*4).fill(255);
-  for(let row=0;row<8;row++)for(let col=0;col<8;col++){
-    const x0=64*col+(row%2)*32+random()*15,y0=row*64+12*random();
-    const lean=.32*(random()-.5),phase=random()*tau,shaftWidth=1.35+4*random();
-    const tone=135+72*random(),fade=.82+.16*random();
-    const rake=.11+.51*random(),bend=.001+.006*random(),asym=.25*(random()-.5);
-    const bars=.17+.12*random(),pale=.11+.15*random();
-    // Work outwards from the tip and overlap successive rows. Barbs
-    // bend out from the shaft and carry short irregular transverse bars.
-    for(let y=0;y<113;y++){
-      const dx=x0+lean*y+1.9*sin(y*.057+phase);
-      const shaft=shaftWidth*(.24+.48*smooth(y*.05))*(1+.23*sin(y*.21));
-      for(let x=-44;x<=44;x++){
-        const r=abs(x)/45,h=y-52*r*r;
-        if(h<0)continue;
-        const i=4*(((y+y0)&511)*n+((x+dx)&511));
-        const line=y-rake*abs(x)-bend*x*x+asym*x+2.1*sin(.13*x+.038*y+phase);
-        const ray=sin(line*2+.88*sin(line*.48+phase));
-        const edge=smooth((h+3*ray+random()*4)*.11)*smooth((1-r)*5);
-        const streak=1-smooth((abs(x)-shaft+.7*sin(.37*y)+random()*2)*.42);
-        const bar=pow(max(0,cos(line*bars+phase)),6);
-        const stripe=bar*(.69+.29*sin(.47*y+phase))+.65*streak
-          +.19*pow(max(0,sin(.53*line+.13*x+phase)),3);
-        const stipple=.205*ray+.31*(random()-.5)+.14*sin(x*2.8+y*1.7)
-          +pale*sin(1.8*bars*line+.55*sin(.48*x+phase))+.18*cos(x*.56+line*.076+phase);
-        const value=tone*max(.13,1.05-stripe+stipple)+34*(1-smooth(h*.11));
-        const alpha=edge*fade;
-        down[i]=down[i+1]=down[i+2]=min(255,down[i]*(1-alpha)+value*alpha);
-      }
-    }
-  }
+  const {down,n}=feathers || owlTexels();
   // Keep the original noise sequence for the Blender-baked vertices.
   seed=1068697880;
   const map=new T.DataTexture(down,n,n);

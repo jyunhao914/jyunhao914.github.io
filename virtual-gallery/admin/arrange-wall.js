@@ -1,7 +1,7 @@
 import {units,envelope} from "./wall-tools.js?v=stairs115";
 import {roomSize} from "../room-size.js?v=touch100";
-import {wallByName} from "../lobby-walls.js?v=light187";
-import {surfaces} from "./wall-transfer.js?v=light187";
+import {wallByName} from "../lobby-walls.js?v=pass190";
+import {surfaces} from "./wall-transfer.js?v=pass190";
 
 const round=x=>+x.toFixed(5);
 

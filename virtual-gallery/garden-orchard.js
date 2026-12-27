@@ -344,6 +344,10 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
   const white=0xffffff,stem=0x617238,green=0x66833f;
   const offset=(p,x,y,z)=>V(p.x+x,p.y+y,p.z+z);
   const polar=(p,a,r,h)=>offset(p,r*sin(a),h,r*cos(a));
+  // Survey once at landscape resolution. Nearby rows are refined in place,
+  // one per frame, using their own starting seeds so visit order has no effect.
+  const surveys=[];
+  let distant=true;
   let xyz,uv,rgb,flex,index,fruits,parts,rings;
   // Record contiguous vertices, including the crown, calyx or stems that
   // travel with the fruit. A bunch is harvested as a single unit.
@@ -353,11 +357,16 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
     fruits.push({first,end:count(),anchor});
   }
   const count=()=>xyz.length/3;
+  let lastTint;
   function vertex(p,tint,texture,u,v,value=1,bend=0,organ){
     parts.push(organ??(texture===13||texture>=1&&texture<=5?1:texture>=14&&texture<=15||texture===9?2:
       texture===6||texture===12?3:texture===10?4:0));
-    xyz.push(p.x,p.y,p.z);color.set(tint).multiplyScalar(value);
-    rgb.push(color.r,color.g,color.b);flex.push(bend*5.8);
+    xyz.push(p.x,p.y,p.z);
+    if(typeof tint==="number"){
+      if(lastTint!==tint)color.setHex(lastTint=tint);
+      tint=color;
+    }
+    rgb.push(tint.r*value,tint.g*value,tint.b*value);flex.push(bend*5.8);
     if(texture<16)uv.push(((texture%8)*256+2+u*252)/2048,1-((texture>>3)*256+254-v*252)/1024);
     else{
       const k=texture-16;
@@ -373,6 +382,24 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
     index.push(k,k+1,k+2,k,k+2,k+3);
   }
   function branch(a,b,r,tip,tint=white,tile=6,n=6,course=0){
+    if(distant){
+      // At this distance a twig is subpixel. A single tapered ribbon
+      // bridges the original endpoints; thicker supports keep their volume.
+      if(r<.018){
+        const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;
+        const crossZ=abs(dx)+abs(dy)>abs(dz);
+        const x=crossZ?-dy:-dz,y=crossZ?dx:0,z=crossZ?0:dx;
+        const inv=1/(Math.sqrt(x*x+y*y+z*z)||1);
+        const u=r*inv,v=tip*inv;
+        vertex(offset(a,-x*u,-y*u,-z*u),tint,tile,0,0,.76);
+        vertex(offset(a, x*u, y*u, z*u),tint,tile,1,0,.76);
+        vertex(offset(b,-x*v,-y*v,-z*v),tint,tile,0,1);
+        vertex(offset(b, x*v, y*v, z*v),tint,tile,1,1);
+        strip(count()-1,2);
+        return;
+      }
+      n=3;
+    }
     const dir=b.clone().sub(a).normalize();
     const x=V(0,abs(dir.z)>.93?1:0,abs(dir.z)>.93?0:1).cross(dir).normalize();
     const y=dir.clone().cross(x);
@@ -394,6 +421,21 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
     if(!steps)return;
     const bend=sin(47*p.x+3.6*p.z+a*3);
     const ratio=1+.24*bend;
+    if(distant){
+      // The alpha-cut leaf texture already defines the outline and serrations.
+      // Sample its full width on a ribbon, retaining the arch on long fronds.
+      const segments=length>.32?2:1;
+      for(let j=0;j<=segments;j++){
+        const t=j/segments,az=a+.13*t*bend;
+        const q=polar(p,az,length*t,h*t+4*bow*ratio*t*(1-t));
+        const dx=w*cos(az),dz=-w*sin(az),dy=w*(twist+.27*t*bend);
+        const light=(.54+.51*t)*(.94+.17*bend),sway=t*t*min(.063,length*.103);
+        vertex(offset(q,-dx,-dy,-dz),tint,tile,0,t,light,sway);
+        vertex(offset(q,dx,dy,dz),tint,tile,1,t,light*.85,sway);
+        if(j)strip(count()-1,2);
+      }
+      return;
+    }
     if(!mobile&&steps>1&&p.z>-.85&&tile!==13&&length>.094&&tile!==5)steps++;
     for(let j=0;j<=steps;j++){
       const u=j/steps,curve=sin(u*PI),az=a+.13*u*bend;
@@ -425,6 +467,20 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
     if(kind===9)shade.lerp(new T.Color(0x709955),.67*stage);
     if(apple)shade.lerp(new T.Color(0x902327),.42*stage);
     if(kind===2)shade.lerp(new T.Color(0xcdb13f),.38*stage);
+    if(distant){
+      // A single equator and two poles are enough for the small silhouettes.
+      // Keep every grape, its skin, lean and growth anchor in the picking mesh.
+      const sides=r>.084?7:5,start=count(),organ=kind>=0?kind+5:2;
+      vertex(offset(p,-h*lean,-h,0),shade,tex,.5,0,.62*pigment,0,organ);
+      vertex(offset(p,h*lean,h,0),shade,tex,.5,1,pigment,0,organ);
+      for(let i=0;i<=sides;i++){
+        const a=tau*i/sides;
+        vertex(offset(p,r*size*sin(a),0,r*size*stretch*cos(a)),shade,tex,i/sides,.5,
+          (.82+.12*cos(a)+.075*cos(phase+a))*pigment,0,organ);
+        if(i)index.push(start,start+i+2,start+i+1,start+1,start+i+1,start+i+2);
+      }
+      return;
+    }
     // Spend radial samples at the pedestrian edge. The rear rows and
     // phone geometry retain their original density beyond the first bed.
     const close=p.z>-.96;
@@ -469,6 +525,7 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
     }
   }
   function sepals(p,rad,number){
+    if(distant)return;
     for(let j=0;j<number;j++){
       const a=j*tau/number;
       const b=count(),tip=polar(p,a,rad,-.16*rad);
@@ -532,6 +589,16 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
   // A connected tube following the local tangent. Parallel transport keeps
   // the seam on the same side of a bending sheath or curled fruit.
   function tube(nodes,sides,texture,ripple=0){
+    if(distant){
+      if(nodes[0][1]<.018){
+        for(let j=1;j<nodes.length;j++){
+          const [a,r]=nodes[j-1],[b,s,tint]=nodes[j];
+          branch(a,b,r,s,tint,texture);
+        }
+        return;
+      }
+      sides=nodes[0][1]>.05?5:3;
+    }
     let side;
     rings.push([count(),sides,nodes.length]);
     for(let j=0;j<nodes.length;j++){
@@ -554,7 +621,7 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
   // twist and split more as old leaves lose water.
   function bananaFrond(start,angle,reach,rise,bow,width,tone,age){
     const dry=age>.94;
-    const length=mobile?9:14,cols=mobile?4:6;
+    const length=distant?5:mobile?9:14,cols=distant?2:mobile?4:6;
     const skew=vary()*.42,roll=vary()*1.35,phase=tau*rand();
     const lineAt=t=>polar(start,angle+skew*t,reach*(t+.084*sin(t*PI)),
       rise*t+bow*4*t*(1-t));
@@ -583,50 +650,125 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
       }
     }
   }
+  // A banana hand grows from a shared cushion. Its outer rank leaves
+  // the stalk below the inner rank, then both turn up towards the light.
+  function finger(origin,a,length,rise,radius,pigment,rank,phase,close){
+    if(distant){
+      tube([[origin,.39*radius,pigment,.45],[polar(origin,a,.77*length,.2*rise),radius,pigment,.78],
+        [polar(origin,a+.135*sin(phase),length,rise),.34*radius,pigment]],3,14);
+      return;
+    }
+    const slices=close?(mobile?6:9):5,radial=close?(mobile?6:9):5;
+    const first=count(),lean=.135*sin(phase);
+    const g=new T.Color(0x768338);
+    let last;
+    rings.push([first,radial,slices+1]);
+    for(let i=0;i<=slices;i++){
+      const t=i/slices,t2=t*t,side=.18*rank;
+      const x=length*(1.56*t-.56*t2+.086*sin(PI*t));
+      const h=rise*(1.19*t2-.19*t-.052*sin(PI*t));
+      const angle=a+lean*t2;
+      const m=polar(origin,angle,x,h);
+      const dx=length*(1.56-1.12*t+.086*PI*cos(PI*t));
+      const dy=rise*(2.38*t-.19-.052*PI*cos(PI*t));
+      const tilt=Math.atan2(dy,dx);
+      // Blunt shoulders, five soft facets and a short narrow flower end.
+      const r=radius*(.22+.78*T.MathUtils.smoothstep(t,0,.33))*
+        (1-.76*T.MathUtils.smoothstep(t,.72,1))*(.96+.072*sin(PI*t));
+      const tint=pigment.clone().lerp(g,.51*(1-t)**4+.115*t**7);
+      for(let j=0;j<=radial;j++){
+        const q=tau*j/radial,flute=cos(q*5+.26*phase+.27*t);
+        const v=r*(1+.035*flute),bend=v*cos(q);
+        const p=polar(m,angle+PI/2,v*sin(q),bend*cos(tilt));
+        p.x-=sin(angle)*bend*sin(tilt);
+        p.z-=cos(angle)*bend*sin(tilt);
+        const light=(.31+.72*T.MathUtils.smoothstep(t,.035,.72))*
+          (.83+.11*cos(q)*cos(tilt)-.10*sin(tilt)*cos(q)-.088*sin(q)**2+.054*flute+side);
+        vertex(p,tint,14,j/radial,t,light,0,5);
+        if(i&&j)strip(count()-1,radial+1);
+      }
+      last=m;
+    }
+    // Cap the end with the shrivelled flower, extending along the tangent.
+    const scar=count(),start=scar-radial-1;
+    const point=polar(last,a+lean,.0015,.006+.003*sin(phase));
+    vertex(point,0x39221a,0,.5,.5,1,0,5);
+    for(let j=0;j<radial;j++){
+      const k=start+j;
+      rgb[k*3]=.088;rgb[k*3+1]=.045;rgb[k*3+2]=.019;
+      index.push(k,k+1,scar);
+    }
+  }
   function bananaHand(stemTop,angle,ripe,scale){
     const reach=.673*scale,tip=polar(stemTop,angle,reach,-.31*scale);
     const upper=polar(stemTop,angle,.32*scale,.022);
     tube([[stemTop,.051,0x6a8841],[upper,.046,0x9caa53],[polar(upper,angle,.21*scale,-.092),.036,0x94a248],
-      [tip,.029,0x7a8a46]],7,14);
+      [polar(upper,angle,.306*scale,-.18),.034,0x8f9b47],[tip,.029,0x7a8a46]],9,14);
     const levels=4+Math.floor(rand()*3),hands=.117*scale;
     const axis=t=>polar(tip,angle+.27*t,.046*scale*sin(2.3*t),-hands*levels*t);
-    const mid=axis(.51),end=axis(1);
-    // Every finger curves up from the central rachis. The blossom is part
-    // of this same pick, so no spike is left floating during regrowth.
+    const end=axis(1),close=stemTop.z>-1;
     harvestable(tip,()=>{
-      tube([[tip,.031,0x768037],[mid,.027,0x89994a],[end,.019,0x999047]],6,14);
-      const yellow=new T.Color(0xffd351),green=new T.Color(0x91b146),gold=new T.Color(0xe8b436);
+      const stalk=[];
+      for(let i=0;i<levels;i++){
+        const p=axis(i/levels);
+        stalk.push([p,.033,0x819346],[offset(p,0,-.014,0),.044,0x83843c,.65],
+          [offset(p,0,-.035,0),.023,0x6e7f38]);
+      }
+      stalk.push([end,.018,0x70633a]);
+      tube(stalk,7,14);
+      const yellow=new T.Color(0xf3c034),green=new T.Color(0x6e982e),gold=new T.Color(0xc58e20);
       const start=rand()*.61;
       for(let j=0;j<levels;j++){
         const order=j/(levels-1),center=axis(j/levels);
-        const count=10-Math.floor(order*2);
-        for(let i=0;i<count;i++){
-          const a=start+tau*i/count+.31*j+vary()*.083;
-          const size=scale*(.92+.17*rand()-.23*order);
-          const len=size*(.186+.049*rand()),curl=size*(.108+.054*rand());
-          const width=size*(.031+.005*rand());
-          const yellowness=T.MathUtils.clamp(ripe-.5*order+vary()*.24,0,1);
-          const pigment=green.clone().lerp(yellow,yellowness).lerp(gold,.18*rand());
-          const nodes=[];
-          const ribs=mobile?5:7;
-          for(let k=0;k<=ribs;k++){
-            const t=k/ribs;
-            const r=width*(.30+.76*Math.pow(sin(PI*t),.52));
-            const p=polar(center,a+.047*sin(t*PI),len*(t+.21*sin(t*PI))+.016,
-              curl*(t*t-.258*sin(PI*t)));
-            const glow=.62+.46*t+.06*cos(a);
-            nodes.push([p,r,pigment,glow]);
+        const pairs=10-Math.floor(order*2);
+        for(let i=0;i<pairs;i++){
+          const a=start+tau*i/pairs+.33*j+vary()*.068;
+          const size=scale*(.99+.09*rand()-.203*order);
+          const len=size*(.146+.023*rand()),curl=size*(.126+.023*rand());
+          const width=size*(.0182+.0024*rand());
+          const ripeness=T.MathUtils.clamp(1.26*ripe-.34-.27*order+vary()*.137,0,1);
+          const pigment=green.clone().lerp(yellow,ripeness**1.65).lerp(gold,.086*rand());
+          const phase=27*angle+8.13*i+4.51*j;
+          for(let rank=0;rank<=1;rank++){
+            const az=a+rank*PI/pairs;
+            const origin=polar(center,az,.022,-.007-rank*.022);
+            finger(origin,az,len*(.91+.16*rank),curl*(1-.10*rank),width,pigment,rank,phase+rank,close);
           }
-          tube(nodes,mobile?5:7,14,.084);
-          const last=nodes.at(-1)[0];
-          branch(last,polar(last,a,.003,.008),.010,.004,deepBrown,0,4);
         }
       }
-      const bud=offset(end,0,-.072,0);
-      tube([[end,.018,0x987047],[bud,.061,0xa6496c],[offset(bud,0,-.058,0),.078,0x943445],
-        [offset(bud,0,-.127,0),.054,0x6c2340],[offset(bud,0,-.219,0),.003,0x562340]],11,14,.084);
+      const bud=offset(end,0,-.076,0);
+      for(let j=0;j<4;j++){
+        const p=offset(end,0,-.019*j,0);
+        tube([[p,.019,0x7b7643],[offset(p,0,-.011,0),.022,0x86744b],
+          [offset(p,0,-.021,0),.017,0x4e4429]],7,14);
+      }
+      // A waxy tapered heart. Each overlapping bract has its own rolled lip.
+      const s=scale*(1.09-.31*ripe),depth=.244*s;
+      const base=offset(bud,0,.019,0);
+      tube([[base,.016,0x672339],[offset(base,0,-.29*depth,0),.057*s,0x862940],
+        [offset(base,0,-.62*depth,0),.049*s,0x701f38],[offset(base,0,-depth,0),.002,0x46182a]],10,14);
+      if(!distant)for(let i=0;i<8;i++){
+        const dir=i*2.4+angle,open=i>=6;
+        const shade=new T.Color(open?0x8c2441:0x702035);
+        for(let j=0;j<=7;j++){
+          const t=j/7;
+          for(let k=-3;k<=3;k++){
+            const v=k/3;
+            const a=dir+v*(1.29-.88*t)+.22*t;
+            const r=s*(.016+.065*max(0,sin(PI*t**.76))**1.25-.013*t+.0009*i);
+            const flare=open?.097*t**3*s:0;
+            const p=polar(base,a,r+flare,(open?-.69:-1)*t*depth+.027*v*v*t*s+flare*.7);
+            const tone=shade.clone().lerp(new T.Color(0xe47877),.047*i+.33*v**8);
+            vertex(p,tone,14,.5+.49*v,1-t,.68+.21*t+.092*sin(v*16+dir),0,2);
+            if(j&&k>-3)strip(count()-1,7);
+          }
+        }
+      }
+      // Keep the following plants on the same survey when varying flower detail.
       for(let i=0;i<4;i++){
-        leaf(bud,i*1.6,.109,.037,-.089,.028,i%2?0xb65556:0x983651,2,4);
+        const a=angle+i*1.6+vary()*.24;
+        const start=polar(base,a,.052*s,-.028*s);
+        tube([[start,.004,0xdda452],[polar(start,a,.012,-.025),.003,0xffdda1]],4,0);
       }
     });
   }
@@ -636,12 +778,12 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
     const lean=(banana?.19:.54)+vary()*.45;
     const radius=(banana?.142:.174)*scale**.53;
     const at=t=>polar(base,angle+.36*t,lean*t**1.5,height*t);
-    const trunk=[],steps=banana?12:24;
+    const trunk=[],steps=distant?6:banana?12:24;
     for(let j=0;j<=steps;j++){
       const u=j/steps,r=radius*(1-.39*u+.37*(1-u)**14+.095*sin(PI*u));
       const tone=banana?new T.Color(0xcf9153).lerp(new T.Color(0xc2dd82),u):new T.Color(0xdeceae);
       trunk.push([at(u),r,tone,.68+.28*u+.063*sin(u*8)]);
-      if(!banana&&j>0&&j<steps){
+      if(!distant&&!banana&&j>0&&j<steps){
         trunk.push([at(u+.005),r*1.061,0x9a7954,.71]);
         trunk.push([at(u+.012),r*1.043,0xe9d2ba,.91]);
       }
@@ -653,6 +795,7 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
       for(let i=0;i<13;i++){
         const a=angle+i*2.39,u=.26+rand()*.70;
         const w=.32+.47*rand(),span=.20+.31*rand(),flare=.042+.088*rand();
+        if(distant)continue;
         for(let j=0;j<=7;j++){
           const t=j/7,f=max(.006,u-span*t),r=radius*(1-.39*f+.37*(1-f)**14+.095*sin(PI*f));
           const peel=at(f);
@@ -730,7 +873,7 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
     return .114-.031*rim*rim+.004*sin(q+x*15+z*17)*cos(x*8-z*12)+.002*sin(z*38+x*27);
   }
   function raisedBed(bed,plants,k){
-    const {z,width,phase}=bed,transverse=mobile?6:10,across=mobile?4:6;
+    const {z,width,phase}=bed,transverse=distant?2:mobile?6:10,across=distant?2:mobile?4:6;
     // Mirror adjacent soil tiles at their shared edge. Longer colour
     // variation and broad contact under the foliage cross those seams.
     for(let tile=0;tile<7;tile++)for(let j=0;j<=transverse;j++)for(let i=0;i<=across;i++){
@@ -789,6 +932,12 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
   // Low crowns sit in the straw and young runners start at the crown.
   function mulch(p,k,bed){
     const n=(k===3?112:k===6?163:68)*(mobile?.43:1)*(p.z<0?.28:1);
+    if(distant){
+      // Six placement samples and six vertex tones per straw. Advance only
+      // the finish stream; later beds must match a full-resolution build.
+      for(let i=0;i<Math.ceil(n)*12;i++)detail();
+      return;
+    }
     for(let i=0;i<n;i++){
       const a=tau*detail(),angle=tau*detail(),distance=(k===3?.24:k===6?.51:.38)*detail()**.72;
       const pt=polar(p,a,distance,0),bow=.002+.004*detail(),l=.034+.111*detail();
@@ -805,6 +954,7 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
     }
   }
   function tendril(start,a,len){
+    if(distant)return;
     const curl=[];
     for(let j=0;j<=19;j++){
       const u=j/19,r=.031*u**.41,angle=u*14;
@@ -961,10 +1111,12 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
     }
   }
   function plot(k){
+    const installed=orchard.children[k];
     xyz=[];uv=[];rgb=[];flex=[];index=[];fruits=[];parts=[];rings=[];
     const direction=k<5?1:-1;
     const x=69-direction*3.55,z=1-10*(k%5);
     function obstacle(u,v,w,d,h=1){
+      if(installed)return;
       const X=x+direction*v,Z=z-direction*u;
       if(barrier)barrier(X,Z,d,w,h);
       else barriers?.push({x:X,z:Z,width:d,depth:w,height:h});
@@ -1042,6 +1194,7 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
         }
       }
     }
+    if(installed)return geometry;
     const patch=new T.Mesh(geometry,material);
     patch.name="orchard-"+kinds[k].toLowerCase();
     patch.userData.label=names[k];patch.userData.decorative=true;
@@ -1049,16 +1202,54 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
     patch.userData.fruits=fruits;
     orchard.add(patch);
   }
-  names.forEach((_,i)=>plot(i));
-  xyz=uv=rgb=flex=index=parts=rings=null;
+  function release(){
+    xyz=uv=rgb=flex=index=parts=rings=fruits=null;
+  }
+  names.forEach((_,i)=>{
+    surveys.push({start:[seed,finishSeed,boardSeed],close:false});
+    plot(i);
+  });
+  release();
+  function setDetail(k,close){
+    [seed,finishSeed,boardSeed]=surveys[k].start;
+    distant=!close;
+    const patch=orchard.children[k],current=patch.geometry,next=plot(k);
+    surveys[k].close=close;
+    // Shadow casters share this BufferGeometry. Release the previous GPU
+    // buffers and replace attributes without changing the shared object.
+    current.dispose();
+    current.setIndex(next.index);
+    for(const name in next.attributes)current.setAttribute(name,next.attributes[name]);
+    current.boundingSphere=next.boundingSphere;
+    current.boundingBox=next.boundingBox;
+    const point=V(),pos=current.attributes.position;
+    // Keep the live records referenced by harvesting, including any picks
+    // restored from session storage. Growth must use the new vertex ranges.
+    patch.userData.fruits.forEach((f,i)=>{
+      f.first=fruits[i].first;f.end=fruits[i].end;
+      f.box.makeEmpty();
+      for(let j=f.first;j<f.end;j++)f.box.expandByPoint(point.fromBufferAttribute(pos,j));
+      f.box.getCenter(f.center);
+      if(f.pickedAt){f.base=null;f.size=-1;}
+    });
+    release();
+  }
   const harvest=orchardHarvest(T,orchard);
-  function frame(position,now,reduced){
-
+  function frame(position){
     const local=position.z-root.position.z;
     orchard.visible=position.x>14 || position.y>8;
-    if(orchard.visible)for(const row of orchard.children){
-      row.visible=position.y>10 || abs(row.position.z-local)<32;
+    // Prioritise nearby rows and retire only one distant mesh on a quiet
+    // frame. The 8 m gap avoids rebuilding as the visitor turns at a bed.
+    let nearest=-1,near=18*18,farthest=-1,far=26*26;
+    for(let k=0;k<orchard.children.length;k++){
+      const row=orchard.children[k],dz=row.position.z-local;
+      row.visible=position.y>10 || abs(dz)<32;
+      const distance=(position.x-row.position.x)**2+dz*dz+(position.y-row.position.y-1)**2;
+      if(!surveys[k].close&&distance<near){nearest=k;near=distance;}
+      if(surveys[k].close&&distance>far){farthest=k;far=distance;}
     }
+    if(nearest>=0)setDetail(nearest,true);
+    else if(farthest>=0)setDetail(farthest,false);
     harvest.update();
   }
   return {frame,harvest};

@@ -46,7 +46,9 @@ function canopy(p,c,blades,opening){
 // detaching the joint. Stations along the midrib approximate the
 // taper. No per-frame collision tests or new drawing passes are necessary.
 function train(p,blades,limbs){
-  const near=[];
+  const near=[],widths=[];
+  const candidates=[0,.46,-.46,.96,-.96,1.57,-1.57,2.16,-2.16,2.78,-2.78]
+    .map(angle=>({angle,cos:Math.cos(angle),sin:Math.sin(angle),penalty:angle*angle*.083}));
   for(const [first,last,n,base,root] of blades){
     if(!root)continue;
     const x=root.x,y=root.y,z=root.z;
@@ -58,13 +60,19 @@ function train(p,blades,limbs){
     if(!near.length)continue;
     const stride=n*3,steps=(last-first)/stride-1;
     let best=Infinity,turn=0;
-    for(const angle of [0,.46,-.46,.96,-.96,1.57,-1.57,2.16,-2.16,2.78,-2.78]){
-      const cos=Math.cos(angle),sin=Math.sin(angle);
-      let cost=angle*angle*.083;
+    // Blade width is invariant under rotation. Candidates are ordered by
+    // increasing penalty, so a clear orientation rules out larger turns.
+    for(let j=1;j<steps;j++){
+      const i=first+j*stride;
+      widths[j]=.75*Math.hypot(p[i]-p[i+3],p[i+1]-p[i+4],p[i+2]-p[i+5]);
+    }
+    for(const {angle,cos,sin,penalty} of candidates){
+      if(penalty>=best)break;
+      let cost=penalty;
       for(let j=1;j<steps;j++){
         const i=first+j*stride,dx=p[i+3]-x,dz=p[i+5]-z;
         const cx=x+dx*cos-dz*sin,cy=p[i+4],cz=z+dx*sin+dz*cos;
-        const w=.75*Math.hypot(p[i]-p[i+3],p[i+1]-p[i+4],p[i+2]-p[i+5]);
+        const w=widths[j];
         for(const b of near){
           const px=cx-b.a.x,py=cy-b.a.y,pz=cz-b.a.z;
           const t=Math.max(0,Math.min(1,(px*b.d.x+py*b.d.y+pz*b.d.z)*b.inv));
@@ -75,7 +83,6 @@ function train(p,blades,limbs){
         if(cost>=best)break;
       }
       if(cost<best){best=cost;turn=angle;}
-      if(best<.017)break;
     }
     if(!turn)continue;
     const cos=Math.cos(turn),sin=Math.sin(turn);
@@ -95,8 +102,13 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
   const p=[],c=[],idx=[],surface=[];
   // Surface IDs stay constant on each triangle: mulch, bark, stoneware,
   // ficus and cast-iron leaf. The fractional part carries new-growth tint.
-  function vert(point,col,u=0,t=0,kind=0){
-    p.push(...point.toArray());c.push(...col.toArray());surface.push(u,t,kind);
+  // Vertices are copied immediately. Reuse scratch vectors and apply
+  // exposure while writing instead of allocating copies for every sample.
+  const sample=v();
+  function vert(point,col,u=0,t=0,kind=0,gain=1){
+    p.push(point.x,point.y,point.z);
+    c.push(col.r*gain,col.g*gain,col.b*gain);
+    surface.push(u,t,kind);
   }
   function stitch(first,sides){
     for(let j=0;j<sides;j++){
@@ -116,7 +128,7 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
         const drift=Math.sin(wheel+a*3+h*6)+.4*Math.sin(a*7-h*4+wheel);
         const rolled=kind===1?.00066*drift:0;
         vert(polar(a,r+rolled,h+.00054*drift*T.MathUtils.smoothstep(h,.41,.436)),
-          color.clone().multiplyScalar(k*(1+.015*drift)),j/52,h,kind);
+          color,j/52,h,kind,k*(1+.015*drift));
       }
       if(i)stitch(start-53,52);
     }
@@ -143,8 +155,8 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
     for(const [q,size] of [[a,r],[b,tip]]){
       for(let i=0;i<=n;i++){
         const f=tau*i/n;
-        const point=q.clone().addScaledVector(u,size*Math.cos(f)).addScaledVector(w,size*Math.sin(f));
-        vert(point,ink.clone().multiplyScalar((q===a?.73:1.12)*(.91+.1*Math.cos(f))),i/n,q.y,kind);
+        const point=sample.copy(q).addScaledVector(u,size*Math.cos(f)).addScaledVector(w,size*Math.sin(f));
+        vert(point,ink,i/n,q.y,kind,(q===a?.73:1.12)*(.91+.1*Math.cos(f)));
       }
     }
     stitch(first,n);
@@ -168,8 +180,8 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
     for(const [center,radius,ink] of [[a,r,collar],[b,tip,bark(tip)]]){
       for(let i=0;i<=6;i++){
         const angle=i*tau/6;
-        vert(center.clone().addScaledVector(u,radius*Math.cos(angle)).addScaledVector(w,radius*Math.sin(angle)),
-          ink.clone().multiplyScalar(.74+.47*random()),i/6,center.y);
+        vert(sample.copy(center).addScaledVector(u,radius*Math.cos(angle)).addScaledVector(w,radius*Math.sin(angle)),
+          ink,i/6,center.y,0,.74+.47*random());
       }
     }
     stitch(start,6);
@@ -178,7 +190,7 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       stalk(a.clone().addScaledVector(along,-r*.74),a.clone().addScaledVector(along,r*1.68),r*1.24,r*1.01,collar,0,6);
     }
   }
-  const blades=[];
+  const blades=[],centre=v(),normal=v(),across=v();
   function leaf(origin,a,length,width,lift,bend,ficus,age){
     const tilt=(random()-.5)*1.48,curl=(random()-.5)*width*2.24;
     const twist=(random()-.5)*1.62,phase=random()*tau,drop=.06+.22*random();
@@ -210,18 +222,19 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       const tip=T.MathUtils.smoothstep(t,ficus?.69:.79,.99);
       const span=width*Math.pow(Math.max(.003,s),ficus?.56:.68)*(1+.14*(.5-t))*(1-.34*shoot)
         *(1-tip*(ficus?.68:.41))*(1+.045*Math.sin(phase+7*t));
-      const centre=origin.clone().addScaledVector(out,t).addScaledVector(axis,curl*t*t);
+      centre.copy(origin).addScaledVector(out,t).addScaledVector(axis,curl*t*t);
       centre.y+=length*t*(lift-t*(bend+t*drop));
       const roll=tilt+twist*t+.125*Math.sin(phase+t*6);
-      const normal=out.clone().multiplyScalar((-lift+2*bend*t+3*drop*t*t)/length).add(up).normalize();
-      const across=axis.clone().multiplyScalar(Math.cos(roll)).addScaledVector(normal,Math.sin(roll));
-      normal.multiplyScalar(Math.cos(roll)).addScaledVector(axis,-Math.sin(roll));
+      normal.copy(out).multiplyScalar((-lift+2*bend*t+3*drop*t*t)/length).add(up).normalize();
+      const cos=Math.cos(roll),sin=Math.sin(roll);
+      across.copy(axis).multiplyScalar(cos).addScaledVector(normal,sin);
+      normal.multiplyScalar(cos).addScaledVector(axis,-sin);
       const offset=p.length/3;
       for(let k=0;k<cross.length;k++){
         const d=cross[k],margin=Math.abs(d),lip=broad&&(k===0||k===6);
         const ripple=Math.sin(phase+1.3*d+13*t);
         const side=d*span*(1+.075*d*ripple);
-        const point=centre.clone().addScaledVector(across,side);
+        const point=sample.copy(centre).addScaledVector(across,side);
         // The blade rounds out as it unfolds. Keep the rolled edges
         // close to the midrib near the tip, even on a downward arc.
         const fold=.16*(1-2*t)+.058*ripple+.66*shoot;
@@ -229,7 +242,7 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
           -.12+.057*Math.sin(phase+5*d))+.13*span*tip*margin*shoot;
         point.addScaledVector(normal,Math.abs(side)*fold+wave-(lip?.00137:0));
         const exposure=(lip?.68:1.092-.14*margin)*(.64+.44*t);
-        vert(point,colour.clone().multiplyScalar(exposure),d,t,(ficus?2:3)+.82*age);
+        vert(point,colour,d,t,(ficus?2:3)+.82*age,exposure);
       }
       if(j)stitch(offset-cross.length,cross.length-1);
     }
@@ -274,13 +287,12 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
     const size=.0035+.014*random(),stone=new T.Color(i%5?0x806145:0xb4aa91).multiplyScalar(.56+.92*random());
     const start=p.length/3;
     const sizeY=size*(.33+.24*random());
-    vert(centre.clone().addScaledVector(up,sizeY),stone,0,0,-1);
+    vert(sample.copy(centre).addScaledVector(up,sizeY),stone,0,0,-1);
     for(let j=0;j<5;j++){
       const edge=polar(a+j*tau/5,size*(.67+.43*random()),0);
       edge.z*=.68;
-      vert(edge.clone().add(centre).addScaledVector(up,sizeY*(.32+.39*random())),
-        stone.clone().multiplyScalar(.78),0,0,-1);
-      vert(edge.multiplyScalar(1.1).add(centre).addScaledVector(up,-.007),stone.clone().multiplyScalar(.34),0,0,-1);
+      vert(sample.copy(edge).add(centre).addScaledVector(up,sizeY*(.32+.39*random())),stone,0,0,-1,.78);
+      vert(edge.multiplyScalar(1.1).add(centre).addScaledVector(up,-.007),stone,0,0,-1,.34);
       const b=start+1+j*2,d=start+1+(j+1)%5*2;
       idx.push(start,d,b,b,d,b+1,b+1,d,d+1);
     }
@@ -306,7 +318,7 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
         const half=extent*(k===0?.04:k===3?.17:.51);
         for(let d=-1;d<=1;d++){
           const q=point.clone().add(polar(dir+Math.PI/2,d*half,d*d*half*.28));
-          vert(q,ink.clone().multiplyScalar((.54+.64*t)*(d?.88:1.22)),d,t,2+.12*j);
+          vert(q,ink,d,t,2+.12*j,(.54+.64*t)*(d?.88:1.22));
         }
         if(k)stitch(start+3*(k-1),2);
       }
@@ -373,7 +385,7 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
             const a=tau*k/8;
             const q=centre.clone().addScaledVector(across,r*Math.cos(a)).addScaledVector(front,r*Math.sin(a));
             q.y-=r*Math.sin(a)*.42;
-            vert(q,stalkTip.clone().multiplyScalar(.46+.56*t),k/8,t,5);
+            vert(q,stalkTip,k/8,t,5,.46+.56*t);
           }
           if(t>0)stitch(index-9,8);
         }

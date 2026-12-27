@@ -147,9 +147,15 @@ export function mountainFalls(T,root,{daylight,materials,textures,height}){
     mesh("plunge-pool-and-brook",p,d,idx,`
       float stream=vData.x;
       vec2 at=vLocal.xz;
-      vec2 delta=(at+vec2(67.,67.))*vec2(1.,.61);
+      // Distance to the impact line, which spans the pool rather than
+      // a point splash at the centre. Sweep the foam away from the cliff.
+      vec2 impact=at+vec2(67.,67.);
+      vec2 delta=impact-vec2(.32*sin(impact.y*2.2),clamp(impact.y,-1.79,1.89)*.85);
       float radius=length(delta),wake=1.-smoothstep(.4,4.7,radius);
-      vec2 ripple=normalize(delta+vec2(.001))*sin(radius*13.-seconds*6.7)*wake;
+      vec2 outward=delta/max(.18,radius);
+
+      vec4 roll=texture2D(field,vec2(impact.y*.41,radius*.4-seconds*.35)+.12*sin(impact.xy));
+      vec2 ripple=outward*sin(radius*13.-seconds*6.7+8.*roll.r)*wake;
       vec2 run=vec2(vData.y*1.4,vData.z-seconds*1.38);
       vec4 current=texture2D(field,run*vec2(.58,.27));
       vec4 wave=texture2D(field,at*.37+seconds*vec2(-.072,.025));
@@ -173,10 +179,15 @@ export function mountainFalls(T,root,{daylight,materials,textures,height}){
       bed+=sun*.08*pow(detail.r*1.27,4.);
       rgb=mix(bed*shade*diffuse,reflection,fresnel);
       rgb+=sun*2.8*pow(max(0.,dot(gardenRay,ray)),170.);
-      float froth=1.-smoothstep(.7,2.5,radius+1.8*(.53-wave.r));
+      float rim=radius+.76*(.54-wave.r)+1.25*(.5-roll.r)+.38*(.51-detail.r);
+      float froth=1.-smoothstep(.22,1.88,rim);
+      float lace=roll.r+.58*(detail.r-.49)+.24*(wave.g-.5);
+      float filigree=(1.-smoothstep(.75,3.65,rim))*smoothstep(.5,.7,lace);
+      float flecks=smoothstep(.33,.71,detail.a*.38+detail.r*.67);
+      float wash=mix(.13,flecks,.75)*wake;
       float whitewater=smoothstep(.52,.77,current.r+.32*(detail.r-.5)+.09*abs(vData.y));
-      float bubbles=mix(froth+.32*wake*(.5+.5*ripple.x),.84*whitewater,stream);
-      rgb=mix(rgb,(diffuse+.33*sun)*(.52+.45*detail.r),clamp(bubbles,0.,1.));
+      float bubbles=mix(froth*(.65+.32*flecks)+filigree*.71+wash*.2,.84*whitewater,stream);
+      rgb=mix(rgb,(diffuse+.33*sun)*(.28+.39*detail.r+.39*roll.r+.17*detail.a),clamp(bubbles,0.,1.));
     `);
   }
   surface();
@@ -263,6 +274,13 @@ export function mountainFalls(T,root,{daylight,materials,textures,height}){
       const [x,y,z]=channel(.95+.05*rand(),rand()*2-1);
       lump(x,y-.12,z,.34+rand()*.47,.38+rand()*.6,.33+rand()*.55,y);
     }
+    // Exposed teeth of the spillway keep the head of each chute distinct.
+    const nextSeed=seed;
+    for(const [z,w,h] of [[-69.24,.35,.79],[-68.11,.21,.34],[-67.45,.34,.67],
+      [-66.38,.24,.44],[-65.7,.28,.53],[-64.76,.46,.74]]){
+      lump(-74.17,43.13,z,.65,h,w,43.5);
+    }
+    seed=nextSeed;
     mesh("wet-cliff-and-bank-stones",p,d,indices,`
       vec3 normal=normalize(cross(dFdx(vLocal),dFdy(vLocal)));
       vec2 st=vec2(vLocal.z+vLocal.x*.83,vLocal.y-.12*vLocal.z+.16*vLocal.x);
@@ -276,102 +294,171 @@ export function mountainFalls(T,root,{daylight,materials,textures,height}){
                     1.-smoothstep(1.,5.,abs(vLocal.z+67.)+crack.r*2.));
       float moss=smoothstep(.48,.69,crack.r+.14*sky+.26*(grain.a-.5));
       float strata=.25+.65*layer.r+.46*grain.r+.32*grain.a;
+      float fault=abs(layer.r+.22*crack.r+.13*grain.r-.69);
+      strata*=.67+.4*smoothstep(.001,.044,fault);
+      strata*=.72+.49*crack.r+.27*chips.a;
       strata*=(1.-.7*smoothstep(.57,.72,layer.r))*(.67+.69*chips.r);
       vec3 base=mix(vec3(.167,.158,.14),vec3(.068,.105,.045),moss);
       base*=strata*vData.x*(1.-.42*wet)*(.47+.53*top);
       rgb=base*(diffuse*(.39+.35*sky)+sun*max(0.,dot(normal,gardenRay)));
-      rgb+=gardenSky*.081*wet*pow(1.-max(0.,dot(eye,normal)),3.);
+      vec3 ray=reflect(-eye,normal);
+      float open=smoothstep(.04,.7,ray.y);
+      float film=wet*(1.-moss*.5)*smoothstep(.33,.55,grain.r);
+      rgb+=gardenSky*film*(.045+.23*pow(1.-max(0.,dot(eye,normal)),3.))*open;
+      rgb+=sun*.52*film*pow(max(0.,dot(gardenRay,ray)),53.);
     `);
   }
   rocks();
 
-  // Time of flight (not height) is the lengthwise texture coordinate.
-  // Each rivulet speeds up under gravity and separates as drag disperses it.
+  // Each channel has a fixed launch point. Carry the time of release
+  // rather than a vertical UV so the texture accelerates with the water.
+  const jets=[];
   function waterfall(){
     const p=[],d=[],idx=[];
-    const drop=sqrt(2*33.5/9.81);
     for(let i=0;i<12;i++){
-      const side=(i-5.5)/5.5,offset=side*2.15,phase=rand()*tau;
-      const run=5.75+rand()*2.15,spread=.8*side+rand()-.5;
-      const width=.32+.28*rand(),speed=1.8+rand();
+      const side=(i-5.5)/5.5,phase=rand()*tau;
+      const x=-74.08+.18*sin(i*2.8),z=-67+side*2.15+.065*cos(phase*3);
+      const y=43.46+.12*sin(i*.84)+.047*cos(i*1.76);
+      const drop=sqrt((y-10)/4.905);
+      const spread=.42*side+rand()-.5;
+      const run=-67-x+.36*sin((z+spread+67)*2.2)+.94*(rand()-.5);
+      // Fuller channels alternate with thin trails below protruding ribs.
+      const size=[.43,.85,1,.84,.32,.71,1,.95,.8,.4,.74,.39][i];
+      const width=.15+size*.22+.042*rand(),scale=1.1+rand()*.32;
+      jets.push({x,y,z,run,spread,width,life:drop});
       for(let j=-13;j<=48;j++){
-        const travel=j<0?j*2.2:j,t=max(0,travel/48),age=t*drop;
+        const t=(j<0?j*2.2:j)/48,age=max(0,t)*drop;
+        const reach=max(0,t),flaring=reach*reach;
         for(let q=0;q<=4;q++){
           const u=q*.5-1,k=p.length/3;
-          const z=-67+offset+spread*t+u*width*(1+1.35*t*t);
-          p.push(-74.15+run*travel/48+.074*sin(8*z+phase)-.12*u*u,43.5-4.905*age*age,z);
-          d.push(u,travel*drop/48,phase,speed);
+          const edge=u*width*(1+.9*flaring);
+          p.push(x+run*t-.17*u*u+.045*sin(u*3.+phase),
+                 y-4.905*age*age+.05*min(0,t)*sin(phase),
+                 z+spread*reach+edge);
+          d.push(u,t*drop,phase,scale);
           if(j>-13&&q)idx.push(k,k-5,k-1,k-1,k-5,k-6);
         }
       }
     }
     mesh("falling-rivulets",p,d,idx,`
       float u=vData.x,age=vData.y,phase=vData.z;
-      vec2 advect=vec2(u*.28+phase,(age-seconds)*vData.w);
-      vec4 froth=texture2D(field,advect);
-      vec4 thread=texture2D(field,advect*vec2(5.3,1.53)+froth.r*.21);
-      vec4 filaments=texture2D(field,advect*vec2(16.,2.7)+thread.r*.13);
-      float broken=smoothstep(.16,2.35,age);
-      float edge=abs(u)+(.5-froth.r)*(.52+broken);
-      float density=thread.r*.44+filaments.r*.33+froth.r*.23;
-      opacity=(1.-smoothstep(.29,1.,edge))*smoothstep(.12+.21*broken,.57,density);
-      float bright=.39+.64*density+.14*cos(phase);
-      rgb=mix(vec3(.11,.27,.28),vec3(.81,.93,.98),
-              smoothstep(.15,.75,density+.08*age-.2*edge));
-      rgb=mix(vec3(.045,.18,.16),rgb,smoothstep(-.24,.25,age));
-      rgb*=bright*(diffuse+.29*sun);
+      float travel=age-seconds;
+      float broken=smoothstep(.25,2.5,age);
+      // Domain warp is carried with the flow, with a much smaller shear
+      // across its width. Avoid aligned periodic bands on adjacent jets.
+      vec2 uv=vec2(u*.31+phase,travel*vData.w);
+      vec4 fold=texture2D(field,uv*vec2(.71,.32)+phase);
+      uv.x+=(fold.r-.5)*(.13+.21*broken);
+      uv.y+=fold.g*.029;
+      vec4 froth=texture2D(field,uv);
+      vec4 thread=texture2D(field,uv*vec2(4.37,1.43)+froth.r*.11);
+      vec4 fines=texture2D(field,uv*vec2(13.21,2.82)+thread.r*.19);
+      float edge=abs(u)+(.5-fold.r)*.67+(.52-froth.r)*(.52+.87*broken);
+      edge+=.39*(.5-thread.r)+.31*(.53-fines.r);
+      float aerated=smoothstep(-.09,.72,age+.38*(froth.r-.48));
+      float density=.38*thread.r+.25*fines.r+.25*froth.r+.12*fold.r;
+      float strand=smoothstep(.24+.11*broken,.59,density+.07*(fines.g-.5));
+      float rim=1.-smoothstep(.22,1.,edge);
+      opacity=rim*mix(.96,.07+.93*strand,aerated)*(1.-.19*broken);
+      opacity*=mix(1.,smoothstep(.23,.51,density+.17*(fines.b-.42)),broken);
+      opacity*=1.-smoothstep(.88,1.,abs(u));
+      float under=smoothstep(.21,.52,density-.071*edge);
+      float bend=smoothstep(.22,.78,density+froth.g*.14-.09);
+      float foam=smoothstep(.28,.69,density+.081*(thread.g-.54)+.065*age);
+      vec3 body=mix(vec3(.045,.142,.14),vec3(.48,.68,.68),under*.68+bend*.17);
+      rgb=mix(body,vec3(.78,.88,.91),foam*(.42+.58*aerated));
+      float facing=clamp(.59+.31*u*gardenRay.z+.49*(froth.g-.5)+.16*sin(phase),0.,1.);
+      float shadow=.53+.41*smoothstep(.16,.78,fold.r)+.18*under;
+      rgb*=mix(.71,1.19,bend)*shadow*(diffuse*.87+sun*(.08+facing*.46));
+      rgb+=sun*.36*pow(max(0.,fines.b),6.)*strand;
     `,{alpha:true,motion:`
       vec3 p=position;
-      float age=max(0.,data.y);
-      vec2 drift=texture2D(field,vec2(data.z,(age-seconds)*.56)).gb-.5;
-      p.xz+=drift*age*.36;
-      p.z+=.055*age*age*sin(.95*seconds+data.z);
+      float t=max(0.,data.y);
+      float travel=data.y-seconds;
+      vec2 bend=texture2D(field,vec2(data.z,travel*.34)).rr-.5;
+      vec2 flutter=texture2D(field,vec2(data.z+data.x*.14,travel*.81)).rb-.5;
+      // The impact footprint is fixed by the launch velocity. Limit the
+      // laterally dispersed spray to the separate droplet layer.
+      p.xz+=(bend*.67+flutter*.11)*t*(1.-smoothstep(2.1,2.62,t));
       vLocal=p;
       gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
     `});
   }
   waterfall();
 
-  // Rebounding drops and slower advected spray share one instanced-looking
-  // batch. Billboards have world-space diameters on every screen density.
+  // Airborne spray and rebounding drops share the same release points as
+  // the water channels. A negative radius denotes detached falling drops.
   function spray(){
     const p=[],d=[],idx=[],corners=[];
-    for(let i=0;i<405;i++){
-      const mist=i<55,phase=rand(),heading=tau*rand();
-      const life=mist?2.8+rand()*2.4:.21+rand()*.81;
-      const radius=mist?.68+1.57*rand():.012+.059*rand();
-      const x=-67+rand()*1.7-.76,z=-67+rand()*5.6-2.8;
+    const oldSeed=seed;
+    function quad(x,y,z,a,b,c,r){
       const k=p.length/3;
       for(const u of [-1,1])for(const v of [-1,1]){
-        p.push(x,10,z);corners.push(u,v);
-        d.push(phase,heading,life,radius);
+        p.push(x,y,z);corners.push(u,v);
+        d.push(a,b,c,r);
       }
       idx.push(k,k+1,k+2,k+1,k+3,k+2);
     }
+    for(let i=0;i<405;i++){
+      const mist=i<55,phase=rand(),heading=tau*rand();
+      const life=mist?2.8+rand()*2.4:.21+rand()*.81;
+      const radius=mist?.59+1.13*rand():.012+.046*rand();
+      const jet=jets[i%jets.length];
+      const x=jet.x+jet.run+(rand()-.5)*.56,z=jet.z+jet.spread+(rand()-.5)*jet.width*2;
+      quad(x,10,z,phase,heading,life,radius);
+    }
+    const plantSeed=seed;
+    seed=oldSeed;
+    for(let i=0;i<1104;i++){
+      const jet=jets[i%jets.length];
+      const x=jet.x,z=jet.z+jet.width*(rand()-.5)*1.8;
+      const drift=.55+2.45*rand();
+      const angle=rand()*tau;
+      quad(x,jet.y,z,rand(),(jet.run+drift*cos(angle))/jet.life,
+        (jet.spread+drift*sin(angle))/jet.life,-(.013+.035*rand()));
+    }
+    seed=plantSeed;
     const plume=mesh("plume-and-droplets",p,d,idx,`
       float radius=length(vFlow);
-      float cloud=step(.5,vData.w);
-      float vapor=texture2D(field,vFlow*.46+vData.y+seconds*vec2(.014,-.057)).r;
-      float puff=1.-smoothstep(.06,1.,radius+(.51-vapor)*.65);
-      opacity=mix(.76*(1.-smoothstep(.04,.88,radius)),puff*.31,cloud)*sin(3.14159*vData.x);
+      if(vData.w>.5){
+        vec4 vapor=texture2D(field,vFlow*.37+vData.y+seconds*vec2(.014,-.057));
+        float puff=1.-smoothstep(.12,1.,radius+(.51-vapor.r)*.76);
+        float erode=1.-smoothstep(.70,.98,radius);
+        opacity=puff*erode*.23*sin(3.14159*vData.x)*(.39+vapor.r);
+      }else{
+        float glint=smoothstep(.55,.97,sin(vData.y*82.+vData.x*21.));
+        opacity=(.41+.36*glint)*(1.-smoothstep(.04,.96,radius))*sin(3.14159*vData.x);
+      }
       rgb=(diffuse+.19*sun)*vec3(.83,.94,1.);
     `,{alpha:true,extra:corners,motion:`
-      float age=fract(seconds/data.z+data.x),t=age*data.z;
-      vData.x=age;
       vec3 p=position;
-      vec2 dir=vec2(cos(data.y),sin(data.y));
       float size=data.w;
-      if(size>.5){
-        p.xz+=dir*t*.63+vec2(.63,.07)*t;
-        p.y+=t*(.69+.29*dir.y);
-        size*=.78+.89*age;
+      vec2 extent;
+      if(size<0.){
+        float life=sqrt((p.y-10.)/4.905);
+        float age=fract(seconds/life+data.x),t=age*life;
+        vData.x=age;
+        p.xz+=data.yz*t;
+        p.y-=4.905*t*t;
+        extent=-size*vec2(1.,1.+age*3.5);
       }else{
-        p.xz+=dir*t*2.7;
-        p.y+=4.905*t*(data.z-t);
+        float age=fract(seconds/data.z+data.x),t=age*data.z;
+        vData.x=age;
+        vec2 dir=vec2(cos(data.y),sin(data.y));
+        if(size>.5){
+          p.xz+=dir*t*.46+vec2(.47,.071)*t;
+          p.y+=t*(.74+.32*dir.y);
+          size*=.81+.72*age;
+          extent=vec2(size);
+        }else{
+          p.xz+=(dir*1.88+vec2(1.15,0.))*t;
+          p.y+=4.905*t*(data.z-t);
+          extent=size*vec2(1.,1.+abs(age-.5)*2.3);
+        }
       }
       vLocal=p;
       vec4 view=modelViewMatrix*vec4(p,1.);
-      view.xy+=flow*size;
+      view.xy+=flow*extent;
       gl_Position=projectionMatrix*view;
     `});
     plume.geometry.computeBoundingSphere();
