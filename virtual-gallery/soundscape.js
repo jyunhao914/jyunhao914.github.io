@@ -8,10 +8,39 @@ const habitats=[
   [9.7,20.6],[-8.6,21.5],[-13.2,7.4],[13.8,8.6],
   [25.8,-25.5],[13.1,-29.6],[-14.1,-24.5],[-9.4,-51.2],[10.5,-52.1]
 ];
-let audio,enabled=false;
+let audio,enabled=false,connecting,watching=false;
 
-function buildAudio(){
-  const ctx=new (window.AudioContext||window.webkitAudioContext)();
+// Opening the hardware synchronously can stall the first turn. Where the
+// browser supports a silent sink, request the default output asynchronously
+// in the same gesture as resume(). No device list or microphone access.
+function startMixer(){
+  const Context=window.AudioContext||window.webkitAudioContext;
+  let ctx;
+  if(window.isSecureContext && Context.prototype.setSinkId){
+    try{ctx=new Context({sinkId:{type:"none"}});}catch{}
+  }
+  ctx??=new Context();
+  audio=buildAudio(ctx);
+  if(ctx.sinkId?.type!=="none")return;
+  const route=async()=>{
+    try{
+      await Promise.all([ctx.resume(),ctx.setSinkId("")]);
+    }catch{
+      // Some embedded browsers accept the options but block device routing.
+      // Drop the silent context. Keep the usual gesture retry if suspended.
+      audio.quiet();
+      audio=null;
+      ctx.close().catch(()=>{});
+      if(enabled && !document.hidden){
+        audio=buildAudio(new Context());
+        await audio.ctx.resume();
+      }
+    }
+  };
+  connecting=route().finally(()=>{connecting=null;});
+}
+
+function buildAudio(ctx){
   const gain=value=>{
     const node=ctx.createGain();node.gain.value=value;return node;
   };
@@ -323,17 +352,24 @@ export async function ambience(on){
     audio.quiet();
     audio.fade();
     await new Promise(done=>setTimeout(done,135));
-    if(!enabled || document.hidden)await audio.ctx.suspend();
+    if(!enabled || document.hidden)await audio?.ctx.suspend();
     return;
   }
-  if(!audio){
-    audio=buildAudio();
+  if(!audio)startMixer();
+  else if(connecting && audio.ctx.state!=="running"){
+    // A pending resume can need a new gesture after a phone interruption.
+    // Retry the same mixer without requesting another output change.
+    audio.ctx.resume().catch(()=>{});
+  }
+  if(!watching){
+    watching=true;
     document.addEventListener("visibilitychange",()=>{
       if(enabled)ambience(true).catch(()=>{});
     });
   }
-  await audio.ctx.resume();
-  if(enabled && !document.hidden){audio.fade();audio.listen();}
+  if(connecting)await connecting;
+  else await audio.ctx.resume();
+  if(audio && enabled && !document.hidden){audio.fade();audio.listen();}
 }
 
 function groundMaterial(x,z){

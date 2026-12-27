@@ -20,8 +20,8 @@ import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=touch157";
 import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=touch157";
 import {buildingAcoustics} from "./building-acoustics.js?v=audio166";
-import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=audio166";
-import { buildGroundsInStages } from "./museum-grounds.js?v=fast167";
+import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=flow168";
+import { buildGroundsInStages } from "./museum-grounds.js?v=flow168";
 import {gardenTour} from "./garden-tour.js?v=sky161";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=speed165";
 import { applyPavilionBake } from "./pavilion-bake.js?v=surface146";
@@ -176,7 +176,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     setPointerHighlight(null);
     canvas.style.cursor = "grab";
   }
-  let centre,centreUrl="./sports-centre.js?v=audio166";
+  let centre,centreUrl="./sports-centre.js?v=flow168";
   // The door opens on pointerup. Suppress the subsequent iOS tap on the
   // newly exposed sport button beneath the visitor's finger.
   canvas.addEventListener("touchend",event=>{
@@ -763,13 +763,13 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
   // Submit shaders in batches before the driver needs individual uniforms.
   // The two variants here are the screen and linear offscreen views. Keep
   // the latter out of the visible framebuffer, including on context reuse.
-  function prepareView(){
+  function prepareView(subject=scene){
     if(!renderer.extensions.has("KHR_parallel_shader_compile"))return;
     const target=new T.WebGLRenderTarget(1,1),previous=renderer.getRenderTarget();
     try{
-      renderer.compile(scene,camera);
+      renderer.compile(subject,camera,scene);
       renderer.setRenderTarget(target);
-      renderer.compile(scene,camera);
+      renderer.compile(subject,camera,scene);
     }finally{
       renderer.setRenderTarget(previous);
       target.dispose();
@@ -781,30 +781,78 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
   function stageGarden(){
     const queue=new Set([interior.panorama,daylight.uniforms.gardenSkyMask.value,
       daylight.uniforms.msAtlas.value]);
-    grounds.root.traverse(o=>{
-      const m=o.material;
-      if(!m || !m.visible)return;
-      for(const tex of [m.map,m.normalMap,m.roughnessMap,m.alphaMap,m.aoMap])if(tex?.isTexture)queue.add(tex);
+    const bounds=new Set();
+    function collect(m){
+      if(!m?.visible)return;
+      for(const tex of [m.map,m.normalMap,m.roughnessMap,m.alphaMap,m.aoMap,m.emissiveMap,m.metalnessMap])
+        if(tex?.isTexture)queue.add(tex);
       if(m.uniforms)for(const u of Object.values(m.uniforms))if(u?.value?.isTexture)queue.add(u.value);
+    }
+    grounds.root.traverse(o=>{
+      // Three otherwise scans the entire mesh on the first frustum test.
+      // Instanced and skinned actors own their own, changing bounds.
+      if(o.isMesh && o.boundingSphere===undefined && o.geometry?.boundingSphere===null)
+        bounds.add(o.geometry);
+      if(Array.isArray(o.material))o.material.forEach(collect);
+      else collect(o.material);
     });
+    const unmeasured=[...bounds],point=new T.Vector3();
+    let works,nearby=[];
+    function warmArt(){
+      if(works!==artwork){
+        works=artwork;
+        // Only the current storey and nearby walls can enter this turn.
+        nearby=(works?.entries??[]).filter(e=>e.face.getWorldPosition(point).distanceToSquared(camera.position)<144 &&
+          Math.abs(point.y-camera.position.y)<3 && !e.tex.isVideoTexture).map(e=>e.tex);
+      }
+      for(const t of nearby){
+        if(!t.version || !t.image?.width || renderer.properties.get(t).__version===t.version)continue;
+        renderer.initTexture(t);
+        break;
+      }
+    }
     const textures=[...queue].filter(t=>t && !t.isRenderTargetTexture && !t.isDepthTexture && !t.isVideoTexture &&
       !t.isCubeTexture && !t.isCompressedTexture);
     const start=performance.now();
     // Program metadata is queried lazily on first use in the bundled Three.
     // Poll only linked programs, never wait for the GPU on the input path.
-    const programs=renderer.extensions.has("KHR_parallel_shader_compile")?[...renderer.info.programs]:[];
+    const parallel=renderer.extensions.has("KHR_parallel_shader_compile");
+    const programs=parallel?[...renderer.info.programs]:[];
+    // Terrain arrives after the main scene. Submit its two shader variants
+    // while the visitor is still looking at the directory, one mesh per tick.
+    const terrain=[];
+    function added({child}){
+      if(child.name==="central-highlands" || child.name==="highland-treeline")terrain.push(child);
+    }
+    if(parallel)grounds.root.addEventListener("childadded",added);
+    function stop(){
+      grounds.root.removeEventListener("childadded",added);
+      listeners.signal.removeEventListener("abort",stop);
+    }
+    listeners.signal.addEventListener("abort",stop,{once:true});
     function upload(now){
-      if(disposed||paused||grounds.root.visible||now-start>4500||renderer.getContext().isContextLost())return;
+      if(disposed||paused||grounds.root.visible||now-start>4500||renderer.getContext().isContextLost())return stop();
       // Warm during a turn too, with a tighter time slice. A program
       // still linking must be retried rather than lost from the queue.
       const moving=keys.size||drag||approach||stick?.vector?.lengthSq();
       const end=performance.now()+(moving?1.5:4);
+      if(!moving && terrain.length){
+        const mesh=terrain.shift(),startIndex=renderer.info.programs.length;
+        prepareView(mesh);
+        programs.push(...renderer.info.programs.slice(startIndex));
+        unmeasured.push(mesh.geometry);
+      }
+      if(!moving && performance.now()<end)warmArt();
       for(let n=programs.length;n && performance.now()<end;n--){
         const program=programs.shift();
         if(!program.program)continue;
         if(program.isReady?.()){
           program.getUniforms();program.getAttributes();
         }else programs.push(program);
+      }
+      while(unmeasured.length && performance.now()<end){
+        const geometry=unmeasured.pop();
+        if(!geometry.boundingSphere)geometry.computeBoundingSphere();
       }
       for(let n=textures.length;n && performance.now()<end;n--){
         const t=textures.shift();
@@ -814,9 +862,21 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
         // animals. Skip active render targets and dynamic video entirely.
         renderer.initTexture(t);
       }
-      if(textures.length||programs.length)warmFrame=requestAnimationFrame(upload);
+      // The catalogue can arrive after the garden, replacing all works.
+      warmFrame=requestAnimationFrame(upload);
     }
     warmFrame=requestAnimationFrame(upload);
+  }
+  // From the reception floor, a ray towards the northern ridge cannot
+  // cross the south doors. Test the most favourable corner of the herd's
+  // bounds against the west window. Allow the full field near other openings.
+  function ridgeInSight(eye){
+    if(zone!=="lobby" || eye.z<0 || eye.z>southGlazing.min.z || eye.y>westWindow.sill)return true;
+    const ridge=grounds.prehistoric.bounds;
+    const run=eye.x-westGlazing.max.x;
+    if(run<=0)return true;
+    const depth=eye.z-(eye.z-ridge.max.z)*run/(eye.x-ridge.min.x);
+    return depth>=westGlazing.min.z-.15;
   }
   function tick(now) {
     // A nonzero frame ID suppresses duplicate requests from input applied in this tick.
@@ -960,7 +1020,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     // through the entrance mirror when the initial view faces inwards.
     const warmOnly=firstFrame&&!grounds.root.visible&&!basement&&!options.editor;
     if(warmOnly)grounds.root.visible=true;
-    if(grounds.frame(eye,now,still,visibleSpace,tour?.onRidge,camera.rotation.y,zone==="grounds"&&!options.editor&&!tour?.active,chosenAnimal,tour?.focusId))dirty=true;
+    if(grounds.frame(eye,now,still,visibleSpace,tour?.onRidge,camera.rotation.y,zone==="grounds"&&!options.editor&&!tour?.active,chosenAnimal,tour?.focusId,ridgeInSight(eye)))dirty=true;
     if(warmOnly)grounds.root.visible=false;
     tour?.refreshHarvest();
     interior.frontOpening.value=grounds.opening;

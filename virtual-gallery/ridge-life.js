@@ -74,10 +74,10 @@ export function ridgeLife(T,garden,materials,daylight,lightField,surface,texture
   const bounds=new T.Box3(new T.Vector3(-35,-6,-43),new T.Vector3(35,26,22));
   bounds.translate(habitat.position).translate(garden.position);
   let time=0,last,held=false;
-  function frame(now,still,frustum){
+  function frame(now,still,frustum,inSight=true){
     const dt=last===undefined?0:Math.max(0,Math.min(.12,(now-last)*.001));
     last=now;
-    const visible=garden.visible && (!frustum||frustum.intersectsBox(bounds));
+    const visible=inSight && garden.visible && (!frustum||frustum.intersectsBox(bounds));
     habitat.visible=visible;
     if(!visible || (still && held))return false;
     detail.load();
@@ -118,7 +118,7 @@ export function ridgeLife(T,garden,materials,daylight,lightField,surface,texture
     }
     return found && !blocked(ndc,nearest<Infinity?nearest:depth)?found:null;
   }
-  return {animals,contacts,shade,frame,pick,react(a){a.called=time;}};
+  return {bounds,animals,contacts,shade,frame,pick,react(a){a.called=time;}};
 }
 
 // Broad, feathered contact shadows follow the size and bearing of each

@@ -11,8 +11,8 @@ import {gardenInsects} from "./garden-insects.js?v=water155";
 import {blossomTrees} from "./garden-blossom.js?v=sky161";
 import {openPark,lakeRadius} from "./garden-districts.js?v=herds133";
 import {buildWings} from "./garden-wings.js?v=sky161";
-import {ridgeLife,ridgeShade} from "./ridge-life.js?v=walk156";
-import {gardenWildlife} from "./garden-wildlife.js?v=audio166";
+import {ridgeLife,ridgeShade} from "./ridge-life.js?v=flow168";
+import {gardenWildlife} from "./garden-wildlife.js?v=flow168";
 import {waterResponse} from "./water-response.js?v=land159";
 import {gardenOcclusion} from "./garden-occlusion.js?v=sky161";
 import {buildEnvelope} from "./pavilion-envelope.js?v=sky161";
@@ -842,7 +842,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     if(z>0 && Math.abs(x-pathCenter(z))<pathWidth(z)*.5)return 0;
     return Math.max(0,ground(x,z));
   }
-  return {root,shell,prehistoric,harvest:orchard.harvest,get opening(){return entrance.opening;},sports,hits:[hit,...wildlife.hits,...sports],wildlife,floors,canWalk,heightAt,precipitation,birds,reflection,frame(position,now,reduced,frustum,north,visitorYaw,onFoot,chosenAnimal,focusId){
+  return {root,shell,prehistoric,harvest:orchard.harvest,get opening(){return entrance.opening;},sports,hits:[hit,...wildlife.hits,...sports],wildlife,floors,canWalk,heightAt,precipitation,birds,reflection,frame(position,now,reduced,frustum,north,visitorYaw,onFoot,chosenAnimal,focusId,ridgeVisible=true){
     const delta=Math.min(120,Math.max(0,(now-(wetTime??now))/1000));wetTime=now;
     const dry=targetMoisture<moisture.value;
     moisture.value+=(targetMoisture-moisture.value)*(1-Math.exp(-delta/(dry?52:3.2)));
@@ -858,7 +858,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
       deer(position,now,reduced,frustum);
     }
     wildlife.frame(position,now,reduced,visitorYaw,onFoot,chosenAnimal);
-    const onRidge=prehistoric.frame(now,reduced,frustum);
+    const onRidge=prehistoric.frame(now,reduced,frustum,ridgeVisible);
     const relit=lightField?.frame(position,now,reduced,north,flowering||shedding);
     return entrance.frame(position,d,now,reduced) || moving || relit || onRidge || flowering || shedding;
   },setDaylight(sample){

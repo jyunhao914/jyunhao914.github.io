@@ -14,10 +14,10 @@
       const entry=!preview && (!location.hash || location.hash==="#entrance");
       const sports=entry && params.get("view")==="sports" && params.get("entry")!=="lobby";
       const modules=["lobby-walls.js?v=touch157","gallery-passage.js?v=walk120",
-        "lantern-finish.js?v=touch157","experience.js?v=audio166","direct-navigation.js?v=touch157",
+        "lantern-finish.js?v=touch157","experience.js?v=flow168","direct-navigation.js?v=touch157",
         "garden-stops.js?v=sky161","upper-displays.js?v=touch157","mount-spec.js?v=touch100",
         "garden-lighting.js?v=touch157"];
-      if(sports)modules.push("sports-centre.js?v=audio166");
+      if(sports)modules.push("sports-centre.js?v=flow168");
       else if(location.hash==="#cinema")modules.push("cinema.js?v=flora117");
       else if(params.get("view")!=="works" && !["#works","#exhibits"].includes(location.hash)){
         modules.push("vendor/three.core.js","vendor/three.module.js","mount-render.js?v=room158");
@@ -27,18 +27,18 @@
           plate.href="./materials/arrival-mips.webp?v=fast167";
           document.head.append(plate);
           import("./arrival-mips.js?v=fast167").then(m=>m.primeFinishes()).catch(()=>{});
-          modules.push("lobby.js?v=fast167","museum-grounds.js?v=fast167","lobby-art.js?v=room158",
-            "lobby-interior.js?v=fast167","garden-wildlife.js?v=audio166","garden-cat.js?v=fauna163",
+          modules.push("lobby.js?v=flow168","museum-grounds.js?v=flow168","lobby-art.js?v=room158",
+            "lobby-interior.js?v=fast167","garden-wildlife.js?v=flow168","garden-cat.js?v=fauna163",
             "grove.js?v=sky161","garden-courts.js?v=land159","garden-outcrops.js?v=land159",
-            "ridge-life.js?v=walk156","ridge-herds.js?v=walk156","materials/outcrops.js?v=stone124");
-        }else modules.push("gallery.js?v=fast167","architecture.js?v=turn167",
+            "ridge-life.js?v=flow168","ridge-herds.js?v=walk156","materials/outcrops.js?v=stone124");
+        }else modules.push("gallery.js?v=flow168","architecture.js?v=turn167",
           "gallery-vestibule.js?v=fast167","room-climate.js?v=estate119");
       }
       for(const file of modules){
         const link=document.createElement("link");
         link.rel="modulepreload";link.href="./"+file;document.head.append(link);
       }
-      if(entry && !sports)import("./lobby.js?v=fast167").catch(()=>{});
+      if(entry && !sports)import("./lobby.js?v=flow168").catch(()=>{});
     })();
   </script>
   <link rel="stylesheet" href="style.css?v=touch157" />
@@ -431,5 +431,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=glow129"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=fast167"></script>
+  <script type="module" src="app.js?v=flow168"></script>
 </html>

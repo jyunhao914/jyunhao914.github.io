@@ -20,8 +20,8 @@ try{
     <input id="quality"><input id="hand"><label><input id="rememberVisit"></label><button id="resumeVisit"></button>
     <div id="lobbyDirectory"></div><button id="closeMap"></button><div id="stage"></div>
     <script type="module">
-      import {experience} from "./experience.js?v=audio166";
-      import * as audio from "./soundscape.js?v=audio166";
+      import {experience} from "./experience.js?v=flow168";
+      import * as audio from "./soundscape.js?v=flow168";
       window.audio=audio;
       window.tracks=[];
       // Observe the gain and pan immediately downstream of each source.
@@ -67,6 +67,8 @@ try{
     return p.evaluate(()=>tracks.map(t=>t.amp.gain.value));
   }
   const grove=await sample(1);
+  await p.waitForFunction(()=>tracks[0].src.context.sinkId?.type!=="none");
+  assert.equal(await p.evaluate(()=>tracks[0].src.context.sinkId??""),"","default audio output");
   await p.evaluate(()=>frame(0,1));
   const steps=await sample(2);
   await p.evaluate(()=>frame(18,-27,1));
@@ -121,6 +123,22 @@ try{
   assert.equal(requests.length,before);
   await click("#ambience");
   await p.waitForFunction(()=>tracks.length===1);
+  // An embedded visitor page may allow silent context construction but
+  // disallow changing the output. It must still play on the default device.
+  if(await p.evaluate(()=>Boolean(AudioContext.prototype.setSinkId))){
+    await open("?blocked");
+    await p.evaluate(()=>{
+      window.routes=[];
+      AudioContext.prototype.setSinkId=async function(id){
+        routes.push(id);
+        throw new DOMException("Blocked by host","NotAllowedError");
+      };
+    });
+    await click("#first");
+    await p.waitForFunction(()=>tracks.some(t=>t.live && t.src.context.state==="running" &&
+      t.src.context.sinkId?.type!=="none"));
+    assert(await p.evaluate(()=>routes.every(id=>id==="") && routes.length<=1));
+  }
   await open("?preview");await click("#first");
   assert.equal(await p.evaluate(()=>tracks.length),0);
   assert.deepEqual(errors,[]);
