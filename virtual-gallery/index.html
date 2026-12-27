@@ -351,7 +351,7 @@
       if(sports){
         document.getElementById("lobbyMessage").textContent="運動中心載入中…";
         const sport=document.createElement("link");
-        sport.rel="modulepreload";sport.href="./sports-centre.js?v=speed165";document.head.append(sport);
+        sport.rel="modulepreload";sport.href="./sports-centre.js?v=audio166";document.head.append(sport);
       }
       const cinema=location.hash==="#cinema";
       if(visiting && !cinema && !sports && !["#works","#exhibits"].includes(location.hash)){
@@ -361,7 +361,7 @@
           // These chains used to wait for several network round trips before
           // fetching the grove, stone paths and herds. All are static imports.
           modules.push("./materials/outcrops.js?v=stone124","./lobby-interior.js?v=atrium162",
-            "./museum-grounds.js?v=courts164","./garden-wildlife.js?v=courts164","./garden-cat.js?v=fauna163",
+            "./museum-grounds.js?v=audio166","./garden-wildlife.js?v=audio166","./garden-cat.js?v=fauna163",
             "./grove.js?v=sky161","./garden-courts.js?v=land159","./garden-outcrops.js?v=land159",
             "./ridge-life.js?v=walk156","./ridge-herds.js?v=walk156");
 
@@ -387,14 +387,14 @@
         visit.hidden=false;
         document.getElementById("roomWait").hidden=false;
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href=cinema?"./cinema.js?v=flora117":"./gallery.js?v=speed165";
+        preload.rel="modulepreload";preload.href=cinema?"./cinema.js?v=flora117":"./gallery.js?v=audio166";
         document.head.append(preload);
         stage.focus({preventScroll:true});
       }
       if(!preview && !sports && (!location.hash || location.hash==="#entrance")) {
         // Begin the whole dependency graph while the catalogue is loading.
         // The page controller owns the normal retry / fallback UI.
-        import("./lobby.js?v=speed165").catch(()=>{});
+        import("./lobby.js?v=audio166").catch(()=>{});
       }
       function captureEarlyNavigation(stage,surface) {
         let pending=[];
@@ -437,5 +437,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=glow129"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=speed165"></script>
+  <script type="module" src="app.js?v=audio166"></script>
 </html>

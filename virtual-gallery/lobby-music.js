@@ -34,7 +34,7 @@ export function lobbyMusic(){
   // Availability controls only the floating lobby button. The audio element
   // spans the walk from lobby to gallery even while both menus are hidden.
   let ambience=false,indoor=false,away=false,activated=false,waiting=true;
-  let intent="ambient",inRoom=false;
+  let intent="ambient",inRoom=false,leaving=false;
   let speaker=1,levelAtEar=1,target=1,ramp=0,lastTick;
   let context,gain,nativeVolume=true,opener,request=0,started=false;
   try{
@@ -87,15 +87,19 @@ export function lobbyMusic(){
     if(audio.paused || document.hidden || Math.abs(target-levelAtEar)<.001)levelAtEar=target;
     applyVolume();
     ramp=levelAtEar===target?0:requestAnimationFrame(easeLevel);
+    if(leaving && !ramp && !levelAtEar)reconcile();
   }
   function updateLevel(){
     target=inRoom ? .42 : speaker;
-    if(ramp || target===levelAtEar)return;
+    if(!ramp && target===levelAtEar)return;
     if(audio.paused || document.hidden){
+      cancelAnimationFrame(ramp);
+      ramp=0;
       levelAtEar=target;
       applyVolume();
       return;
     }
+    if(ramp)return;
     lastTick=performance.now();
     ramp=requestAnimationFrame(easeLevel);
   }
@@ -194,6 +198,7 @@ export function lobbyMusic(){
   }
   function reconcile(){
     if(!ambience)return;
+    leaving=false;
     if(inside()){resume();return;}
     // Suspend, without losing the visitor's position or recording an explicit pause.
     waiting=true;
@@ -208,7 +213,7 @@ export function lobbyMusic(){
     if(!event.isTrusted || event.repeat || event.metaKey || event.altKey || event.ctrlKey ||
        event.key==="Escape" || event.target.closest?.("#lobbyMusicPanel,#lobbyMusic,[data-music-open]"))return;
     activated=true;
-    if(context && context.state==="suspended" && inside() && intent!=="paused")unlock();
+    if(context && context.state!=="running" && inside() && intent!=="paused")unlock();
     resume();
   }
   function start(){
@@ -216,9 +221,16 @@ export function lobbyMusic(){
     const id=++request;
     status.textContent="";
     started=true;
+    // A visitor can still deliberately play from the garden menu. This
+    // is separate from sound leaking out through the open lobby door.
+    if(!indoor && !inRoom && intent==="manual"){
+      leaving=false;
+      speaker=.42;
+      updateLevel();
+    }
     unlock();
     // A device ignoring media volume must never start at full hardware volume.
-    if(intent==="ambient" && !nativeVolume && !gain)return;
+    if(intent==="ambient" && !nativeVolume && !gain){waiting=true;return;}
     if(audio.getAttribute("src")!==tracks[index].src)audio.src=tracks[index].src;
     if(audio.error)audio.load();
     applyVolume();
@@ -315,12 +327,31 @@ export function lobbyMusic(){
       for(const type of ["pointerdown","pointerup","keydown","click"])
         document.addEventListener(type,gesture,true);
     },
-    setDistance(metres,blocked=false){
-      if(!Number.isFinite(metres) || inRoom)return;
-      speaker=(blocked ? .34 : 1)*Math.max(.18,1/(1+.19*Math.max(0,metres-1.1)));
+    setDistance(metres,blocked=false,path=1){
+      if(!Number.isFinite(metres) || inRoom || (!indoor&&!leaving))return;
+      speaker=path*(blocked ? .34 : 1)*Math.max(.18,1/(1+.19*Math.max(0,metres-1.1)));
       updateLevel();
     },
-    setIndoor(value){indoor=value;reconcile();},
+    setIndoor(value,crossing=false){
+      const changed=indoor!==value;
+      indoor=value;
+      if(crossing && changed && ambience){
+        // Keep the same transport through the doorway. The next camera
+        // sample sets the actual gain, even if the visitor turns back.
+        if(!indoor && !audio.paused && !document.hidden && !away && levelAtEar>0){
+          leaving=true;
+          speaker=0;
+          updateLevel();
+          return;
+        }
+        if(indoor && audio.paused){
+          // Never start at the old (possibly full) speaker level.
+          speaker=0;
+          updateLevel();
+        }
+      }
+      reconcile();
+    },
     setAvailable(value){if(!value)close();toggle.hidden=!value;},
     setExhibition(show){
       lobby=uploads(show);

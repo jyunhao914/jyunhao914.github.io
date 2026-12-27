@@ -20,14 +20,14 @@ try{
   await page.route("**/*",route=>{
     const url=route.request().url();
     if(url===base+"indoor-qa.html")return route.fulfill({body,contentType:"text/html"});
-    if(url===base+"lobby-music.js?v=threshold130")return route.continue();
+    if(url===base+"lobby-music.js?v=audio166")return route.continue();
     unexpected.push(url);
     return route.abort();
   });
-  async function visit(enable=true){
+  async function visit(enable=true,fixedVolume=false){
     await page.goto(base+"indoor-qa.html");
-    await page.evaluate(async enable=>{
-      const {lobbyMusic}=await import("./lobby-music.js?v=threshold130");
+    await page.evaluate(async ({enable,fixedVolume})=>{
+      const {lobbyMusic}=await import("./lobby-music.js?v=audio166");
       const a=document.getElementById("music");
       window.events=[];
       Object.assign(a,{
@@ -41,6 +41,19 @@ try{
         load(){}
       });
       window.media=a;
+      if(fixedVolume){
+        // Model a phone which accepts the volume setter but ignores it.
+        Object.defineProperty(a,"volume",{get:()=>1,set(){}});
+        window.AudioContext=class {
+          state="running";
+          currentTime=0;
+          createGain(){
+            const gain=window.output={value:0,setTargetAtTime(value){this.value=value;}};
+            return {gain,connect(){}};
+          }
+          createMediaElementSource(){return {connect:node=>node};}
+        };
+      }
       window.player=lobbyMusic();
       if(enable)player.enableAmbience();
       player.setExhibition({volume:.91});
@@ -48,7 +61,7 @@ try{
         Object.defineProperty(document,"hidden",{configurable:true,value});
         document.dispatchEvent(new Event("visibilitychange"));
       };
-    },enable);
+    },{enable,fixedVolume});
   }
   const interact=async(selector="#walk")=>mobile?page.tap(selector):page.click(selector);
   const paused=()=>page.evaluate(()=>media.paused);
@@ -112,6 +125,40 @@ try{
   await page.evaluate(()=>{player.setRoom(null);player.setIndoor(true);});
   await page.waitForFunction(()=>media.volume>.222);
   assert.equal(await plays(),atStart);
+  // Cross the door, turn around before the fade completes, then walk
+  // well into the park. Only the complete departure may pause playback.
+  const exit=()=>page.evaluate(()=>{
+    player.setIndoor(false,true);
+    player.setDistance(6,false,.40);
+  });
+  const reenter=()=>page.evaluate(()=>{
+    player.setIndoor(true,true);
+    player.setDistance(5,false,.5);
+  });
+  await exit();
+  await page.waitForFunction(()=>media.volume<.09 && media.volume>.025);
+  assert(!await paused());
+  await reenter();
+  await page.waitForFunction(()=>Math.abs(media.volume-.066)<.003);
+  assert.equal(await plays(),atStart,"threshold reversal must not restart music");
+  await exit();
+  await page.evaluate(()=>player.setDistance(0,false,0));
+  assert(!await paused(),"not an abrupt stop");
+  await page.waitForFunction(()=>media.paused && media.volume===0);
+  assert.equal(await page.locator("#vol").inputValue(),"23");
+  assert.equal(await page.evaluate(()=>localStorage.getItem("museum.music.paused")),null);
+  await reenter();
+  assert.deepEqual(await page.evaluate(()=>events.at(-1)),["media/music/nocturne.mp3",0]);
+  assert.equal(await page.evaluate(()=>media.currentTime),12);
+  await page.waitForFunction(()=>media.volume>.05);
+  await exit();
+  await page.evaluate(()=>hide(true));
+  assert(await paused(),"a hidden tab silences the doorway tail immediately");
+  await page.evaluate(()=>hide(false));
+  assert(await paused(),"the park cannot resume indoor music");
+  await reenter();
+  await page.evaluate(()=>player.setDistance(.6));
+  await page.waitForFunction(()=>media.volume>.222);
   await interact("#lobbyMusic");
   await interact("#lobbyPlay");
   assert(await paused());
@@ -141,6 +188,16 @@ try{
   await page.keyboard.press("w");
   assert.equal(await plays(),1,"direct entry via keyboard");
   assert.equal(await page.evaluate(()=>media.volume),.08*.42,"gallery diffuse level");
+  await visit(true,true);
+  await interact();
+  await reenter();
+  await page.waitForFunction(()=>window.output?.value>.015);
+  await exit();
+  await page.evaluate(()=>player.setDistance(0,false,0));
+  await page.waitForFunction(()=>media.paused && output.value===0);
+  await interact("#lobbyMusic");
+  await interact("#lobbyPlay");
+  assert(await page.evaluate(()=>!media.paused && output.value>0),"explicit menu playback remains available outside");
   assert.deepEqual(unexpected,[]);
   console.log(engine,"PASS indoor music intent, visibility, volume, pause and gesture retry");
 }finally{await browser.close();}

@@ -10,7 +10,7 @@ try{
   await page.goto(base+"cat-route");
   const rows=await page.evaluate(async base=>{
     const T=await import(base+"vendor/three.module.js");
-    const {gardenWildlife}=await import(base+"garden-wildlife.js?v=courts164");
+    const {gardenWildlife}=await import(base+"garden-wildlife.js?v=audio166");
     const {max,min,sin,cos,atan2,hypot,abs,PI}=Math;
     const {pressureField}=await import(base+"living-lawn.js?v=fauna163");
     const rows=[];

@@ -134,13 +134,13 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
   }
   window.addEventListener("pointerup",release,true);
   window.addEventListener("pointercancel",release,true);
-  function setZone(value) {
+  function setZone(value,crossing=false) {
     zone=value;
     document.body.dataset.zone=zone;
     entrance.dataset.zone=zone;
     const outside=zone==="grounds";
     music.setAvailable(!outside);
-    music.setIndoor(!outside);
+    music.setIndoor(!outside,crossing);
     nightWalk.hidden=!outside || !scene || unavailable;
     if(!outside && !navigator.connection?.saveData)prepareRoom();
     enter.hidden=!outside || unavailable;
@@ -214,7 +214,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
       // A direct sports visit needs neither the park nor a second WebGL
       // context. Only build the garden if the visitor leaves via its door.
       if(startZone==="grounds" && search.get("view")==="sports" && !panel.open && !pendingEntry){
-        const {sportsCentre}=await import("./sports-centre.js?v=speed165");
+        const {sportsCentre}=await import("./sports-centre.js?v=audio166");
         if(!active || version!==generation)return;
         if(!panel.open && !pendingEntry){
           const ui=document.createElement("dialog");
@@ -235,7 +235,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
           stage.dispatchEvent(new Event("discardnavigation"));
         }
       }
-      const {createLobby}=await import("./lobby.js?v=speed165");
+      const {createLobby}=await import("./lobby.js?v=audio166");
       if(!active || version!==generation)return;
       const signs=rooms.map(({title,room,show,sections})=>({title,room,showId:show.id,show,sections}));
       scene=createLobby(stage,signs,index=>{
@@ -257,9 +257,9 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
         },
         directoryState,works,previewWork,onZone:value=>{
           if(zone!==value)recordZone(value);
-          setZone(value);
+          setZone(value,true);
         },onDirectory:showDirectory,onEntranceBearing:entranceBearing,
-        onStereoDistance:(metres,blocked)=>music.setDistance?.(metres,blocked),
+        onStereoDistance:(metres,blocked,path)=>music.setDistance?.(metres,blocked,path),
         onStereoFocus:focused=>{stereoBack.hidden=!focused;},
         onTravel:(walking,arrived)=>{
           if(walking)music.close();

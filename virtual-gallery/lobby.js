@@ -18,9 +18,9 @@ import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=touch157";
 import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=touch157";
-import {buildingAcoustics} from "./building-acoustics.js?v=threshold130";
-import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=courts164";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=courts164";
+import {buildingAcoustics} from "./building-acoustics.js?v=audio166";
+import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=audio166";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=audio166";
 import {gardenTour} from "./garden-tour.js?v=sky161";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=speed165";
 import { applyPavilionBake } from "./pavilion-bake.js?v=surface146";
@@ -150,7 +150,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     setPointerHighlight(null);
     canvas.style.cursor = "grab";
   }
-  let centre,centreUrl="./sports-centre.js?v=speed165";
+  let centre,centreUrl="./sports-centre.js?v=audio166";
   // The door opens on pointerup. Suppress the subsequent iOS tap on the
   // newly exposed sport button beneath the visitor's finger.
   canvas.addEventListener("touchend",event=>{
@@ -992,16 +992,18 @@ export function createLobby(host, doors, onEnter, options = {}) {
         finally{interior.garden.visible=hasDome;scene.background=sky;}
         if(!options.editor){
           footsteps(camera.position,tour?.air?"air":zone,mainDoor.z,camera.rotation.y,"stone",stride.beat);
+          let path=0;
           if(!tour?.air){
             acoustics??=buildingAcoustics(mainDoor,interior.partitions,grounds.shell);
             const entry=zone==="lobby"?acoustics.entrance(eye,grounds.opening,basement):null;
             wildlifeSound(eye,camera.rotation.y,daylight.uniforms.gardenNight.value,
               grounds.wildlife.voices,chosenAnimal,acoustics,entry);
-            if(entry){
-              interior.stereo.hits[0].getWorldPosition(speaker);
-              options.onStereoDistance?.(eye.distanceTo(speaker),acoustics.throughWall(eye,speaker));
-            }
+            path=acoustics.speakerPath(eye,grounds.opening,Boolean(entry));
           }
+          if(path>0){
+            interior.stereo.hits[0].getWorldPosition(speaker);
+            options.onStereoDistance?.(eye.distanceTo(speaker),acoustics.throughWall(eye,speaker),path);
+          }else options.onStereoDistance?.(0,false,0);
           chosenAnimal=-1;
         }
         if(warmOnly)stageGarden();

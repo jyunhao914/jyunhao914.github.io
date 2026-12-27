@@ -52,15 +52,16 @@ function buildAudio(){
   let transmission;
   function portal(entry){
     const level=entry?.gain??1,cutoff=entry?.cutoff??18000;
-    if(level===transmission?.level && cutoff===transmission.cutoff)return;
+    const enclosure=entry?.enclosure??0;
+    if(level===transmission?.level && cutoff===transmission.cutoff && enclosure===transmission.enclosure)return;
     const apply=(param,value,time)=>{
       if(!transmission)param.value=value;
       else param.setTargetAtTime(value,ctx.currentTime,time);
     };
     apply(through.gain,level,.22);
     apply(outdoor.frequency,Math.min(ctx.sampleRate*.48,cutoff),.14);
-    apply(reflections.gain,entry?.depth>0 ? .62 : 0,.26);
-    transmission={level,cutoff};
+    apply(reflections.gain,.62*enclosure,.26);
+    transmission={level,cutoff,enclosure};
   }
   const recordings=new Map();
   async function load(name){
@@ -191,7 +192,7 @@ function buildAudio(){
     const pan=(dx,dz)=>.91*(dx*rightX+dz*rightZ)/Math.hypot(dx,dz,1.1);
     const z=eye.z-entranceZ;
     const path=(sx,sy,sz)=>building?.transmission(eye.x,eye.y,z,sx,sy,sz,entry)??1;
-    const doorPan=entry?pan(-eye.x,entry.depth):0;
+    const doorPan=entry?pan(-eye.x,entry.depth)*(entry.enclosure??0):0;
     const bearingAtEar=(direct,clear)=>entry ? direct*clear+doorPan*(1-clear) : direct;
     let nearest=0,power=0,direction=0,clarity=0;
     function source(x0,y0,z0,spread){
@@ -309,6 +310,10 @@ export function ridgeCall(voice,pan=0){
   if(!enabled || !volume || !audio || document.hidden || !ridgeVoices.includes(voice))return;
   if(view)leaveGarden();
   audio.ridge(voice,Number.isFinite(pan)?Math.max(-1,Math.min(1,pan)):0);
+}
+
+export function ambienceRunning(){
+  return enabled && audio?.ctx.state==="running";
 }
 
 export async function ambience(on){

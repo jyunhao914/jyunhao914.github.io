@@ -1,6 +1,6 @@
 import {plan} from "./space-model.js?v=museum98";
 import {openReader} from "./reading-room.js?v=museum99";
-import {ambience,ambientVolume} from "./soundscape.js?v=courts164";
+import {ambience,ambienceRunning,ambientVolume} from "./soundscape.js?v=audio166";
 const by=id=>document.getElementById(id);
 const key="museum.visit.v1";
 let options={quality:"自動",right:false,resume:true};
@@ -68,10 +68,11 @@ function setupSound(preview){
 
   // Mouse activates on press. Touch browsers require the release, and
   // a real keyboard event should also work for a keyboard-only visitor.
-  let started=false;
   function activate(){
-    if(started || !sound.checked || document.hidden)return;
-    ambience(true).then(()=>{started=sound.checked;}).catch(()=>{started=false;});
+    // A phone can interrupt output after the first unlock. On the next
+    // gesture resume the existing mixer, keeping the visitor's settings.
+    if(!sound.checked || document.hidden || ambienceRunning())return;
+    ambience(true).catch(()=>{});
   }
   function unlock(event){
     if(!event.isTrusted || event.repeat || event.ctrlKey || event.metaKey || event.altKey)return;
@@ -86,7 +87,7 @@ function setupSound(preview){
     if(volume)volume.disabled=!sound.checked;
     persist();
     if(sound.checked)activate();
-    else{started=false;ambience(false).catch(()=>{});}
+    else ambience(false).catch(()=>{});
   };
 }
 

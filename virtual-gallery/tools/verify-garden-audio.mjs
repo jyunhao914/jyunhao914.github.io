@@ -20,8 +20,8 @@ try{
     <input id="quality"><input id="hand"><label><input id="rememberVisit"></label><button id="resumeVisit"></button>
     <div id="lobbyDirectory"></div><button id="closeMap"></button><div id="stage"></div>
     <script type="module">
-      import {experience} from "./experience.js?v=courts164";
-      import * as audio from "./soundscape.js?v=courts164";
+      import {experience} from "./experience.js?v=audio166";
+      import * as audio from "./soundscape.js?v=audio166";
       window.audio=audio;
       window.tracks=[];
       // Observe the gain and pan immediately downstream of each source.
@@ -104,6 +104,14 @@ try{
   await p.waitForFunction(()=>tracks[0].src.context.state==="suspended" && tracks.every(t=>!t.live));
   await p.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event("visibilitychange"));});
   await p.waitForFunction(()=>tracks.some(t=>t.live));
+  // A phone call can interrupt an otherwise enabled audio context.
+  const count=await p.evaluate(async()=>{
+    await tracks[0].src.context.suspend();
+    return tracks.length;
+  });
+  await click("#first");
+  await p.waitForFunction(()=>tracks[0].src.context.state==="running");
+  assert.equal(await p.evaluate(()=>tracks.length),count,"resume without duplicate loops");
   await click("#ambience");
   await p.waitForFunction(()=>tracks[0].src.context.state==="suspended");
   const before=requests.length;

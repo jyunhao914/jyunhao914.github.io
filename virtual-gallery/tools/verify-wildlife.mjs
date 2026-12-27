@@ -24,7 +24,7 @@ try{
     sessionStorage.setItem("museum.environment.v1",JSON.stringify({weather:"晴朗",season:"夏季"}));
     localStorage.setItem("virtual-gallery.visitor-controls",JSON.stringify({welcomed:true,controlsDelay:0,landmarks:false}));
     const T=await import(new URL("vendor/three.module.js",base));
-    const {wildlifeLevel}=await import(new URL("soundscape.js?v=courts164",base));
+    const {wildlifeLevel}=await import(new URL("soundscape.js?v=audio166",base));
     window.heard=[0,0,0];
     const after=T.Scene.prototype.onAfterRender;
     T.Scene.prototype.onAfterRender=function(r,s,c){
