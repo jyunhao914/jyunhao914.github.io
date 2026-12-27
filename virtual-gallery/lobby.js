@@ -2,7 +2,7 @@ import {finishQueue,previewClouds} from "./arrival-mips.js?v=fast167";
 import {walkingRhythm,floorSeconds,floorProgress,supportedHeight} from "./walking-rhythm.js?v=atrium162";
 import {parkFar} from "./highlands.js?v=sky161";
 import {contactLight} from "./contact-light.js?v=light138";
-import {isGardenView} from "./garden-stops.js?v=sky161";
+import {isGardenView} from "./garden-stops.js?v=menu170";
 import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=walk156";
 import {vestibuleReflection} from "./vestibule-reflection.js?v=pace122";
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
@@ -18,11 +18,11 @@ import {stairs} from "./lobby-stairs.js?v=touch157";
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=touch157";
-import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=air169";
+import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=menu170";
 import {buildingAcoustics} from "./building-acoustics.js?v=audio166";
 import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=flow168";
 import { buildGroundsInStages } from "./museum-grounds.js?v=flow168";
-import {gardenTour} from "./garden-tour.js?v=air169";
+import {gardenTour} from "./garden-tour.js?v=menu170";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=speed165";
 import { applyPavilionBake } from "./pavilion-bake.js?v=surface146";
 import { buildLobby } from "./lobby-interior.js?v=fast167";
@@ -148,7 +148,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     adaptedAt=now;
     dust?.frame(now,renderer.getPixelRatio(),!reducedMotion.matches && zone==="lobby" && position.z> -6.8);
   }
-  let daylight,tour,solarTick=-1,restoreDaylight,fireflyWalk;
+  let daylight,tour,solarTick=-1,restoreDaylight,fireflyWalk,visit;
   let walkingEye,chosenAnimal=-1;
   const speaker=new T.Vector3();
   const sunFrom=new T.Vector3(),sunTo=new T.Vector3();
@@ -183,7 +183,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
   canvas.addEventListener("touchend",event=>{
     if(centre && event.cancelable)event.preventDefault();
   },{passive:false,signal:listeners.signal});
-  function playSports(){
+  function playSports(onClose){
     if(centre||paused||options.editor||disposed||entering)return;
     setPaused(true);
     leaveGarden();
@@ -193,7 +193,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
       <button data-retry hidden>重試</button><button data-back>回園區</button></header></div>`;
     function leave(){
       ui.close();ui.remove();centre=null;
-      if(!disposed){setPaused(false);canvas.focus({preventScroll:true});}
+      if(!disposed){setPaused(false);canvas.focus({preventScroll:true});onClose?.();}
     }
     const pending=centre={dispose:leave};
     const loader=ui.firstElementChild;
@@ -1586,15 +1586,35 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     observer.observe(host);
     resize();
     if(!options.editor){
-      resetView(options.startZone!=="lobby",options.gardenView);
-      if(zone==="grounds" && ["air","ring"].includes(options.gardenView))tour.start(options.gardenView);
-      if(zone==="grounds" && (options.gardenView==="arrival" || isGardenView(options.gardenView)))tour.start("air",options.gardenView);
-      if(options.startZone==="lobby" && options.gardenView==="upper")upperGallery();
-      if(options.startZone==="lobby" && options.gardenView==="arcade"){
-        landInArcade(options.fromRoom);
-        if(options.fromRoom?.id && options.directoryState==="loading")
-          pendingReturn={from:options.fromRoom,place:camera.position.clone()};
-      }
+      // Use the same camera presets on first load, direct jumps and history
+      // navigation. Keep the visitor's original walking spot for 回原位.
+      visit=(target,leftSports)=>{
+        const {startZone,gardenView,fromRoom}=target;
+        centre?.dispose();
+        tour.stop(false);clearInput();cancelApproach();artwork?.clearFocus();
+        pendingReturn=null;
+        if(lightPreview!==target.lightPreview){
+          lightPreview=target.lightPreview;
+          restoreDaylight=null;
+          applyDaylight(localDaylight());
+        }
+        const outdoors=startZone!=="lobby";
+        const aerial=isGardenView(gardenView) || gardenView==="air";
+        if(!outdoors || !aerial || zone!=="grounds")resetView(outdoors,gardenView);
+        if(outdoors && aerial)tour.start("air",gardenView);
+        if(outdoors && gardenView==="ring")tour.start("ring");
+        if(!outdoors && gardenView==="upper")upperGallery();
+        if(!outdoors && gardenView==="arcade"){
+          landInArcade(fromRoom);
+          if(fromRoom?.id && target.directoryState==="loading")
+            pendingReturn={from:fromRoom,place:camera.position.clone()};
+        }
+        if(leftSports){
+          canvas.focus({preventScroll:true});
+          if(target.playSports)playSports(leftSports);
+        }
+      };
+      visit(options);
       if(options.previewWork)approachArt(artwork?.entries.findIndex(e=>e.a.id===options.previewWork),true);
       prepareView();
     }
@@ -1604,7 +1624,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
   }finally{
     if(building && !disposed)dispose(true);
   }
-  return { dispose,setWorks,editView,setDoors,setPaused,upperGallery,landInArcade,
+  return { dispose,setWorks,editView,setDoors,setPaused,upperGallery,landInArcade,visit,
     acceptInput(){
       if(earlyInput)host.dispatchEvent(new CustomEvent("viewerready",{detail:earlyInput}));
     },

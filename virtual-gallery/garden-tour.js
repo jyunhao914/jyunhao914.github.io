@@ -1,6 +1,6 @@
 import {landingAt} from "./garden-landing.js?v=air169";
 import {gardenMarkers} from "./garden-markers.js?v=air169";
-import {gardenStops} from "./garden-stops.js?v=sky161";
+import {aerialViews,gardenStops} from "./garden-stops.js?v=menu170";
 // The ground camera follows the centreline of the perimeter promenade.
 // Air and ground tours are deliberately separate from the gallery's walking rig.
 export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate,reset,locked,reduced,call,blocked,land,onFoot,visitLobby,play,tapPath,sensitivity,resumeLook}){
@@ -26,16 +26,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     button("prev","上一個視角")+button("pause","暫停環繞")+button("next","下一個視角")+
     button("far","拉遠")+button("near","拉近")+button("exit","結束導覽","返回")+'</div></section>';
   // Orbit the same landmarks used by the walking path, in garden coordinates.
-  const views=[
-    {id:"campus",label:"全園",x:-.7,y:1.95,z:-20.6,angle:.69,pitch:.72},
-    {id:"forecourt",label:"前庭水景",x:-.5,y:1.28,z:6,angle:-.47,pitch:.68,radius:24},
-    {id:"stream",label:"溪橋茶亭",x:17.7,y:.8,z:-25,angle:-.78,pitch:.94,radius:18},
-    {id:"roof",label:"二樓天窗",x:-.74,y:5.1,z:-43.3,angle:2.58,pitch:.68,radius:23},
-    {id:"highlands",label:"山林與展館",x:0,y:7.75,z:-24,angle:.017,pitch:.106,radius:59.34},
-    {id:"ridge",label:"史前山林",x:0,y:10.6,z:-84,angle:-.16,pitch:.4,radius:51},
-    {id:"pavilions",label:"運動中心與溫室",x:-39,y:4,z:-22,angle:.8075,pitch:.393,radius:44.934},
-    {id:"arrival",label:"前庭上空",x:0,y:3.8,z:3.5,angle:-.105,pitch:.211,radius:28}
-  ];
+  const views=[...aerialViews];
   const focus=document.createElement("select");
   focus.setAttribute("aria-label","鳥瞰位置");
   focus.className="garden-focus";focus.hidden=true;

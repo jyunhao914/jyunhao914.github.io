@@ -1,0 +1,191 @@
+/* The room keeps its canvas interactive, while the entrance uses a native
+   dialog. Only the middle of either menu scrolls. */
+:is(#lobbyDirectoryPanel,#visitMenu).visitor-menu {
+  --ink:#fffdf6;--soft:#bcd0ca;--accent:#ffdfa2;--line:#d1f0de2b;--gutter:20px;
+  --top:max(env(safe-area-inset-top),14px);--gap:max(env(safe-area-inset-bottom),14px);
+  --side:max(env(safe-area-inset-right),14px);--hover:#ffffff16;
+  color:var(--ink);background:#132827fa;color-scheme:dark;
+  border:1px solid #d6e8dd42;border-radius:21px;
+  width:min(438px,calc(100% - var(--side) - max(14px,env(safe-area-inset-left))));
+  max-height:calc(100dvh - var(--top) - var(--gap));
+  padding:0;overflow:hidden;box-shadow:0 14px 60px #07120e50;
+  flex-direction:column;line-height:1.45;
+}
+#lobbyDirectoryPanel.visitor-menu[open]{display:flex;margin:var(--top) var(--side) auto auto}
+#visitMenu.visitor-menu:not([hidden]){display:flex;top:calc(var(--top) + 57px);right:var(--side);max-height:calc(100% - 57px - var(--top) - var(--gap))}
+.visitor-menu :is(.menu-find,.menu-top,.menu-foot){flex:none}
+.visitor-menu .menu-top,.visitor-menu .menu-foot,.visitor-menu .menu-search,.visitor-menu .menu-exhibit-head {
+  display:flex;align-items:center;gap:10px;
+}
+.visitor-menu .menu-top{padding:8px 10px 6px var(--gutter)}
+.visitor-menu .menu-top h2{margin:0 auto 0 0;font-size:1.21rem!important;flex:none}
+#visitMenu.visitor-menu .menu-top #visitTitle,.visitor-menu .menu-location{
+  display:block;margin:0;color:var(--soft);font-size:.92rem!important;font-weight:500!important;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+#visitMenu.visitor-menu .menu-close,
+#lobbyDirectoryPanel.visitor-menu #lobbyDirectoryClose,
+:is(#lobbyDirectoryPanel,#visitMenu) .menu-clear{padding:0;width:44px;height:44px;background:transparent;flex:none;border-radius:50%}
+.visitor-menu .menu-find{padding:0 var(--gutter);border-bottom:1px solid var(--line)}
+.visitor-menu .menu-search{padding:0 0 0 12px;border-radius:11px;gap:8px;background:#f8f7f0;color:#355650}
+.visitor-menu .menu-search:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.visitor-menu .menu-search input{
+  border:0;outline:none;margin:0;min-width:0;flex:1;width:0;height:44px;appearance:none;
+  color:#102923;background:none;padding:0;box-shadow:none;
+}
+.visitor-menu .menu-search input::placeholder{color:#536863}
+.visitor-menu .menu-search input::-webkit-search-cancel-button{display:none}
+:is(#lobbyDirectoryPanel,#visitMenu) .menu-search button.menu-clear{color:#23483d}
+.visitor-menu .menu-tabs{display:flex;gap:8px;margin-top:5px}
+:is(#lobbyDirectoryPanel,#visitMenu) .menu-tabs button{
+  flex:1;padding:0 0 1px;min-height:46px;color:var(--soft);font-weight:600;
+  background:transparent;position:relative;border-radius:6px 6px 0 0;
+}
+:is(#lobbyDirectoryPanel,#visitMenu) .menu-tabs [aria-pressed=true]{color:var(--accent)}
+.menu-tabs [aria-pressed=true]::after{content:"";position:absolute;inset:auto 12% -1px;height:3px;border-radius:3px;background:currentColor}
+.visitor-menu .menu-content{
+  flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 var(--gutter) 12px;scrollbar-width:thin;
+  scrollbar-color:#ffffff50 transparent;scroll-padding-block:6px;
+}
+.visitor-menu .menu-shortcuts{display:flex;gap:6px;padding:16px 0 12px}
+.visitor-menu .menu-travel{display:contents}
+:is(#lobbyDirectoryPanel,#visitMenu).visitor-menu .menu-shortcuts button{
+  flex:1;min-width:0;flex-direction:column;padding:9px 0 8px;min-height:74px;gap:6px;
+  font-size:.94rem!important;line-height:1.35;font-weight:600;background:#29433f;border-radius:12px;color:var(--ink)
+}
+:is(#lobbyDirectoryPanel,#visitMenu).visitor-menu .menu-shortcuts button svg{width:25px;height:25px;color:var(--accent);stroke-width:1.6}
+:is(#lobbyDirectoryPanel,#visitMenu).visitor-menu .menu-shortcuts :is(#museumTour,#startRoomTour){
+  background:#f3dfb6;color:#16352d;
+}
+:is(#lobbyDirectoryPanel,#visitMenu).visitor-menu .menu-shortcuts :is(#museumTour,#startRoomTour) svg{color:inherit}
+#visitMenu.visitor-menu #startRoomTour::before{display:none}
+.menu-media,.visitor-menu .menu-place-grid,.visitor-menu .menu-floors,.visitor-menu .menu-levels{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
+}
+.menu-media #lobbyMusicPanel{grid-column:1/-1;background:#0a1d1e;margin:0}
+:is(#lobbyDirectoryPanel,#visitMenu).visitor-menu .menu-media>button{
+  color:var(--ink);display:flex;min-width:0;min-height:46px;background:transparent;justify-content:center;
+  border-radius:10px;border:1px solid #bcd0ca56;padding:2px 4px;font-weight:500;gap:7px;
+}
+.visitor-menu .menu-media [data-now-playing],.visitor-menu .menu-media [data-music-open] svg:last-child{display:none}
+.visitor-menu .menu-media>button svg,.visitor-menu .menu-foot svg{color:var(--accent)}
+.visitor-menu .menu-caption{
+  font-size:.92rem!important;color:var(--soft);font-weight:600;margin:17px 0 6px;overflow-wrap:anywhere;
+}
+.visitor-menu .menu-levels,.visitor-menu .menu-floors{
+  grid-template-columns:repeat(auto-fit,minmax(min(100px,100%),1fr));margin:14px 0 3px;gap:6px
+}
+#lobbyDirectoryPanel.visitor-menu .menu-levels :is(#nightWalk,#lowerGallery,#upperGallery),
+:is(#lobbyDirectoryPanel,#visitMenu).visitor-menu :is(.menu-floors,.menu-place-grid) button{
+  color:var(--ink);padding:8px 4px;background:#ffffff0c;border:1px solid var(--line);border-radius:9px;
+  font-size:.95rem!important;min-height:46px;justify-content:center;
+}
+.menu-levels button span{display:none}
+#lobbyDirectoryPanel.visitor-menu .hall-door{min-height:54px;padding:8px 0}
+#lobbyDirectoryPanel.visitor-menu .hall-caption strong{font-size:1.04rem!important}
+#lobbyDirectoryPanel.visitor-menu .hall-caption span{color:var(--soft);font-size:.9rem!important}
+#lobbyDirectoryPanel.visitor-menu #resumeVisit {margin:10px 0 0;justify-content:flex-start;min-height:40px}
+.visitor-menu .menu-foot{border-top:1px solid var(--line);padding:4px var(--gutter);justify-content:space-between;background:#102321}
+.visitor-menu .menu-foot .museum-office{border:none;margin:0}
+:is(#lobbyDirectoryPanel,#visitMenu).visitor-menu .menu-foot :is(a,button),.visitor-menu a.menu-source{
+  display:inline-flex;gap:7px;align-items:center;min-height:44px;color:var(--soft);text-decoration:none;margin:0;
+  font-size:.92rem!important;background:transparent;padding:3px 0;
+}
+.visitor-menu .menu-foot:has(>button[hidden],>.museum-office[hidden]):not(:has(button:not([hidden]))){display:none}
+:is(#lobbyDirectoryPanel,#visitMenu).visitor-menu :is(.menu-hits,.menu-settings,.menu-exhibits,.menu-places) > button,
+#visitMenu.visitor-menu .menu-outside{
+  display:flex;align-items:center;text-align:start;justify-content:flex-start;gap:12px;
+  width:100%;min-height:50px;padding:9px 2px;color:var(--ink);text-decoration:none;background:none;
+  border-bottom:1px solid var(--line);border-radius:0;
+}
+.visitor-menu .menu-action span{min-width:0;overflow-wrap:anywhere}
+.visitor-menu :is(.menu-hits,.menu-exhibits,.menu-settings) > button span{flex:1}
+.visitor-menu :is(.menu-hits,.menu-exhibits) button small{max-width:42%;text-align:end;color:var(--soft);font-size:.875rem!important;overflow-wrap:anywhere}
+.visitor-menu :is(.menu-hits,.menu-settings,.menu-exhibits) button svg:first-child{color:var(--accent)}
+.visitor-menu .menu-exhibit-head{justify-content:space-between;margin-top:10px}
+.visitor-menu .menu-exhibit-head h3{margin:0;color:var(--accent);font-size:1.04rem!important}
+:is(#lobbyDirectoryPanel,#visitMenu) .menu-exhibit-head button {padding-inline:8px;flex:none;color:var(--soft);font-size:.9rem!important;background:#ffffff0e}
+#visitMenu.visitor-menu .menu-current{padding-top:12px}
+#visitMenu.visitor-menu .work-summary{margin:4px 0 8px;color:var(--accent)}
+#visitMenu.visitor-menu .menu-current label{display:flex;align-items:center;gap:12px;font-size:.95rem!important;margin:0 0 8px;color:var(--soft)}
+#visitMenu.visitor-menu .menu-current label select{min-width:0;flex:1;margin:0}
+#visitMenu.visitor-menu .work-picker{margin:8px 0}
+#visitMenu.visitor-menu .study-actions{display:grid;margin:12px 0 0;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+#visitMenu.visitor-menu #backToArcade{width:100%;margin-top:6px}
+#visit.screening .menu-media,#visit.screening .menu-settings{display:none}
+#visit.screening #visitMenu.visitor-menu .study-actions{display:block!important;margin:0}
+#visit.screening #visitMenu.visitor-menu .study-actions button:not(#leave){display:none}
+#visit.screening #visitMenu.visitor-menu #leave{display:flex}
+.visitor-menu .menu-metric{color:var(--soft)}
+.visitor-menu .menu-weather details{margin-top:0}
+.visitor-menu .menu-weather summary{display:flex;justify-content:space-between;align-items:center}
+.visitor-menu .menu-weather select{background:#29433f;color:var(--ink)}
+:is(#lobbyDirectoryPanel,#visitMenu) .menu-weather :is(p,small){color:var(--soft)}
+:is(#lobbyDirectoryPanel,#visitMenu).visitor-menu :is(button,select,summary,a):focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+@media(hover:hover){
+  :is(#lobbyDirectoryPanel,#visitMenu).visitor-menu :is(button,a,summary):not(:disabled):hover{background-color:var(--hover);color:var(--ink)}
+  :is(#lobbyDirectoryPanel,#visitMenu).visitor-menu .menu-shortcuts :is(#museumTour,#startRoomTour):hover{background:#fff0ce;color:#16352d}
+}
+@media(max-width:490px) {
+  :is(#lobbyDirectoryPanel,#visitMenu).visitor-menu{
+    --gutter:14px;--top:max(8px,env(safe-area-inset-top));--gap:max(8px,env(safe-area-inset-bottom));--side:max(8px,env(safe-area-inset-right));
+    width:calc(100% - var(--side) - max(8px,env(safe-area-inset-left)));border-radius:16px;
+  }
+  .visitor-menu .menu-shortcuts{padding:12px 0;gap:5px}
+  .visitor-menu .menu-foot{padding-block:1px}
+}
+@media(max-width:360px){
+  :is(#lobbyDirectoryPanel,#visitMenu).visitor-menu .menu-shortcuts button{font-size:.86rem!important}
+  :is(#lobbyDirectoryPanel,#visitMenu).visitor-menu .menu-media>button{font-size:.92rem!important;gap:4px}
+  .visitor-menu .menu-levels,.visitor-menu .menu-floors{grid-template-columns:repeat(3,1fr)}
+  :is(#lobbyDirectoryPanel,#visitMenu).visitor-menu .menu-floors button{
+    word-break:keep-all;overflow-wrap:anywhere;line-height:1.35;padding-inline:2px
+  }
+}
+@media(max-height:490px){
+  .visitor-menu .menu-top{padding-block:0}
+  .visitor-menu .menu-find{display:flex;flex-wrap:wrap}
+  .visitor-menu .menu-search,.visitor-menu .menu-tabs{width:100%}
+  .visitor-menu .menu-tabs{margin-top:0}
+  .visitor-menu .menu-foot{padding-block:0}
+  #visitMenu.visitor-menu:not([hidden]){top:var(--top);max-height:calc(100% - var(--top) - var(--gap));z-index:15}
+}
+.visitor-menu #directoryTitle{margin-right:auto}
+#visitMenu.visitor-menu .menu-current label:has(#visitShows){font-size:.95rem!important}
+.visitor-menu .menu-jumps{
+  display:grid;grid-template-columns:repeat(4,1fr);gap:5px;
+  position:sticky;top:0;background:#132827;z-index:1;padding:9px 0;border-bottom:1px solid var(--line)
+}
+:is(#lobbyDirectoryPanel,#visitMenu) .menu-jumps button{
+  background:#d0eee617;color:var(--accent);border-radius:20px;padding:3px;
+  font-size:.94rem!important;min-height:40px;
+}
+.visitor-menu .menu-places .menu-caption:first-child{margin-top:8px}
+#quickPanel #landToAdjust:not([hidden]){width:100%;color:#152b2c;background:#fce3ae}
+#angleFields:has(#landToAdjust:not([hidden])) :is(input,label),
+#quickPanel:has(#landToAdjust:not([hidden])) #viewActions{display:none}
+.visitor-menu.typing:is(#visitMenu,#lobbyDirectoryPanel){
+  position:fixed;max-height:calc(var(--screen-h) - 12px);top:calc(var(--screen-y) + 6px);margin-top:0;z-index:20
+}
+.visitor-menu.typing :is(.menu-foot,.menu-tabs){display:none}
+.visitor-menu.typing .menu-find{padding-bottom:8px}
+@media(max-height:490px) {
+  .visitor-menu .menu-jumps{position:static;padding:4px 0}
+  .visitor-menu .menu-find{padding:0 12px}
+  .visitor-menu .menu-shortcuts{padding-block:8px}
+  :is(#lobbyDirectoryPanel,#visitMenu).visitor-menu .menu-shortcuts button{min-height:60px;gap:3px;padding-block:4px}
+  :is(#lobbyDirectoryPanel,#visitMenu).visitor-menu .menu-shortcuts button svg{width:21px;height:21px}
+}
+@media(max-width:660px),(any-pointer:coarse){
+  #visit .museum-head #menuButton span{display:inline}
+  #visit .museum-head #menuButton{padding-inline:8px}
+}
+.visitor-menu .menu-exhibit-head h3{min-width:0}
+.visitor-menu .menu-single{border-bottom:1px solid var(--line);margin:0}
+:is(#lobbyDirectoryPanel,#visitMenu) .menu-single button:first-child{
+  flex:1;display:flex;min-width:0;align-items:center;justify-content:flex-start;gap:12px;
+  text-align:start;padding:12px 2px;background:none;color:var(--ink);font-size:1.04rem!important;font-weight:600
+}
+.visitor-menu .menu-exhibits .menu-single button small{
+  display:block;max-width:none;text-align:start;font-weight:400;margin-top:2px
+}

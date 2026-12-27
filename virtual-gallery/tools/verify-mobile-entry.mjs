@@ -16,7 +16,8 @@ try{
   // The welcome hint describes the on-foot corridor. Check the independent
   // tap shortcut on the directory itself, where it is actually offered.
   assert.equal(await q("#welcomeHint").innerText(),"沿走廊左轉下樓");
-  assert.equal(await q("#welcomeBar button, #lobbyDirectoryPanel [data-visitor-guide], #lobbyGuide").count(),0);
+  assert.equal(await q("#welcomeBar button, #lobbyGuide").count(),0);
+  assert.equal(await q("#lobbyDirectoryPanel [data-visitor-guide]").count(),1);
   assert.equal(await q("#welcomeBar").evaluate(el=>getComputedStyle(el).pointerEvents),"none");
   assert.deepEqual(await q(".museum-office a[href*='admin/']").allTextContents(),Array(3).fill("進入策展後臺"));
   await q("#lobbyStage .walk-stick").waitFor();
@@ -52,8 +53,7 @@ try{
   assert.equal(editUrl.searchParams.get("layout"),"calligraphy");
   assert(editUrl.searchParams.get("work"));
   await q("#menuButton").tap();
-  await q("#visitMore > summary").tap();
-  await q("#visitMore [data-visitor-guide]").tap();
+  await q("#visitMenu [data-visitor-guide]").tap();
   await q("#visitorGuide[open] .guide-steps").waitFor();
   assert.equal(await q("#guideStep").innerText(),"走到作品面前");
   assert(await q("#welcomeHint").isHidden() && await q("#guideSettings").isVisible());

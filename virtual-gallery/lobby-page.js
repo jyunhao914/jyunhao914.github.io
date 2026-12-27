@@ -1,5 +1,5 @@
 // The public room directory remains usable while WebGL loads or when it is unavailable.
-export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
+export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom,openPlace) {
   const el=id=>document.getElementById(id), entrance=el("hallEntrance"), stage=el("lobbyStage");
   const panel=el("lobbyDirectoryPanel"), directory=el("lobbyDirectory"), message=el("lobbyMessage");
   const arcadeLink=el("lowerGallery");
@@ -76,25 +76,22 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
   panel.addEventListener("cancel",e=>{if(unavailable && zone==="lobby")e.preventDefault();});
   panel.addEventListener("close",()=>{
     if(panel.contains(el("lobbyMusicPanel")))music.close();
-    if(!active || panel.open || unavailable || crossing)return;
+    if(!active || panel.open || unavailable || crossing || stage.querySelector("dialog[open]"))return;
     scene?.setPaused(false);
     if(el("quickPanel").hidden)stage.querySelector("canvas")?.focus({preventScroll:true});
     reveal();
   });
   const nightWalk=el("nightWalk");
-  nightWalk.onclick=()=>{
-    panel.close();scene?.setPaused(false);
-    scene?.fireflyWalk();
+  nightWalk.onclick=()=>openPlace("fireflies");
+  arcadeLink.onclick=()=>openPlace("arcade");
+  el("upperGallery").onclick=()=>openPlace("upper");
+  home.onclick=()=>{
+    panel.close();
+    scene?.setPaused(false);
+    scene?.home();
+    // A refresh or shared link should return to the start, not the old stop.
+    if(scene)recordZone(zone);
   };
-  arcadeLink.onclick=()=>{
-    panel.close();scene?.setPaused(false);
-    scene?.landInArcade();
-  };
-  el("upperGallery").onclick=()=>{
-    panel.close();scene?.setPaused(false);
-    scene?.upperGallery();
-  };
-  home.onclick=()=>{panel.close();scene?.setPaused(false);scene?.home();};
   enter.onclick=()=>{
     if(zone!=="grounds")return;
     if(unavailable){showDirectory();return;}
@@ -190,6 +187,27 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
     }
 
   }
+  function destination(startZone) {
+    const search=new URLSearchParams(location.search);
+    // A plain visitor URL opens above the forecourt. Walking links, previews,
+    // specific destinations and guided visits keep their own entry positions.
+    const arrival=startZone==="grounds" && !location.hash && !pendingEntry &&
+      !["entry","view","tour","studio-preview"].some(k=>search.has(k)) &&
+      !location.pathname.startsWith("/preview/");
+    const view=arrival?"arrival":search.get("view"),light=search.get("light");
+    return {
+      startZone,gardenView:view==="sports-entrance"?"sports":view,
+      playSports:startZone==="grounds" && view==="sports",
+      lightPreview:startZone!=="grounds"?null:["night","dusk"].includes(light)?light:view==="fireflies"?"night":null,
+      fromRoom:{id:search.get("fromShow"),room:search.get("fromRoom")}
+    };
+  }
+  function leftSports(){
+    // Back to the park lands at the sports entrance. Don't reopen the
+    // directory if this spot is revisited with the browser's Back button.
+    if(active && new URLSearchParams(location.search).get("view")==="sports")
+      recordZone("grounds",true,"sports-entrance");
+  }
   async function start(startZone,exit) {
     destroyScene();
     const version=generation;
@@ -206,19 +224,14 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
     enter.setAttribute("aria-label","進入展場大廳");
     el("lobbyGrounds").disabled=true;
     message.dataset.loading="";
-    const search=new URLSearchParams(location.search);
-    // A plain visitor URL opens above the forecourt. Walking links, previews,
-    // specific destinations and guided visits keep their own entry positions.
-    const arrival=startZone==="grounds" && !location.hash && !pendingEntry &&
-      !["entry","view","tour","studio-preview"].some(k=>search.has(k)) &&
-      !location.pathname.startsWith("/preview/");
-    message.textContent=startZone==="lobby"?"大廳載入中…":search.get("view")==="sports"?"運動中心載入中…":"戶外園區載入中…";
+    const target=destination(startZone);
+    message.textContent=startZone==="lobby"?"大廳載入中…":target.playSports?"運動中心載入中…":"戶外園區載入中…";
     message.hidden=false;
     el("lobbyHint").hidden=true;
     try {
       // A direct sports visit needs neither the park nor a second WebGL
       // context. Only build the garden if the visitor leaves via its door.
-      if(startZone==="grounds" && search.get("view")==="sports" && !panel.open && !pendingEntry){
+      if(target.playSports && !panel.open && !pendingEntry){
         const {sportsCentre}=await import("./sports-centre.js?v=flow168");
         if(!active || version!==generation)return;
         if(!panel.open && !pendingEntry){
@@ -236,11 +249,12 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
           }
           if(!active || version!==generation)return;
           directCentre=null;
+          leftSports();
           message.textContent="戶外園區載入中…";message.hidden=false;
           stage.dispatchEvent(new Event("discardnavigation"));
         }
       }
-      const {loadLobby}=await import("./lobby.js?v=air169");
+      const {loadLobby}=await import("./lobby.js?v=menu170");
       if(!active || version!==generation)return;
       const signs=()=>rooms.map(({title,room,show,sections})=>({title,room,showId:show.id,show,sections}));
       const initialRooms=rooms,initialState=directoryState,initialWorks=works;
@@ -254,11 +268,8 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
           message.hidden=true;
           el("lobbyHint").hidden=false;
         },
-        lightPreview:startZone==="grounds" && ["grove","fireflies"].includes(search.get("view")) &&
-          ["night","dusk"].includes(search.get("light")) ? search.get("light") : null,
-        startZone,gardenView:arrival?"arrival":search.get("view"),
+        ...target,
         onFoot:()=>{if(current())recordZone("grounds",true);},
-        fromRoom:{id:search.get("fromShow"),room:search.get("fromRoom")},
         enterArcade:door=>{
           if(!active || panel.open || crossing)return;
           const entry=rooms.find(r=>r.show.id===door.showId);
@@ -315,6 +326,20 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
   }
   return {
     get controller(){return scene;},
+    follow(startZone){
+      if(!active || !scene || unavailable || crossing)return false;
+      if(panel.open)panel.close();
+      music.close();
+      arrivalRoute=null;
+      pendingEntry=false;
+      // This transition already has a history entry. Only a subsequent
+      // crossing on foot should push another one.
+      zone=startZone;
+      scene.setPaused(false);
+      scene.visit(destination(startZone),leftSports);
+      reveal();
+      return true;
+    },
     walkToFirstRoom(enter,cancel){
       if(!active || unavailable || zone!=="grounds")return false;
       if(panel.open)panel.close();

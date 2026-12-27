@@ -15,7 +15,7 @@
       const sports=entry && params.get("view")==="sports" && params.get("entry")!=="lobby";
       const modules=["lobby-walls.js?v=touch157","gallery-passage.js?v=walk120",
         "lantern-finish.js?v=touch157","experience.js?v=flow168","direct-navigation.js?v=touch157",
-        "garden-stops.js?v=sky161","upper-displays.js?v=touch157","mount-spec.js?v=touch100",
+        "garden-stops.js?v=menu170","upper-displays.js?v=touch157","mount-spec.js?v=touch100",
         "garden-lighting.js?v=touch157"];
       if(sports)modules.push("sports-centre.js?v=flow168");
       else if(location.hash==="#cinema")modules.push("cinema.js?v=flora117");
@@ -27,19 +27,19 @@
           plate.href="./materials/arrival-mips.webp?v=fast167";
           document.head.append(plate);
           import("./arrival-mips.js?v=fast167").then(m=>m.primeFinishes()).catch(()=>{});
-          modules.push("lobby.js?v=air169","garden-tour.js?v=air169","garden-landing.js?v=air169",
+          modules.push("lobby.js?v=menu170","garden-tour.js?v=menu170","garden-landing.js?v=air169",
             "garden-markers.js?v=air169","museum-grounds.js?v=flow168","lobby-art.js?v=room158",
             "lobby-interior.js?v=fast167","garden-wildlife.js?v=flow168","garden-cat.js?v=fauna163",
             "grove.js?v=sky161","garden-courts.js?v=land159","garden-outcrops.js?v=land159",
             "ridge-life.js?v=flow168","ridge-herds.js?v=walk156","materials/outcrops.js?v=stone124");
-        }else modules.push("gallery.js?v=air169","architecture.js?v=turn167",
+        }else modules.push("gallery.js?v=menu170","architecture.js?v=turn167",
           "gallery-vestibule.js?v=fast167","room-climate.js?v=estate119");
       }
       for(const file of modules){
         const link=document.createElement("link");
         link.rel="modulepreload";link.href="./"+file;document.head.append(link);
       }
-      if(entry && !sports)import("./lobby.js?v=air169").catch(()=>{});
+      if(entry && !sports)import("./lobby.js?v=menu170").catch(()=>{});
     })();
   </script>
   <link rel="stylesheet" href="style.css?v=air169" />
@@ -47,6 +47,7 @@
   <link rel="stylesheet" href="typography.css?v=hall34">
   <link rel="stylesheet" href="lobby-music.css?v=stereo114">
   <link rel="stylesheet" href="cinema.css?v=orbit116">
+  <link rel="stylesheet" href="visitor-menu.css?v=menu170">
   <header>
     <strong>虛擬策展工作室</strong>
     <nav aria-label="參觀導覽"><a id="entranceLink" href="./">美術館園區</a><a id="worksLink" href="#works" hidden>展出作品</a></nav>
@@ -111,31 +112,59 @@
         <span>進入大廳</span><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
       </button>
       <p id="lobbyHint" class="visually-hidden" hidden>拖曳環顧 · 沿石徑入館</p>
-      <dialog id="lobbyDirectoryPanel" aria-labelledby="directoryTitle">
-        <div class="entrance-heading">
-          <h2 id="directoryTitle">展廳</h2>
+      <dialog id="lobbyDirectoryPanel" class="visitor-menu" aria-labelledby="directoryTitle">
+        <div class="menu-top">
+          <h2 id="directoryTitle">參觀選單</h2>
+          <span class="menu-location"></span>
           <button type="button" id="lobbyDirectoryClose" aria-label="關閉選單" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
         </div>
-        <button id="resumeVisit" hidden></button>
-        <p id="hallStatus" role="status">正在讀取展覽…</p>
-        <button type="button" id="reloadDirectory" hidden>重新載入</button>
-        <nav id="hallList" aria-label="開放展廳"></nav>
-        <div class="visit-options">
-          <button type="button" id="museumTour" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8Z" fill="currentColor"/></svg>自動導覽</button>
-          <button type="button" data-view-settings aria-controls="quickPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6m5 0h7M3 17h9m5 0h4"/><circle cx="11.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>視角與速度</button>
+        <div class="menu-find"></div>
+        <div class="menu-content">
+          <div class="menu-hits" hidden></div>
+          <div data-pages="home">
+            <div class="menu-shortcuts">
+              <div class="menu-travel">
+                <button type="button" data-place-id="lobby" data-symbol="museum">展場大廳</button>
+                <button type="button" data-place-id="campus" data-symbol="layers">全園鳥瞰</button>
+                <button type="button" data-place-id="sports" data-symbol="ball">運動中心</button>
+              </div>
+              <button type="button" id="museumTour" data-symbol="play" disabled>自動導覽</button>
+            </div>
+            <div class="menu-media">
+              <button type="button" data-view-settings aria-controls="quickPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6m5 0h7M3 17h9m5 0h4"/><circle cx="11.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>視角與速度</button>
+              <button type="button" data-music-open aria-controls="lobbyMusicPanel" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V5l12-2v12M9 9l12-2M9 17.5a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0Zm12-2.5a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0Z"/></svg>背景音樂<span data-now-playing></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            </div>
+            <button id="resumeVisit" hidden></button>
+            <button type="button" id="lobbyRetry" hidden>重新開啟 3D 大廳</button>
+            <h3 class="menu-caption">開放展覽</h3>
+            <p id="hallStatus" role="status">正在讀取展覽…</p>
+            <button type="button" id="reloadDirectory" hidden>重新載入</button>
+            <nav id="hallList" aria-label="開放展廳"></nav>
+            <div class="menu-levels">
+              <button type="button" id="lowerGallery" hidden>地下展廊 B1<span aria-hidden="true">↘</span></button>
+              <button type="button" id="upperGallery" hidden>二樓展區<span aria-hidden="true">↗</span></button>
+              <button type="button" id="nightWalk" hidden>溪畔賞螢<span aria-hidden="true">↗</span></button>
+            </div>
+            <button type="button" id="lobbyHome">回到大廳起點</button>
+          </div>
+          <div data-pages="exhibits" hidden>
+            <div class="menu-floors"></div>
+            <div class="menu-exhibits"></div>
+          </div>
+          <div data-pages="park" hidden>
+            <div class="menu-places"></div>
+          </div>
+          <div data-pages="settings" hidden>
+            <div class="menu-settings"></div>
+            <div class="touch-motion" id="lobbyMotion"><button type="button" id="lobbyGyro" aria-pressed="false">陀螺儀轉向</button> <span id="lobbyGyroStatus" role="status"></span></div>
+            <div class="menu-weather"></div>
+            <a class="menu-source" href="materials/LICENSE.txt?v=range148" target="_blank" rel="noopener">地形與素材來源 ↗</a>
+          </div>
         </div>
-        <button type="button" data-music-open aria-controls="lobbyMusicPanel" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V5l12-2v12M9 9l12-2M9 17.5a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0Zm12-2.5a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0Z"/></svg>背景音樂<span data-now-playing></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-        <button type="button" id="nightWalk" hidden>溪畔賞螢<span aria-hidden="true">↗</span></button>
-        <button type="button" id="lowerGallery" hidden>地下展廊 B1<span aria-hidden="true">↘</span></button>
-        <button type="button" id="upperGallery" hidden>二樓展區<span aria-hidden="true">↗</span></button>
-        <button type="button" id="lobbyHome">回到大廳起點</button>
-        <button type="button" id="lobbyRetry" hidden>重新開啟 3D 大廳</button>
-        <div class="touch-motion" id="lobbyMotion"><button type="button" id="lobbyGyro" aria-pressed="false">陀螺儀轉向</button> <span id="lobbyGyroStatus" role="status"></span></div>
-        <details class="museum-office" id="lobbyOffice">
-          <summary>館務資訊</summary>
-          <a href="materials/LICENSE.txt?v=range148" target="_blank" rel="noopener">地形與素材來源 ↗</a>
-          <a id="lobbyAdminLink" href="admin/" data-office-home>進入策展後臺</a>
-        </details>
+        <div class="menu-foot">
+          <button type="button" data-visitor-guide data-symbol="help">操作說明</button>
+          <div class="museum-office" id="lobbyOffice"><a id="lobbyAdminLink" href="admin/" data-office-home>進入策展後臺</a></div>
+        </div>
       </dialog>
     </section>
     <section id="exhibits" hidden>
@@ -182,40 +211,69 @@
         <div>點圖前往 · 橘點為目前位置<button id="closeMap">收起</button></div>
         <canvas width="600" height="480"></canvas><output role="status"></output>
       </section>
-      <div id="visitMenu" role="region" aria-labelledby="visitTitle" hidden>
-        <h1 id="visitTitle">展廳</h1>
-        <p class="work-summary"><strong id="focusTitle"></strong><span id="originalStatus" hidden></span></p>
-        <label>切換展覽<select id="visitShows"></select></label>
-        <label>展廳<select id="room"></select></label>
-        <nav id="sectionNav" aria-label="展區切換" class="museum-route" hidden>
-          <button type="button" id="prevSection">上一區</button>
-          <output id="sectionCount" aria-label="目前展區與總區數"></output>
-          <button type="button" id="nextSection">下一區</button>
-        </nav>
-        <div class="visit-options"><button type="button" id="startRoomTour" disabled>自動導覽</button><button id="leave"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/></svg>作品清單</button></div>
-        <div class="study-actions">
-          <button id="studyArt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM3 17l5-5 3 3 4-5 6 7M9 9h.01"/></svg>作品欣賞</button><button id="freeWalk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 21 3l-8 18-2-8Z"/></svg>自由行走</button>
-          <button id="showMap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3ZM9 3v15M15 6v15"/></svg>平面圖</button><button id="backPosition"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h10a6 6 0 0 1 0 12H9M9 4 4 9l5 5"/></svg>回上一視角</button>
-          <button type="button" data-view-settings aria-controls="quickPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6m5 0h7M3 17h9m5 0h4"/><circle cx="11.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>視角與速度</button><button id="resetView" aria-keyshortcuts="R"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></svg>重設視角</button>
+      <div id="visitMenu" class="visitor-menu" role="region" aria-labelledby="roomMenuTitle" hidden>
+        <div class="menu-top">
+          <h2 id="roomMenuTitle">參觀選單</h2>
+          <h1 id="visitTitle">展廳</h1>
+          <button type="button" class="menu-close" aria-label="關閉選單" data-symbol="close"></button>
         </div>
-        <button type="button" data-music-open aria-controls="lobbyMusicPanel" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V5l12-2v12M9 9l12-2M9 17.5a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0Zm12-2.5a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0Z"/></svg>背景音樂<span data-now-playing></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-        <button type="button" id="backToArcade" hidden>走回展廊 B1</button>
-        <details id="visitMore"><summary>更多操作</summary>
-        <nav class="museum-route" aria-label="返回參觀路線">
-          <button type="button" id="backToEntrance">回到大廳</button><a id="backToGrounds" href="./?entry=grounds">戶外園區</a>
-        </nav>
-        <div class="tour-tools work-picker">
-          <button id="prev">上一件</button
-          ><select id="tour" aria-label="選擇導覽作品"></select
-          ><button id="next">下一件</button>
+        <div class="menu-find"></div>
+        <div class="menu-content">
+          <div class="menu-hits" hidden></div>
+          <div data-pages="home">
+            <div class="menu-shortcuts">
+              <div class="menu-travel">
+                <button type="button" id="backToEntrance" data-symbol="museum">展場大廳</button>
+                <button type="button" data-place-id="campus" data-symbol="layers">全園鳥瞰</button>
+                <button type="button" data-place-id="sports" data-symbol="ball">運動中心</button>
+              </div>
+              <button type="button" id="startRoomTour" data-symbol="play" disabled>自動導覽</button>
+            </div>
+            <div class="menu-media">
+              <button type="button" data-view-settings aria-controls="quickPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6m5 0h7M3 17h9m5 0h4"/><circle cx="11.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>視角與速度</button>
+              <button type="button" data-music-open aria-controls="lobbyMusicPanel" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V5l12-2v12M9 9l12-2M9 17.5a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0Zm12-2.5a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0Z"/></svg>背景音樂<span data-now-playing></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            </div>
+            <div class="menu-current">
+              <p class="work-summary"><strong id="focusTitle"></strong><span id="originalStatus" hidden></span></p>
+              <label>切換展覽<select id="visitShows"></select></label>
+              <label>展廳<select id="room"></select></label>
+              <nav id="sectionNav" aria-label="展區切換" class="museum-route" hidden>
+                <button type="button" id="prevSection">上一區</button>
+                <output id="sectionCount" aria-label="目前展區與總區數"></output>
+                <button type="button" id="nextSection">下一區</button>
+              </nav>
+              <div class="tour-tools work-picker">
+                <button id="prev">上一件</button
+                ><select id="tour" aria-label="選擇導覽作品"></select
+                ><button id="next">下一件</button>
+              </div>
+              <div class="study-actions">
+                <button id="studyArt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM3 17l5-5 3 3 4-5 6 7M9 9h.01"/></svg>作品欣賞</button><button id="freeWalk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 21 3l-8 18-2-8Z"/></svg>自由行走</button>
+                <button id="showMap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3ZM9 3v15M15 6v15"/></svg>平面圖</button><button id="backPosition"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h10a6 6 0 0 1 0 12H9M9 4 4 9l5 5"/></svg>回上一視角</button>
+                <button id="leave"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/></svg>作品清單</button><button id="resetView" aria-keyshortcuts="R"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></svg>重設視角</button>
+              </div>
+              <button type="button" id="backToArcade" hidden>走回展廊 B1</button>
+            </div>
+          </div>
+          <div data-pages="exhibits" hidden>
+            <div class="menu-floors"></div>
+            <div class="menu-exhibits"></div>
+          </div>
+          <div data-pages="park" hidden>
+            <a id="backToGrounds" href="./?entry=grounds" class="menu-outside" data-symbol="walk">戶外園區步行</a>
+            <div class="menu-places"></div>
+          </div>
+          <div data-pages="settings" hidden>
+            <div class="menu-settings"></div>
+            <div class="touch-motion"><button type="button" id="gyroTurn" aria-pressed="false">陀螺儀轉向</button> <span id="gyroStatus" role="status"></span></div>
+            <div class="menu-weather"></div>
+            <div class="menu-metric">畫面更新率　<output id="frameMeter">量測中</output></div>
+          </div>
         </div>
-        <div class="touch-motion"><button type="button" id="gyroTurn" aria-pressed="false">陀螺儀轉向</button> <span id="gyroStatus" role="status"></span></div>
-        <button type="button" data-visitor-guide>操作說明</button>
-        <details class="museum-office" id="visitOffice">
-          <summary>館務資訊</summary>
-          <a id="editLayout" href="admin/">進入策展後臺</a>
-          <div>畫面更新率　<output id="frameMeter">量測中</output></div>
-        </details></details>
+        <div class="menu-foot">
+          <button type="button" data-visitor-guide data-symbol="help">操作說明</button>
+          <div class="museum-office" id="visitOffice"><a id="editLayout" href="admin/">進入策展後臺</a></div>
+        </div>
       </div>
       <div id="tourBar" aria-label="自動導覽播放控制" role="group" hidden>
         <output id="tourCount" aria-live="off"></output>
@@ -296,6 +354,7 @@
           <label id="customDelayRow" hidden>閒置秒數 <input id="customDelay" type="number" min="1" max="3600" inputmode="numeric" step="1" value="3"></label>
         </div>
         <div id="angleFields">
+          <button type="button" id="landToAdjust" hidden>落地後調整高度與俯仰</button>
           <label for="eyeHeight">觀看高度 <output id="eyeValue" for="eyeHeight"></output></label>
           <input type="range" id="eyeHeight" min="18" max="300" step="1" value="160" disabled>
           <label for="eyePitch">抬頭與低頭 <output id="pitchValue" for="eyePitch"></output></label>
@@ -431,6 +490,6 @@
     })();
   </script>
   <script type="module" src="arrival-light.js?v=glow129"></script>
-  <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=air169"></script>
+  <script type="module" src="environment-menu.js?v=menu170"></script>
+  <script type="module" src="app.js?v=menu170"></script>
 </html>

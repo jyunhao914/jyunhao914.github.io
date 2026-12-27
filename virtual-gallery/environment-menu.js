@@ -5,7 +5,7 @@ function panel() {
   const details=document.createElement("details");
   details.className="museum-environment-menu";
   details.innerHTML=`
-    <summary>園區環境</summary>
+    <summary>天氣與季節</summary>
     <div class="environment-settings">
       <p data-museum-conditions role="status"></p>
       <label>天候<select data-museum-weather>
@@ -48,6 +48,11 @@ function panel() {
 const panels=[];
 for(const selector of ["#lobbyOffice","#visitOffice","#catalogueOffice"]) {
   const office=document.querySelector(selector);
-  if(office) {const item=panel();office.before(item.details);panels.push(item);}
+  if(office){
+    const item=panel(),slot=office.closest(".visitor-menu")?.querySelector(".menu-weather");
+    if(slot)slot.append(item.details);
+    else office.before(item.details);
+    panels.push(item);
+  }
 }
 if (panels.length) subscribeDaylight(sample=>{for (const item of panels)item.paint(sample);});

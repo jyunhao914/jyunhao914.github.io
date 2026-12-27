@@ -109,7 +109,7 @@ export function visitorGuide(getView,startTour) {
   };
   seconds.onblur=displayDelay;
   const steps={
-    grounds:["從戶外入館","點入口前的「進入大廳」，鏡頭會帶你沿步道走進室內。"],
+    grounds:["從戶外入館","鳥瞰時拖曳環顧，點地面落地，點展館入內。也可從選單直接選景點。"],
     lobby:["在大廳選一個展廳","沿走廊左轉下樓，走進各展廳。也可以直接點廳名。"],
     room:["走到作品面前","點作品靠近，點地板移動。"],
     catalogue:["從作品清單出發","選擇展覽，點「進入 3D 展廳」開始參觀。"]
@@ -129,7 +129,9 @@ export function visitorGuide(getView,startTour) {
       }
       lastZone=zone;
     }
-    const eye=controller?.eyeLevel;
+    const air=zone==="grounds"&&byId("lobbyStage").matches("[data-tour=air]:not([data-walkable])");
+    const eye=air?null:controller?.eyeLevel;
+    byId("landToAdjust").hidden=!air;
     height.disabled=pitch.disabled=byId("eyeReset").disabled=byId("quickLevel").disabled=!eye;
     byId("quickRoomActions").hidden=zone!=="room";
     byId("quickPoints").disabled=!controller?.showWaypoints;
@@ -149,6 +151,12 @@ export function visitorGuide(getView,startTour) {
       height.setAttribute("aria-valuetext",text);
     }
   }
+  byId("landToAdjust").onclick=()=>{
+    const stage=byId("lobbyStage");
+    (stage.querySelector(".garden-go:not([hidden])")||stage.querySelector("[data-garden=exit]"))?.click();
+    sync();
+    height.focus({preventScroll:true});
+  };
   const sensitivity=byId("turnSpeed"),amount=byId("turnValue");
   function displayTurn(value){
     preferences.turnSpeed=validTurn(value);
@@ -256,16 +264,21 @@ export function visitorGuide(getView,startTour) {
     sync();
   }
   for(const el of pages)el.onclick=()=>selectPage(el.dataset.setting);
-  function showQuick(keyboard){
+  function showQuick(keyboard,page="speed",target){
     if(byId("lobbyDirectoryPanel").open)byId("lobbyDirectoryPanel").close();
     if(!byId("visitMenu").hidden)byId("menuButton").click();
-    if(!panel.hidden){closeQuick(true);return;}
+    if(!panel.hidden)closeQuick();
     getView().controller?.pauseTour?.(true);
     byId("quickFields").append(fields);
     direct.dock(true);
-    panel.hidden=false;displayDelay();selectPage("speed");
+    panel.hidden=false;displayDelay();selectPage(page);
     clearInterval(refreshTimer);refreshTimer=setInterval(sync,220);
-    if(keyboard)pages[0].focus({preventScroll:true});
+    if(target){
+      const control=byId(target),details=control.closest("details");
+      if(details)details.open=true;
+      control.scrollIntoView({block:"nearest"});
+      control.focus({preventScroll:true});
+    }else if(keyboard)pages.find(b=>b.dataset.setting===page)?.focus({preventScroll:true});
   }
   for(const button of document.querySelectorAll("[data-view-settings]"))button.onclick=event=>showQuick(event.detail===0);
   document.addEventListener("walksettings",e=>{
@@ -370,5 +383,5 @@ export function visitorGuide(getView,startTour) {
       document.addEventListener(event,dismiss,{...options,capture:true,passive:true});
     ready();
   }
-  return {welcome};
+  return {welcome,showQuick};
 }

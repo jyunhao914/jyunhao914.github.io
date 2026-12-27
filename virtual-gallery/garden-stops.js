@@ -26,6 +26,21 @@ export const gardenStops=[
 ];
 // Use the same species identifiers as the observation menu. A shared
 // link follows the live animal, even after it has moved from the trailhead.
-const viewpoints=new Set(["campus","roof","stream","pavilions","ridge","forecourt","highlands","pteranodon",ridge.id,
-  ...herd.map(site=>site.id),...gardenStops.map(([key])=>key)]);
+export const aerialViews=[
+  {id:"campus",label:"全園",x:-.7,y:1.95,z:-20.6,angle:.69,pitch:.72},
+  {id:"forecourt",label:"前庭水景",x:-.5,y:1.28,z:6,angle:-.47,pitch:.68,radius:24},
+  {id:"stream",label:"溪橋茶亭",x:17.7,y:.8,z:-25,angle:-.78,pitch:.94,radius:18},
+  {id:"roof",label:"二樓天窗",x:-.74,y:5.1,z:-43.3,angle:2.58,pitch:.68,radius:23},
+  {id:"highlands",label:"山林與展館",x:0,y:7.75,z:-24,angle:.017,pitch:.106,radius:59.34},
+  {id:"ridge",label:"史前山林",x:0,y:10.6,z:-84,angle:-.16,pitch:.4,radius:51},
+  {id:"pavilions",label:"運動中心與溫室",x:-39,y:4,z:-22,angle:.8075,pitch:.393,radius:44.934},
+  {id:"arrival",label:"前庭上空",x:0,y:3.8,z:3.5,angle:-.105,pitch:.211,radius:28}
+];
+const observations=[
+  ...aerialViews.map(({id,label})=>[id,id==="campus"?"全園鳥瞰":label]),
+  ...gardenStops.map(([id,label])=>[id,label]),
+  ...[ridge,...herd].map(({id,label})=>[id,label]),["pteranodon","無齒翼龍"]
+];
+const viewpoints=new Set(observations.map(([id])=>id));
 export const isGardenView=id=>viewpoints.has(id);
+export const gardenPlaces=[...observations,["grove","林間步道"],["fireflies","溪畔賞螢"],["ring","環館導覽"]];

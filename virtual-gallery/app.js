@@ -1,11 +1,12 @@
-import {isGardenView} from "./garden-stops.js?v=sky161";
+import {visitorMenus} from "./visitor-menu.js?v=menu170";
+import {isGardenView} from "./garden-stops.js?v=menu170";
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
 import {experience} from "./experience.js?v=flow168";
 import {lobbyId} from "./lobby-walls.js?v=touch157";
 import {relatedSections,wing} from "./sections.js?v=studio85";
 import {lobbyMusic} from "./lobby-music.js?v=audio166";
-import {lobbyPage} from "./lobby-page.js?v=air169";
-import {visitorGuide,preferences} from "./visitor-controls.js?v=air169";
+import {lobbyPage} from "./lobby-page.js?v=menu170";
+import {visitorGuide,preferences} from "./visitor-controls.js?v=menu170";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=walk120";
 
 const $ = (id) => document.getElementById(id),
@@ -395,7 +396,6 @@ function quietNavigation() {
   if(document.activeElement?.closest("#visitMenu,.museum-head,#inspectControls"))
     $("stage").querySelector("canvas")?.focus({preventScroll:true});
   $("visitMenu").hidden=true;
-  $("visitOffice").open=false;
   $("menuButton").setAttribute("aria-expanded","false");
   visit.classList.toggle("controls-idle",preferences.controlsDelay>0 && !screening && !touchUI.matches);
 }
@@ -488,7 +488,7 @@ function showFocus(a) {
 }
 function menu(open) {
   const changed = $("visitMenu").hidden === open;
-  if(changed){$("visitOffice").open=false;$("visitMore").open=false;}
+  if(changed && open)music.close();
   $("visitMenu").hidden = !open;
   if(open){$("backPosition").disabled=!viewer?.canBack;viewer?.pauseTour(true);revealControls();}
   else if(changed)quietNavigation();
@@ -498,7 +498,7 @@ function menu(open) {
 $("menuButton").onclick = () => menu($("visitMenu").hidden);
 $("visitMenuShortcut").onclick=()=>{
   menu(true);
-  $("visitMore").querySelector("summary").focus({preventScroll:true});
+  $("visitMenu").querySelector("input[type=search]").focus({preventScroll:true});
 };
 $("tour").addEventListener("change", () => menu(false));
 function setExpandLabel(active){
@@ -539,6 +539,14 @@ document.addEventListener("keydown", (e) => {
 const embeddedPreview = new URLSearchParams(location.search).has("studio-preview") && parent !== window;
 const privatePreview = embeddedPreview || location.pathname.startsWith("/preview/");
 if(!privatePreview && !new URLSearchParams(location.search).has("studio-preview"))music.enableAmbience();
+// Clear a search first, then allow Escape to close the underlying menu.
+window.addEventListener("keydown",event=>{
+  if(event.key!=="Escape"||event.isComposing)return;
+  const search=event.target.closest?.(".visitor-menu input[type=search]");
+  if(!search?.value)return;
+  event.preventDefault();event.stopImmediatePropagation();
+  search.parentNode.querySelector(".menu-clear").click();
+},true);
 const bindExperience=experience(()=>viewer,()=>shows,openRoom,menu,privatePreview);
 visit.addEventListener("showhud",()=>{if(!viewer?.touring)revealControls();});
 if(privatePreview || new URLSearchParams(location.search).has("studio-preview")){
@@ -648,7 +656,7 @@ let collectionReady=false;
 const doors=[];
 let incomingDoor;
 function loadRoomRenderer(show) {
-  return show?.id==="cinema"?import("./cinema.js?v=flora117"):import("./gallery.js?v=air169");
+  return show?.id==="cinema"?import("./cinema.js?v=flora117"):import("./gallery.js?v=menu170");
 }
 // Reuse a small public wall response only for its own directory revision.
 // A directory refresh creates new row objects, so stale arrivals cannot replace new shows.
@@ -679,19 +687,25 @@ const lobby=lobbyPage(door=>{
   }
   incomingDoor=door;
   openRoom(door.show,door.room);
-},prepareRooms,(zone,replace=false)=>{
+},prepareRooms,(zone,replace=false,view)=>{
   if(privatePreview)return;
   // Record an actual crossing without rebuilding the scene under the moving visitor.
   const url=entranceUrl(zone==="lobby");
+  if(view)url.searchParams.set("view",view);
   if(url.href!==location.href){
     if(replace)history.replaceState(null,"",url);
     else history.pushState(null,"",url);
   }
   lastRoute=location.href;
-},music,preparedRoom);
+},music,preparedRoom,openPlace);
 function showEntrance() {
   if(museumTrip || tourScreen)finishTourPresentation();
   $("collection-status")?.remove();
+  const zone=new URLSearchParams(location.search).get("entry")==="lobby" ? "lobby" : "grounds";
+  if(!incomingDoor && visit.hidden && lobby.follow(zone)){
+    offerTourLaunch($("hallEntrance"),doors.length);
+    return;
+  }
   const expanded=visit.classList.contains("expanded");
   const exit=leave();
   incomingDoor=null;
@@ -701,7 +715,6 @@ function showEntrance() {
   $("hallEntrance").hidden=false;
   document.title="展場大廳｜虛擬策展工作室";
   $("entranceLink").setAttribute("aria-current","page");
-  const zone=new URL(location.href).searchParams.get("entry")==="lobby" ? "lobby" : "grounds";
   lobby.open(doors,zone,exit,expanded);
   offerTourLaunch($("hallEntrance"),doors.length);
   syncLobby();
@@ -867,6 +880,18 @@ function entranceUrl(inside){
   const url=visitUrl();
   url.searchParams.set("entry",inside?"lobby":"grounds");
   return url;
+}
+function openPlace(id){
+  if(privatePreview)return;
+  const inside=["lobby","upper","arcade"].includes(id);
+  if(!inside && !isGardenView(id) && !["grounds","air","ring","grove","fireflies"].includes(id))return;
+  const url=entranceUrl(inside);
+  if(id!=="grounds" && id!=="lobby")url.searchParams.set("view",id);
+  const light=new URLSearchParams(location.search).get("light");
+  if(!inside && light && id!=="fireflies")url.searchParams.set("light",light);
+  // Reselecting the same place after walking away should bring it back into view.
+  if(url.href===location.href)lastRoute=undefined;
+  go(url);
 }
 $("entranceLink").href=entranceUrl(false);
 $("entranceLink").onclick=e=>linkAction(e,()=>go(entranceUrl(false)));
@@ -1115,6 +1140,10 @@ const guide=visitorGuide(()=>{
   if(!$("hallEntrance").hidden)return {zone:$("hallEntrance").dataset.zone,controller:lobby.controller,tourAvailable:doors.length>0};
   return {zone:"catalogue"};
 },zone=>(zone==="room" ? $("startRoomTour") : $("museumTour")).click());
+visitorMenus({
+  directory:()=>doors, current:()=>visit.hidden?null:current, openPlace,
+  enter:openRoom, works:show=>go(visitUrl(show,null,"works")), guide, menu, music, privatePreview
+});
 applyRoute();
 const exteriorLink=!location.hash && (["air","ring","grove","fireflies"].includes(launchQuery.get("view"))||isGardenView(launchQuery.get("view")));
 if(!invitedUrl && !privatePreview && !launchQuery.has("studio-preview") && location.hash!=="#cinema" && !exteriorLink)guide.welcome();

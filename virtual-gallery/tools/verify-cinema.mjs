@@ -119,7 +119,7 @@ try{
   await q("#visitMenu").waitFor();
   for(const s of ["#studyArt","#startRoomTour","#visitMenu [data-music-open]","#quickControls","#nextStop"])
     assert(!await q(s).isVisible(),s);
-  for(const s of ["#visitShows","#leave","#visitMore"])assert(await q(s).isVisible(),s);
+  for(const s of ["#visitShows","#leave","#visitMenu [data-tab=exhibits]"])assert(await q(s).isVisible(),s);
   await click("#menuButton");
   await click(button("play"));await playing();
   const film=await video.elementHandle();
