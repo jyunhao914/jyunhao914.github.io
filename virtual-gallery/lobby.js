@@ -19,8 +19,8 @@ import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=touch157";
 import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=touch157";
 import {buildingAcoustics} from "./building-acoustics.js?v=threshold130";
-import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=stride152";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=fauna163";
+import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=courts164";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=courts164";
 import {gardenTour} from "./garden-tour.js?v=sky161";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=atrium162";
 import { applyPavilionBake } from "./pavilion-bake.js?v=surface146";
@@ -139,7 +139,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     setPointerHighlight(null);
     canvas.style.cursor = "grab";
   }
-  let centre,centreUrl="./sports-centre.js?v=atrium162";
+  let centre,centreUrl="./sports-centre.js?v=courts164";
   // The door opens on pointerup. Suppress the subsequent iOS tap on the
   // newly exposed sport button beneath the visitor's finger.
   canvas.addEventListener("touchend",event=>{
@@ -148,6 +148,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   function playSports(){
     if(centre||paused||options.editor||disposed||entering)return;
     setPaused(true);
+    leaveGarden();
     const ui=document.createElement("dialog");
     ui.className="sport-house";ui.setAttribute("aria-label","運動中心");
     ui.innerHTML=`<div class="sport-directory"><header><p role="status">運動中心載入中…</p>

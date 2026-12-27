@@ -1,6 +1,6 @@
 // Singles practice. X runs along the baseline. Y=0 is the playing surface
 // (the floor, or the top of the table), and the player faces -Z.
-export function racketGame(T,kind,scene,camera,canvas,hud,listen){
+export function racketGame(T,kind,scene,camera,canvas,hud,listen,impact=()=>{}){
   const {PI,sin,cos,abs,min,max,hypot,exp,atan2,tan}=Math;
   const {clamp}=T.MathUtils,table=kind==="table",shuttle=kind==="badminton";
   const W=table?.7625:shuttle?2.59:3.05,L=table?1.37:6.705;
@@ -43,6 +43,9 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen){
     const g=c.createLinearGradient(0,0,w,0);
     for(const [x,color] of [[0,"#5d6969"],[.031,"#fffafa"],[.17,"#e9e6e3"],[.94,"#d0d5d8"],[1,"#778185"]])g.addColorStop(x,color);
     c.fillStyle=g;c.fillRect(0,0,w,h);
+    const seam=c.createLinearGradient(0,0,0,h);
+    for(const [x,a] of [[0,.52],[.05,.08],[.6,.03],[.9,.2],[1,.68]])seam.addColorStop(x,"rgba(8,16,18,"+a+")");
+    c.fillStyle=seam;c.fillRect(0,0,w,h);
     c.fillStyle="#05203820";
     for(let i=0;i<15800;i++)c.fillRect(w*random(),h*random(),1,.8);
     c.strokeStyle="#fff8e3bb";c.setLineDash([2,2]);c.strokeRect(3,3,w-6,h-6);
@@ -54,12 +57,22 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen){
   const ash=mat(0x9f7454);
   hardware.name=leather.name=ash.name="court-solid";
   const accent=mat(table?0xf15547:shuttle?0x66c4bf:0xffc269),strip=light(0xffedc7),wood=mat(0x9e7150);
-  const surface=texture(384,768,(c,w,h)=>{
+  const surface=texture(640,1024,(c,w,h)=>{
     const g=c.createRadialGradient(w*.46,h*.44,16,w*.5,h*.5,h*.59);
-    g.addColorStop(0,"#ffffff");g.addColorStop(1,"#b9c4c5");
+    g.addColorStop(0,"#ffffff");g.addColorStop(1,"#c3cbca");
     c.fillStyle=g;c.fillRect(0,0,w,h);
-    for(let i=0;i<23500;i++){
-      c.fillStyle=i%2?"#12222611":"#faf2d918";c.fillRect(i*123.61%w,h*(.5+.5*sin(i*75.31)),1,1);
+    // Fine stippling, ball marks and the faint arcs left by shoes.
+    // Keep play lines as separate geometry so their edges stay sharp.
+    c.fillStyle="#152b3420";
+    for(let i=0;i<53000;i++)c.fillRect(w*random(),h*random(),1,1);
+    c.strokeStyle="#faf4dd1b";
+    for(let i=0;i<(table?36:116);i++){
+      const a=random()*2*PI;
+      c.beginPath();c.arc(w*random(),h*random(),table?3:9+22*random(),a,a+.4+random());c.stroke();
+    }
+    if(!table)for(let i=1;i<4;i++){
+      c.fillStyle="#1027142c";c.fillRect(w/4*i,0,1,h);
+      c.fillStyle="#fffaed2c";c.fillRect(w/4*i+1,0,1,h);
     }
   });
   const base=mat(table?0x39495e:shuttle?0x176855:0x217773,.68,0,surface),lines=mat(0xfffaed),wall=mat(0x6c7983);
@@ -69,30 +82,42 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen){
 
   // Laminated floor, acoustic slats, roof trusses and a painted relief
   // behind the far end. The table sits in a tighter, padded enclosure.
-  const grain=texture(512,512,(c,w,h)=>{
-    c.fillStyle=table?"#833d40":shuttle?"#ac774d":"#9e6742";c.fillRect(0,0,w,h);
+  const grain=texture(768,768,(c,w,h)=>{
+    // End joints wrap across the tile. A quiet satin varnish reveals
+    // plank-by-plank colour changes without the old horizontal bands.
+    c.fillStyle=table?"#653737":"#694733";c.fillRect(0,0,w,h);
     for(let i=0;i<24;i++){
-      const x=i*w/24;
-      for(let j=-i*43%263;j<h;j+=263){
-        c.fillStyle="rgba(255,229,186,"+(.057+.12*(.5+.5*cos(i*13+j)))+")";
-        c.fillRect(x+.6,j+.8,w/24-.9,262);
-        for(let k=0;k<13;k++){
-          c.fillStyle="#5d301c11";c.fillRect(x+1+1.52*k,j+21*cos(k*.5),.6,128+103*sin(i+k));
+      const x=i*32,offset=Math.floor(h*random());
+      let start=0;
+      for(let j=0;j<3;j++){
+        const length=j===2?h-start:Math.floor(198+112*random()),v=Math.floor(30*random());
+        const tint=table?[129+v*.48,57+v*.23,51+v*.28]:
+          [173+v,119+v*.92+(shuttle?7:-3),76+v*.84];
+        const data=Array.from({length:26},()=>[random()**2,.55+random()*1.7,random()*length,random()*133]);
+        for(const y of [start-offset,start-offset+h]){
+          c.fillStyle="rgb("+tint.join(",")+")";c.fillRect(x+.45,y+.65,31.55,length-.45);
+          c.fillStyle="#ffeac937";c.fillRect(x+.55,y+.55,.6,length-.7);
+          for(const [f,u,dy,l] of data){
+            c.fillStyle=f>.34?"#361b1212":"#fff7ca16";
+            c.fillRect(x+.55+f*30,y+dy,u*.65,min(l,length-dy));
+          }
         }
+        start+=length;
       }
     }
   });
-  grain.wrapS=grain.wrapT=T.RepeatWrapping;grain.repeat.set(6,6);
-
+  grain.wrapS=grain.wrapT=T.RepeatWrapping;grain.repeat.set(table?2:8,table?2:6);
   wood.map=texture(128,512,(c,w,h)=>{
     c.fillStyle="#efd6c6";c.fillRect(0,0,w,h);
     for(let k=0;k<1150;k++){
       c.fillStyle=k%2?"#ffffff50":"#51341322";c.fillRect(w*random(),(h+180)*random()-180,.8,180*random());
     }
   });
-  const boards=mat(0xffffff,.335,0,grain),span=8*unit,depth=L+3.9*unit,top=9.3*unit;
-  box(boards,0,floor-.066,0,span*2.6,.132,depth*2.2);
-  box(wall,0,top*.5,-depth,2*span,top-2*floor,.14*unit);
+  const boards=mat(0xffffff,table?.44:.32,0,grain),span=8*unit,depth=table?3.42:L+3.9*unit,top=9.3*unit;
+  mesh(new T.BoxGeometry(span*2.6,.132,depth*2.2),boards,0,floor-.066,0).name="court-floor";
+  // Leave the centre opaque for ball tracking. The table room has
+  // corner lights and a longer runout behind the end line.
+  box(wall,0,top*.5,-depth,table?2.7:2*span,top-2*floor,.14*unit);
   box(dark,0,top,0,2*span,.14*unit,2*depth);
   const mural=texture(1024,320,(c,w,h)=>{
     const g=c.createLinearGradient(0,0,0,h);
@@ -108,48 +133,122 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen){
       c.lineTo(w,h);c.fillStyle=["#406366","#2e5158","#23434b","#172e39"][i];c.fill();
     }
   });
-  mesh(new T.PlaneGeometry(12*unit,3.75*unit),mat(0xfffbf5,.75,0,mural),0,3.44*unit,-depth+.085*unit);
+  mesh(new T.PlaneGeometry(table?2.61:12,3.75*unit),mat(0xfffbf5,.75,0,mural),0,3.44*unit,-depth+.085*unit);
+  // The glass and frames occupy actual openings. Project the garden
+  // beyond the mullions so the reflected view also has parallax.
+  const garden=new T.TextureLoader().load(new URL("./materials/study-garden-preview.webp",import.meta.url).href);
+  garden.colorSpace=T.SRGBColorSpace;
+  const trees=new T.MeshBasicMaterial({map:garden});
+  trees.name="court-garden";
+  const veil=mat(0xb6d0d1,.38);
+  veil.transparent=true;veil.opacity=.16;veil.depthWrite=false;
+  const sill=table?.02:1.88,lintel=5.27*unit,bay=16*unit;
+  if(table){
+    mesh(new T.PlaneGeometry(10,3.8),trees,0,.51,-depth-2);
+    for(const sign of [-1,1]){
+      const x=sign*(1.35+span)/2;
+      box(navy,x,(top+lintel)/2,-depth,span-1.35,top-lintel,.14*unit);
+      box(navy,x,(floor-.144)/2,-depth,span-1.35,-.144-floor,.14*unit);
+      mesh(new T.PlaneGeometry(span-1.35,lintel+.144),veil,x,(lintel-.144)/2,-depth+.025);
+      box(wood,x,-.144,-depth+.04,span-1.34,.03,.122);
+      for(const dx of [1.337,1.82,2.243]){
+        box(dark,dx*sign,.65,-depth+.049,.051,1.65,.097);
+        box(wood,dx*sign,.65,-depth+.103,.035,1.65,.025);
+      }
+    }
+  }
   for(const side of [-1,1]){
-    box(navy,side*span,top*.5,0,.15*unit,top-2*floor,2*depth);
-    const baseHeight=1.42*unit-floor;
+    const sideX=side*span;
+    box(navy,sideX,(sill+floor)/2,0,.15*unit,sill-floor,2*depth);
+    box(navy,sideX,(top+lintel)/2,0,.15*unit,top-lintel,2*depth);
+    for(const s of [-1,1]){
+      const gap=depth-bay/2+s*unit;
+      box(navy,sideX,(sill+lintel)/2,s*(depth-gap*.5),.15*unit,lintel-sill,gap);
+    }
+    const glass=mesh(new T.PlaneGeometry(bay,lintel-sill),veil,side*7.905*unit,(sill+lintel)/2,-unit);
+    const view=mesh(new T.PlaneGeometry(30*unit,11.2*unit),trees,side*10.4*unit,2.73*unit,-unit);
+    glass.rotation.y=view.rotation.y=-side*PI/2;
+    // Deep fluted sills, cross bars and a bank of narrow oak fins.
+    for(const y of [sill,lintel]){
+      box(wood,side*7.85*unit,y,-unit,.37*unit,.093*unit,bay+.3*unit);
+      box(dark,side*7.77*unit,y-.066*unit,-unit,.19*unit,.039*unit,bay);
+    }
+    box(dark,side*7.88*unit,4.55*unit,-unit,.11*unit,.055*unit,bay);
+    for(let i=0;i<=10;i++){
+      const z=(-9+1.6*i)*unit;
+      box(dark,side*7.866*unit,(sill+lintel)/2,z,.2*unit,lintel-sill,.083*unit);
+      box(wood,side*7.728*unit,(sill+lintel)/2,z,.166*unit,lintel-sill,.054*unit);
+    }
+    const baseHeight=(table?-.112:1.42)-floor;
     for(let i=0;i<19;i++){
       const dz=depth*2/19;
       box(padding,side*(span-.172*unit),floor+baseHeight/2,-depth+dz*(i+.5),.163*unit,baseHeight,dz-.011*unit);
     }
     box(dark,side*(span-.25*unit),floor+.043*unit,0,.09*unit,.086*unit,2*depth);
-    box(wood,side*(span-.15*unit),1.462*unit,0,.211*unit,.086*unit,2*depth);
-    for(let i=0;i<31;i++)box(wood,side*(span-.12*unit),4.33*unit,-depth+i*depth/15,.15*unit,5.59*unit,.24*unit);
-    for(let i=0;i<11;i++)box(wood,side*(6.1+.17*i)*unit,3.7*unit,-depth+.1*unit,.11*unit,5.8*unit,.13*unit);
-    box(strip,side*(span-.196*unit),1.526*unit,0,.04*unit,.022*unit,2*depth);
+    box(wood,side*(span-.15*unit),table?-.092:1.462,0,.211*unit,.086*unit,2*depth);
+    for(let i=0;i<64;i++){
+      const z=depth*((i+.5)/32-1);
+      const low=z< -9*unit||z>7*unit?1.55*unit:5.33*unit;
+      box(wood,side*(span-.12*unit),(7.6*unit+low)/2,z,.15*unit,7.6*unit-low,.142*unit);
+    }
+    if(!table)for(let i=0;i<11;i++)box(wood,side*(6.1+.17*i),3.7,-depth+.1,.11,5.8,.13);
+    box(strip,side*(span-.196*unit),table?-.071:1.526,0,.04*unit,.022*unit,2*depth);
     for(let i=0;i<7;i++){
       const z=(i-3)*2.86*unit;
       if(side===1)box(dark,0,top-.32*unit,z,2*span,.44*unit,.21*unit);
       box(strip,side*3.62*unit,top-.59*unit,z,4.23*unit,.08*unit,.17*unit);
     }
   }
-  for(let i=-7;i<=7;i++)box(padding,i*1.038*unit,(floor+1.44*unit)/2,-depth+.21*unit,
-    1.015*unit,1.44*unit-floor,.23*unit);
-  box(strip,0,1.455*unit,-depth+.33*unit,15.56*unit,.029*unit,.04*unit);
+  for(let i=-7;i<=7;i++){
+    const h=table&&abs(i)>4?-.16:1.44*unit;
+    box(padding,i*1.038*unit,(floor+h)/2,-depth+.21*unit,1.015*unit,h-floor,.23*unit);
+  }
+  box(strip,0,1.455*unit,-depth+.33*unit,table?2.66:15.56,.029*unit,.04*unit);
 
   box(dark,0,floor+.043*unit,-depth+.306*unit,2*span,.086*unit,.09*unit);
   // Leave the marked run-off clear. Place the seats, drinks and towels
   // against the side wall beyond the sidelines, including in doubles play.
   const cloth=mat(0xe4d7bc,.88,0,bolster);
+  ash.map=wood.map;
+  const flask=mat(0x578782,.36,.51),bag=mat(0x28323f,.69,0,bolster);
+  bag.name=flask.name=cloth.name="court-solid";
   for(const side of [-1,1]){
-    const x=side*(span-(table?.41:.86)),z=table?-1.44:-4.6;
+    const x=side*(span-(table?.41:.86)),z=table?-1.19:-4.6;
     const length=table?1.19:3.18,d=table?.34:.46;
     for(const sign of [-1,1]){
       box(hardware,x,floor+.201,z+sign*length*.366,d*.84,.405,.06);
       box(hardware,x,floor+.014,z+sign*length*.366,d*.98,.028,.107);
-      box(ash,x+sign*d*.25,floor+.429,z,.474*d,.057,length);
+      box(ash,x+sign*d*.335,floor+.429,z,.314*d,.043,length);
+      for(const end of [-1,1])box(metal,x+sign*d*.335,floor+.451,z+end*length*.366,.012,.002,.012);
     }
     box(hardware,x,floor+.31,z,.06,.086,length*.79);
+    box(ash,x,floor+.429,z,.314*d,.043,length);
+    for(const sign of [-1,1])box(hardware,x+sign*d*.36,floor+.387,z,.034,.042,length*.91);
     if(side===-1){
       box(cloth,x,floor+.47,z-.19,d+.035,.028,.255);
       box(cloth,x-side*(d*.5+.009),floor+.393,z-.19,.023,.173,.255);
     }
-    disk(metal,x,floor+.568,z-side*.24,.038,.041,.22);
-    disk(dark,x,floor+.688,z-side*.24,.03,.032,.021);
+    // Insulated bottle with a tapered shoulder, cap seal and grip.
+    const bottleZ=z-side*(table?.27:.39);
+    const bottle=new T.LatheGeometry([[0,0],[.034,0],[.039,.006],[.039,.172],[.036,.182],[.024,.199],
+      [.024,.208],[.028,.209],[.028,.228],[0,.228]].map(v=>new T.Vector2(...v)),18);
+    mesh(bottle,side>0?flask:metal,x,floor+.451,bottleZ);
+    disk(dark,x,floor+.657,bottleZ,.028,.028,.012);
+    disk(accent,x,floor+.478,bottleZ,.0396,.0396,.006);
+    const print=shadow(.183);print.position.set(x,floor+.453,bottleZ);
+    if(side===1){
+      // Fabric racket bag with a gusset, zipper and folded shoulder strap.
+      const packZ=z+(table?.188:.54);
+      box(bag,x,floor+.549,packZ,.239,.195,.592);
+      box(leather,x-.108,floor+.54,packZ,.051,.122,.484);
+      box(accent,x-.134,floor+.605,packZ,.012,.006,.461);
+      box(dark,x,floor+.649,packZ,.009,.006,.589);
+      for(const k of [-1,1]){
+        box(dark,x-.137,floor+.555,packZ+.152*k,.009,.166,.024);
+        box(dark,x-.058,floor+.652,packZ+.152*k,.158,.011,.024);
+        box(metal,x-.143,floor+.535,packZ+.152*k,.007,.026,.03);
+      }
+    }
     const contact=shadow(1);
     contact.position.set(x,floor+.003,z);contact.scale.set(1.5*d,length*1.23,1);
   }
@@ -163,6 +262,7 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen){
         box(dark,x+s*.32,floor+.047,end*.33,.076,.094,.076);
       }
       box(hardware,x+s*.32,floor+.174,z,.048,.048,.65);
+      box(accent,x+s*.32,floor+1.19,z+.33,.054,.081,.054);
       box(hardware,x+s*.32,floor+1.48,z,.06,.085,.71);
       box(hardware,x-.22,floor+1.76,s*.262,.042,.56,.042);
       box(hardware,x,floor+1.805,s*.262,.47,.039,.039);
@@ -180,6 +280,11 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen){
     box(mat(0x1b65a7,.52,0,surface),0,-.008,0,2*W,.015,2*L);
     for(const s of [-1,1]){
       box(white,0,-.025,L*s,2*W,.012,.003);
+      box(dark,0,-.066,L*s,2*W,.032,.006);
+      for(const edge of [-1,1]){
+        box(metal,edge*.746,-.044,L*s,.027,.065,.009);
+        box(accent,edge*.708,-.065,L*s,.05,.019,.008);
+      }
       box(metal,s*.59,-.51,0,.034,.034,2.15);
       for(const e of [-1,1]){
         box(hardware,s*.59,-.405,e*1.07,.049,.71,.048);
@@ -192,37 +297,56 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen){
   }else{
     box(base,0,-.008,0,W*2+.97,.015,L*2+1.52);
     const zone=shuttle?1.98:2.135;
-    if(!shuttle)box(mat(0x215b91),0,0,0,2*W,.001,2*zone);
+    if(!shuttle)box(mat(0x215b91,.65,0,surface),0,0,0,2*W,.001,2*zone);
     for(const s of [-1,1]){
       box(lines,0,.002,s*zone,W*2,.002,line);
       box(lines,0,.002,s*(zone+L)*.5,line,.002,L-zone);
       if(shuttle){
-        box(lines,s*(W+.42),.002,0,line,.002,2*L);
-        box(lines,0,.002,s*(L-.76),2*W+.84,.002,line);
+        box(lines,s*(W+.46-line/2),.002,0,line,.002,2*L);
+        box(lines,0,.002,s*(L-.76),2*W+.92,.002,line);
       }
     }
   }
-  const post=W+(shuttle?.43:table?.092:.22);
+  const post=W+(shuttle?.46:table?.1525:.22);
   for(const s of [-1,1]){
     box(lines,s*(W-line/2),.002,0,line,.002,2*L);
-    box(lines,0,.002,s*(L-line/2),2*W+(shuttle?.88:0),.002,line);
+    box(lines,0,.002,s*(L-line/2),2*W+(shuttle?.92:0),.002,line);
     disk(dark,s*post,net*.5,0,.026*unit,.044*unit,net*1.055);
     disk(accent,s*post,net*1.035,0,.03*unit,.03*unit,.057*unit);
-    box(metal,s*(post+W)*.5,-.012,0,post-W+.096*unit,.062*unit,.12*unit);
+    if(table)box(metal,s*(post+W)*.5,-.012,0,post-W+.096*unit,.062*unit,.12*unit);
+  }
+  if(table)for(const side of [-1,1]){
+    const end=W*side;
+    // C-clamps close around the edge of the table. The previous plate
+    // sat visibly in mid-air, with no fixture underneath.
+    box(hardware,end,-.05,0,.014,.1,.062);
+    box(hardware,end-.016*side,-.098,0,.06,.016,.062);
+    disk(metal,end-.031*side,-.112,0,.009,.009,.062);
+    disk(dark,end-.031*side,-.142,0,.022,.022,.012);
+    disk(metal,post*side,.016,0,.014,.014,.039);
+    box(white,side*(post-.012),net*.5,0,.01,net,.003);
   }
   const netBottom=shuttle?.78:.014*unit;
   if(!table){
     for(const side of [-1,1]){
       const x=side*post;
       box(hardware,x+side*.168,.053,0,.435,.104,.286);
+      for(const sign of [-1,1])box(metal,x+side*.31,.11,sign*.09,.023,.034,.026);
+      box(white,x-side*.027,(net+netBottom)/2,0,.033,net-netBottom,.009);
+      disk(metal,x,.46*net,0,.071,.071,.035);
       box(dark,x+side*.168,.118,0,.388,.029,.247);
       box(metal,x+side*.168,.153,0,.104,.046,.097);
       disk(hardware,x,net*.214,0,.067,.072,.446*net);
       const foot=shadow(.79);foot.position.set(x+side*.154,.005,0);
     }
   }
-  const grid=texture(64,64,c=>{c.fillStyle="#061624";c.fillRect(0,0,64,6);c.fillRect(0,0,6,64);});
-  grid.wrapS=grid.wrapT=T.RepeatWrapping;grid.repeat.set(80,80*(net-netBottom)/(2*post));
+  const grid=texture(64,64,c=>{
+    c.fillStyle="#091423";c.fillRect(0,0,64,5);c.fillRect(0,0,5,64);
+    c.fillStyle="#5a6361";c.fillRect(0,0,64,1);c.fillRect(0,0,1,64);
+  });
+  grid.wrapS=grid.wrapT=T.RepeatWrapping;
+  const cells=table?118:shuttle?182:123;
+  grid.repeat.set(cells,cells*(net-netBottom)/(2*post));
   const netMat=new T.MeshBasicMaterial({map:grid,transparent:true,opacity:.79,side:T.DoubleSide,depthWrite:false});
   // The centre is the collision height used below. Raise the bindings at
   // the posts, keeping the net clear of the table and the floor.
@@ -243,34 +367,106 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen){
     matrices.forEach((q,i)=>instances.setMatrixAt(i,q));scene.add(instances);
   }
 
+  // The blade profile, dipped edge and grip are independent layers.
+  // Coordinates are in head radii so the compact touch view can enlarge
+  // the entire tool without detaching its handle or changing player reach.
+  function bladeProfile(){
+    const shape=new T.Shape();
+    shape.moveTo(0,1.12);
+    if(table){
+      shape.bezierCurveTo(.68,1.12,1.01,.64,1.01,.058);
+      shape.bezierCurveTo(1.01,-.69,.49,-.74,.18,-1.11);
+      shape.lineTo(-.18,-1.11);
+      shape.bezierCurveTo(-.49,-.74,-1.01,-.69,-1.01,.058);
+      shape.bezierCurveTo(-1.01,.64,-.68,1.12,0,1.12);
+    }else{
+      shape.lineTo(.65,1.12);shape.quadraticCurveTo(.96,1.12,.97,.76);
+      shape.lineTo(.95,-.58);shape.quadraticCurveTo(.95,-.84,.63,-.99);
+      shape.lineTo(.18,-1.26);shape.lineTo(-.18,-1.26);
+      shape.lineTo(-.63,-.99);shape.quadraticCurveTo(-.95,-.84,-.95,-.58);
+      shape.lineTo(-.97,.76);shape.quadraticCurveTo(-.96,1.12,-.65,1.12);
+      shape.closePath();
+    }
+    return shape;
+  }
+  const rimMaterial=mat(0x131b24,.43);
+  rimMaterial.name="court-solid";
   function paddle(own){
     const group=new T.Group(),face=mat(own?0xdf493d:0x276bb7,.42);
     const radius=table?.095:shuttle?.206:.227;
     const grip=radius*(shuttle?2.62:2.04);
-    disk(wood,0,-grip*.68,0,.136*radius,.173*radius,.64*grip,group);
-    disk(dark,0,-grip*.91,0,.163*radius,.176*radius,.56*grip,group);
-    for(let j=0;j<6;j++)disk(metal,0,(-1.145+j*.087)*grip,0,(.181-.002*j)*radius,
-      (.181-.002*j)*radius,.016*grip,group,12);
-    disk(accent,0,-grip*1.19,0,.19*radius,.19*radius,.067*grip,group);
+    if(table){
+      // Turned flared handle with a contrasting strip in the laminate.
+      const handle=new T.LatheGeometry([[0,-2.38],[.18,-2.38],[.21,-2.35],[.181,-2.18],
+        [.145,-1.46],[.175,-1.17],[.246,-.94],[.216,-.88],[0,-.88]]
+        .map(([x,y])=>new T.Vector2(x*radius,y*radius)),20);
+      const gripBody=mesh(handle,ash,0,0,0,group);
+      gripBody.scale.z=.67;
+      for(const sign of [-1,1]){
+        mesh(new T.BoxGeometry(.066*radius,1.36*radius,.029*radius),dark,
+          0,-1.65*radius,sign*.11*radius,group);
+        mesh(new T.BoxGeometry(.036*radius,1.31*radius,.015*radius),accent,
+          0,-1.65*radius,sign*.126*radius,group);
+      }
+    }else{
+      const wrap=texture(64,256,c=>{
+        c.fillStyle="#232731";c.fillRect(0,0,64,256);
+        for(let j=-1;j<8;j++){
+          c.fillStyle="#0e1317";c.setTransform(1,.5,0,1,0,j*32);c.fillRect(0,0,64,5);
+          c.fillStyle="#868181";c.fillRect(0,4,64,2);
+        }
+      });
+      const gripMat=mat(0xffffff,.63,0,wrap);
+      disk(gripMat,0,-grip*.91,0,.152*radius,.174*radius,.56*grip,group,12);
+      for(const y of [-1.19,-.633])disk(accent,0,y*grip,0,.185*radius,.185*radius,.059*grip,group);
+    }
     if(shuttle){
       const strings=texture(256,256,c=>{
-        c.fillStyle="#f9efe0";
-        for(let i=0;i<256;i+=18){c.fillRect(i,0,3,256);c.fillRect(0,i,256,3);}
+        c.fillStyle="#fff8ea";
+        for(let i=0;i<256;i+=14){c.fillRect(i,0,2,256);c.fillRect(0,i,256,2);}
       });
-      const lace=new T.MeshBasicMaterial({map:strings,transparent:true,side:T.DoubleSide,depthWrite:false});
-      const head=mesh(new T.CircleGeometry(radius,40),lace,0,0,0,group);
+      const strands=new T.MeshBasicMaterial({map:strings,transparent:true,side:T.DoubleSide,depthWrite:false});
+      const head=mesh(new T.CircleGeometry(radius,40),strands,0,0,0,group);
       head.scale.y=1.29;
-      disk(metal,0,-1.68*radius,0,.054*radius,.066*radius,1.07*radius,group);
+      disk(metal,0,-1.56*radius,0,.045*radius,.056*radius,.72*radius,group);
+      const rim=mesh(new T.TorusGeometry(radius,.065*radius,8,44),face,0,0,0,group);
+      rim.scale.y=1.29;
+      for(const sign of [-1,1]){
+        const guard=mesh(new T.TorusGeometry(radius,.071*radius,8,7,.49),dark,0,0,0,group);
+        guard.geometry.rotateZ(sign===1?PI-.245:-.245);guard.scale.y=1.29;
+      }
     }else{
-      const pad=disk(face,0,0,0,radius,radius,.17*radius,group,40);
-      pad.rotation.x=PI/2;pad.scale.z=table?1.1:1.26;
-      if(!table){
-        const stripe=mesh(new T.BoxGeometry(radius*1.46,.115*radius,.184*radius),accent,0,.58*radius,0,group);
-        stripe.rotation.z=-.19;
+      const shape=bladeProfile();
+      const edge=new T.ExtrudeGeometry(shape,{depth:.116,bevelSegments:2,bevelSize:.031,bevelThickness:.021});
+      mesh(edge,rimMaterial,0,0,-.058*radius,group).scale.setScalar(radius);
+      const cover=new T.ShapeGeometry(shape);
+      const uv=cover.attributes.uv;
+      for(let i=0;i<uv.count;i++)uv.setXY(i,.5+uv.getX(i)*.48,.53+uv.getY(i)*.411);
+      face.color.setHex(0xffffff);
+      face.map=texture(256,288,(c,w,h)=>{
+        const g=c.createLinearGradient(0,0,56,h);
+        g.addColorStop(0,own?"#f55541":"#4c9be5");g.addColorStop(1,own?"#a91622":"#13478c");
+        c.fillStyle=g;c.fillRect(0,0,w,h);
+        if(table){
+          c.fillStyle="#250b062b";
+          for(let y=2;y<h;y+=4)for(let x=1;x<w;x+=4)c.fillRect(x,y,2,2);
+          c.fillStyle="#3b212785";c.fillRect(64,208,128,2);
+          for(let i=0;i<3;i++)c.fillRect(107+16*i,214,12,6);
+        }else{
+          c.fillStyle="#14202c";
+          c.beginPath();c.moveTo(0,0);c.lineTo(85,0);c.lineTo(0,143);c.fill();
+          c.beginPath();c.moveTo(w,h);c.lineTo(w,70);c.lineTo(66,h);c.fill();
+          c.lineWidth=8;c.strokeStyle="#f5cd85";c.beginPath();c.moveTo(74,h);c.lineTo(w,67);c.stroke();
+          c.fillStyle="#080f2022";
+          for(let i=0;i<w;i+=6)for(let j=0;j<h;j+=6)c.fillRect(i+(j%12)*.5,j,3,6);
+        }
+      });
+      for(const sign of [-1,1]){
+        const sheet=mesh(cover,face,0,0,sign*.081*radius,group);
+        sheet.scale.setScalar(radius);
+        if(sign===-1)sheet.rotation.y=PI;
       }
     }
-    const rim=mesh(new T.TorusGeometry(radius,.059*radius,8,44),shuttle?face:dark,0,0,0,group);
-    rim.scale.y=shuttle?1.29:table?1.1:1.26;
     scene.add(group);
     group.name=own?"player-racket":"opponent-racket";
     return {group,shadow:shadow(radius*2.91),x:0,want:0,velocity:0,swing:0,stretch:0,side:own?1:-1};
@@ -293,21 +489,60 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen){
   if(shuttle){
     mesh(new T.SphereGeometry(.064,20,14),white,0,.107,0,ball);
     disk(dark,0,.064,0,.061,.061,.027,ball);
-    const quill=new T.ConeGeometry(.033,.212,5),feather=light(0xfffaee);
-    for(let i=0;i<13;i++){
-      const a=i*PI*2/13,plume=mesh(quill,feather,.092*cos(a),-.041,.092*sin(a),ball);
-      plume.quaternion.setFromUnitVectors(new V(0,1,0),new V(-.37*cos(a),1,-.37*sin(a)).normalize());
-    }
-    disk(white,0,-.047,0,.091,.096,.012,ball);
-  }else{
-    mesh(new T.SphereGeometry(R,26,16),mat(table?0xffa33b:0xe6fa28,.34),0,0,0,ball);
-    if(!table){
-      const spot=new T.CircleGeometry(.011,10),up=new V(0,0,1);
-      for(let j=0;j<28;j++){
-        const y=1-(2*j+1)/28,s=Math.sqrt(1-y*y),v=new V(s*cos(j*2.4),y,s*sin(j*2.4));
-        mesh(spot,dark,R*v.x,R*v.y,R*v.z,ball).quaternion.setFromUnitVectors(up,v);
+    // Overlapping curved feather vanes on a single indexed mesh. A
+    // raised centre spine and a narrow binding keep the skirt open.
+    const plumage=new T.BufferGeometry(),vertices=[],index=[];
+    for(let i=0;i<16;i++){
+      const start=vertices.length/3;
+      for(let j=0;j<=7;j++){
+        const f=j/7,a=i*PI/8+f*.19,r=.048+.088*f;
+        const width=.005+.03*sin(PI*(.07+f*.79))**2;
+        for(let k=-1;k<=1;k++){
+          const d=r+(1-abs(k))*.004;
+          vertices.push(cos(a)*d-sin(a)*width*k,.064-f*.206+abs(k)*.009,sin(a)*d+cos(a)*width*k);
+        }
+        if(j)for(let k=0;k<2;k++){
+          const q=start+3*j+k;
+          index.push(q-3,q-2,q,q,q-2,q+1);
+        }
       }
     }
+    plumage.setAttribute("position",new T.Float32BufferAttribute(vertices,3));plumage.setIndex(index);
+    plumage.computeVertexNormals();
+    const feather=mat(0xfffcf3,.72);feather.side=T.DoubleSide;feather.name="court-solid";
+    mesh(plumage,feather,0,0,0,ball);
+    for(const f of [.24,.39]){
+      mesh(new T.TorusGeometry(.052+.088*f,.004,6,24),white,0,.064-.206*f,0,ball).rotation.x=PI/2;
+    }
+  }else{
+    const cover=texture(512,256,(c,w,h)=>{
+      c.fillStyle=table?"#ffa43c":"#e4ff24";c.fillRect(0,0,w,h);
+      if(table){
+        // Offset a small stamped ring so the rotation is visible.
+        c.strokeStyle="#643b24";c.lineWidth=3;c.beginPath();c.arc(w*.257,h*.31,18,0,2*PI);c.stroke();
+        c.fillStyle="#65341d";
+        for(let i=0;i<3;i++)c.fillRect(w*.257+6*i-7,h*.31-4,3,9);
+      }else{
+        // Cut the twenty-eight ports through the shell. The cavity
+        // remains visible at grazing angles without floating black discs.
+        for(const band of [-2,-1,1,2]){
+          const count=abs(band)===1?10:4,y=band===1?.408:band===-1?.592:band===2?.182:.818;
+          for(let i=-1;i<=count;i++){
+            c.beginPath();
+            c.ellipse((i+(band>0?.25:.75))*w/count,y*h,11/sin(PI*y),11,0,0,PI*2);
+            c.lineWidth=4;c.strokeStyle="#8a9323";c.stroke();
+            c.globalCompositeOperation="destination-out";c.fill();c.globalCompositeOperation="source-over";
+          }
+        }
+      }
+    });
+    const shell=mat(0xffffff,.42,0,cover);
+    if(!table){
+      shell.alphaTest=.43;
+      const lining=mat(0x4c561e,.86);lining.side=T.BackSide;
+      mesh(new T.SphereGeometry(R*.92,24,14),lining,0,0,0,ball);
+    }
+    mesh(new T.SphereGeometry(R,40,26),shell,0,0,0,ball);
   }
 
   // Keep a short tapered trace behind the ball. It stays in court space
@@ -413,6 +648,9 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen){
     shot={sign:-hitter.side,from,to,serve,power:false,time:0,delay,speed,
       duration:duration*pace*(power?.78:1),
       loft:shuttle?(power?1.58:serve?2.27:2.61):table?(power?.136:.171):(power?.88:1.04)};
+    // The racket meets the ball at the beginning of the flight. Scale
+    // impact by return speed rather than the number of frames rendered.
+    impact("racket",from,hand,hitter.side*baseline,clamp((serve?.54:.69)*duration/shot.duration,0,1));
     rally++;
     marker.visible=!own;
     marker.position.x=to;
@@ -433,7 +671,13 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen){
   function arc(t,a,b,h){
     return a+(b-a)*t+4*t*(1-t)*h;
   }
-  function trajectory(s,u){
+  // A frame can straddle the impact. Recover the exact contact point
+  // rather than playing the sound after the ball leaves it.
+  function strikeFloor(s,u,previous,at,strength){
+    if(previous<at&&u>=at)impact("bounce",s.from+(s.to-s.from)*at,0,
+      s.sign*baseline*(2*at-1),min(1,strength*duration/s.duration));
+  }
+  function trajectory(s,u,previous){
     // A modest drag term brings the shuttle down onto the strings.
     // A table serve bounces once on each half. Other balls bounce once.
     const drag=.84,decay=exp(-drag*u),normal=1-exp(-drag);
@@ -447,14 +691,20 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen){
     }else{
       const contact=R*ball.scale.x;
       if(table&&s.serve){
+        strikeFloor(s,u,previous,.18,.51);strikeFloor(s,u,previous,.79,.45);
         if(u<.18)p.y=arc(u/.18,hand,contact,.011);
         else if(u<.79)p.y=arc((u-.18)/.61,contact,contact,.263);
         else p.y=arc((u-.79)/.21,contact,hand,.034);
       }else{
         const bounce=table?.783:.759;
+        strikeFloor(s,u,previous,bounce,.58);
         p.y=u<bounce?arc(u/bounce,hand,contact,s.loft):arc((u-bounce)/(1-bounce),contact,hand,table?.035:.168);
       }
-      ball.rotation.x=2*baseline*s.sign*f/R;
+      // Integrate spin rather than snapping the stamp and ports to
+      // the same orientation on every return. The bounce adds topspin.
+      const dt=u-previous;
+      ball.rotation.x+=s.sign*dt*(table?17:10)*(u>.78?1.31:1);
+      ball.rotation.y+=(s.to-s.from)*dt*2.8;
     }
     if(s.sign>0){
       const aligned=gap(player,s.to)<=reach;
@@ -479,7 +729,7 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen){
     const x=p.x+stretch;
     p.group.position.set(x,hand+.27*unit*sweep,(strikeZ-.37*unit*sweep)*side);
     p.group.rotation.set(.18*side-.75*sweep*side,-.21*p.x/W,-side*(.41-.82*sweep)+.077*p.velocity/W);
-    p.shadow.position.set(x,.005,side*min(baseline,L-.16*unit));
+    p.shadow.position.set(x+.06*unit,.005,side*min(abs(p.group.position.z),L-.16*unit));
   }
   function prepare(){
     queued=false;preparing=.19;
@@ -497,9 +747,9 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen){
     else if(!shot||shot.sign>0)cpu.want=0;
     move(player,dt);move(cpu,dt);
     if(shot){
-      shot.time+=dt;
+      const previous=shot.time/shot.duration;shot.time+=dt;
       const u=min(1,shot.time/shot.duration);
-      trajectory(shot,u);
+      trajectory(shot,u,previous);
       if(u===1){
         const receiver=shot.sign>0?player:cpu;
         if(gap(receiver,shot.to)>reach)miss();
@@ -523,7 +773,9 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen){
     }
     display(player);display(cpu);
     traceBall(dt);
-    ballShade.position.set(ball.position.x,.006,clamp(ball.position.z,-L+.1*unit,L-.1*unit));
+    const lateral=table?min(.104,.32*ball.position.y):0;
+    ballShade.position.set(clamp(ball.position.x+lateral,-W+.08*unit,W-.08*unit),.006,
+      clamp(ball.position.z-lateral,-L+.1*unit,L-.1*unit));
     ballShade.scale.setScalar(.8+.24*ball.position.y/unit);
   }
   function steer(e){

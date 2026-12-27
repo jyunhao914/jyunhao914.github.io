@@ -1,6 +1,6 @@
 import {plan} from "./space-model.js?v=museum98";
 import {openReader} from "./reading-room.js?v=museum99";
-import {ambience,ambientVolume} from "./soundscape.js?v=stride152";
+import {ambience,ambientVolume} from "./soundscape.js?v=courts164";
 const by=id=>document.getElementById(id);
 const key="museum.visit.v1";
 let options={quality:"自動",right:false,resume:true};

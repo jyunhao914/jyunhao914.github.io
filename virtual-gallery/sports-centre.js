@@ -1,4 +1,5 @@
-import {sportsLight} from "./sports-light.js?v=atrium162";
+import {courtAudio} from "./sports-acoustics.js?v=courts164";
+import {sportsLight} from "./sports-light.js?v=courts164";
 // The directory is usable even when a single room is slow or unavailable.
 function room(src,entry){
   let ready;
@@ -8,9 +9,9 @@ function room(src,entry){
     throw error;
   });
 }
-const basketball=room("./sports-court.js?v=lantern143","basketball");
-const lanesGame=room("./sports-lanes.js?v=lantern143","lanesGame");
-const racketGame=room("./sports-rackets.js?v=lantern143","racketGame");
+const basketball=room("./sports-court.js?v=courts164","basketball");
+const lanesGame=room("./sports-lanes.js?v=courts164","lanesGame");
+const racketGame=room("./sports-rackets.js?v=courts164","racketGame");
 
 const disciplines=[
   ["basketball","籃球場","十球投籃",'<circle cx="24" cy="24" r="18"/><path d="M11 11l26 26M11 37l26-26M6 23q17 0 17-17M25 42q0-17 17-17"/>',basketball],
@@ -117,7 +118,8 @@ export function sportsCentre(T,ui,leave){
       const observer=new ResizeObserver(()=>resized=true);
       listen(window,"resize",()=>resized=true);
       observer.observe(stage);signal.addEventListener("abort",()=>observer.disconnect());
-      const update=id==="basketball"?init(T,scene,camera,canvas,hud,listen):init(T,id,scene,camera,canvas,hud,listen);
+      const impact=courtAudio(id,camera,signal);
+      const update=id==="basketball"?init(T,scene,camera,canvas,hud,listen,impact):init(T,id,scene,camera,canvas,hud,listen,impact);
       lighting=sportsLight(T,id,scene,renderer);
       let prev=performance.now(),elapsed=0;
       function tick(now){

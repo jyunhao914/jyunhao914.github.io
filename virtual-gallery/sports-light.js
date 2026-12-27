@@ -8,19 +8,48 @@ const bounds={
   basketball:[7.85,2.95,0,8.08],
   badminton:[7.925,10.535,-.012,9.23],
   pickle:[7.925,10.535,-.012,9.23],
-  table:[2.267,2.465,-.76,2.64],
+  table:[2.267,3.4,-.76,2.64],
   bowling:[6.59,20.15,0,3.8],
   pool:[3,3,-.744,3.1]
 };
 
 // Low-frequency interreflection and contact falloff around the perimeter,
 // plus light from the five rows of roof lights on the sports building.
-function finish(material,room,sky){
+// Intersect the reflected ray with the actual rows of luminaires.
+// A wide lobe sees a softer, dimmer strip. Evaluate only the nearest
+// repeat. The broad diffuse component comes from the fixture lights.
+function lamps(room){
+  if(room==="pool")return `
+    vec2 gap=abs(atLamp)-vec2(.072,.28);
+    gap.y=abs(abs(atLamp.y)-.69)-.28;
+    vec2 size=vec2(.072,.28);`;
+  if(room==="bowling")return `
+    vec2 size=vec2(.0445,1.4);
+    vec2 gap=abs(mod(atLamp-vec2(0.,1.65)+vec2(.755,1.965),vec2(1.51,3.93))-vec2(.755,1.965))-size;
+    gap=max(gap,abs(atLamp-vec2(0.,-8.175))-vec2(6.12,11.225));`;
+  if(room==="basketball")return `
+    vec2 size=vec2(6.5,.135);
+    vec2 gap=vec2(abs(atLamp.x),abs(mod(atLamp.y+3.2,2.4)-1.2))-size;
+    gap.y=max(gap.y,abs(atLamp.y-5.2)-7.335);`;
+  return `
+    vec2 size=vec2(2.115,.085);
+    vec2 gap=vec2(abs(abs(atLamp.x)-3.62),abs(mod(atLamp.y+1.43,2.86)-1.43))-size;
+    gap.y=max(gap.y,abs(atLamp.y)-8.665);`;
+}
+const lampHeight={basketball:7.97,pickle:8.67,badminton:8.67,table:8.67,pool:1.25,bowling:3.522};
+
+function finish(material,room,sky,sunRay){
+  const court=room==="pickle"||room==="badminton"||room==="table";
+  const scale=room==="table"?".286":"1.";
+  const lustre=material.roughness<.63||material.metalness>.1;
+  const previous=material.onBeforeCompile;
   const tag=material.customProgramCacheKey();
-  material.customProgramCacheKey=()=>tag+"-sports-bounce-"+room;
-  material.onBeforeCompile=program=>{
+  material.customProgramCacheKey=()=>tag+"-court164-"+room+lustre;
+  material.onBeforeCompile=function(program,renderer){
+    previous.call(this,program,renderer);
+    program.uniforms.sportsSun=sunRay;
     program.uniforms.sportsLight=sky;
-    program.fragmentShader="uniform vec4 sportsLight;\n"+program.fragmentShader.replace("#include <opaque_fragment>",`
+    program.fragmentShader="uniform vec4 sportsLight; uniform vec3 sportsSun;\n"+program.fragmentShader.replace("#include <opaque_fragment>",`
       vec3 pSport=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;
       const vec4 dimSport=vec4(${bounds[room].map(v=>v.toFixed(4)).join(",")});
       float hSport=pSport.y-dimSport.z;
@@ -31,7 +60,7 @@ function finish(material,room,sky){
       vec3 nSport=inverseTransformDirection(normal,viewMatrix);
       float wallSport=1.-abs(nSport.y);
       float aoSport=mix(max(.0,sideSport),max(.0,hSport),wallSport);
-      float kSport=${room==="table"?"2.5":"1."};
+      float kSport=1./${scale};
       float occlusionSport=1.-.48*exp(-aoSport*9.*kSport)-.28*exp(-aoSport*1.2*kSport);
       float returnSport=smoothstep(.05,.82,(abs(xSport)+abs(zSport))*kSport);
       vec3 lightSport=vec3(.91,.90,.90)*(.69+.31*returnSport);
@@ -50,24 +79,73 @@ function finish(material,room,sky){
         lightSport+=vec3(.43,.73,1.)*(.5+.5*cos((pSport.z-1.65)*1.598))*.19;
         lightSport*=1.-.23*exp(-abs(laneSport-.22)*24.)*exp(-abs(hSport)*12.);
       `:`
-        float beamSport=mod((pSport.z+2.5)*kSport+max(0.,dimSport.w-pSport.y)*sportsLight.w,5.)-2.5;
+        // Project into the sports roof, including the real end of the
+        // clerestory. The bands move with the sun, never with the camera.
+        vec2 roofSport=(pSport.xz+max(0.,dimSport.w-pSport.y)*sportsSun.xz/max(.18,sportsSun.y))*kSport;
+        float beamSport=mod(roofSport.y+2.5,5.)-2.5;
         float apertureSport=1.-smoothstep(.46,1.94,abs(beamSport));
-        float skySport=(.10+apertureSport*.55)*max(.15,1.-.57*wallSport);
+        float skySport=(.16+apertureSport*.49*(1.-smoothstep(7.,8.2,abs(roofSport.x)))*
+          (1.-smoothstep(10.,12.,abs(roofSport.y))))*max(.15,1.-.57*wallSport);
         lightSport+=sportsLight.rgb*skySport;
-        float railSport=abs(hSport-${room==="basketball"?"2.8":room==="table"?"1.18":"1.48"});
+        float railSport=abs(pSport.y-${room==="basketball"?"2.8":room==="table"?".416":"1.48"});
         lightSport+=vec3(1.,.63,.29)*exp(-railSport*3.4*kSport-max(.0,sideSport)*2.*kSport);
+        ${court?`
+          // Each side bay runs from -9 to +7. Sky wash comes from
+          // both sides, hard shafts only from the sun-facing side.
+          vec3 bay=pSport*kSport;
+          float sill=${room==="table"?".07":"1.88"};
+          float wallD=max(0.,7.90-abs(bay.x));
+          float nearBay=1.-smoothstep(6.8,9.7,abs(bay.z+1.));
+          float wash=exp(-.54*wallD)*nearBay;
+          lightSport+=sportsLight.w*vec3(.38,.54,.71)*wash;
+          float travel=max(0.,7.9-sign(sportsSun.x)*bay.x)/max(.075,abs(sportsSun.x));
+          vec2 pane=bay.zy+travel*sportsSun.zy;
+          float frameZ=abs(mod(pane.x+9.,1.6)-.8);
+          float edgeBay=min(8.-abs(pane.x+1.),min(pane.y-sill,5.27-pane.y));
+          float pen=.018+travel*.019;
+          float beam=smoothstep(-pen,pen,edgeBay)*(.28+.72*smoothstep(-pen,pen,.746-frameZ));
+          beam*=.3+.7*smoothstep(-pen,pen,abs(pane.y-4.55)-.031);
+          beam*=max(0.,dot(sportsSun,nSport))*smoothstep(.09,.35,abs(sportsSun.x));
+          lightSport+=sportsLight.rgb*vec3(1.,.92,.76)*beam*1.24;
+          // Contact and bounce in the recess under both benches.
+          vec2 seatDelta=abs(vec2(abs(pSport.x)-${room==="table"?"1.878":"7.14"},pSport.z+${room==="table"?"1.19":"4.6"}));
+          vec2 seatEdge=seatDelta-vec2(${room==="table"?".17,.595":".23,1.59"});
+          float seatClear=length(max(seatEdge,vec2(0.)));
+          lightSport*=1.-.38*exp(-seatClear*6.)*(1.-smoothstep(.0,.38,hSport));
+          float creaseSport=abs(abs(seatDelta.y)-${room==="table"?".436":"1.164"});
+          lightSport*=1.-.59*exp(-26.*max(0.,creaseSport-.035)-36.*max(0.,seatEdge.x)-22.*max(0.,hSport));
+        `:""}
         ${room==="basketball"?`
           float woodGap=abs(mod(pSport.x+1.08,2.16)-1.08);
           float uplightSport=exp(-woodGap*4.1)*exp(-zSport*1.8)*smoothstep(2.2,3.2,hSport);
           lightSport+=vec3(1.,.58,.23)*uplightSport*1.1;
           lightSport*=1.-.46*exp(-max(0.,5.25-abs(pSport.x))*3.)*exp(-abs(hSport)*4.);
-          lightSport*=1.-.76*exp(-5.*max(0.,length(pSport.xz-vec2(0.,-1.53))-.24))*exp(-abs(hSport)*4.);
+          lightSport*=1.-.76*exp(-5.*max(0.,length(pSport.xz-vec2(0.,-2.05))-.24))*exp(-abs(hSport)*4.);
         `:room==="table"?`
           float underTable=min(.76-abs(pSport.x),1.37-abs(pSport.z));
           lightSport*=1.-.83*smoothstep(-.38,.17,underTable)*(1.-smoothstep(.0,.62,hSport));
         `:""}
       `}
       outgoingLight*=lightSport*mix(occlusionSport,1.,smoothstep(.02,.45,gapSport*kSport));
+      ${lustre?`
+      // World-space softbox and strip reflections on metal, varnish,
+      // lacquered balls and glass. The support stays fixed as a ball spins.
+      vec3 eyeSport=normalize(cameraPosition-pSport);
+      vec3 raySport=reflect(-eyeSport,nSport);
+      float runLamp=(${lampHeight[room]}-pSport.y/${scale})/max(raySport.y,.04);
+      vec2 atLamp=pSport.xz/${scale}+raySport.xz*runLamp;
+      ${lamps(room)}
+      float lobeSport=.012+roughnessFactor*roughnessFactor*.44;
+      vec2 widthSport=max(vec2(.009),abs(runLamp)*lobeSport+.36*min(fwidth(atLamp),vec2(.33)));
+      vec2 stripSport=(1.-smoothstep(-widthSport,widthSport,gap))*min(vec2(1.),size/widthSport);
+      float grazingSport=pow(1.-clamp(dot(nSport,eyeSport),0.,1.),5.);
+      vec3 fSport=mix(vec3(.04),diffuseColor.rgb,metalnessFactor);
+      vec3 filmSport=fSport+(1.-fSport)*grazingSport;
+      float bandSport=stripSport.x*stripSport.y*step(0.,runLamp)*smoothstep(.04,.26,raySport.y);
+      float envelopeSport=.07+.18*smoothstep(-.16,.13,raySport.y);
+      outgoingLight+=filmSport*(envelopeSport+bandSport*vec3(4.9,4.56,4.01))*
+        (1.-smoothstep(.25,.73,roughnessFactor));
+      `:""}
       #include <opaque_fragment>
     `);
   };
@@ -78,7 +156,7 @@ export function sportsLight(T,id,scene,renderer){
   const mobile=matchMedia("(pointer: coarse)").matches;
   const key=scene.children.find(o=>o.isDirectionalLight);
   const fill=scene.children.find(o=>o.isHemisphereLight);
-  const sky={value:new T.Vector4()};
+  const sky={value:new T.Vector4()},sunRay={value:new T.Vector3()};
   const garden=new Set();
   scene.traverse(o=>{if(o.material?.name==="court-garden")garden.add(o.material);});
   let minute=-1;
@@ -90,7 +168,8 @@ export function sportsLight(T,id,scene,renderer){
     const open=alley||pool?0:day.ambientPower*(1-day.night);
     const sun=open*day.sunPower;
     for(const m of garden)m.color.setHex(day.window).multiplyScalar(.32+1.24*open);
-    sky.value.set(1.03*sun,1.03*sun,sun,day.direction[2]*.38);
+    sunRay.value.fromArray(day.direction);
+    sky.value.set(1.03*sun,1.03*sun,sun,open);
     key.color.setHex(0xfff4e1).lerp(new T.Color(day.sun),.41*sun);
     key.intensity=alley?1.19:pool?1.47:1.37+sun*.43;
     fill.color.setHex(alley?0xb0cee9:0xfff5ed).lerp(new T.Color(day.ambient),.77*open);
@@ -134,7 +213,7 @@ export function sportsLight(T,id,scene,renderer){
   const finished=new Set(),hidden=[],casters=new Set();
   let floor;
   scene.traverse(o=>{
-    if(o.name==="court-guide")hidden.push(o);
+    if(o.name==="court-guide"||o.name==="return-target"||o.isLine)hidden.push(o);
     if(!o.isMesh)return;
     const m=o.material;
     if(!m.depthTest||m.name==="court-guide")hidden.push(o);
@@ -148,11 +227,11 @@ export function sportsLight(T,id,scene,renderer){
     if(o.name==="court-floor")floor=o;
     if(!finished.has(m)){
       finished.add(m);
-      finish(m,id,sky);
+      finish(m,id,sky,sunRay);
     }
   });
   const reflection=createFloorReflection(T,renderer,scene,floor,null,{
-    name:"sports-parquet",maxSize:mobile?320:544,strength:alley?1.4:1.28
+    name:"sports-parquet",maxSize:mobile?320:544,strength:alley?1.4:hoops?1.28:1.62
   });
   // Aiming and waiting for a serve should cost no extra passes. Track
   // parents as well as meshes (the ball spin and paddle grip use groups).
@@ -180,7 +259,8 @@ export function sportsLight(T,id,scene,renderer){
       if(!reflection)return;
       eye??=track(camera);
       const shifted=changed(eye);
-      const ready=!garden.size||Boolean(garden.values().next().value.map.image?.width);
+      let ready=true;
+      for(const m of garden)if(!m.map.image?.width)ready=false;
       if(moved||shifted||minute!==time||ready!==loaded||width!==canvas.width||height!==canvas.height||
         !projection.equals(camera.projectionMatrix)){
         pending=true;loaded=ready;
@@ -189,7 +269,7 @@ export function sportsLight(T,id,scene,renderer){
       if(!pending)return;
       visible.length=0;
       for(const item of hidden)if(item.visible){visible.push(item);item.visible=false;}
-      try{pending=!reflection.render(camera,true,now);}
+      try{pending=!reflection.render(camera,true,now,bounds[id][2]);}
       finally{for(const item of visible)item.visible=true;}
     },
     dispose(){

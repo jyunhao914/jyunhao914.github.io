@@ -65,7 +65,7 @@ try{
         map:lamp.shadow.map?.width,error:gl.getError()};
     };
   },base);
-  await page.goto(base+"?entry=grounds&view=sports&v=court143",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=grounds&view=sports&v=courts164",{waitUntil:"domcontentloaded"});
   const click=q=>phone?page.tap(q):page.click(q);
   const frame=async(id,hour)=>{
     await page.waitForFunction(([id,hour])=>window.courtFrame?.id===id&&window.courtFrame.hour===hour,[id,hour]);
@@ -73,7 +73,7 @@ try{
     console.log(result.id,result.hour,result);
     assert.equal(result.error,0);
     assert(result.map>=512&&result.cast>0&&result.receive>0);
-    assert.equal(result.mirrored,id==="basketball"||id==="bowling");
+    assert.equal(result.mirrored,id!=="pool");
     assert(result.lum>15&&result.lum<220);
     if(key)await page.screenshot({path:"../../"+key+"-"+id+"-"+hour+".jpg",scale:"css",quality:94});
     return result.lum;

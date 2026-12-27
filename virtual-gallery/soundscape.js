@@ -280,7 +280,13 @@ function buildAudio(){
   function fade(){
     master.gain.setTargetAtTime(enabled && !document.hidden ? .68*volume : 0,ctx.currentTime,.035);
   }
-  return {ctx,fade,listen,foot,quiet,level,ridge,get callingRidge(){return typeof voice?.id==="string";}};
+  return {ctx,master,fade,listen,foot,quiet,level,ridge,get callingRidge(){return typeof voice?.id==="string";}};
+}
+
+// Room transients join the existing output only after the visitor has
+// unlocked it. They cannot wake a muted context or bypass the volume knob.
+export function ambientBus(){
+  return enabled && volume && !document.hidden && audio?.ctx.state==="running" ? audio.master : null;
 }
 
 export function ambientVolume(percent){

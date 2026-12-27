@@ -1,6 +1,6 @@
 // Both games use metres on the XZ plane. The HUD and renderer belong to
 // the sports centre, including their lifetime and the replay button.
-export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
+export function lanesGame(T,kind,scene,camera,canvas,hud,listen,impact=()=>{}){
   const {sin,cos,min,max,abs,sqrt,hypot,PI}=Math,clamp=T.MathUtils.clamp;
   const V=T.Vector3,axis=new V(),spin=new T.Quaternion(),tau=2*PI;
   const bowling=kind==="bowling";
@@ -34,19 +34,19 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
   let seed=937;
   const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
   function timber(light){
-    return texture(512,1024,(ctx,w,h)=>{
+    return texture(light?624:512,1024,(ctx,w,h)=>{
       ctx.fillStyle=light?"#b08859":"#452c20";ctx.fillRect(0,0,w,h);
-      const width=light?32:64;
+      const width=light?16:64;
       for(let i=0;i<w;i+=width){
         for(let j=-rand()*500;j<h;){
-          const extent=348+rand()*223;
-          ctx.fillStyle="hsl("+(light?33:22)+" 47% "+((light?62:27)+9*rand())+"%)";
-          ctx.fillRect(i+.6,j+.5,width-1,extent-1);
-          for(let n=0;n<105;n++){
+          const extent=light?213+rand()*488:348+rand()*223;
+          ctx.fillStyle="hsl("+(light?31+rand()*4:22)+" 48% "+((light?61:27)+9*rand())+"%)";
+          ctx.fillRect(i+.3,j+.3,width-.6,extent-.6);
+          for(let n=0;n<(light?66:105);n++){
             const x=i+rand()*width,y=j+rand()*extent,reach=min(j+extent,y+rand()*250);
             ctx.strokeStyle=rand()<.45?"#fff3d617":"#29120518";ctx.lineWidth=.3+rand();
             ctx.beginPath();ctx.moveTo(x,y);
-            ctx.bezierCurveTo(x+3,y+19,x-2,reach-16,x,reach);ctx.stroke();
+            ctx.bezierCurveTo(x+1.35,y+19,x-.75,reach-16,x,reach);ctx.stroke();
           }
           j+=extent;
         }
@@ -136,14 +136,30 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
       c.fillStyle="#e7ead8";c.beginPath();c.arc(256,256,2,0,tau);c.fill();
     });
     wood.map.wrapS=wood.map.wrapT=T.RepeatWrapping;wood.map.repeat.set(2,2);
-    const skirt=mat(0x3f231f),rubber=mat(0x0f645b),ivory=mat(0xf0e5c7);
+    const skirt=mat(0x402013),rubber=mat(0x157668,.91),ivory=mat(0xf6eccb,.22);
     rubber.name=skirt.name="court-solid";
     const feltMat=mat(0xffffff,.96,0,felt);
     box(wood,0,-.805,0,12,.08,12);
-    box(skirt,0,-.11,0,2*(W+.091),.18,2*(L+.091));
-    box(gold,0,-.078,0,2*(W+.094),.009,2*(L+.094));
-    box(feltMat,0,-.012,0,2*W,.024,2*L);
-    const rug=mat(0x1c2a2c,.94),edge=mat(0x966d49);
+    // Open frame under the slate. No solid plane through the drop pockets.
+    for(const s of [-1,1]){
+      box(skirt,s*(W+.102),-.077,0,.035,.214,2*(L+.084));
+      box(skirt,0,-.077,s*(L+.102),2*(W+.084),.214,.035);
+      box(gold,s*(W+.121),-.103,0,.004,.008,2*(L+.084));
+      box(gold,0,-.103,s*(L+.121),2*(W+.084),.008,.004);
+    }
+    const weave=texture(192,192,(c,w,h)=>{
+      c.fillStyle="#212d30";c.fillRect(0,0,w,h);
+      c.strokeStyle="#856f5333";c.lineWidth=3;
+      for(let x=-96;x<=288;x+=48)for(let z=-96;z<=288;z+=48){
+        c.beginPath();c.moveTo(x,z-24);c.lineTo(x+24,z);c.lineTo(x,z+24);c.lineTo(x-24,z);c.closePath();c.stroke();
+        c.fillStyle="#98735930";c.fillRect(x-5,z-5,10,10);
+      }
+      for(let j=0;j<7500;j++){
+        c.fillStyle=j%2?"#f5dfcd17":"#14141850";c.fillRect(rand()*w,rand()*h,1,2);
+      }
+    });
+    weave.wrapS=weave.wrapT=T.RepeatWrapping;weave.repeat.set(9,13);
+    const rug=mat(0xffffff,.94,0,weave),edge=mat(0x966d49);
     box(rug,0,-.753,0,3.14,.018,4.65);
     for(const sign of [-1,1]){
       for(const t of [0,.028]){
@@ -151,39 +167,98 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
         box(edge,0,-.743,sign*(2.245-t),3-t*2,.001,.009);
       }
       for(const end of [-1,1]){
-        cylinder(skirt,sign*.59,-.46,end*1.21,.091,.065,.59);
-        cylinder(gold,sign*.59,-.707,end*1.21,.071,.071,.048);
+        cylinder(skirt,sign*.52,-.46,end*1.12,.091,.065,.59);
+        cylinder(gold,sign*.52,-.707,end*1.12,.071,.071,.048);
       }
-      box(wood,sign*(W+.072),-.004,0,.106,.088,2*(L+rail));
-      box(wood,0,-.004,sign*(L+.072),2*(W+.019),.088,.106);
-      box(gold,sign*(W+.115),.041,0,.004,.003,2*L);
-      box(gold,0,.041,sign*(L+.115),2*W,.003,.004);
     }
-    const pockets=[],cushions=[],hole=glow(0x07070b);
+    // Continuous walnut staves with a turned highlight at the outside edge,
+    // the long grain of each piece meeting its neighbour at 45 degrees.
+    const veneer=texture(1024,128,(c,w,h)=>{
+      c.fillStyle="#743c23";c.fillRect(0,0,w,h);
+      for(let i=0;i<1250;i++){
+        const y=rand()*145-8,x=rand()*1.4*w-.4*w,len=45+rand()*w*.7;
+        c.strokeStyle=rand()<.53?"#ffbd8019":"#1c090628";c.lineWidth=.1+rand()*1.3;
+        c.beginPath();
+        for(let j=x;j<x+len;j+=4)c.lineTo(j,y+3*cos(.019*j+.022*y)+2*sin(.04*j+.07*y)+rand()*.4);
+        c.stroke();
+      }
+      const sheen=c.createLinearGradient(0,0,0,h);
+      for(const [at,rgb] of [[0,"#1507009c"],[.036,"#eca658a1"],[.075,"#ffecc938"],[.125,"#ffd88400"],[.91,"#80340012"],[1,"#240e0691"]])sheen.addColorStop(at,rgb);
+      c.fillStyle=sheen;c.fillRect(0,0,w,h);
+    });
+    const walnut=mat(0xffffff,.29,0,veneer);walnut.name="court-solid";
+    const pockets=[],cushions=[],leather=mat(0x28170f,.59),hole=mat(0x0a0707,.89);
+    // Six real holes in the slate, lined all the way to the bottom.
+    const a=W+rail,b=L+rail,round=.088,slate=new T.Shape();
+    slate.moveTo(-a+round,-b);slate.lineTo(a-round,-b);slate.absarc(a-round,-b+round,round,-PI/2,0);
+    slate.lineTo(a,b-round);slate.absarc(a-round,b-round,round,0,PI/2);
+    slate.lineTo(-a+round,b);slate.absarc(-a+round,b-round,round,PI/2,PI);
+    slate.lineTo(-a,-b+round);slate.absarc(-a+round,-b+round,round,PI,PI*1.5);
     function pocket(x,z){
-      const corner=!!z,r=corner?.076:.069;
+      const r=z?.076:.069;
       pockets.push({x,z,r});
-      cylinder(dark,x,.018,z,r+.014,r+.014,.05);
-      cylinder(hole,x,.044,z,r,r,.001);
-      const rim=mesh(new T.TorusGeometry(r+.007,.003,6,36),gold,scene,x,.044,z);
-      rim.rotation.x=PI*.5;
+      const cut=new T.Path();
+      cut.absarc(x,-z,r,0,tau,true);slate.holes.push(cut);
+      const lip=[[r,0],[r+.003,.003],[r+.008,.005],[r+.015,.006],[r+.023,.001]];
+      mesh(new T.LatheGeometry(lip.reverse().map(([u,y])=>new T.Vector2(u,y)),48),leather,scene,x,0,z);
+      // A leather hood on the far half of each opening, recessed towards
+      // the bed so that a ball can fall under the curved jaws.
+      const angle=z?Math.atan2(x/W,z/L):Math.sign(x)*PI/2,half=z?2.29:1.53;
+      const hood=[[r+.025,.001],[r+.025,.045],[r+.021,.05],[r+.01,.051],
+        [r+.004,.049],[r,.042],[r,0],[r+.025,.001]];
+      mesh(new T.LatheGeometry(hood.map(([u,y])=>new T.Vector2(u,y)),42,angle-half,2*half),leather,scene,x,0,z);
+      const strip=new T.TorusGeometry(r+.017,.0015,6,42,2*half);
+      strip.rotateZ(angle-PI/2-half);strip.rotateX(-PI/2);
+      mesh(strip,gold,scene,x,.051,z).name="pocket-rim";
+      const throat=[[0,-.175],[r-.013,-.14],[r-.001,-.009],[r,0]];
+      mesh(new T.LatheGeometry(throat.reverse().map(([u,y])=>new T.Vector2(u,y)),48),hole,scene,x,0,z);
+    }
+    // Sweep each cushion and its rigid rail along the actual contact segment.
+    // Taper the cloth back at the jaws and cut the mitres clear of the wells.
+    function railRun(s,long,part,material,profile){
+      const points=[],uv=[],idx=[],length=long?L:W;
+      for(const [j,[d,y]] of profile.entries()){
+        const clearance=d<.082?sqrt(.082**2-d*d):0;
+        const ends=long?[sqrt(max(0,.076**2-(d-.012)**2)),length-clearance]:[-length+clearance,length-clearance];
+        if(d>=.082){ends[0]=long?ends[0]:-length-d;ends[1]=length+d;}
+        for(const [i,t] of ends.entries()){
+          points.push(long?s*(W+d):t,y,long?part*t:s*(L+d));
+          uv.push(i,d/rail);
+        }
+        const k=j*2;
+        if(j)idx.push(k-2,k-1,k,k-1,k+1,k);
+      }
+      const geo=new T.BufferGeometry();
+      geo.setAttribute("position",new T.Float32BufferAttribute(points,3));
+      geo.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
+      geo.setIndex(idx);geo.computeVertexNormals();material.side=T.DoubleSide;
+      mesh(geo,material);
     }
     for(const s of [-1,1]){
       pocket(s*(W+.012),0);
       for(const e of [-1,1]){
         pocket(s*W,e*L);
         const a=.08,b=L-.081;
-        box(rubber,s*(W+.015),.009,e*(a+b)*.5,.031,.045,b-a);
         cushions.push([s*W,s*W,e>0?a:-b,e>0?b:-a]);
       }
       const span=W-.081;
       cushions.push([-span,span,s*L,s*L]);
-      box(rubber,0,.009,s*(L+.015),span*2,.045,.031);
+      for(const e of [0,-1,1]){
+        railRun(s,!!e,e,rubber,[[.008,0],[.001,.024],[0,.034],[.004,.038],[.02,.043],[.036,.043]]);
+        railRun(s,!!e,e,walnut,[[.034,.042],[.037,.045],[.048,.046],[.063,.046],[.077,.046],[.0819,.046],[.082,.046],[.088,.046],[.115,.046],[.121,.044],[rail,.038],[rail,0]]);
+      }
+      for(const t of [.04,.111]){
+        for(const e of [-1,1])box(gold,s*(W+t),.0464,e*L*.5,.002,.001,L-.2);
+        box(gold,0,.0464,s*(L+t),W*2-.18,.001,.002);
+      }
       for(let i=-3;i<=3;i++){
-        if(i)cylinder(ivory,s*(W+.072),.041,L*i/4,.008,.008,.002,4);
-        if(abs(i)<2)cylinder(ivory,W*i/2,.041,s*(L+.072),.008,.008,.002,4);
+        if(i)cylinder(ivory,s*(W+.072),.046,L*i/4,.009,.009,.002,4);
+        if(abs(i)<2)cylinder(ivory,W*i/2,.046,s*(L+.072),.009,.009,.002,4);
       }
     }
+    const bed=new T.ShapeGeometry(slate,24),uv=bed.attributes.uv;
+    for(let i=0;i<uv.count;i++)uv.setXY(i,.5+uv.getX(i)/(2*W),.5+uv.getY(i)/(2*L));
+    const surface=mesh(bed,feltMat);surface.rotation.x=-PI*.5;surface.name="pool-slate";
     const colors=["#fbf6df","#f3b914","#2158bd","#dc3828","#794098","#e97811","#117d4d","#8c2833","#171821"];
     const sphere=new T.SphereGeometry(R,28,18),balls=[];
     function addBall(n,x,z){
@@ -197,8 +272,8 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
           if(n){c.fillStyle="#19191b";c.fillText(n,u,65);}
         }
       });
-      const m=mesh(sphere,mat(0xffffff,.19,0,map));
-      m.rotation.set(-1.3,rand()*.7-.35,PI/2);
+      const m=mesh(sphere,mat(0xffffff,.19,0,map));m.name="pool-ball-"+n;
+      m.rotation.set(-1.36+rand()*.39,rand()*.77-.37,PI/2+rand()*2.35-1.18);
       const b={mesh:m,x,z,r:R,mass:1,vx:0,vz:0,n,shadow:shadow(x,z,.096,.096),sunk:false};
       balls.push(b);return b;
     }
@@ -214,7 +289,9 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
     cylinder(mat(0xe0b57b),0,-.38,0,.006,.011,.75,14,stick);
     cylinder(dark,0,-.92,0,.012,.014,.34,14,stick);
     cylinder(gold,0,-.762,0,.012,.012,.018,14,stick);
-    cylinder(mat(0x55799e),0,0,0,.006,.006,.009,14,stick);
+    cylinder(ivory,0,-.015,0,.0062,.0062,.021,18,stick);
+    cylinder(dark,0,-.004,0,.0064,.0064,.002,18,stick);
+    cylinder(mat(0x496b80),0,0,0,.006,.006,.007,18,stick);
     let dx=0,dz=-1,power=.85,strikeTime=0,active=false,shots=0,count=0,finished=false;
     const score=()=>`進球 ${count} / 15　·　${shots} 桿`;
     const hint=()=>shots?"點球出桿，點袋口助攻，拖曳調力道":"點白球開球，或拖曳瞄準後放開";
@@ -330,25 +407,41 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
         if(!d||d>R)continue;
         b.x+=x*(R/d-1);b.z+=z*(R/d-1);
         const impulse=1.8*min(0,b.vx*x+b.vz*z)/(d*d);
+        if(impulse*d<-.15)impact("cushion",b.x,R,b.z,min(1,-impulse*d*.19));
         b.vx-=impulse*x;b.vz-=impulse*z;
       }
     }
     function physics(dt){
       for(const b of balls){
-        if(b.sunk)continue;
+        if(b.sunk){
+          if(b.mesh.visible){
+            b.drop+=dt;
+            const t=T.MathUtils.smoothstep(b.drop,0,.13);
+            b.mesh.position.set(b.x+(b.well.x-b.x)*t,R-4.905*b.drop*b.drop,b.z+(b.well.z-b.z)*t);
+            roll(b,dt*.35);
+            if(b.drop>.16)b.mesh.visible=false;
+          }
+          continue;
+        }
         b.x+=dt*b.vx;b.z+=dt*b.vz;roll(b,dt);
-        if(pockets.some(p=>hypot(p.x-b.x,p.z-b.z)<p.r-.008)||abs(b.x)>W+.01||abs(b.z)>L+.01){
-          b.sunk=true;b.mesh.visible=b.shadow.visible=false;
+        const well=pockets.find(p=>hypot(p.x-b.x,p.z-b.z)<p.r-.008);
+        if(well||abs(b.x)>W+.01||abs(b.z)>L+.01){
+          b.sunk=true;b.shadow.visible=false;b.drop=0;
+          b.well=well||pockets.reduce((p,q)=>hypot(q.x-b.x,q.z-b.z)<hypot(p.x-b.x,p.z-b.z)?q:p);
+          impact("pocket",b.well.x,0,b.well.z,min(1,.5+hypot(b.vx,b.vz)*.17));
           if(b.n)count++;
           hud(score(),b.n?`${b.n} 號球入袋`:"母球入袋，停球後重新放置");
         }else cushion(b);
       }
       for(let i=0;i<balls.length;i++)if(!balls[i].sunk){
-        for(let j=i+1;j<balls.length;j++)if(!balls[j].sunk)collide(balls[i],balls[j],2*R,.96,dt);
+        for(let j=i+1;j<balls.length;j++)if(!balls[j].sunk){
+          const a=balls[i],b=balls[j],hit=collide(a,b,2*R,.96,dt);
+          if(hit>.06)impact("clack",(a.x+b.x)*.5,R,(a.z+b.z)*.5,min(1,hit/3.1));
+        }
       }
       let moving=false;
       for(const b of balls)if(!b.sunk&&brake(b,dt*.65))moving=true;
-      if(moving)return;
+      if(moving||balls.some(b=>b.sunk&&b.mesh.visible))return;
       active=false;finished=count===15;
       if(finished){hud(score(),"清桌完成",true);return;}
       if(cue.sunk){
@@ -385,6 +478,7 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
         const pull=R+(.014+power*.18)*(strikeTime/.12)**2;
         stick.position.set(cue.x-dx*pull,R+.011,cue.z-dz*pull);
         if(strikeTime)return;
+        impact("cue",cue.x,R,cue.z,.15+.85*power);
         stick.visible=false;
       }
       if(active){
@@ -416,9 +510,31 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
     const width=.535,spacing=1.51,length=18.29,R=.109;
     const laneGeometry=new T.BoxGeometry(width*2,.156,22.72);
     const maple=timber(true);maple.wrapT=T.RepeatWrapping;maple.repeat.y=6;
-    const boards=mat(0xffffff,.21,0,maple),gutter=mat(0x393944,.33);
+    const boards=mat(0xffffff,.237,0,maple),gutter=mat(0x464851,.32,.38);
     const ink=mat(0x41271f),red=glow(0xf7664b);
     const deep=mat(0x122232),teal=mat(0x28495b),blue=glow(0x7de4e9);
+    // Quarter-round troughs share their exact cross-section with the
+    // rolling ball. For a given centre, support is the highest point of
+    // the deck, trough or cap plus the corresponding chord of the sphere.
+    const span=.19,channel=[],channelPos=[],channelIdx=[];
+    for(let j=0;j<=20;j++){
+      const x=span*j/20,y=-.004+sqrt(.14**2-(span*.5)**2)-sqrt(.14**2-(x-span*.5)**2);
+      channel.push([x,y]);
+      channelPos.push(x,y,-19.76,x,y,2.96);
+      const k=j*2;
+      if(j)channelIdx.push(k-2,k-1,k,k,k-1,k+1);
+    }
+    channel.unshift([0,0]);channel.push([span,.009]);
+    function gutterY(x){
+      let y=0;
+      for(const [u,v] of channel)y=max(y,v+sqrt(max(0,R**2-(x-u)**2)));
+      return y;
+    }
+    const troughMesh=new T.BufferGeometry();
+    troughMesh.setAttribute("position",new T.Float32BufferAttribute(channelPos,3));
+    troughMesh.setIndex(channelIdx);troughMesh.computeVertexNormals();
+    const troughs=new T.InstancedMesh(troughMesh,gutter,18);
+    troughs.name="bowling-troughs";scene.add(troughs);
     box(dark,0,-.34,-9,14,.16,30);
     box(dark,0,3.87,-9,14,.13,30);
     box(wood,0,1.72,-20.9,14,4.3,.25);
@@ -428,55 +544,111 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
     box(blue,0,2.49,-20.157,14,.021,.012);
     for(let i=-34;i<=34;i++)box(wood,i*.19,3.13,-20.4,.07,1.26,.21);
     // A continuous, matte graphic behind the numbered pinsetter hoods.
-    const type=texture(2048,192,(c,w,h)=>{
+    const type=texture(3072,288,(c,w,h)=>{
+      // Hand-layered ridge profiles across all nine panels, with a
+      // different low-frequency horizon and fine canopy on each ridge.
       const fade=c.createLinearGradient(0,0,0,h);
-      fade.addColorStop(0,"#192f38");fade.addColorStop(.7,"#365861");fade.addColorStop(1,"#1a343c");
+      fade.addColorStop(0,"#13242f");fade.addColorStop(.53,"#6d8b8d");fade.addColorStop(.86,"#42696a");fade.addColorStop(1,"#09212a");
       c.fillStyle=fade;c.fillRect(0,0,w,h);
-      for(let n=0;n<3;n++){
-        c.beginPath();c.moveTo(0,h);
-        for(let x=0;x<=w;x+=2)c.lineTo(x,h*(.5+n*.145+.14*cos(x*.018+n*.1)+.09*sin(x*.043+n)));
-        c.lineTo(w,h);c.fillStyle=["#2a474b","#213c41","#172b30"][n];c.fill();
+      const sunset=c.createRadialGradient(w*.45,84,0,w*.45,84,525);
+      sunset.addColorStop(0,"#e4d5b994");sunset.addColorStop(1,"#cdcbba00");
+      c.fillStyle=sunset;c.fillRect(0,0,w,h);
+      for(let n=0;n<5;n++){
+        const ink=["#6d8684","#506f70","#395859","#233f43","#0c232a"][n];
+        const layer=c.createLinearGradient(0,68+n*30,0,h);
+        layer.addColorStop(0,ink);layer.addColorStop(1,n===4?"#091721":"#8faaa5");
+        c.fillStyle=layer;c.beginPath();c.moveTo(0,h);let crest=0;
+        for(let x=0;x<=w;x++){
+          crest=.94*crest+(rand()-.5)*3;
+          const y=115+32*n+crest+29*cos(.009*x+n*2)+14*sin(.021*x+n)+6*sin(x*.051+n*.41)+3*cos(x*.13+n);
+          if(n>=3&&rand()<.32){
+            const reach=rand()*rand()*17;
+            c.lineTo(x-1,y);c.lineTo(x,y-reach);c.lineTo(x+1,y);
+          }else c.lineTo(x,y);
+        }
+        c.lineTo(w,h);c.closePath();c.fill();
       }
-      c.font="500 62px system-ui";c.textAlign="center";c.textBaseline="middle";
+      for(let j=0;j<57000;j++){
+        c.fillStyle=j%2?"#effafa14":"#030e1a20";c.fillRect(rand()*w,rand()*h,1,1);
+      }
+      c.font="500 86px system-ui";c.textAlign="center";c.textBaseline="middle";
       for(let i=0;i<9;i++){
         const x=(i+.5)*w/9;
-        c.strokeStyle=i===4?"#f9c775":"#f5f0d899";
-        c.lineWidth=2;c.beginPath();c.arc(x,99,46,0,tau);c.stroke();
-        c.fillStyle=i===4?"#f9c775":"#f5f0d8";c.fillText(i+1,x,96);
-        c.fillStyle="#0b161b";c.fillRect(i*w/9-4,0,8,h);
+        c.fillStyle=i===4?"#102626dd":"#0d222bac";c.strokeStyle=i===4?"#f4c377":"#f5f0d888";
+        c.lineWidth=2;c.beginPath();c.arc(x,144,67,0,tau);c.fill();c.stroke();
+        c.fillStyle=i===4?"#ffdd9f":"#f5f0d8";c.fillText(i+1,x,140);
+        c.fillStyle="#071116bb";c.fillRect(i*w/9-3,0,6,h);
       }
     });
     mesh(new T.PlaneGeometry(spacing*9,1.29),new T.MeshBasicMaterial({map:type}),scene,0,1.66,-20.095);
+    const ribs=mat(0x1c2b35,.43,.18),deckLight=glow(0xffecd1);
+    const litGrille=texture(256,64,(c,w,h)=>{
+      c.fillStyle="#253442";c.fillRect(0,0,w,h);
+      c.fillStyle="#090e11";
+      for(let x=4;x<w;x+=8)for(let y=6;y<h;y+=8)c.fillRect(x,y,5,4);
+    });
+    const grille=mat(0xffffff,.63,.18,litGrille);
     for(let i=-4;i<=4;i++){
       const x=i*spacing;
       mesh(laneGeometry,boards,scene,x,-.078,-8.4).name="court-floor";
       box(ink,x,.001,.39,2*width,.002,.036);
       for(const s of [-1,1]){
-        box(gutter,x+s*(width+.09),-.122,-8.4,.19,.044,22.72);
-        box(steel,x+s*(width+.119),-.073,-8.4,.095,.035,22.72);
-        box(wood,x+s*(width+.196),-.058,-8.4,.051,.16,22.72);
-        box(i===0?amber:steel,x+s*(width+.181),.024,-8.4,.012,.005,22.72);
+        const rotation=s>0?0:PI;
+        const basis=new T.Matrix4().makeRotationY(rotation);
+        troughs.setMatrixAt((i+4)*2+(s>0?1:0),basis.setPosition(x+s*width,0,s>0?0:-16.8));
+        box(steel,x+s*(width+.19),-.004,-8.4,.012,.023,22.72);
+        box(wood,x+s*(width+.205),-.063,-8.4,.028,.14,22.72);
+        box(i===0?amber:steel,x+s*(width+.199),.009,-8.4,.005,.003,22.72);
+        for(let j=1;j<9;j++)box(dark,x+s*(width+.206),.009,2.96-2.52*j,.027,.002,.016);
       }
       box(teal,x,1.57,-20.16,1.39,1.43,.06);
       box(deep,x,.802,-19.89,spacing-.024,.27,.49);
-      box(i===0?amber:white,x,.725,-19.625,.48,.048,.039);
+      box(dark,x,.785,-19.626,1.38,.18,.077);
+      box(ribs,x,.785,-19.581,1.31,.147,.018);
+      box(i===0?amber:white,x,.777,-19.568,.5,.023,.017);
+      box(deckLight,x,.668,-19.87,1.08,.026,.205);
+      for(const s of [-1,1]){
+        box(grille,x+.48*s,.785,-19.567,.24,.105,.012);
+        box(steel,x+s*.707,1.59,-20.047,.022,1.27,.04);
+        box(steel,x+s*.64,.353,-19.82,.047,.685,.44);
+        box(amber,x+s*.634,.574,-19.587,.025,.084,.019);
+      }
+      box(steel,x,1.017,-20.022,1.49,.025,.047);
+      box(amber,x,2.339,-20.063,1.48,.009,.025);
+      for(let j=0;j<10;j++)box(ribs,x+(j-4.5)*.119,.314,-20.345,.083,.65,.082);
       box(steel,x,.938,-19.84,spacing-.024,.054,.54);
       for(const s of [-1,1])box(deep,x+s*.686,.314,-19.87,.073,.7,.47);
       for(let j=0;j<6;j++){
         const z=1.65-3.93*j;
         box(deep,x,3.71,z,spacing-.04,.17,3.86);
         box(steel,x,3.58,z,.14,.094,2.86);
+        for(const s of [-1,1]){
+          box(ribs,x+s*.749,3.57,z,.036,.186,3.93);
+          box(ribs,x+s*.32,3.6,z,.019,.076,3.86);
+          box(steel,x,3.58,z+s*1.54,1.51,.047,.049);
+        }
         box(white,x,3.522,z,.089,.029,2.8);
       }
     }
     for(const s of [-1,1]){
       box(deep,6.65*s,1.8,-9,.12,4,26);
       box(amber,6.58*s,1.25,-9,.033,.041,26);
-      for(let i=0;i<38;i++)box(wood,6.56*s,2.4,2-i*.606,.065,2,.083);
+      box(steel,6.56*s,1.15,-9,.12,.058,26);
+      box(wood,6.56*s,3.455,-9,.16,.107,26);
+      box(amber,6.51*s,3.395,-9,.025,.025,26);
+      for(let i=0;i<38;i++){
+        const z=2-i*.606;
+        box(wood,6.56*s,2.36,z,.065,2.085,.083);
+        if(i%5===1){
+          box(steel,6.488*s,2.42,z,.122,.485,.169);
+          box(amber,6.48*s,2.176,z,.105,.027,.142);
+          box(amber,6.48*s,2.664,z,.105,.027,.142);
+        }
+      }
     }
     const marks=[];
     for(let i=-3;i<=3;i++){
-      const x=i*.128,z=-4.1+abs(i)*.185;
+      const x=i*width*10/39,z=-4.1+abs(i)*.185;
       marks.push(x-.018,.003,z,x+.018,.003,z,x,.003,z-.13);
       cylinder(ink,x,.001,-1.12,.009,.009,.003,10);
     }
@@ -488,9 +660,16 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
       [.024,.281],[.026,.295],[.031,.308],[.038,.324],[.038,.341],[.032,.36],
       [.022,.374],[.011,.38],[0,.382]];
     const pinGeo=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y-.155)),24);
-    const pinMap=texture(16,256,(c,w,h)=>{
+    pinGeo.rotateY(-PI/2);
+    const pinMap=texture(192,256,(c,w,h)=>{
       c.fillStyle="#fffdf2";c.fillRect(0,0,w,h);
-      c.fillStyle="#c43328";for(const y of [91,112])c.fillRect(0,y,w,10);
+      c.fillStyle="#ae261c";for(const y of [91,112])c.fillRect(0,y,w,10);
+      c.fillStyle="#ddd7c6";c.fillRect(0,233,w,19);
+      c.fillStyle="#37282b";c.fillRect(0,249,w,7);
+      for(const x of [48,144]){
+        c.strokeStyle="#193648";c.lineWidth=1.5;c.beginPath();c.ellipse(x,174,11,10,0,0,tau);c.stroke();
+        c.fillStyle="#bf3325";c.beginPath();c.moveTo(x-8,176);c.lineTo(x-2,169);c.lineTo(x+1,172);c.lineTo(x+4,170);c.lineTo(x+8,176);c.fill();
+      }
     });
     const pinMat=mat(0xffffff,.23,0,pinMap);
     pinMat.name="court-solid";
@@ -498,6 +677,7 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
     for(let i=0;i<4;i++)for(let j=0;j<=i;j++){
       const x=(j-i*.5)*.3048,z=-length-i*.264;
       const m=mesh(pinGeo,pinMat),s=shadow(x,z,.24,.2);
+      m.name="bowling-pin-"+(pins.length+1);
       pins.push({mesh:m,shadow:s,x0:x,z0:z,mass:1.55});
       for(const n of [-4,-3,-2,-1,1,2,3,4])nearby.push(new T.Matrix4().makeTranslation(x+n*spacing,.155,z));
     }
@@ -517,20 +697,38 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
         }else p.mesh.visible=p.shadow.visible=false;
       }
     }
+    // Evaluate coloured resin in 3D so that the wisps meet at the UV
+    // seam. Socket masks use the same tangent planes as the drilled walls.
+    const sockets=[[-.019,-.023,.0105],[.018,-.024,.011],[.006,.058,.013]].map(([x,z,r])=>({
+      direction:new V(x,sqrt(R*R-x*x-z*z),z).normalize(),r,depth:sqrt(R*R-r*r)
+    }));
     const ballMap=texture(512,256,(c,w,h)=>{
-      c.fillStyle="#183964";c.fillRect(0,0,w,h);
-      for(let i=0;i<165;i++){
-        c.strokeStyle=i%3?"#27bace66":"#493986a6";
-        c.lineWidth=rand()*6;
-        const y=rand()*h;c.beginPath();c.moveTo(0,y);
-        c.bezierCurveTo(141,y+85*cos(y*.03),330,y-132,w,y);c.stroke();
+      const pixels=c.createImageData(w,h),data=pixels.data;
+      for(let i=0;i<h;i++)for(let j=0;j<w;j++){
+        const theta=PI*(i+.5)/h,phi=tau*(j+.5)/w;
+        const x=-cos(phi)*sin(theta),y=cos(theta),z=sin(phi)*sin(theta);
+        const wave=3.4*x+1.7*y-2.5*z+2.2*sin(4.72*y+1.78*cos(5*x)+2*z)+.34*cos(14*z+7*y);
+        const tone=.5+.5*cos(wave+.43*sin(wave*3.6)+.08*cos(18*x+12*z));
+        const mica=rand()**8,ivory=max(0,cos(7*wave+2*y))**14*.43+tone**6*.34;
+        const k=(i*w+j)*4;
+        data[k]=16+mica*28+46*(1-tone)**2+152*ivory;
+        data[k+1]=23+mica*28+112*tone*tone+126*ivory;
+        data[k+2]=57+mica*30+94*tone+106*ivory;
+        data[k+3]=sockets.some(({direction:d,depth})=>R*(x*d.x+y*d.y+z*d.z)>depth)?0:255;
       }
+      c.putImageData(pixels,0,0);
     });
-    const ball={mesh:mesh(new T.SphereGeometry(R,40,28),mat(0xffffff,.16,.12,ballMap)),r:R,mass:6.8,
+    const resin=mat(0xffffff,.165,.075,ballMap);
+    resin.alphaTest=.48;
+    const ball={mesh:mesh(new T.SphereGeometry(R,64,44),resin),r:R,mass:6.8,
       shadow:shadow(0,0,.35,.27)};
-    for(const [x,z] of [[-.023,-.015],[.023,-.015],[.005,.04]]){
-      const socket=cylinder(dark,x,sqrt(R*R-x*x-z*z)-.001,z,.011,.012,.004,14,ball.mesh);
-      socket.quaternion.setFromUnitVectors(new V(0,1,0),socket.position.clone().normalize());
+    ball.mesh.name="bowling-resin";
+    const bore=mat(0x0c0d14,.67);
+    for(const {direction,r,depth} of sockets){
+      const section=[[r+.002,depth-.001],[r+.001,depth+.0001],[r-.001,depth-.001],
+        [r-.001,depth-.041],[0,depth-.045]];
+      const socket=mesh(new T.LatheGeometry(section.map(([u,y])=>new T.Vector2(u,y)),24),bore,ball.mesh);
+      socket.quaternion.setFromUnitVectors(new V(0,1,0),direction);
     }
     const {group,dots,ring}=indicator(.014,27);
     let frame=1,rollInFrame=0,standing=10,running=false,settle=0,finished=false,remainder=0;
@@ -592,7 +790,7 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
     }
     function reset(){
       Object.assign(ball,{x:0,z:.06,vx:0,vz:0,gutter:false});
-      ball.mesh.quaternion.identity();ball.mesh.visible=ball.shadow.visible=true;
+      ball.mesh.rotation.set(.61,-.15,-.2);ball.mesh.visible=ball.shadow.visible=true;
       group.visible=true;running=false;settle=0;aimX=0;power=.78;
       guide();
     }
@@ -629,12 +827,12 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
       if(running||finished)return;
       const speed=4.8+power*5.9;
       ball.vz=-speed;ball.vx=aimX*speed/length;
-      running=true;group.visible=false;hud(score(),"投球中");
+      running=true;group.visible=false;impact("bowl",ball.x,R,ball.z,.35+.65*power);hud(score(),"投球中");
     }
     function knock(p){
       if(p.down||hypot(p.vx,p.vz)<.67)return;
       p.down=true;p.azimuth=Math.atan2(p.vx,p.vz);
-      p.tipSpeed=5.8+min(7,hypot(p.vx,p.vz));
+      p.tipSpeed=5.8+min(7,hypot(p.vx,p.vz));p.rock=0;
     }
     function finishRoll(){
       const left=pins.filter(p=>p.mesh.visible&&!p.down).length;
@@ -658,9 +856,11 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
     function physics(dt){
       if(ball.mesh.visible){
         ball.x+=ball.vx*dt;ball.z+=ball.vz*dt;
-        if(abs(ball.x)>width&&ball.z> -length+.19){
+        if(ball.gutter||(abs(ball.x)>width&&ball.z> -length+.19)){
           ball.gutter=true;
-          ball.vx=0;ball.x=Math.sign(ball.x)*(width+.087);
+          const target=Math.sign(ball.x)*(width+span*.5);
+          ball.vx+=dt*((target-ball.x)*175-21*ball.vx);
+          if(abs(ball.x)>abs(target)){ball.x=target;ball.vx=0;}
         }
         roll(ball,dt);
         if(ball.z< -19.76)ball.mesh.visible=ball.shadow.visible=false;
@@ -669,17 +869,30 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
         if(!p.mesh.visible)continue;
         p.x+=p.vx*dt;p.z+=p.vz*dt;
         if(p.down){
-          p.angle=min(PI*.5,p.angle+dt*p.tipSpeed);
-          p.r=.06+.055*sin(p.angle);
+          // At rest the widest part of the belly and the crown touch
+          // the deck together, a little past horizontal. Rebound from
+          // that contact, losing energy through the coated maple.
+          const rest=PI*.5+Math.atan((.061-.038)/(.341-.132));
+          if(p.angle+dt*p.tipSpeed>=rest||p.rock){
+            p.rock+=dt;
+            p.angle=rest-.016*p.tipSpeed*Math.exp(-10.5*p.rock)*abs(sin(33*p.rock));
+          }else p.angle+=dt*p.tipSpeed;
+          p.r=.06+.055*sin(min(PI*.5,p.angle));
         }
         if(abs(p.x)>.61||p.z< -19.76){p.down=true;p.mesh.visible=p.shadow.visible=false;continue;}
-        if(ball.mesh.visible&&!ball.gutter)collide(ball,p,R+p.r,.49);
+        if(ball.mesh.visible&&!ball.gutter){
+          const speed=collide(ball,p,R+p.r,.49);
+          if(speed>.13)impact("pin",p.x,.12,p.z,min(1,speed*.16));
+        }
       }
       for(let i=0;i<pins.length;i++){
         const a=pins[i];if(!a.mesh.visible)continue;
         for(let j=i+1;j<pins.length;j++){
           const b=pins[j];
-          if(b.mesh.visible)collide(a,b,a.r+b.r,.49);
+          if(b.mesh.visible){
+            const speed=collide(a,b,a.r+b.r,.49);
+            if(speed>.17)impact("pin",(a.x+b.x)*.5,.12,(a.z+b.z)*.5,min(1,speed*.13));
+          }
         }
       }
       for(const p of pins)if(p.mesh.visible){
@@ -698,13 +911,23 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen){
       }
       for(const p of pins)if(p.mesh.visible){
         const tilt=sin(p.angle);
-        p.mesh.position.set(p.x,.155*cos(p.angle)+.06*tilt,p.z);
+        // Support the turned profile on its lowest point through the
+        // entire fall, including the transition from base to belly.
+        let support=.155;
+        if(p.angle){
+          const vertical=cos(p.angle);
+          support=0;
+          for(const [r,y] of profile)support=max(support,(.155-y)*vertical+r*tilt);
+        }
+        p.mesh.position.set(p.x,support,p.z);
         p.mesh.rotation.set(p.angle,p.azimuth,0,"YXZ");
-        p.shadow.position.set(p.x,.002,p.z);
-        p.shadow.scale.y=.2+.21*tilt;p.shadow.rotation.z=-p.azimuth;
+        const contactOffset=-.105*tilt*cos(p.angle);
+        p.shadow.position.set(p.x+sin(p.azimuth)*contactOffset,.002,p.z+cos(p.azimuth)*contactOffset);
+        p.shadow.scale.y=.2+.21*tilt;p.shadow.rotation.z=p.azimuth;
       }
-      ball.mesh.position.set(ball.x,R-(ball.gutter?.083:0),ball.z);
-      ball.shadow.position.set(ball.x-.009,.003,ball.z-.009);
+      const support=ball.gutter?gutterY(abs(ball.x)-width):R;
+      ball.mesh.position.set(ball.x,support,ball.z);
+      ball.shadow.position.set(ball.x-.009,support-R+.003,ball.z-.009);
       // Ease back while the pins settle. Once the next throw is enabled
       // the ball is already in frame and the player can immediately aim.
       if(!running)cameraZ=0;
