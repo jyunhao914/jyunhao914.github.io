@@ -2,9 +2,9 @@ import {mountainHeight,mountainFloor} from "./mountain-land.js?v=zen179";
 import {buildHighlands,weatherOverTerrain} from "./highlands.js?v=sky161";
 import {leafBlades} from "./leaf-blades.js?v=court154";
 import {paintFlora} from "./flora-atlas.js?v=clear153";
-import {district} from "./garden-districts.js?v=sun181";
+import {district} from "./garden-districts.js?v=ground183";
 import {inClearing,verge,ridge} from "./ridge-habitat.js?v=light138";
-import {treeSway} from "./garden-occlusion.js?v=park182";
+import {treeSway} from "./garden-occlusion.js?v=ground183";
 // Build a small linear-colour atlas from individual twigs, leaf pairs and their
 // midribs. Each spray has open forks and a broken outline, even in its mipmaps.
 function generator(seed){

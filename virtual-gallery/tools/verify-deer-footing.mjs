@@ -13,7 +13,7 @@ try{
   await page.goto(base+"deer-foot-test");
   const stats=await page.evaluate(async base=>{
     const T=await import(base+"vendor/three.module.js");
-    const {gardenDeer}=await import(base+"garden-deer.js?v=estate174");
+    const {gardenDeer}=await import(base+"garden-deer.js");
     // Share the exact turf module instance imported by the herd. The
     // pressure map belongs to its module-scoped WeakMap.
     const lawn=performance.getEntriesByType("resource").find(entry=>entry.name.startsWith(base+"living-lawn.js"));
@@ -76,6 +76,70 @@ try{
   assert(stats.tipMin>=-.0001&&stats.contacts>6000);
   assert(stats.full===255&&stats.dark>215&&stats.clear===0);
   assert(stats.bent>90&&stats.bent<185&&stats.rest===0);
+  const grazing=await page.evaluate(async base=>{
+    const T=await import(base+"vendor/three.module.js");
+    const {gardenDeer}=await import(base+"garden-deer.js");
+    const {gardenStops}=await import(base+"garden-stops.js");
+    const eye=new T.Vector3(...gardenStops.find(([id])=>id==="deer")[2]);
+    const root=new T.Group(),ground=()=>-.06;
+    const step=gardenDeer(T,root,{ground,materials:[],textures:[]});
+    const heads=root.getObjectByName("garden-deer").children.map(o=>o.getObjectByName("sika-head"));
+    for(let i=0;i<200&&heads.some(h=>!h.userData.blenderSurface);i++)
+      await new Promise(resolve=>setTimeout(resolve,40));
+    step(eye,0,false);
+    // Find the front of each lower lip in the close-up mesh. Sample
+    // that vertex with its chewing key, independently of the turf probe.
+    const lower=heads.map(h=>{
+      if(!h.geometry.attributes.moisture)throw Error("Missing detailed jaw");
+      const p=h.geometry.attributes.position,v=new T.Vector3(),pad=new T.Vector3(.268,-.089,0);
+      let best=Infinity,index;
+      for(let i=0;i<p.count;i++){
+        const d=v.fromBufferAttribute(p,i).distanceToSquared(pad);
+        if(d<best){best=d;index=i;}
+      }
+      return index;
+    });
+    // Run the actual pasture shader on the GPU. Count only tips that
+    // bend toward the lip. A second pixel catches any root movement.
+    const grass=root.getObjectByName("sika-pasture"),jaw=new T.Vector3();
+    const shader={uniforms:{jaw:{value:jaw}},vertexShader:`
+      uniform vec3 jaw;
+      void main(){
+        #include <begin_vertex>
+        bool touch=gl_VertexID%5==4 && distance(transformed.xz,jaw.xz)<.05
+          && distance(transformed.xz,jaw.xz)+.002<distance(position.xz,jaw.xz)
+          && transformed.y>=jaw.y-.002 && transformed.y<jaw.y+.015;
+        bool drift=stem.y<0. && distance(transformed,position)>.0001;
+        gl_PointSize=1.;
+        gl_Position=vec4(touch?-.5:drift?.5:2.,0.,0.,1.);
+      }`,fragmentShader:"void main(){gl_FragColor=vec4(1.);}"};
+    grass.material.onBeforeCompile(shader);
+    const geometry=new T.BufferGeometry();
+    for(const attr of ["position","stem"])geometry.setAttribute(attr,grass.geometry.attributes[attr]);
+    const points=new T.Points(geometry,new T.ShaderMaterial(shader));
+    points.frustumCulled=false;
+    const r=new T.WebGLRenderer(),target=new T.WebGLRenderTarget(2,1),camera=new T.Camera();
+    const pixels=new Uint8Array(8),counts=heads.map(()=>({low:0,bites:0}));
+    r.setRenderTarget(target);
+    for(let n=0;n<900;n++){
+      step(eye,n*1000/30,false);
+      if(n%6)continue;
+      root.updateMatrixWorld(true);
+      for(const [i,h] of heads.entries()){
+        h.getVertexPosition(lower[i],jaw).applyMatrix4(h.matrixWorld);
+        if(jaw.y-ground()>.05)continue;
+        counts[i].low++;
+        r.render(points,camera);
+        r.readRenderTargetPixels(target,0,0,2,1,pixels);
+        if(pixels[0])counts[i].bites++;
+        if(pixels[4])throw Error("A bent grass root moved");
+      }
+    }
+    target.dispose();points.material.dispose();geometry.dispose();r.dispose();
+    return counts;
+  },base);
+  console.log(engine,grazing);
+  for(const {low,bites} of grazing)assert(low>=10&&bites>low*.4);
   await page.addInitScript(async base=>{
     localStorage.setItem("virtual-gallery.visitor-controls",JSON.stringify({welcomed:true}));
     const {Scene}=await import(base+"vendor/three.module.js");

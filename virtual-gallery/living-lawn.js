@@ -1,8 +1,8 @@
 import {feedingGround} from "./dovecote-site.js?v=path178";
 import {forestEdge} from "./forest-edge.js?v=gate173";
-import {vergeFlowers} from "./flora-understory.js?v=park182";
+import {vergeFlowers} from "./flora-understory.js?v=ground183";
 import {paintFlora} from "./flora-atlas.js?v=clear153";
-import {districtPath,lakeRadius} from "./garden-districts.js?v=sun181";
+import {districtPath,lakeRadius} from "./garden-districts.js?v=ground183";
 // The underlayer is resolved at a fixed scale irrespective of how many
 // foreground blades a device draws. Each seed lays down a few tapering
 // ribbons with their own curved midrib, folded edges and overlapping tips.
@@ -91,6 +91,26 @@ function vergeMap(T,barriers){
   return {verge:tex,wear};
 }
 
+// Broad stands of grass dry from the tips down. Sample the same slowly
+// turning, non-aligned swaths for the soil, cutouts and individual blades.
+// Soil pigment is interpolated over the existing terrain vertices, so a
+// change of camera height or mip level can't reseed a patch.
+function strawAge(x,z){
+  const bend=.91*Math.sin(.57*x-.34*z)+.72*Math.cos(.39*z+.22*x);
+  return .48+.21*Math.sin(.84*x+.48*z+bend)+.16*Math.cos(.92*z-.3*x-.73*bend)
+    +.105*Math.sin(1.47*z+.96*x+.9*bend);
+}
+function tintSward(turf){
+  const {position,color}=turf.attributes;
+  for(let i=0;i<position.count;i++){
+    const x=position.getX(i),z=position.getZ(i);
+    const mix=Math.max(0,Math.min(1,(position.getY(i)+.2)*10));
+    const age=(strawAge(x,z)-.48)*mix;
+    color.setXYZ(i,1+.61*age,1+.27*age,1-.18*age);
+  }
+  color.needsUpdate=true;
+}
+
 // The cut lawn, wooded banks and stream bed share one surface. Vary the
 // undergrowth at plot, patch and blade scales to avoid repeating sod squares.
 export function groundCover(shader,woodland,depth,footing){
@@ -114,8 +134,8 @@ export function groundCover(shader,woodland,depth,footing){
     float grain=clamp(1.+5.8*(dot(cut,weights)-.106)+1.8*(dot(leaves,weights)-.204),.41,1.87);
     // Keep broad patches of fresh and drying turf legible after fine
     // blades have disappeared into the mip levels at glancing angles.
-    float fertility=smoothstep(.05,.94,.54+.58*variation.x+.41*variation.y+.12*(grain-1.));
-    vec3 turf=mix(vec3(.128,.146,.055),vec3(.024,.097,.048),fertility);
+    float fertility=clamp(.55+.16*variation.x+.11*variation.y+.075*(grain-1.),0.,1.);
+    vec3 turf=mix(vec3(.107,.149,.046),vec3(.046,.106,.042),fertility);
     vec3 leafTint=gardenLeaf/max(.02,dot(gardenLeaf,weights));
     turf=mix(turf,dot(turf,weights)*leafTint,.21);
     float along=max(abs(bed.x)-20.,max(-bed.y-57.,bed.y-22.));
@@ -125,7 +145,7 @@ export function groundCover(shader,woodland,depth,footing){
     float floorMix=clamp(wild*.24+mulch*.78+.21*variation.y-.24*variation.x,0.,1.);
     turf*=mix(1.,.86+.13*variation.x,wild);
     vec3 floorColor=leaves*mix(vec3(.47,.5,.33),vec3(.26,.56,.51),fertility)*mix(1.,.84,wild);
-    turf=mix(turf*grain,floorColor,floorMix);
+    turf=mix(turf*mix(1.,grain,.77),floorColor,floorMix);
     // Widen the hummocks under crown cover on both forest banks.
     // Keep the soil variable at distance as the individual leaves resolve
     // into a single texel, and cool the foot of a slope in the shade.
@@ -164,10 +184,8 @@ export function groundCover(shader,woodland,depth,footing){
     float mixBlade=clamp(.54+.49*variation.y,.18,.86);
     float film=mix(curl.r,tuft.r,mixBlade);
     vec2 relief=mix(vec2(curl.b,1.-curl.g)-.5,(tuft.gb-.5)*turn,mixBlade);
-    // New growth and spent straw in the same patches as the grass blades.
-    float growth=.5+.23*cos(2.14*bed.x+1.3*bed.y)+.16*sin(1.78*bed.y-3.27*bed.x)+.11*cos(8.7*bed.x+3.41*bed.y);
-    turf*=mix(vec3(.86,.94,.97),vec3(1.19,1.13,.96),growth);
-    turf+=vec3(.057,.040,.009)*smoothstep(.54,.8,film)*close;
+    // Keep the highlight on the pale edge of a blade, not the whole patch.
+    turf+=vec3(.033,.029,.008)*smoothstep(.54,.8,film)*close;
     turf*=mix(1.,clamp(1.+2.45*(film-.383),.42,1.75),close);
     // Low tufts keep catching the sun after individual geometry folds
     // away. Their mipped blades are the height and slope of whole clumps
@@ -178,8 +196,8 @@ export function groundCover(shader,woodland,depth,footing){
     float tuftLight=mix(bent.r,tufted.r,mixBlade);
     float tips=smoothstep(.48,.72,tuftLight);
     float meadow=(1.-.64*close)*(1.-.62*mulch);
-    turf*=mix(1.,clamp(1.+1.93*(tuftLight-.383),.52,1.61),meadow);
-    turf+=vec3(.047,.048,.012)*tips*meadow;
+    turf*=mix(1.,clamp(1.+1.74*(tuftLight-.383),.52,1.61),meadow);
+    turf+=vec3(.03,.035,.01)*tips*meadow;
     vec2 lean=mix((bent.gb-.5)*turn,tufted.gb-.5,mixBlade);
     vec2 turfSlope=relief*(1.17*close)+lean*(.88*meadow);
     turf*=clamp(.68+1.14*macro+2.19*fibre+.13*variation.y,.50,1.48);
@@ -357,10 +375,54 @@ export function pressureField(T,root,textures){
   return {bind,frame};
 }
 
+// A clump spreads across several centimetres of hillside. Read the
+// actual triangle under each ribbon rather than lifting the whole fan to
+// the height of its centre. One nearest texel holds the two planes of a
+// cell. Fold the finer stream grid into the regular metre-spaced survey.
+export function rootSurface(T,turf,textures){
+  const {widthSegments:w,heightSegments:h}=turf.parameters;
+  const p=turf.attributes.position,values=new Float32Array(4*w*h);
+  function axis(count,at,coord){
+    const runs=[];
+    for(let i=0;i<count;i++){
+      const step=at(i+1)-at(i);
+      if(step>1)continue; // Distant landscape outside the planted grounds.
+      if(runs.at(-1)?.step!==step)runs.push({step,start:at(i),index:i});
+      runs.at(-1).end=at(i+1);
+    }
+    const start=runs[0],end=runs.at(-1);
+    const linear="("+coord+" - "+start.start.toFixed(1)+") + "+start.index.toFixed(1);
+    const extra=runs.filter(r=>r.step<1).map(r=>
+      " + "+(1/r.step-1).toFixed(1)+"*clamp("+coord+" - "+r.start.toFixed(1)+",0.,"+(r.end-r.start).toFixed(1)+")");
+    return {map:linear+extra.join(""),limit:coord+" < "+start.start.toFixed(1)+" || "+coord+" >= "+end.end.toFixed(1)};
+  }
+  const u=axis(w,i=>p.getX(i),"point.x"),v=axis(h,i=>p.getZ(i*(w+1)),"point.y");
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+    const k=j*(w+1)+i,t=4*(j*w+i);
+    const a=p.getY(k),b=p.getY(k+1),c=p.getY(k+w+1),d=p.getY(k+w+2);
+    values[t]=a;values[t+1]=b-a;values[t+2]=c-a;values[t+3]=a-b-c+d;
+  }
+  const cells=new T.DataTexture(values,w,h,T.RGBAFormat,T.FloatType);
+  cells.name="Lawn triangles";cells.needsUpdate=true;textures.push(cells);
+  return shader=>{
+    shader.uniforms.lawnCells={value:cells};
+    shader.vertexShader=`
+      uniform highp sampler2D lawnCells;
+      float soilHeight(vec2 point,float fallback){
+        if(${u.limit} || ${v.limit})return fallback;
+        vec2 cell=vec2(${u.map},${v.map});
+        vec4 plane=texelFetch(lawnCells,ivec2(cell),0);
+        vec2 f=fract(cell);
+        return plane.x+dot(plane.yz,f)+plane.w*max(0.,f.x+f.y-1.);
+      }
+    `+shader.vertexShader;
+  };
+}
+
 function grassMaterial(T,atlas,daylight,parkShadows,canopy,reach,field){
   const m=new T.MeshStandardMaterial({map:atlas,roughness:1,side:T.DoubleSide,alphaTest:.216});
   m.onBeforeCompile=s=>{
-    field.bind(s);
+    field.bind(s);field.roots(s);
     Object.assign(s.uniforms,daylight.uniforms,{parkShadows,leafLight:{value:canopy}});
     s.vertexShader=`
       attribute vec4 clump,straw;
@@ -368,7 +430,7 @@ function grassMaterial(T,atlas,daylight,parkShadows,canopy,reach,field){
       uniform sampler2D parkShadows,leafLight;
       uniform vec3 gardenRay,gardenLeaf;
       uniform float gardenSunPower;
-      varying vec3 bladeTint,plotShade;
+      varying vec3 bladeTint,plotShade;varying vec2 bladeTilt;
       `+s.vertexShader
       .replace("#include <uv_vertex>",`#include <uv_vertex>
         vMapUv=(uv+vec2(mod(straw.y,4.),floor(straw.y*.25)))*.25;
@@ -387,24 +449,26 @@ function grassMaterial(T,atlas,daylight,parkShadows,canopy,reach,field){
         float scale=clump.w*factor*mix(.83,.75,smoothstep(1.5,6.2,distance(cameraPosition,centre)));
         float rake=sin(5.13*straw.x+position.x*3.74);
         float crown=.987+blade*(.23*rake-.16*position.x*position.x);
+        bladeTilt=(axis*(.29*position.x+.21*straw.z)+vec2(-axis.y,axis.x)*(.24*rake+.21*blade)
+          +breeze*blade)*(.49+.51*blade);
         vec2 tip=scale*(blade*breeze+vec2(-axis.y,axis.x)*
           (straw.z*position.z+blade*(straw.z*.71+position.x*.76+.35*rake)));
         vec3 transformed=base;
         transformed.xz+=axis*(position.x*scale*2.23)+tip;
         vec2 load=max(turfLoad(transformed.xz),turfLoad(base.xz));
-        transformed.y+=blade*scale*crown*(1.-.97*load.x)-.006;
+        transformed.y=soilHeight(transformed.xz,base.y)+blade*scale*crown*(1.-.97*load.x)-.006;
         vec3 field=texture2D(parkShadows,.5+(base.xz+vec2(0.,19.))/128.).rgb;
         vec2 sun=base.xz+gardenRay.xz/max(.15,gardenRay.y)*6.8;
         float through=texture2D(leafLight,vec2(.067*sun.x+.031*sun.y+.39,.082*sun.y-.021*sun.x+.17)).r;
         plotShade=vec3(field.r,field.g*(1.-.30*through)*gardenSunPower,field.b);
-        vec3 green=mix(vec3(.026,.091,.046),vec3(.142,.171,.062),straw.w);
+        vec3 green=mix(vec3(.037,.091,.03),vec3(.126,.162,.051),straw.w);
         // Keep root thatch dark and let sun pick up thin blade tips.
         float sheen=.26*max(.0,dot(gardenRay.xz,axis))*gardenSunPower;
         green+=vec3(.073,.051,.015)*smoothstep(.83,.99,fract(straw.x*9.2))*blade;
         bladeTint=mix(green,green*gardenLeaf/max(.025,dot(gardenLeaf,vec3(.21,.72,.07))),.26)
-          *mix(.67,1.67+sheen,blade)*(1.-.54*load.y)*(.88+.28*fract(straw.x*4.2));
+          *mix(.56,1.61+sheen,blade)*(1.-.54*load.y)*(.88+.28*fract(straw.x*4.2));
       `);
-    s.fragmentShader="varying vec3 bladeTint,plotShade;uniform vec4 gardenWeather;uniform float gardenNight;\n"+s.fragmentShader
+    s.fragmentShader="varying vec3 bladeTint,plotShade;varying vec2 bladeTilt;uniform vec4 gardenWeather;uniform float gardenNight;\n"+s.fragmentShader
       .replace("#include <map_fragment>",`#include <map_fragment>
         // Thin blades cover only part of a texel. Recover the blade
         // colour before applying the varied turf pigment, keeping the
@@ -413,7 +477,7 @@ function grassMaterial(T,atlas,daylight,parkShadows,canopy,reach,field){
         diffuseColor.rgb=(.76+.44*vein)*mix(bladeTint,vec3(.6,.62,.55),gardenWeather.z*.8);
       `)
       .replace("#include <normal_fragment_maps>",`
-        normal=normalize(mat3(viewMatrix)*vec3(.06,1.,.04));
+        normal=normalize(mat3(viewMatrix)*vec3(bladeTilt.x,1.,bladeTilt.y));
       `)
       .replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
         reflectedLight.directSpecular=reflectedLight.indirectSpecular=vec3(0.);
@@ -532,7 +596,7 @@ function nearTurf(T,daylight,lightField,phone,materials,field){
   const rgb=new Float32Array(pos.length);rgb.fill(1);
   template.setAttribute("color",new T.BufferAttribute(rgb,3));
   mat.onBeforeCompile=s=>{
-    field.bind(s);
+    field.bind(s);field.roots(s);
     Object.assign(s.uniforms,daylight.uniforms);
     s.vertexShader=`
       attribute vec4 clump,straw,blade;
@@ -553,7 +617,7 @@ function nearTurf(T,daylight,lightField,phone,materials,field){
       transformed.y-=.003;
       transformed.y+=position.y*clump.w*fade;
       transformed.xz+=(rot*position.xz+parkWind.xy*parkWind.z*(.055+.12*gust)*t*t)*clump.w*fade;
-      float age=clamp(.57*straw.w+.40*tone+.09*straw.z,.0,1.);
+      float age=clamp(.69*straw.w+.31*tone+.09*straw.z,.0,1.);
       // A young blade stands upright. Stiffer, older leaves fold
       // outwards and the free tip curls below the line of the sheath.
       transformed.xz+=dir*clump.w*fade*(age-.21)*.23*t*t;
@@ -564,8 +628,9 @@ function nearTurf(T,daylight,lightField,phone,materials,field){
       // outward along its own growth direction before fully folding.
       transformed.xz+=dir*pressure*t*clump.w*fade*.26;
       transformed.y=mix(transformed.y,clump.y-.003,.96*pressure);
-      vec3 green=mix(vec3(.028,.073,.026),vec3(.155,.193,.044),age);
-      green=mix(green,vec3(.34,.231,.095),smoothstep(.77,.99,age));
+      transformed.y+=soilHeight(transformed.xz,clump.y)-clump.y;
+      vec3 green=mix(vec3(.032,.082,.029),vec3(.133,.178,.046),age);
+      green=mix(green,vec3(.34,.231,.095),smoothstep(.76,.99,age)*t*t);
       green*=mix(vec3(1.),gardenLeaf/max(.02,dot(gardenLeaf,vec3(.21,.72,.07))),.22);
       vec3 eye=normalize(cameraPosition-centre);
       float back=pow(max(0.,dot(eye,-gardenRay)),3.);
@@ -611,10 +676,122 @@ function nearTurf(T,daylight,lightField,phone,materials,field){
 }
 
 
+// White clover spreads in low patches. Seed the petioles amongst actual
+// grass roots to inherit the same mowing, path and stream clearances.
+function cloverDrifts(T,root,materials,field,daylight,lightField,phone){
+  const material=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true});
+  material.onBeforeCompile=s=>{
+    field.bind(s);
+    Object.assign(s.uniforms,daylight.uniforms);
+    s.vertexShader=`
+      attribute vec4 anchor;
+      uniform vec4 parkWind,gardenWeather;
+      uniform vec3 gardenWindow,gardenSun;
+      uniform float gardenSunPower,gardenNight,gardenAmbient;
+    `+s.vertexShader.replace("#include <begin_vertex>",`
+      vec3 centre=(modelMatrix*vec4(anchor.xyz,1.)).xyz;
+      float a=anchor.w;
+      vec2 load=turfLoad(anchor.xz);
+      float size=(.77+.43*fract(a*1.912))*(1.-smoothstep(2.85,4.85,distance(centre,cameraPosition)));
+      size*=1.-.96*gardenWeather.z;
+      mat2 turn=mat2(cos(a),sin(a),-sin(a),cos(a));
+      float gust=sin(dot(parkWind.xy,anchor.xz)*2.1-parkWind.w*2.6);
+      vec3 transformed=anchor.xyz+position*size;
+      transformed.xz=anchor.xz+size*(turn*position.xz+
+        position.y*(turn*vec2(.48*load.x,0.)+parkWind.xy*parkWind.z*(.048+.09*gust)));
+      transformed.y-=.002+.96*load.x*position.y*size;
+      vColor.rgb*=(gardenWindow*gardenAmbient*.82+gardenSun*gardenSunPower*.96+
+        vec3(.074,.105,.146)*gardenNight)*(.76+.34*fract(a*3.234))*(1.-.57*load.y);
+    `);
+  };
+  lightField?.receive(material,true);
+  materials.push(material);
+  function sprig(flower){
+    const positions=[],colors=[],faces=[];
+    const vertex=(x,y,z,c,l=1)=>{
+      positions.push(x,y,z);colors.push(c[0]*l,c[1]*l,c[2]*l);
+      return positions.length/3-1;
+    };
+    const h=flower?.126:.085,dx=flower?-.022:.015,leaf=[.060,.172,.039];
+    for(const [x,y,l] of [[0,0,.31],[dx,h,.75]]){
+      vertex(x-.0012,y,0,leaf,l);vertex(x+.0012,y,0,leaf,l);
+    }
+    faces.push(0,1,2,1,3,2);
+    if(flower){
+      // Fan the florets from the crown. Lower florets fade to pink.
+      for(let i=0;i<21;i++){
+        const a=i*2.39996,u=Math.cos(a),v=Math.sin(a),t=i/20,r=.012*Math.sqrt(1-t*t);
+        const cream=t<.21?[.52,.33,.24]:[.86,.80,.65];
+        const x=dx+u*r,z=v*r,y=h+.017*t;
+        const k=vertex(dx,h-.002,0,cream,.34);
+        vertex(x-.0038*v,y,z+.0038*u,cream,.6+t*.3);
+        vertex(x+.0038*v,y,z-.0038*u,cream,.77+t*.25);
+        vertex(x+u*.003,y+.004,z+v*.003,cream);
+        faces.push(k,k+1,k+2,k+2,k+1,k+3);
+      }
+    }else{
+      for(let i=0;i<3;i++){
+        const a=i*2.0944,u=Math.cos(a),v=Math.sin(a);
+        const tip=vertex(dx,h,0,leaf,.53);
+        // Fold along the midrib, with a lighter chevron on each leaflet.
+        for(const [d,w,l] of [[.011,.009,.84],[.018,.011,1.55],[.025,.008,.96]]){
+          for(const e of [-1,0,1]){
+            const r=d+(e?0:.003);
+            vertex(dx+u*r-v*w*e,h+r*(.35+.14*i)-21*r*r+(e?.003:0),v*r+u*w*e,leaf,l*(1+e*.16));
+          }
+          const k=positions.length/3-3;
+          if(k===tip+1)faces.push(tip,k,k+1,tip,k+1,k+2);
+          else for(const j of [k,k+1])faces.push(j-3,j,j+1,j-3,j+1,j-2);
+        }
+      }
+    }
+    const g=new T.InstancedBufferGeometry();
+    g.setAttribute("position",new T.Float32BufferAttribute(positions,3));
+    g.setAttribute("color",new T.Float32BufferAttribute(colors,3));
+    g.setIndex(faces);g.instanceCount=0;
+    const capacity=flower?460:2200;
+    const anchor=new T.InstancedBufferAttribute(new Float32Array(capacity*4),4).setUsage(T.DynamicDrawUsage);
+    g.setAttribute("anchor",anchor);
+    const mesh=new T.Mesh(g,material);
+    mesh.name=flower?"clover-blossoms":"meadow-clover";
+    mesh.raycast=()=>{};mesh.userData.decorative=true;mesh.frustumCulled=false;
+    root.add(mesh);
+    return mesh;
+  }
+  const leaves=sprig(false),flowers=sprig(true);
+  function place({geometry:g},x,y,z,a){
+    const attr=g.attributes.anchor;
+    if(g.instanceCount<attr.count)attr.setXYZW(g.instanceCount++,x,y,z,a);
+  }
+  let lastX,lastZ;
+  return (plots,cx,cz,near)=>{
+    leaves.visible=flowers.visible=near;
+    if(!near || (cx===lastX && cz===lastZ))return;
+    lastX=cx;lastZ=cz;
+    leaves.geometry.instanceCount=flowers.geometry.instanceCount=0;
+    for(const {geometry:g,userData:p} of plots){
+      if(Math.abs(p.i-cx)>1 || Math.abs(p.j-cz)>1)continue;
+      const {clump,straw}=g.attributes;
+      for(let k=0;k<g.instanceCount;k++){
+        const a=straw.getX(k);
+        if(a>(phone?1.19:.65) || clump.getW(k)<.052 || clump.getY(k)<-.13)continue;
+        const x=clump.getX(k),y=clump.getY(k),z=clump.getZ(k);
+        if(.24*Math.sin(3.6*x+1.5*z)+.17*Math.cos(5.2*z-1.34*x)+.09*Math.sin(9*x-11*z)<.105)continue;
+        place(leaves,x,y,z,a*31);
+        if(Math.sin(a*79)>.86)place(flowers,x,y,z,a*31);
+      }
+    }
+    leaves.geometry.attributes.anchor.needsUpdate=flowers.geometry.attributes.anchor.needsUpdate=true;
+  };
+}
+
+
 export function meadow(T,root,{trees,beds,materials,textures,daylight,parkShadows,canopy,pathCenter,pathWidth,barriers,turf,slabs,lightField,invalidate}){
   const phone=matchMedia("(pointer:coarse)").matches;
   const size=phone?5:6,reach=size*2,density=phone?8:11,rows=size*density;
+  tintSward(turf);
   const field=pressureField(T,root,textures);
+  field.roots=rootSurface(T,turf,textures);
   const atlas=bladeMap(T),m=grassMaterial(T,atlas,daylight,parkShadows,canopy,reach,field);
   paintFlora(atlas,"grass",invalidate);
   materials.push(m);textures.push(atlas);
@@ -631,6 +808,7 @@ export function meadow(T,root,{trees,beds,materials,textures,daylight,parkShadow
   const sward=growthMap(T),{verge,wear}=vergeMap(T,barriers);
   textures.push(sward,verge);swards.set(parkShadows,{sward,verge});
   vergeFlowers(T,root,materials,daylight,sample,stoneGap,pathCenter,pathWidth,phone,lightField);
+  const clover=cloverDrifts(T,root,materials,field,daylight,lightField,phone);
   group.name="nearby-grasses";root.add(group);
   function plot(){
     const g=new T.InstancedBufferGeometry();
@@ -661,13 +839,12 @@ export function meadow(T,root,{trees,beds,materials,textures,daylight,parkShadow
     for(let a=0;a<rows;a++)for(let b=0;b<rows;b++){
       const x=minX+(a+rand())/density,z=minZ+(b+rand())/density;
       if(z>33.75 && z<58.2 || z>=25.5 && Math.abs(x+2.37)<6.1 || z>=58 && z<72 && Math.abs(x)<31)continue;
-      // Keep blades out of the beds and the three cross aisles.
-      if(Math.abs(z+24.5)<3.52 && x>32.17 && x<48.91)continue;
       if(feedingGround(x,z) || districtPath(x,z) || x>30 && lakeRadius(x,z)<1.06)continue;
       const curve=Math.hypot(Math.max(0,Math.abs(x)-15),Math.max(0,z-14.5,-52-z));
       const border=Math.min(Math.abs(curve-3)-1.29,z>0?Math.abs(x-pathCenter(z))-pathWidth(z)*.5:100);
       // Keep turf off the entrance apron, including its edge lights.
       if(z>=-.08 && z<3.78 && Math.abs(x)<5.12)continue;
+      if(Math.abs(Math.abs(x)-20)<.70 && (Math.abs(z+46)<1.8 || Math.abs(z+16)<1.8 || Math.abs(z-8)<1.8))continue;
       if(border<.056 || (z<=0 && z> -12 && Math.abs(x)<7.5))continue;
       const lip=Math.hypot((x-5.32)/2.72,(z-9.54)/3.83)+.069*Math.sin((z-9.54)*1.17+(x-5.32)*1.3);
       if(lip<1.035)continue;
@@ -677,7 +854,7 @@ export function meadow(T,root,{trees,beds,materials,textures,daylight,parkShadow
       const h=sample(x,z);
       if(h<-.22 || blocks.some(o=>Math.abs(x-o.x)<o.width*.5+.045 && Math.abs(z-o.z)<o.depth*.5+.045))continue;
       const forest=T.MathUtils.smoothstep(Math.max(Math.abs(x)-19,z-19,-z-56),0,6);
-      const clumps=.5+.23*Math.cos(2.14*x+1.3*z)+.16*Math.sin(1.78*z-3.27*x)+.11*Math.cos(8.7*x+3.41*z);
+      const age=strawAge(x,z),clumps=.73-.48*age+.22*Math.sin(8.7*x+3.41*z);
       if(rand()<.02+.35*forest+.08*(1-clumps))continue;
       const cut=T.MathUtils.smoothstep(border,0,.74);
       const fringe=1-T.MathUtils.smoothstep(lip,1.03,1.17);
@@ -686,7 +863,7 @@ export function meadow(T,root,{trees,beds,materials,textures,daylight,parkShadow
       const type=rand()<.037?1:2+Math.floor(rand()*2);
       clump.setXYZW(count,x,h,z,length);
       straw.setXYZW(count,rand()*Math.PI*2,Math.floor(rand()*4)*4+(rand()<.3?0:type),
-        (rand()-.5)*1.62,rand()*.56+clumps*.37);
+        (rand()-.5)*1.62,rand()*.35+age*.65);
       const patch=obj.children[Math.floor(a/span)*divisions+Math.floor(b/span)].geometry;
       const k=patch.instanceCount++;
       patch.attributes.clump.copyAt(k,clump,count);
@@ -712,7 +889,7 @@ export function meadow(T,root,{trees,beds,materials,textures,daylight,parkShadow
     edge(x,camera.y,z);
     group.visible=camera.y<reach && !(z< -2 && Math.abs(x)<7);
     field.frame(x,z,now,reduced,group.visible);
-    if(!group.visible)return;
+    if(!group.visible){clover(plots,px,pz,false);return;}
     const cx=Math.floor(x/size),cz=Math.floor(z/size);
     const replant=px!==cx || pz!==cz;
     px=cx;pz=cz;
@@ -728,5 +905,6 @@ export function meadow(T,root,{trees,beds,materials,textures,daylight,parkShadow
         patch.visible=patch.geometry.instanceCount>0 && dx*dx+dy*dy+dz*dz<(o.userData.reach+radius)**2;
       }
     }
+    clover(plots,cx,cz,camera.y<5);
   };
 }

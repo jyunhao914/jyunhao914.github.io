@@ -1,6 +1,6 @@
 import {gateViews} from "./garden-stops.js?v=sun181";
 import {axis,portal} from "./south-gate.js?v=hall180";
-import {openPark} from "./garden-districts.js?v=sun181";
+import {openPark} from "./garden-districts.js?v=ground183";
 import {pavilionProfile} from "./museum-glazing.js?v=hall180";
 
 // The walk controller accepts garden-local z but tests collisions in world z.

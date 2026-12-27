@@ -1,4 +1,4 @@
-import {district,lakeRadius} from "./garden-districts.js?v=sun181";
+import {district,lakeRadius} from "./garden-districts.js?v=ground183";
 import {waterExposure,waterResponse,waterView,waterOptics,waterCurrent,waterBed} from "./water-response.js?v=land159";
 // All dimensions in garden metres. The porch sill is local z=0.
 // The same cross sections cut the ground, position the stones and reeds,

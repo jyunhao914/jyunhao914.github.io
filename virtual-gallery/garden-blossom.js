@@ -1,4 +1,5 @@
-import {treeSway} from "./garden-occlusion.js?v=park182";
+import {treeSway} from "./garden-occlusion.js?v=ground183";
+import {parterre} from "./garden-districts.js?v=ground183";
 // Flowering walks, in the same local metres as the paths. The blossom atlas
 // is built once; individual twigs grow out of the tips of the woody branches.
 export function blossomTrees(T,root,kit){
@@ -954,7 +955,7 @@ export function flowerBed(T,root,{materials},plots,bloomLight){
   // the same tussocks so the seed heads keep their place on approach.
   const fringe=[];
   if(bloomLight)for(const [x,z,w,d] of plots){
-    const side=Math.sign(z+24.5),phase=rand()*tau;
+    const side=Math.sign(z-parterre.z),phase=rand()*tau;
     for(let j=0;j<22;j++){
       const u=(j+rand())/22;
       const arch=.5+.5*sin(9*u+phase);
@@ -1045,10 +1046,9 @@ export function flowerBed(T,root,{materials},plots,bloomLight){
 
 function plantingWalk(T,root,kit,bloomLight){
   const {block,pale,timber,bronze,ground,barriers}=kit;
-  const plots=[],base=ground(40,-24.5);
-  for(const side of [-1,1])for(const [x,w] of [[33.9,3.2],[38.4,3.25],[42.83,3.2],[47.2,3.12]]){
-    const z=-24.5+side*2.07,d=1.72;
-    plots.push([x,z,w,d]);
+  const {plots,left,length,course,halfWidth,aisles,aisleWidth,step,steps}=parterre;
+  const base=ground(40,parterre.z);
+  for(const [x,z,w,d] of plots){
     barriers.push({x,z,width:w,depth:d,height:.18});
     for(const s of [-1,1]){
       // Recessed lower boards, a narrow top rail and strapped corners.
@@ -1063,17 +1063,17 @@ function plantingWalk(T,root,kit,bloomLight){
   beds.position.y=base;
   // Match the flanking promenades, including their picking surface,
   // wet stone response and filtered joints. Stop at their inside edges.
-  const run=18.6/22;
+  const run=length/22;
   for(let j=-1;j<=1;j++){
     const offset=j?.5:0;
     for(let i=0;i<22+offset;i++){
       const l=Math.max(0,i-offset),r=Math.min(22,i+1-offset);
-      block(pale,31.2+run*(l+r)*.5,-.074,-24.5+j*.69,run*(r-l),.144,.69,
+      block(pale,left+run*(l+r)*.5,-.074,parterre.z+j*course,run*(r-l),.144,course,
         .89+.057*Math.sin(4.51*i+1.71*j),false,"xz");
     }
   }
-  for(const x of [36.14,40.63,45.02])for(const s of [-1,1])for(let i=0;i<3;i++){
-    block(pale,x,-.074,-24.5+s*(1.035+.771*(i+.5)),1.066,.144,.771,
+  for(const x of aisles)for(const s of [-1,1])for(let i=0;i<steps;i++){
+    block(pale,x,-.074,parterre.z+s*(halfWidth+step*(i+.5)),aisleWidth,.144,step,
       .86+.055*Math.cos(x+s*i),false,"xz");
   }
 }

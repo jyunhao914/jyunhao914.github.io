@@ -1,4 +1,4 @@
-import {turfPressure} from "./living-lawn.js?v=park182";
+import {turfPressure} from "./living-lawn.js?v=ground183";
 import {animalFinish} from "./fauna-finish.js?v=fibre153b";
 // Sika deer. Metres, +X from tail to nose, +Y toward the withers.
 const {sin,cos,PI,max,min,hypot,atan2,abs,sqrt}=Math,tau=2*PI;
@@ -941,24 +941,26 @@ function pasture(T,root,herd,ground,materials,lightField){
   // A single batch of bent blades. The root stays put as the upper
   // half folds away from a hoof or a grazing mouth. Interpolate at the
   // root of each blade, so its edges cannot separate on a sharp bend.
-  const zones=Array.from({length:herd.length*5},()=>new T.Vector4());
+  const zones=Array.from({length:herd.length*4},()=>new T.Vector4());
+  const lips=herd.map(()=>new T.Vector4());
   const blades=new T.BufferGeometry(),points=[],colors=[],stems=[],faces=[];
   let seed=92015;
   const random=()=>(seed=seed*16807%2147483647)/2147483647;
-  for(let k=0;k<1280;k++){
-    const cx=33.3+10.9*random(),cz=-17.65+6.34*random();
-    const y=ground(cx,cz);
-    const patch=.53+.5*random()+.16*sin(3*cx+cz)*cos(cz*4);
+  // Smaller, staggered tufts leave fewer bare patches beneath the mouth.
+  // Keep the whole pasture in one 16-bit mesh, including the bank edges.
+  for(let k=0;k<86*50;k++){
+    const cx=33.3+10.9*(k%86+random())/86,cz=-17.65+6.34*(Math.floor(k/86)+random())/50;
+    const patch=.73+.31*random()+.16*sin(3*cx+cz)*cos(cz*4);
     const tone=.62+random()*.52;
-    for(let j=0;j<9;j++){
+    for(let j=0;j<3;j++){
       const a=tau*random(),c=cos(a),s=sin(a);
-      const x=cx+.21*(random()-.5),z=cz+.21*(random()-.5);
-      const h=(.021+.052*random())*patch,l=h*(.32+random()*.65),w=.00145+.00235*random();
+      const x=cx+.143*(random()-.5),z=cz+.143*(random()-.5),y=ground(x,z);
+      const h=(.036+.048*random())*patch,l=h*(.32+random()*.65),w=.00145+.00235*random();
       const i=points.length/3,red=.186+.109*random(),green=.259+.101*random();
       function edge(dx,height,dz,t){
         points.push(x+dx,y+height,z+dz);
         colors.push(red*t*tone,green*t*tone,.066*t*tone);
-        stems.push(x,height,z);
+        stems.push(x,height,z,h);
       }
       edge(-s*w,-.004,c*w,.17);edge(s*w,-.004,-c*w,.17);
       edge(.3*c*l-.64*s*w,.62*h,.3*s*l+.64*c*w,.49);
@@ -969,18 +971,21 @@ function pasture(T,root,herd,ground,materials,lightField){
   }
   blades.setAttribute('position',new T.Float32BufferAttribute(points,3));
   blades.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-  blades.setAttribute('stem',new T.Float32BufferAttribute(stems,3));
+  blades.setAttribute('stem',new T.Float32BufferAttribute(stems,4));
   blades.setIndex(faces);blades.computeVertexNormals();
   const grass=new T.MeshStandardMaterial({side:T.DoubleSide,vertexColors:true,roughness:.95});
   grass.onBeforeCompile=s=>{
     s.uniforms.contacts={value:zones};
+    s.uniforms.grazingLips={value:lips};
     // Backlit blades transmit some of the overhead light. Blend the
     // two faces towards the turf normal to avoid black edge-on flicker.
     s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_begin>',`
       #include <normal_fragment_begin>
       normal=normalize(normal*.31+mat3(viewMatrix)[1]);
     `);
-    s.vertexShader='attribute vec3 stem; uniform vec4 contacts['+zones.length+'];\n'+
+    s.vertexShader=`attribute vec4 stem;
+      uniform vec4 contacts[${zones.length}],grazingLips[${lips.length}];
+      `+
       s.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
         float bend=0.0;
@@ -989,8 +994,27 @@ function pasture(T,root,herd,ground,materials,lightField){
           vec2 delta=stem.xz-foot.xy;
           bend=max(bend,foot.w*(1.-smoothstep(.49,1.,dot(delta,delta)*foot.z)));
         }
+        // The jaw parts the outer leaves. Only stems long enough to
+        // reach the lower lip fold inward. Ease the grip as it lifts
+        // and let each blade spring back at its own length.
+        for(int j=0;j<${lips.length};j++){
+          vec4 lip=grazingLips[j];
+          vec2 delta=stem.xz-lip.xz;
+          float d2=dot(delta,delta);
+          if(lip.w>0. && d2<.0144 && stem.y>0.){
+            float height=lip.y-(position.y-stem.y);
+            float t=stem.y/stem.w;
+            float reach=length(vec2(max(0.,sqrt(d2)-.036),height));
+            float grip=lip.w*(1.-smoothstep(.0016,.0081,d2))
+              *(1.-smoothstep(.94,1.32,reach/stem.w));
+            float part=lip.w*(1.-smoothstep(.0025,.0144,d2))*(1.-grip);
+            transformed.xz+=((lip.xz-position.xz)*.66*grip+delta*.18*part)*t*t;
+            transformed.y+=min(.004,height-stem.w)*grip*t*t;
+            bend=max(bend,.29*part);
+          }
+        }
         transformed.y-=max(0.,stem.y)*bend;
-        transformed.xz+=(position.xz-stem.xz)*(.31*bend);
+        if(stem.y>0.)transformed.xz+=(position.xz-stem.xz)*(.31*bend);
       `);
   };
   lightField?.receive(grass,false);
@@ -1003,7 +1027,7 @@ function pasture(T,root,herd,ground,materials,lightField){
     lawn.visible=range<25;
     if(!lawn.visible)return;
     cursor=0;
-    let zone=0;
+    let zone=0,mouth=0;
     for(const {animal,segments,head} of herd){
       const p=animal.position,s=animal.scale.x,a=animal.rotation.y;
       pool(p.x,p.y,p.z,a,.99*s,.48*s,.32);
@@ -1014,13 +1038,17 @@ function pasture(T,root,herd,ground,materials,lightField){
         press(f.x,f.z,f.yaw,.178*s,.142*s,weight);
         zones[zone++].set(f.x,f.z,1/(.173*s)**2,weight);
       }
-      tip.set(.244,-.112,0).multiply(head.scale).applyQuaternion(head.quaternion)
+      // Follow the moving lip seam just below the nose pad, including
+      // the lateral excursion of the jaw during a bite.
+      const chew=head.morphTargetInfluences[3]??0;
+      tip.set(.263-.003*chew,-.091-.005*chew,.004*chew).multiply(head.scale).applyQuaternion(head.quaternion)
         .add(head.position).applyMatrix4(head.parent.matrix)
         .multiplyScalar(s).applyQuaternion(animal.quaternion).add(p);
       const y=ground(tip.x,tip.z),gap=tip.y-y;
       pool(tip.x,y,tip.z,a,.265*s,.19*s,.48*(1-ramp(gap/.315)));
-      press(tip.x,tip.z,a,.22*s,.166*s,.81*(1-ramp(gap/.11)));
-      zones[zone++].set(tip.x,tip.z,1/(.088+.124*s)**2,1-ramp(gap/.143));
+      const touch=1-ramp((gap-.025)/.079);
+      press(tip.x,tip.z,a,.105*s,.082*s,.31*touch);
+      lips[mouth++].set(tip.x,tip.y,tip.z,touch*(.96-.19*chew));
     }
     pos.needsUpdate=rgba.needsUpdate=true;
   };

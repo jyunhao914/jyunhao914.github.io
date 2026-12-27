@@ -84,7 +84,7 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
   const anchor=new T.Vector3(),farAnchor=new T.Vector3();
   const lightOrigin=new T.Vector3();
   const pitch={value:104/size};
-  function frameSun(layer,anchor,ray,span){
+  function frameSun(layer,anchor,ray,span,north,eye){
     const {view:sunView,map,matrix}=layer;
     sunView.left=sunView.bottom=-span/2;
     sunView.right=sunView.top=span/2;
@@ -100,6 +100,7 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
     matrix.multiplyMatrices(sunView.projectionMatrix,sunView.matrixWorldInverse);
     layer.focus.copy(anchor);
     layer.ray.copy(ray);
+    updateCasters(layer===far,north,eye);
     renderer.setRenderTarget(map);renderer.clear();renderer.render(casters,sunView);
   }
   const {parkWind,gardenRay,gardenBeam}=daylight.uniforms;
@@ -294,15 +295,102 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
     });
     movingGroups.push({group,parts,ridge});
   }
-  function updateCasters(baking,north){
-    for(const {group,parts,ridge} of movingGroups){
-      const visible=!baking && group.visible && (!ridge||north);
+  // Copy just the patch under close animals before drawing their silhouettes.
+  // Between wind updates restore that depth (including leaves, rails and any
+  // distant casters) and redraw the moving joints in the original projection.
+  // The scratch target is allocated on first use. No extra receiver sampler.
+  const local=new T.Scene(),localView=near.view.clone(),actors=[];
+  // The portrait tour backs up to keep the full herd in view.
+  const width=size/2,range=mobile?11:8;
+  const saved=new T.WebGLRenderTarget(width,width,{format:T.RedFormat,depthTexture:new T.DepthTexture(width,width,T.UnsignedIntType)});
+  const patch=new T.Box2(),candidate=new T.Box2(),sourceRect=new T.Box2(new T.Vector2(),new T.Vector2());
+  const zero=new T.Vector2(),limit=new T.Vector2(size,size),corner=new T.Vector2();
+  const point=new T.Vector3(),prior=new T.Vector3(),sight=new T.Vector3(),sphere=new T.Sphere();
+  let lastPose=-Infinity;
+  function reserve(parts,eye){
+    // Keep the complete animal together, including a head or hoof just
+    // outside the distance cutoff. Allow for travel until the next wind pass.
+    // Keep two metres behind the eye for shadows crossing the path.
+    if(!parts.some(({source})=>source.visible&&
+      point.setFromMatrixPosition(source.matrixWorld).sub(eye).lengthSq()<range*range&&point.dot(sight)>-2))return false;
+    candidate.copy(patch);
+    for(const {source} of parts){
+      const g=source.geometry;
+      if(!g.boundingSphere)g.computeBoundingSphere();
+      sphere.copy(g.boundingSphere).applyMatrix4(source.matrixWorld);
+      const p=sphere.center.applyMatrix4(near.matrix);
+      const x=(1+p.x)*size/2,y=(1+p.y)*size/2,r=(sphere.radius+1.5)/pitch.value;
+      candidate.min.min(corner.set(x-r,y-r));
+      candidate.max.max(corner.set(x+r,y+r));
+    }
+    candidate.min.floor().max(zero);candidate.max.ceil().min(limit);
+    candidate.getSize(corner);
+    if(corner.x<=0||corner.y<=0||corner.x>width||corner.y>width)return false;
+    patch.copy(candidate);return true;
+  }
+  function sync(parts,visible,scene){
+    for(const {source,proxy} of parts){
+      if(proxy.parent!==scene)scene.add(proxy);
+      proxy.visible=visible&&source.visible;
+      if(proxy.visible)proxy.matrix.copy(source.matrixWorld);
+    }
+  }
+  function updateCasters(baking,north,eye){
+    if(!baking){actors.length=0;patch.makeEmpty();}
+    for(const actor of movingGroups){
+      const {group,parts,ridge}=actor;
+      if(baking){
+        for(const {proxy} of parts)if(proxy.parent===casters)proxy.visible=false;
+        continue;
+      }
+      const visible=group.visible&&(!ridge||north);
       if(visible)group.updateWorldMatrix(true,true);
+      const close=visible&&eye&&!ridge&&reserve(parts,eye);
+      if(close)actors.push(actor);
+      sync(parts,visible,close?local:casters);
+    }
+  }
+  function changedPose(){
+    let moved=false;
+    // Measure drift on the ground plane. A raised head travels farther
+    // across the grass in late sunlight than under the midday sun.
+    const step=mobile?.055:.042;
+    for(const {group,parts} of actors){
+      if(group.visible)group.updateWorldMatrix(true,true);
+      if(moved)continue;
       for(const {source,proxy} of parts){
-        proxy.visible=visible && source.visible;
-        if(proxy.visible)proxy.matrix.copy(source.matrixWorld);
+        if(proxy.visible!==(group.visible&&source.visible)){moved=true;break;}
+        if(!proxy.visible)continue;
+        const centre=source.geometry.boundingSphere.center;
+        point.copy(centre).applyMatrix4(source.matrixWorld);
+        prior.copy(centre).applyMatrix4(proxy.matrix);
+        point.sub(prior);
+        point.addScaledVector(near.ray,-point.y/near.ray.y);
+        if(point.lengthSq()>step*step){moved=true;break;}
       }
     }
+    return moved;
+  }
+  function drawAnimals(now,save){
+    const map=near.map;
+    if(save){
+      localView.copy(near.view);localView.name="garden-animal-sun";
+      renderer.initRenderTarget(saved);
+      patch.getSize(sourceRect.max);
+      renderer.copyTextureToTexture(map.depthTexture,saved.depthTexture,patch);
+    }else{
+      for(const {group,parts} of actors)sync(parts,group.visible,local);
+      renderer.setRenderTarget(map);
+      renderer.copyTextureToTexture(saved.depthTexture,map.depthTexture,sourceRect,patch.min);
+    }
+    const clear=renderer.autoClear;
+    try{
+      renderer.autoClear=false;
+      map.scissor.set(patch.min.x,patch.min.y,sourceRect.max.x,sourceRect.max.y);
+      map.scissorTest=true;
+      renderer.setRenderTarget(map);renderer.render(local,localView);
+      lastPose=now;
+    }finally{renderer.autoClear=clear;map.scissorTest=false;}
   }
   // Reuse the existing sun target over the forest when the visitor
   // changes viewpoints. The baked sky atlas stays fixed over the museum.
@@ -368,6 +456,8 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
       if(elevation>16)anchor.lerp(target,.35);
       const shifted=near.focus.distanceToSquared(anchor)>1 || Math.abs(pitch.value*size-span)>.5;
       const refresh=sun&&(canopyChanged||shifted||previousCentre!==target||last===-Infinity||near.ray.distanceToSquared(ray)>.000001||moving);
+      const close=sun&&!still&&!north&&!throughGlass&&elevation<5&&power*gardenBeam.value>.24;
+      const redraw=close&&!refresh&&actors.length&&now-lastPose>=30&&changedPose();
       // No second pass for a high aerial view: the primary footprint
       // already covers the site. Cache wind and exclude mobile silhouettes
       // so a passing animal cannot leave an old shadow across the walk.
@@ -378,7 +468,7 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
       // The reduction in canopy also exposes sky at the foot of the tree.
       // Refresh the stationary sky once when a change has settled.
       if(canopyChanged)baked=false;
-      if(baked&&!refresh&&!expose)return false;
+      if(baked&&!refresh&&!expose&&!redraw)return false;
       const previous=renderer.getRenderTarget();
       try{
         if(!baked){
@@ -390,26 +480,27 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
           baked=true;
         }
         if(expose){
-          updateCasters(true);
           frameSun(far,farAnchor,ray,farSpan);
           cells.distantDepth.value=far.map.depthTexture;
         }
         if(refresh){
-          updateCasters(false,north);
           previousCentre=target;
           pitch.value=span/size;
-          frameSun(near,anchor,ray,span);
+          if(Number.isFinite(yaw))sight.set(-Math.sin(yaw),0,-Math.cos(yaw));
+          else sight.set(0,0,0);
+          frameSun(near,anchor,ray,span,north,close&&position);
+          if(actors.length)drawAnimals(now,true);
           last=now;
-        }
+        }else if(redraw)drawAnimals(now,false);
       }finally{renderer.setRenderTarget(previous);}
       return true;
     },
     dispose(){
       renderer.domElement.removeEventListener("webglcontextrestored",reset);
-      atlas.dispose();near.map.dispose();far.map.dispose();sharedDepth.dispose();
+      atlas.dispose();near.map.dispose();far.map.dispose();saved.dispose();sharedDepth.dispose();
       for(const m of depths.values())m.dispose();
       for(const mesh of casters.children)if(mesh.isInstancedMesh)mesh.dispose();
-      casters.clear();
+      casters.clear();local.clear();
     }
   };
 }

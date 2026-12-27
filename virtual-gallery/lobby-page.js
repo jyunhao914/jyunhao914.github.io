@@ -254,7 +254,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom,op
           stage.dispatchEvent(new Event("discardnavigation"));
         }
       }
-      const {loadLobby}=await import("./lobby.js?v=park182");
+      const {loadLobby}=await import("./lobby.js?v=ground183");
       if(!active || version!==generation)return;
       const signs=()=>rooms.map(({title,room,show,sections})=>({title,room,showId:show.id,show,sections}));
       const initialRooms=rooms,initialState=directoryState,initialWorks=works;

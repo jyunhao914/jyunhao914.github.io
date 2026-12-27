@@ -1,9 +1,9 @@
 import {roost} from "./dovecote-site.js?v=path178";
-import {bankSoil} from "./bank-flora.js?v=park182";
-import {districtPath,district} from "./garden-districts.js?v=sun181";
+import {bankSoil} from "./bank-flora.js?v=ground183";
+import {districtPath,district} from "./garden-districts.js?v=ground183";
 import {herd,ridge} from "./ridge-habitat.js?v=light138";
-import {shrubSway} from "./garden-occlusion.js?v=park182";
-import {stream} from "./perimeter-garden.js?v=park182";
+import {shrubSway} from "./garden-occlusion.js?v=ground183";
+import {stream} from "./perimeter-garden.js?v=ground183";
 
 // Nine linear-intensity masks for the finest details on the stems. Each is
 // draped over a curved shoot, rooted in the garden, never facing the camera.
