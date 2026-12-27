@@ -1,4 +1,4 @@
-import {bankFlora,bankSoil} from "./bank-flora.js?v=leaf160";
+import {bankFlora,bankSoil} from "./bank-flora.js?v=sky161";
 import {stream} from "./perimeter-garden.js?v=land159";
 
 // Shoreline sedges. Each bank is a cullable batch of tufts; the leaf

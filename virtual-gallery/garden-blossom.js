@@ -1,4 +1,4 @@
-import {treeSway} from "./garden-occlusion.js?v=leaf160";
+import {treeSway} from "./garden-occlusion.js?v=sky161";
 // Flowering walks, in the same local metres as the paths. The blossom atlas
 // is built once; individual twigs grow out of the tips of the woody branches.
 export function blossomTrees(T,root,{materials,textures,ground,barriers,daylight}){
@@ -793,8 +793,7 @@ export function blossomTrees(T,root,{materials,textures,ground,barriers,daylight
     zones.push({petals,fine,year,id:gold?"gold":kind.name,center:new V(kind.first+width*.5,2,kind.z+root.position.z),range:width*.5+18});
   }
 
-  const flowerPlots=plantingWalk(T,group,{materials,textures,ground,barriers});
-  const gardenCenter=new V(40,.53,-24.5+root.position.z);
+  plantingWalk(T,group,{materials,textures,ground,barriers});
   let last,season="夏季",focus,watch;
   function frame(position,now,reduced,frustum,focusId){
     // A named flower stop is a local, peak-bloom exhibit. Walking out
@@ -809,7 +808,6 @@ export function blossomTrees(T,root,{materials,textures,ground,barriers,daylight
     if(!reduced)clock.value+=Math.min(100,max(0,now-(last??now)))*.001;
     last=now;
     let changing=false;
-    flowerPlots.visible=gardenCenter.distanceToSquared(position)<48*48;
     for(const zone of zones){
       const {petals,fine,center,range,year}=zone;
       if(year(season,watch===zone,now,reduced))changing=true;
@@ -832,7 +830,8 @@ export function flowerBed(T,root,{materials},plots){
   let seed=912051;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const {sin,cos,PI}=Math,tau=PI*2;
-  const p=[],rgb=[],idx=[],color=new T.Color();
+  let p=[],rgb=[],idx=[];
+  const plants=[],color=new T.Color();
   function point(x,y,z,tint,b=1){
     color.setHex(tint);
     rgb.push(color.r*b,color.g*b,color.b*b);
@@ -896,13 +895,16 @@ export function flowerBed(T,root,{materials},plots){
       idx.push(i,i+1+(j+1)%8,i+1+j);
     }
   }
-  for(const [index,[x,z,w,d]] of plots.entries()){
+  function planter(x,z,w,d){
     panel(x,0,z,w,.136,d,0x6d4128);
     panel(x,.136,z,w-.055,.014,d-.055,0x39261a);
     for(const s of [-1,1]){
       panel(x+s*(w*.5-.02),.09,z,.043,.085,d,0x996446);
       panel(x,.09,z+s*(d*.5-.02),w-.08,.085,.043,0xa16a4a);
     }
+  }
+  for(const [index,[x,z,w,d]] of plots.entries()){
+    planter(x,z,w,d);
     const cols=Math.ceil(w*4.7),rows=Math.ceil(d*4.7);
     for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
       const u=(i+.23+rand()*.54)/cols,v=(j+.23+rand()*.54)/rows;
@@ -914,6 +916,9 @@ export function flowerBed(T,root,{materials},plots){
         const l=.06+.16*rand();
         blade(bx,.14,bz,rand()*tau,l,(.33+rand()*.55)*h-.1,.012+.025*rand(),.06,leaf,.49+rand()*.58);
       }
+      // Keep exact centres, bloom heights and pigment for the aerial view.
+      const plant={bx,bz,h,leaf,type};
+      plants.push(plant);
       if(rand()<.29)continue;
       const tx=bx+.17*(rand()-.5),tz=bz+.17*(rand()-.5);
       stem(bx,bz,tx,h,tz);
@@ -922,6 +927,7 @@ export function flowerBed(T,root,{materials},plots){
         blade(bx+(tx-bx)*f,.142+f*(h-.142),bz+(tz-bz)*f,k*2.4+i,.08,.09,.02,.012,leaf,.86);
       }
       const palette=palettes[type],tint=palette[Math.floor(rand()*2.35)];
+      Object.assign(plant,{tx,tz,tint});
       if(type===2){
         // Tight whorls of violet florets on a taller spike.
         for(let k=0;k<24;k++){
@@ -932,16 +938,48 @@ export function flowerBed(T,root,{materials},plots){
       }else bloom(tx,h,tz,.036+.04*rand(),tint,type);
     }
   }
-  const g=new T.BufferGeometry();
-  g.setAttribute("position",new T.Float32BufferAttribute(p,3));
-  g.setAttribute("color",new T.Float32BufferAttribute(rgb,3));
-  g.setIndex(idx);g.computeVertexNormals();
-  const m=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+  const m=new T.MeshStandardMaterial({roughness:.86,vertexColors:true,side:T.DoubleSide});
   materials.push(m);
-  const bed=new T.Mesh(g,m);
-  bed.name="garden-flower-beds";bed.raycast=()=>{};
-  root.add(bed);
-  return bed;
+  const x=plots.reduce((a,b)=>a+b[0],0)/plots.length;
+  const z=plots.reduce((a,b)=>a+b[1],0)/plots.length;
+  const lod=new T.LOD();
+  lod.name="parterre";lod.position.set(x,0,z);lod.raycast=()=>{};
+  function detail(name,range){
+    const g=new T.BufferGeometry();
+    g.setAttribute("position",new T.Float32BufferAttribute(p,3));
+    g.setAttribute("color",new T.Float32BufferAttribute(rgb,3));
+    g.setIndex(idx);g.computeVertexNormals();
+    const bed=new T.Mesh(g,m);
+    bed.position.set(-x,0,-z);
+    bed.name=name;bed.raycast=()=>{};
+    lod.addLevel(bed,range,.13);
+  }
+  detail("garden-flower-beds",0);
+  // At a distance the leaf rosette and flowers each subtend only a few
+  // pixels. One folded cap per head preserves the planting plan without
+  // rasterising hundreds of thousands of individual petals and stems.
+  p=[];rgb=[];idx=[];
+  for(const plot of plots)planter(...plot);
+  function cap(x,y,z,r,drop,tint,f){
+    const k=p.length/3;
+    point(x,y,z,tint,1.22);
+    for(let j=0;j<5;j++){
+      const a=f+tau*j/5,d=r*(.85+.34*rand());
+      point(x+d*cos(a),y-drop*(.64+.56*rand()),z+d*sin(a),tint,.44+.35*rand());
+      idx.push(k,k+1+(j+1)%5,k+1+j);
+    }
+  }
+  for(const {bx,bz,h,leaf,type,tx,tz,tint} of plants){
+    const phase=rand()*tau;
+    cap(bx,.083+.64*h,bz,.166,.55*h-.07,leaf,phase);
+    if(tint){
+      const spike=type===2;
+      cap(tx,h+.014,tz,spike?.054:.071,spike?.135:.031,tint,phase+.68);
+    }
+  }
+  detail("parterre-from-above",49);
+  root.add(lod);
+  return lod;
 }
 
 function plantingWalk(T,root,{materials,textures,ground,barriers}){

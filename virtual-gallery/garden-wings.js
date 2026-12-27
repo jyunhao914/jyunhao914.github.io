@@ -1,6 +1,7 @@
+import {sportsRoof,conservatory} from "./district-roofs.js?v=sky161";
 import {waterView,waterOptics,waterCurrent,waterResponse,waterBed} from "./water-response.js?v=land159";
 import {glasshousePlants} from "./garden-tropics.js?v=clear153";
-import {flowerBed} from "./garden-blossom.js?v=leaf160";
+import {flowerBed} from "./garden-blossom.js?v=sky161";
 import {gardenShader} from "./garden-lighting.js?v=touch157";
 
 // Both buildings use the same joinery, limestone and lighting as the museum.
@@ -10,8 +11,6 @@ export function buildWings(T,root,kit){
   const {glass:window,views}=kit.envelope;
   const white=material({color:0xeee8d8,roughness:.86});
   const copper=material({color:0xaa552a,roughness:.52});
-  const glass=material({color:0xb2d7d2,roughness:.15,transparent:true,opacity:.16,
-    depthWrite:false,side:T.DoubleSide});
   function sign(x,y,z,title,sub,w){
     const c=document.createElement("canvas");c.width=1024;c.height=256;
     const g=c.getContext("2d");
@@ -156,6 +155,7 @@ export function buildWings(T,root,kit){
     block(window,-39.3,8.46,court-10+i*5,15,.27,2.2);
     for(let j=0;j<10;j++)block(bronze,-46.5+j*1.6,8.61,court-10+i*5,.06,.045,2.26);
   }
+  sportsRoof(T,root,kit,court);
   block(timber,-26,3.95,court,4.3,.24,9.65);
   block(bronze,-25.96,4.26,court,4.48,.54,9.78);
   for(let i=0;i<4;i++)block(lampLens,-24.65-i*.76,3.818,court,.047,.03,7.58);
@@ -166,27 +166,18 @@ export function buildWings(T,root,kit){
 
   // Walk-in conservatory with a clear central aisle and a pitched glass roof.
   const hall=-36;
+  conservatory(T,root,kit,hall);
   block(pale,-36.55,-.091,hall,21.35,.18,16.08);
   for(const side of [-1,1]){
     const z=hall+8*side;
-    block(glass,-36.5,2.31,z,21,4.68,.035);
     block(ashlar,-36.5,.256,z,21,.56,.24);
     barrier(-36.5,z,21,.2);
-    block(glass,-26,2.31,hall+side*4.8,.035,4.68,6.4);
     barrier(-26,hall+side*4.8,.22,6.4);
     block(bronze,-26,2.37,hall+side*1.6,.19,4.86,.21);
     for(let j=1;j<4;j++)block(bronze,-26,2.34,hall+side*(1.6+j*1.6),.12,4.68,.085);
-    const panel=new T.Mesh(new T.BoxGeometry(21.35,.044,8.72),new T.MeshStandardMaterial({
-      color:0xace5e0,transparent:true,opacity:.205,depthWrite:false,roughness:.1}));
-    materials.push(panel.material);
-    panel.rotation.x=side*Math.atan2(3,8);panel.position.set(-36.5,6.1,hall+4*side);root.add(panel);
     for(let i=0;i<=10;i++){
       const x=-26-i*2.1;
       block(bronze,x,2.31,z,.114,4.68,.139);
-      const rafter=new T.Mesh(new T.BoxGeometry(.14,.17,8.76),
-        new T.MeshStandardMaterial({color:0x344239}));
-      materials.push(rafter.material);rafter.rotation.x=panel.rotation.x;
-      rafter.position.set(x,6.1,hall+4*side);root.add(rafter);
     }
     for(let i=0;i<5;i++)block(bronze,-36.5,7.6-.75*i,hall+2*i*side,21.3,.093,.091);
     for(let i=0;i<4;i++){
@@ -195,16 +186,9 @@ export function buildWings(T,root,kit){
     }
     for(const x of [-28,-34,-40,-46])block(timber,x,2.28,z-side*.15,.28,4.67,.23,1,true);
   }
-  block(glass,-47,2.31,hall,.04,4.68,16);barrier(-47,hall,.15,16);
+  barrier(-47,hall,.15,16);
   block(bronze,-26,4.51,hall,.25,.41,16.55);
-  block(glass,-26,3.94,hall,.05,.86,3.22);
   block(bronze,-26,3.5,hall,.21,.13,3.49);
-  for(const x of [-26,-47]){
-    const g=new T.BufferGeometry();
-    g.setAttribute("position",new T.Float32BufferAttribute([x,4.6,hall-8,x,4.6,hall+8,x,7.6,hall],3));
-    g.setAttribute("color",new T.Float32BufferAttribute(Array(9).fill(1),3));g.computeVertexNormals();
-    root.add(new T.Mesh(g,glass));
-  }
   sign(-25.82,4.23,hall,"室內花園","G L A S S H O U S E",3.75);
   const plots=[];
   for(const side of [-1,1])for(let i=0;i<3;i++){

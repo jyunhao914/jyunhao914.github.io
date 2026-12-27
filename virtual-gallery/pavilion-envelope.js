@@ -1,4 +1,4 @@
-import {curtainViews} from "./curtain-reflection.js?v=air148";
+import {curtainViews} from "./curtain-reflection.js?v=sky161";
 import {lights} from "./roof-lantern.js?v=lantern143";
 import {lowerStairs} from "./lower-stairs.js?v=walk120";
 import {gardenShader} from "./garden-lighting.js?v=touch157";
@@ -65,14 +65,22 @@ export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,tur
         float rim=min(edgeRun.x,edgeRun.y);
         vec2 bow=(borders.xy-borders.zw)/max(vec2(.01),borders.xy+borders.zw);
         vec2 tilt=.0035*bow*sin(1.7*pane+.6)+.00085*sin(vec2(u,world.y)*6.1+pane);
-        n=normalize(n+tangent*tilt.x+vec3(0.,tilt.y,0.));
+        n=normalize(n+(n.y>.8?vec3(tilt.x,0.,tilt.y):tangent*tilt.x+vec3(0.,tilt.y,0.)));
         float incidence=clamp(dot(n,eye),.03,1.);
         vec3 ray=reflect(-eye,n);
         vec2 l=mat2(-.407,-.913,.913,-.407)*ray.xz;
         vec2 uv=crownRay(vec2(fract(atan(l.y,-l.x)/6.283185),asin(clamp(ray.y,-1.,1.))/3.141593+.5));
         vec3 reflection=gardenRadiance(texture2D(park,uv,.36).rgb,ray,uv);
         // Above the real tree crowns, the horizontal rooflights see open sky.
-        if(n.y>.8)reflection=mix(reflection,museumSky(ray),smoothstep(.1,.65,ray.y));
+        if(n.y>.8)reflection=mix(reflection,museumSky(ray),smoothstep(.03,.28,ray.y));
+        // In an aerial view the lower hemisphere is the shaded lawn,
+        // not the crown photograph. Retain the live mirror when a
+        // courtyard is near enough for its own capture.
+        if(abs(n.y)<.5 && ray.y<-.11){
+          float below=smoothstep(.11,.52,-ray.y);
+          vec3 turf=vec3(.053,.078,.047)*gardenAmbient;
+          reflection=mix(reflection,turf,.78*below);
+        }
         reflection=gardenView0(reflection,world,axis,ray);
         reflection=gardenView1(reflection,world,axis,ray);
         float fresnel=.24+.70*pow(1.-incidence,4.);
@@ -115,11 +123,40 @@ export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,tur
           inner+=vec3(.42,.346,.279)*glint*(.19+gardenAmbient);
         }
         if(n.y>.8){
-          vec2 cell=world.xz-eye.xz*.27/max(.14,eye.y);
-          float baffle=.72+.28*smoothstep(.12,.31,abs(fract(4.*cell.y)-.5));
-          float skyLight=.21+.34*cameraPosition.y/(32.+abs(cameraPosition.y));
-          inner=mix(vec3(.044,.088,.091)*gardenAmbient,vec3(.95,.64,.31)*baffle,gardenNight);
-          fresnel+=skyLight*.41;
+          // Sightlines through an insulated unit, down to the silk baffle
+          // 1.2 m below. The upper bars cast a sun-dependent penumbra on
+          // it, while the lower grid and inner walls move in parallax.
+          vec2 span=borders.xy+borders.zw+vec2(.036);
+          vec2 centre=vec2(world.x< -5.?-7.22:world.x>5.?6.47:.44,-38.55);
+          vec2 halfBox=vec2(world.x< -5.?1.11:world.x>5.?.51:3.37,2.07);
+          vec2 sight=eye.xz/max(.12,eye.y);
+          vec2 foot=world.xz-centre-1.17*sight;
+          vec2 box=halfBox-abs(foot);
+          float well=min(box.x,box.y);
+          vec2 daylightBeam=gardenRay.xz/max(.12,gardenRay.y);
+          vec2 projected=foot+daylightBeam*1.2;
+          vec2 dims=halfBox-abs(projected);
+          vec2 shadow=abs(fract((projected+halfBox)/span+.5)-.5)*span;
+          float sun=smoothstep(-.041,.061,min(dims.x,dims.y))*(.42+.58*smoothstep(.003,.079,min(shadow.x,shadow.y)));
+          vec2 crossbar=abs(fract((foot+halfBox)/span+.5)-.5)*span;
+          float aa=clamp(fwidth(rim),.001,.09);
+          float beam=smoothstep(.014-aa*.55,.031+aa*.55,min(crossbar.x,crossbar.y));
+          float edgeFade=smoothstep(.0,.44,well);
+          // A faint comb of micro-louvres diffuses the sun in the day
+          // and reveals warm bounced light after sunset.
+          float comb=.965+.035*cos(foot.y*53.)*(1.-smoothstep(.018,.080,fwidth(foot.y)));
+          vec3 panel=vec3(.179,.214,.21)*gardenAmbient+vec3(.31,.299,.28)*sun*gardenSunPower*max(.0,gardenRay.y);
+          panel=mix(panel,vec3(1.,.615,.259)*(.54+.16*edgeFade),gardenNight);
+          panel*=(.57+.43*edgeFade)*(.45+.55*beam)*comb;
+          vec3 reveal=vec3(.083,.102,.105)*gardenAmbient+vec3(.23,.131,.066)*gardenNight;
+          inner=mix(reveal,panel,smoothstep(-.02-aa,.03+aa,well));
+          float rebate=smoothstep(.018-.45*aa,.027+.45*aa,rim);
+          float spacer=1.-smoothstep(.0001,.002+aa*.6,abs(rim-.014));
+          float contact=.38+.62*smoothstep(.007,.095,rim);
+          inner=mix(vec3(.012,.015,.014),inner*contact,rebate)+vec3(.17,.159,.116)*spacer*min(.006/aa,1.)*gardenAmbient;
+          float fall=clamp(.11+.015*pane+.59*pow(1.-incidence,4.),.1,.9);
+          fresnel=mix(fall,.96,smoothstep(.58,.99,1.-incidence))*(.46+.54*rebate);
+          reflection*=.79+.21*contact;
         }
         vec3 tint=mix(vec3(.44,.64,.67),vec3(.86,.91,.94),fresnel);
         gl_FragColor=vec4(mix(inner,reflection*tint,fresnel)+vec3(.004,.008,.009),1.);
@@ -131,6 +168,46 @@ export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,tur
   // Matte zinc seams and dressed limestone. Dark joints and the light fall-off
   // under the coping are modelled in physical units rather than painted onto a map.
   const zinc=new T.MeshStandardMaterial({vertexColors:true,color:0x636966,roughness:.59,metalness:.21});
+  zinc.userData.dressed=true;
+  zinc.name="folded-zinc";
+  // Matt weathered sheets are folded on both edges. Reuse their tiny
+  // radius on caps and flashing, and keep rain streaks parallel to fall.
+  function sheet(material,fold){
+    material.customProgramCacheKey=()=>fold?"pitched-zinc":"folded-zinc";
+    material.onBeforeCompile=s=>{
+      if(!fold)softenEdges(s,material);
+      Object.assign(s.uniforms,daylight.uniforms,{zincPatina:{value:concrete.map}});
+      s.vertexShader="varying vec3 sheetP;\n"+s.vertexShader.replace("#include <begin_vertex>",
+        "#include <begin_vertex>\nsheetP=position;");
+      s.fragmentShader=`varying vec3 sheetP;
+        uniform sampler2D zincPatina;
+        uniform vec4 gardenWeather;
+        uniform vec3 gardenSky;
+        uniform float gardenAmbient;
+      `+s.fragmentShader.replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
+        vec2 p=sheetP.xz+vec2(.0,.83)*sheetP.y;
+        float rain=gardenWeather.y;
+        float sheet=texture2D(zincPatina,p*.258).r;
+        float wash=texture2D(zincPatina,p*vec2(3.24,.29)).r;
+        float dry=.86+.25*sheet+.23*wash;
+        float x=sheetP.x;
+        ${fold?`
+          vec3 upNormal=inverseTransformDirection(normalize(vNormal),viewMatrix);
+          float edge=abs(fract(x/.6+.5)-.5)*.6;
+          float rank=fract(sin(floor(x/.6)*45.47)*1478.033);
+          float seamLight=.49+.51*smoothstep(.007,.066,edge);
+          dry*=mix(1.,seamLight*(.965+.087*rank),max(0.,upNormal.y));
+        `:""}
+        diffuseColor.rgb*=dry*(1.-.21*rain);
+        roughnessFactor=clamp(.31+.18*sheet+.21*wash-.24*rain,.16,.72);
+      `).replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
+        vec3 ray=reflect(normalize(-vViewPosition),normal);
+        float sky=max(.0,inverseTransformDirection(ray,viewMatrix).y);
+        reflectedLight.indirectSpecular+=gardenAmbient*gardenSky*sky*(.075+.15*rain)*vec3(.81,.95,1.);
+      `);
+    };
+  }
+  sheet(zinc,false);
   // The rear fins are oak sections with continuous grain. The underside of
   // each adjacent roof shades the upper joint. Keep guide lighting to the base.
   const oak=timber.clone();
@@ -265,18 +342,37 @@ export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,tur
   // texture in metres across the roof, independent of the tray proportions.
   const sedum=new T.MeshStandardMaterial({map:concrete.map,vertexColors:true,roughness:.92});
   const gravel=sedum.clone();
+  // Shared plan of low occlusion below the raised rosettes. Map a
+  // 3.6 cm desktop texel onto the actual roof, away from its outer masonry.
+  const compact=matchMedia("(pointer:coarse)").matches;
+  const size=compact?384:768;
+  const shadeMap=new Uint8Array(size*size*2);
+  const imprints=new T.DataTexture(shadeMap,size,2*size,T.RedFormat);
+  imprints.minFilter=imprints.magFilter=T.LinearFilter;
+  imprints.needsUpdate=true;
+  sedum.addEventListener("dispose",()=>imprints.dispose());
+  function imprint(x,z,radius){
+    const u=(x+14)*size/28,v=(z+53)*size/28,r=Math.max(1.4,radius*size/28);
+    for(let j=Math.floor(v-r);j<=v+r;j++)for(let i=Math.floor(u-r);i<=u+r;i++){
+      const d=1-((j+.5-v)**2+(i+.5-u)**2)/(r*r);
+      if(d>0)shadeMap[j*size+i]=Math.max(shadeMap[j*size+i],Math.round(255*d*d));
+    }
+  }
   sedum.map=woodland;
-  sedum.userData.dressed=true;
+  sedum.userData.dressed=gravel.userData.dressed=true;
+  sedum.name="roof-rosette-mat";gravel.name="roof-gravel";
   for(const m of [sedum,gravel]){
     m.customProgramCacheKey=()=>m===sedum?"pavilion-roof-mat":"pavilion-stone-chip";
     m.onBeforeCompile=s=>{
       Object.assign(s.uniforms,daylight.uniforms);
+      if(m===sedum)s.uniforms.rosetteMask={value:imprints};
       s.vertexShader="varying vec3 cap;\n"+s.vertexShader.replace("#include <begin_vertex>",
         "#include <begin_vertex>\ncap=position;");
-      if(m===sedum)s.vertexShader="attribute vec4 edgeRun;varying vec4 border;\n"+
+      s.vertexShader="attribute vec4 edgeRun;varying vec4 border;\n"+
         s.vertexShader.replace("cap=position;","cap=position;border=edgeRun;");
       s.fragmentShader=`
-        ${m===sedum?"varying vec4 border;":""}
+        varying vec4 border;
+        ${m===sedum?"uniform sampler2D rosetteMask;":""}
         varying vec3 cap;
         uniform vec3 gardenLeaf,gardenRay;
         uniform float gardenNight,gardenSunPower;
@@ -286,19 +382,17 @@ export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,tur
           v+=dot(v,v.zyx+33.33);
           return fract((v.x+v.y)*v.z);
         }
-        // Tiny leaves between the raised plants. Integrate each tuft over
-        // the pixel footprint so that receding rows fade into ground cover.
-        float leaves(vec2 q){
+        // Shade each tiny cluster from its curved flanks. Alternate
+        // scales and orientations to break up a regular square lattice.
+        float tuft(vec2 q,vec2 incident){
           vec2 cell=floor(q),f=fract(q)-.5;
           vec2 seed=vec2(roofHash(cell),roofHash(cell+127.3));
-          f+=(seed-.5)*.47;
-          float px=length(fwidth(q));
-          float d=length(f);
-          float angle=atan(f.y,f.x+.0001);
-          float petal=cos(5.*angle+seed.y*25.);
-          float shape=1.-smoothstep(.15,.42,d-.047*petal);
-          float roll=clamp(.51+.64*seed.x-.72*d+.23*petal,.0,1.);
-          return mix(shape*roll-.166,0.,smoothstep(.25,.94,px));
+          f+=(seed-.5)*.36;
+          float scale=.25+.22*seed.x;
+          float d=dot(f,f)/(scale*scale);
+          float dome=max(0.,1.-d);
+          float sun=dot(f,incident)/scale;
+          return (.53+.99*seed.y+.72*sun)*sqrt(dome);
         }
         float roofNoise(vec2 q){
           vec2 i=floor(q),uv=fract(q);
@@ -312,25 +406,36 @@ export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,tur
           float leaf=texture2D(map,plan*1.67).g;
           float patchTone=texture2D(map,plan*.297).r;
           float bed=texture2D(map,mat2(.8,.6,-.6,.8)*plan*.105).r;
+          vec2 tray=min(border.xy,border.zw);
+          vec2 light=gardenRay.xz;
+          float aa=length(fwidth(plan));
+          const mat2 twist=mat2(.8,.6,-.6,.8);
+          float drift=roofNoise(plan*.87);
+          vec2 warp=plan+.117*vec2(patchTone,drift);
           ${m===sedum?`
-            float tile=roofNoise(plan*vec2(.42,.67));
-            float seed=roofNoise(plan*2.41+tile*3.17);
-            float clover=roofNoise(plan*9.03);
-            vec3 clump=mix(vec3(.031,.078,.052),vec3(.128,.176,.049),smoothstep(.19,.73,.72*tile+.28*seed));
-            vec3 flowers=mix(vec3(.22,.091,.04),vec3(.26,.215,.073),clover);
-            float reds=smoothstep(.62,.85,.54*tile+.44*seed+.11*clover);
-            vec3 pigment=mix(clump,flowers,reds);
-            vec2 tray=min(border.xy,border.zw);
-            float cover=texture2D(map,plan*.117+bed*.016,-.68).g;
-            vec2 spread=plan+.14*vec2(seed,clover);
-            float moss=leaves(spread*6.7)+.78*leaves(mat2(.8,.6,-.6,.8)*plan*10.8);
-            pigment=mix(pigment,clump,.29)*(.94+.59*moss);
-            pigment*=mix(vec3(.89,.84,.62),vec3(.90,1.04,.92),clover);
-            pigment*=.29+.39*bed+.83*leaf+1.52*cover+.30*seed+.33*clover;
-            pigment*=.45+.55*smoothstep(.0,.13,min(tray.x,tray.y));
+            float tile=roofNoise(warp*vec2(.71,.43));
+            float seed=roofNoise(warp*3.54+tile*2.);
+            float clover=roofNoise(plan*13.34);
+            float reds=smoothstep(.64,.86,.55*tile+.44*seed+.1*clover);
+            vec3 pigment=mix(vec3(.036,.066,.031),vec3(.132,.165,.052),smoothstep(.12,.79,.22*tile+.41*seed+.37*drift));
+            pigment=mix(pigment,vec3(.20,.095,.044),reds*.76);
+            vec2 small=plan+.165*vec2(seed,drift)+.097*vec2(clover,leaf);
+            float cluster=tuft(twist*small*16.83,twist*light);
+            float leaflets=tuft(small.yx*26.29,light.yx);
+            pigment*=.69+.67*bed+.36*leaf+.34*clover+.21*drift;
+            pigment*=mix(.68+.48*cluster+.52*leaflets,.931,smoothstep(.016,.104,aa));
+            vec2 scatter=(plan+vec2(14.,53.))/vec2(28.,56.);
+            float contact=texture2D(rosetteMask,scatter).r;
+            float sun=texture2D(rosetteMask,scatter+light*.105/vec2(28.,56.)).r;
+            pigment*=1.-.43*contact-.17*sun*min(1.,gardenSunPower);
+            pigment*=.47+.53*smoothstep(.0,.13,min(tray.x,tray.y));
             pigment*=.82+.18*gardenLeaf/max(.04,dot(gardenLeaf,vec3(.21,.72,.07)));
           `:`
-            vec3 pigment=vec3(.277,.26,.226)*(.32+.85*leaf+.36*patchTone);
+            vec2 chips=(plan+vec2(leaf,patchTone)*.09)*29.;
+            float stone=tuft(chips,light)+.82*tuft(twist*chips*1.45,twist*light);
+            vec3 pigment=mix(vec3(.206,.176,.133),vec3(.271,.257,.223),drift);
+            pigment*=mix(.59+.67*stone,.95,smoothstep(.02,.065,aa))*(.49+.7*leaf+.33*patchTone);
+            pigment*=.51+.49*smoothstep(.0,.15,min(tray.x,tray.y));
           `}
           diffuseColor.rgb=mix(pigment*(1.-.28*gardenWeather.y),vec3(.67,.69,.71),gardenWeather.z);
         `).replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
@@ -357,26 +462,52 @@ export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,tur
     slab(sedum,l,r,b,f,h+.145,.108);
     for(const x of [l,r])slab(zinc,x-.022,x+.022,b-.021,f+.021,h+.16,.118);
     for(const z of [b,f])slab(zinc,l+.022,r-.022,z-.022,z+.022,h+.16,.118);
-    for(let i=0;i<Math.round((r-l)*(f-b)*5.5);i++){
-      const x=l+.08+(r-l-.16)*randRoof(),z=b+.08+(f-b-.16)*randRoof();
-      const clump=Math.sin(3.28*x+z*.68)+Math.cos(2.77*z)+.48*Math.sin(x*8.2+z*7.4);
-      if(clump<-.65)continue;
-      // Rosettes in the sheltered pockets, narrow seed stalks on the ridges.
-      // Let each cluster bend from its shaded heart to a sunlit outer edge.
-      const flower=clump>1.14&&randRoof()>.32;
-      const hue=new T.Color(flower?0xd8aa54:clump<.23?0x527047:0x85954e);
-      const height=.049+.085*randRoof()+.024*clump,y=h+.144;
-      const radius=Math.min(.16,x-l,r-x,z-b,f-z)*(.69+.31*randRoof());
-      for(let j=0;j<6;j++){
-        const a=j*2.4+randRoof()*.48,u=Math.cos(a),v=Math.sin(a);
-        const w=(.012+.025*randRoof())*(flower?.63:1);
-        const len=radius*(.58+.46*randRoof()),rise=height*(.47+.67*randRoof());
-        const X=x+u*len*.49,Z=z+v*len*.49,Y=y+rise*.81;
-        const L=[X-w*v,Y,Z+w*u],R=[X+w*v,Y,Z-w*u];
-        tips.push(x,y,z,...L,...R,...L,x+u*len,y+rise*(flower?1.23:.75),z+v*len,...R);
-        const sun=.86+.22*randRoof();
-        for(const tone of [.22,.71,.53,.71,1.21,.53])
-          tints.push(hue.r*tone*sun,hue.g*tone*sun,hue.b*tone*sun);
+    // A succulent mat grows out from runners in compact families. Hold
+    // the larger leaves in relief with a cupped, shaded midrib. Preserve
+    // the parent centres across the two detail levels.
+    const area=(r-l)*(f-b);
+    const plot=Array.from({length:Math.round(area*1.54)},()=>[
+      l+.16+(r-l-.32)*randRoof(),b+.16+(f-b-.32)*randRoof(),randRoof()
+    ]);
+    const stroke=(a,shade,tint)=>{
+      tips.push(a[0],a[1],a[2]);
+      tints.push(tint.r*shade,tint.g*shade,tint.b*shade);
+    };
+    const dry=new T.Color(0xb86746),flower=new T.Color(0xf2ca67);
+    const y=h+.144;
+    for(const [cx,cz,age] of plot){
+      const height=.052+.084*age,radius=.068+.085*age;
+      const cluster=1+Math.floor(3.7*age);
+      const hue=new T.Color(age<.31?0x8e9542:age<.74?0x66773b:0x7f974f);
+      hue.lerp(dry,.86*Math.max(0,Math.sin(.89*cx+.77*cz)+.23*randRoof()-.38));
+      for(let k=0;k<cluster;k++){
+        const bearing=2.4*k+randRoof()*1.23+cx*3.71+cz*.46;
+        const x=cx+Math.cos(bearing)*k*.102,z=cz+Math.sin(bearing)*k*.102;
+        if(x-l<radius||r-x<radius||z-b<radius||f-z<radius)continue;
+        const root=[x,y,z],s=.8+.4*randRoof();
+        if(!compact||k<2)imprint(x,z,radius*1.39);
+        for(let j=0;j<7;j++){
+          const a=j*2.4+bearing,u=Math.cos(a),v=Math.sin(a);
+          const w=(.136+.10*randRoof())*radius;
+          const len=radius*(.65+.35*randRoof())*(1.-j*.083),rise=height*(.38+.58*randRoof()+.053*j);
+          if(compact&&(k>=2||j>4))continue;
+          const X=x+u*len*.54,Z=z+v*len*.54,Y=y+rise*.81;
+          const L=[X-w*v,Y,Z+w*u],R=[X+w*v,Y,Z-w*u],end=[x+u*len,y+rise,z+v*len];
+          const M=[X,Y-.35*w,Z];
+          for(const [A,B,q] of [[L,root,1.], [end,L,1.2], [R,end,1.], [root,R,.86]]){
+            stroke(A,A===root?.21:q*s,hue);stroke(B,B===root?.21:q*s,hue);stroke(M,.62*s,hue);
+          }
+        }
+      }
+      if(age>.93){
+        // A few tips above the mat carry loose umbels.
+        const base=[cx,y,cz],top=[cx+.03,y+.214,cz+.045];
+        stroke(base,.42,hue);stroke([cx+.008,y,cz],.42,hue);stroke(top,1.27,hue);
+        for(let k=0;k<9;k++){
+          const u=.037*Math.sin(k*2.4),v=.039*Math.cos(k*2.4);
+          const end=[top[0]+u,top[1]+.031+.023*randRoof(),top[2]+v];
+          stroke(top,.48,flower);stroke(end,1.35,flower);stroke([end[0]-v*.36,end[1]-.013,end[2]+u*.36],1.,flower);
+        }
       }
     }
   }
@@ -481,6 +612,7 @@ export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,tur
   const shell=new T.BufferGeometry();
   shell.setAttribute("position",new T.Float32BufferAttribute(pos,3));shell.setIndex(idx);shell.computeVertexNormals();
   const folded=new T.MeshStandardMaterial({color:0x535855,roughness:.65,metalness:.22,side:T.DoubleSide});
+  sheet(folded,true);
   materials.push(folded);
   const hood=new T.Mesh(shell,folded);hood.name="museum-north-light";root.add(hood);
   block(bronze,0,6.744,back,12.22,.257,.13);
@@ -642,7 +774,14 @@ export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,tur
     for(let i=0;i<=n;i++)block(zinc,x-width/2+i*width/n,level+.359,centre,.055,.076,4.21,1.33);
     for(let j=0;j<=m;j++)block(zinc,x,level+.357,centre-2.07+j*4.14/m,width+.075,.065,.05,1.24);
   }
-  const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.87,side:T.DoubleSide});
+  mat.onBeforeCompile=s=>{
+    Object.assign(s.uniforms,daylight.uniforms);
+    s.fragmentShader="uniform vec4 gardenWeather;\n"+s.fragmentShader.replace("#include <color_fragment>",`
+      #include <color_fragment>
+      diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.37*gardenWeather.y),vec3(.61,.62,.62),gardenWeather.z);
+    `);
+  };
   materials.push(mat);
   const g=new T.BufferGeometry();
   g.setAttribute("position",new T.Float32BufferAttribute(tips,3));

@@ -103,18 +103,20 @@ function birdShape(T,kind){
   const brown=kind==="sparrow",raptor=kind==="eagle";
   const colors=[],positions=[],uv=[],indices=[],plume=[],vane=[],change=Array.from({length:TAIL+1},()=>[]);
   const dark=raptor?0x2b211d:brown?0x3b281f:0x28303b;
-  const breast=raptor?0x765137:brown?0xe1c9a6:0xa6adba;
-  const head=0xb48a54;
-  const wing=raptor?0x624533:brown?0x583824:0x56606e;
+  const breast=brown?0xe1c9a6:0xa6adba;
+  const wing=brown?0x583824:0x56606e;
   const foot=raptor?0xc3914b:brown?0x996a4d:0xa95450;
   const {smoothstep}=T.MathUtils,paint=new T.Color();
   function vertex(x,y,z,c,part,shade=1,open,barbs){
     const id=positions.length/3;
     const leg=part==="leg",side=Math.sign(x);
+    if(raptor && (part==="face"||part==="eye")){
+      y-=.071;z+=.049;
+    }
     const v=open||[x,y,z],feather=part==="wing"||part==="tail";
     const neck=part==="neck"||part==="body";
     const eye=part==="eye",face=part==="face"||eye,tilt=face?1:neck?smoothstep(y,.12,.178):0;
-    const reach=face?1:neck?smoothstep(y,.123,.19):0;
+    const reach=face?1:part==="mantle"?smoothstep(z,.066,.116):neck?smoothstep(y,.123,.19):0;
     const gloss=part==="neck"&&!brown&&!raptor?1:0;
     const wingSide=part==="wing"?side:0;
     plume.push(wingSide*(1+abs(v[0])),tilt,gloss);
@@ -123,10 +125,10 @@ function birdShape(T,kind){
     positions.push(x,y,z);
     paint.set(c).multiplyScalar(shade);colors.push(paint.r,paint.g,paint.b);
     if(feather)uv.push((v[2]+.21*abs(v[0]))*3.2,abs(v[0])*6.2);
-    else if(neck)uv.push((x+.7*z)*19.4+sin(78*y)*.06,(y-.27*z)*18.6);
+    else if(neck||part==="mantle")uv.push((x+.7*z)*19.4+sin(78*y)*.06,(y-.27*z)*18.6);
     else uv.push(0,0);
-    const pad=leg?1-smoothstep(y,.018,.089):0;
-    const flightPitch=neck||face?reach:0;
+    const pad=(leg&&!raptor)?1-smoothstep(y,.018,.089):0;
+    const flightPitch=!raptor&&(neck||face)?reach:0;
     change[OPEN].push(v[0]-x,v[1]-y-.036*flightPitch,v[2]-z+.049*flightPitch);
     // Feet stay flat through the launch crouch and extend before the wings
     // fold. Bend the toes back with the legs only while aloft.
@@ -141,13 +143,17 @@ function birdShape(T,kind){
     // at full extension. The tail tips counterbalance the neck.
     const a=1.58*tilt,h=y-.115,d=z-.031;
     const counter=feather?max(0,-z)*.155:0;
-    change[PECK].push(0,h*(cos(a)-1)-d*sin(a)+counter,d*(cos(a)-1)+h*sin(a)+.031*reach);
+    if(raptor){
+      // Head compensation keeps the eyeline nearly level in a bank.
+      change[PECK].push((y-.129)*reach,-x*reach,0);
+    }else change[PECK].push(0,h*(cos(a)-1)-d*sin(a)+counter,d*(cos(a)-1)+h*sin(a)+.031*reach);
     // A linear interpolation cuts through the throat halfway down.
     // The half-angle correction carries the skull through a circular arc.
     const dy=cos(.5*a)-.5*(1+cos(a)),dz=sin(.5*a)-.5*sin(a);
-    change[DIP].push(0,h*dy-d*dz,d*dy+h*dz);
-    change[BLINK].push(eye?-side*.002:0,eye?(.204-y)*.93:0,0);
-    change[LOOK].push((z-.053)*reach,0,-x*reach);
+    if(raptor)change[DIP].push(0,-(z-.097)*reach,(y-.127)*reach);
+    else change[DIP].push(0,h*dy-d*dz,d*dy+h*dz);
+    change[BLINK].push(eye?-side*.002:0,eye?((raptor?.133:.204)-y)*.93:0,0);
+    change[LOOK].push((z-(raptor?.097:.053))*reach,0,-x*reach);
     change[REACH].push(0,0,reach*.023);
     for(const s of [-1,1]){
       const w=side===s?pad:0,k=PADS+(s===1?3:0);
@@ -207,8 +213,7 @@ function birdShape(T,kind){
     const at=i=>B[i]+.5*f*(C[i]-A[i]+f*(2*A[i]-5*B[i]+4*C[i]-D[i]+f*(3*(B[i]-C[i])+D[i]-A[i])));
     const y=at(0),z=at(1),w=at(2),d=at(3);
     tint.set(rows[t]).lerp(ink.set(rows[min(17,t+1)]),f);
-    if(raptor)tint.set(j>10?head:j>8?0x8f633b:j>6?wing:breast);
-    else if(brown){
+    if(brown){
       const bib=smoothstep(j,7.6,8.4)*(1-smoothstep(j,13.1,13.9))*smoothstep(front,.47+.11*cos(j),.78);
       const mask=smoothstep(j,11.6+.88*(1-front),12.9+.68*(1-front))*(1-smoothstep(j,13.9,14.8))*smoothstep(front,-.56,.25);
       // The cheek spot follows the cheek surface, as the head turns.
@@ -227,7 +232,57 @@ function birdShape(T,kind){
       barbs||[Math.acos(front)*6.45+.33*sin(36*y),y*93-.24*depth*93,-1]);
   }
   const segments=32;
-  for(let line=0;line<=33;line++)for(let i=0;i<segments;i++){
+  // A soaring bird carries its head in line with its keel. Loft sections
+  // along the spine, including the broad scapular saddle and tapered rump.
+  // Coordinates are metres in the same unscaled frame as the eye and bill.
+  function mantle(){
+    const sections=[
+      [-.153,.108,.005,.006],[-.125,.108,.027,.017],[-.094,.107,.037,.025],
+      [-.064,.105,.044,.037],[-.021,.103,.052,.046],[.018,.102,.056,.054],
+      [.044,.103,.052,.052],[.074,.106,.042,.042],[.097,.116,.032,.032],
+      [.116,.127,.032,.031],[.132,.128,.031,.029],[.148,.126,.024,.022],
+      [.157,.124,.015,.014],[.160,.123,.003,.003]
+    ];
+    function point(j,a,offset=0){
+      const i=Math.floor(j),t=j-i;
+      const l=sections[max(0,i-1)],p=sections[i],r=sections[min(i+1,13)],f=sections[min(i+2,13)];
+      const value=k=>p[k]+t*.5*(r[k]-l[k]+t*(2*l[k]-5*p[k]+4*r[k]-f[k]+t*(3*(p[k]-r[k])+f[k]-l[k])));
+      return [cos(a)*(value(2)+offset),value(1)-sin(a)*(value(3)+offset),value(0)];
+    }
+    function skinned(j,a,d,h,barbs){
+      const [x,y,z]=point(j,a,d);
+      const sun=-sin(a),nape=smoothstep(j,6.3,9.9);
+      tint.set(0x684732).lerp(ink.set(0x433127),smoothstep(sun,-.63,.32));
+      tint.lerp(ink.set(0xb7864b),nape*(.66+.34*sin(2*a+.7)**2));
+      tint.lerp(ink.set(0x3a241d),smoothstep(z,.114,.132)*(1-smoothstep(abs(y-.133),.008,.017)));
+      return vertex(x,y,z,tint,"mantle",h,undefined,barbs||[a*5.6,z*79,-1]);
+    }
+    for(let line=0;line<=39;line++)for(let k=0;k<segments;k++){
+      const id=skinned(line/3,tau*k/segments,0,1);
+      if(line)ring(id,k,segments);
+    }
+    // Pointed tawny hackles give way to broader overlapping mantle feathers.
+    for(let j=0;j<14;j++){
+      const count=j>9?27:20;
+      for(let i=0;i<count;i++){
+        const seed=i*39.29+j*87.64,a=tau*(i+.49*j+.14*cos(seed))/count;
+        const start=2.14+j*.662+.17*sin(seed),length=1.48+.13*sin(seed*.91);
+        const buff=j>8?1.35:1.15;
+        const base=positions.length/3;
+        for(const t of [0,.63,.94,1]){
+          const width=(1-.963*t**5)*3.48/count;
+          for(const s of [-1,1]){
+            skinned(start-length*t,a+width*s+.07*t*sin(seed),-.0015+.0039*t,
+              (.77+.29*t)*buff*(1+.27*cos(seed)),[s,t,-2]);
+          }
+          const m=positions.length/3;
+          if(m>base+2)indices.push(m-4,m-3,m-2,m-2,m-3,m-1);
+        }
+      }
+    }
+  }
+  if(raptor)mantle();
+  else for(let line=0;line<=33;line++)for(let i=0;i<segments;i++){
     const k=coat(line?(line+1)*.5:0,tau*i/segments);
     if(line)ring(k,i,segments);
   }
@@ -271,7 +326,7 @@ function birdShape(T,kind){
   // bulging cornea share a shallow dome tilted towards the bill.
   function eye(s){
     const n=24;
-    const iris=brown?0x63422b:0xc47729;
+    const iris=raptor?0xa06628:brown?0x63422b:0xc47729;
     const rings=[
       [.0100,-.0026,brown?0x513321:0x454954],[.0081,.0002,brown?0x78543e:0x6d615c],
       [.0075,.0010,brown?0xb68d60:0xa58670],[.0069,.0009,brown?0x34201a:0x745345],
@@ -282,7 +337,7 @@ function birdShape(T,kind){
     for(const [j,[r,d,c]] of rings.entries())for(let i=0;i<n;i++){
       const a=tau*i/n,z=cos(a)*r,y=sin(a)*r*(j<5?.87:.96);
       const lid=j<5,shade=(lid?.88:.99)+.12*sin(39*a+j*.34);
-      const k=vertex(s*(.0307+.919*d-.36*z-.1*y),.204+y+.1*d,.086+.932*z+.36*d,
+      const k=vertex(s*((raptor?.0294:.0307)+.919*d-.36*z-.1*y),.204+y+.1*d,.086+.932*z+.36*d,
         c,lid?"face":"eye",shade,undefined,lid?undefined:[z*160,y*160,-3]);
       if(j)ring(k,i,n);
     }
@@ -361,9 +416,86 @@ function birdShape(T,kind){
         toe(1,.00034,.00017,0x251f1d)]);
     }
   }
+  // Shoulder to wrist is a thick, rounded aerofoil. The fingers splay
+  // beyond the leading edge, while the secondaries grow progressively
+  // shorter towards the back. Feather order is mirrored on the left.
+  function soaringWing(s){
+    function strip(b,flip){
+      const [a,c]=flip?[b+1,b]:[b,b+1];
+      indices.push(a,c,a+2,a+2,c,c+2);
+    }
+    const leading=x=>.077+.012*sin(19*x)-.021*smoothstep(x,.137,.252);
+    const upper=(x,z)=>.149+.009*sin(11*x)-.007*smoothstep(x,.14,.28)-.15*(leading(x)-z);
+    // Open primaries have emarginated tips. Their shafts splay in plan
+    // and flex independently above the flat trailing margin.
+    const fingers=[[.338,.083],[.382,.064],[.407,.038],[.415,.004],[.408,-.027],[.394,-.055],
+      [.369,-.079],[.345,-.092],[.321,-.105],[.297,-.111]];
+    let serial=0;
+    function feather(x0,z0,x1,z1,radius,row,slot,spread,tail=false){
+      const dx=x1-x0,dz=z1-z0,len=hypot(dx,dz),id=++serial;
+      const seed=9.81*id+.71*s,accent=.91+.15*sin(seed);
+      for(const t of [0,.24,.53,.69,.78,.86,.923,.967,.99,1]){
+        // Narrow the outer vane before the tip, leaving an air slot.
+        const notch=1-spread*.56*smoothstep(t,.52,.81);
+        const width=radius*notch*Math.sqrt(max(.001,1-smoothstep(t,.86,1)**2));
+        const arc=.0032*sin(PI*t)*cos(seed);
+        for(const side of [-1,1]){
+          const off=side*width+arc;
+          const x=x0+t*dx-off*dz/len,z=z0+t*dz+off*dx/len;
+          const y=tail?.112-.009*t-.012*slot*t+.00037*side:
+            upper(x,z)+.00043*slot+.0023*row+.0021*sin(PI*t)+.00048*side+
+            spread*(.017+.009*sin(seed))*t**4;
+          const pale=tail?.24:row?.38:.21;
+          tint.set(tail?0x48352e:row?0x655044:0x413834);
+          tint.lerp(ink.set(0xb79878),(.1+.27*smoothstep(t,.88,1))*pale*2);
+          tint.multiplyScalar(accent*(.55+.48*smoothstep(t,.19,.74))*(1-.28*smoothstep(t,.88,1)));
+          vertex(s*x,y,z,tint,tail?"tail":"wing",1,undefined,[side,t,id]);
+        }
+        if(t)strip(positions.length/3-4,s===-1);
+      }
+    }
+    for(let i=0;i<6;i++){
+      const u=i/5;
+      feather(.009*u,-.079,.053*u,-.223+.022*u*u,.011,0,u,0,true);
+    }
+    for(const [i,[x,z]] of fingers.entries())
+      feather(.179+.024*(1-i/9),.055-.047*i/9,x,z,.021,0,i/4,1-smoothstep(i,3,7));
+    for(let i=0;i<14;i++){
+      const u=i/13;
+      feather(.179-.161*u,.035,.268-.222*u,-.114-.017*sin(u*PI)+.046*u**6,.017,0,1.8+u,0);
+    }
+    for(let row=1;row<=3;row++){
+      for(let i=0;i<18;i++){
+        const u=i/17,x=.204-.185*u;
+        const end=x+(.122-.026*row)*(1-u)**1.23+.013;
+        const z=leading(x)-.008;
+        const edge=-.139+.04*row+(.082-.008*row)*(1-u)**5+.016*u**4;
+        feather(x,z,end,edge+.0024*cos(i*9.3+row),.014,row,u+1.8,0);
+      }
+    }
+    // A continuous section joins the mantle to the projecting wing.
+    for(let j=0;j<=20;j++){
+      const t=j/20,x=.016+.235*t;
+      const tip=1-smoothstep(t,.65,1),thick=.017*tip+.001;
+      for(let k=0;k<16;k++){
+        const a=tau*k/16,z=leading(x)-(.048*tip+.015)*(1-cos(a));
+        const y=upper(x,z)-thick*(.34+sin(a))-.009*(1-smoothstep(x,.017,.061));
+        const id=vertex(s*x,y,z,0x624c3e,"wing",.89+.13*cos(5*a),undefined,[x*75+z*13,z*69,-5]);
+        if(j){
+          const l=k===15?id-15:id+1;
+          if(s<0)indices.push(id-16,id,l-16,l-16,id,l);
+          else indices.push(id-16,l-16,id,l-16,l,id);
+        }
+      }
+    }
+  }
   if(!raptor)bill();
   else{
-    const amber=0xe7ba52;
+    const amber=0xd59e3a;
+    for(const s of [-1,1]){
+      oval(.022*s,.213,.086,.009,.0038,.011,0x9e7048,"face");
+      oval(.011*s,.196,.115,.0018,.0026,.0043,0x52371e,"face");
+    }
     const beak=[
       [.094,.192,.014,.013,amber],[.112,.194,.012,.011,amber],[.126,.194,.009,.009,amber],
       [.135,.191,.007,.006,0xbf8533],[.141,.186,.005,.004,0x61422c],
@@ -380,28 +512,38 @@ function birdShape(T,kind){
     }
   }
   for(const s of [-1,1]){
-    eye(s);leg(s);
+    eye(s);
+    if(raptor){
+      soaringWing(s);
+      // Talons fold backwards into the lower breast feathers.
+      limb(s,[[.021,.077,-.029,.011,0x684123],[.021,.059,-.054,.007,0x70492d],
+        [.022,.067,-.082,.004],[.022,.072,-.091,.005]]);
+      for(let i=-1;i<=1;i++){
+        limb(s,[[.022,.072,-.091,.003],[.022+.004*i,.074,-.103,.003],
+          [.022+.006*i,.077,-.106,.0018,0x4e3924],[.022+.005*i,.082,-.103,.0002,dark]]);
+      }
+      continue;
+    }
+    leg(s);
     // Long primary tips, secondaries, then three overlapping tracts
     // of coverts. Seat the roots inside the shoulder. The thumb side
     // narrows first, giving each folded vane a slightly asymmetric tip.
-    const counts=raptor?[16,13,10]:[12,11,10,9,8];
+    const counts=[12,11,10,9,8];
     for(const [row,count] of counts.entries()){
       for(let i=0;i<count;i++){
         const u=i/(count-1),seed=13.91*i+8.31*row;
         const extent=[1,.789,.594,.445,.33][row]*(1+.029*sin(seed));
-        const finger=raptor&&row===0&&i<5;
-        const span=(raptor?.385:.323)*(1-.723*u**1.53-.066*(1-u)**15);
-        const tipZ=.092-(raptor?.256:.222)*(1-(1-u)**2.3)+.014*u**6;
+        const span=.323*(1-.723*u**1.53-.066*(1-u)**15);
+        const tipZ=.092-.222*(1-(1-u)**2.3)+.014*u**6;
         let last;
         for(const q of [0,.24,.51,.73,.823,.889,.94,.978,1]){
           const v=extent*q,curve=sin(PI*q);
-          const cap=smoothstep(q,finger?.78:row?.76:.847,1);
+          const cap=smoothstep(q,row?.76:.847,1);
           const width=Math.sqrt(max(.004,1-cap*cap));
           const band=q>.765&&q<.98&&row>0&&row<3;
           const shade=(1+.077*sin(seed)+.045*cos(i*9))*(q>.98?.92:1);
           let col;
-          if(raptor)col=row===0&&v>.53?0x382619:wing;
-          else if(brown)col=(
+          if(brown)col=(
             row===0?0x47312b:row===1?0x73503a:
             q>.94&&row<4?0xe8cfa7:band?0x412923:i%3===0?0x975f36:0xbd8551);
           else col=row===0&&v>.43?0x353c4b:row===1&&v>.69?0x485163:
@@ -418,9 +560,8 @@ function birdShape(T,kind){
             const y=.118+arc*(.077-.043*v)-.025*v*v+.016*v*v*m*m+
               .006*sweep-.0016*side*width+.0008*row+.00058*sin(seed)*curve;
             const z=.068-.115*arc*arc-v*(.254-.097*m*m-.027*(1-u)**9)+.0018*side*width;
-            const sep=(finger?.022*(1-.68*smoothstep(q,.69,1)):.026)*width*side;
-            const open=[s*(.031+v*span-sep*u),.136+.022*curve+.004*row-.013*u+.0013*i+
-              (finger?.017*q**4*(1-.11*i):0),
+            const sep=.026*width*side;
+            const open=[s*(.031+v*span-sep*u),.136+.022*curve+.004*row-.013*u+.0013*i,
               .059+v*(tipZ-.059)-sep*(1-u*.69)+.009*curve];
             const id=1+i+row*19+(brown?110:0);
             pair.push(vertex(s*x,y,z,col,"wing",shade*(.91+.094*side),open,[side,q,id]));
@@ -458,18 +599,25 @@ function birdShape(T,kind){
 
 // Use the same baked Blender down relief on folded and open wings. Blend
 // the feather normals towards their new span and rotate the neck sheen.
-function featherFinish(material){
+function featherFinish(material,raptor){
+  if(raptor)material.defines={...material.defines,RAPTOR_FLIGHT:1};
   material.onBeforeCompile=s=>{
     s.vertexShader="attribute vec3 plume,vane;\nvarying vec3 pennon;\nvarying float gorget;\n"+s.vertexShader.replace(
       "#include <beginnormal_vertex>",`#include <beginnormal_vertex>
        gorget=plume.z;pennon=vane;
-       float arc=morphTargetInfluences[4]*plume.y*1.58;
+       float arc=${raptor?"morphTargetInfluences[15]*plume.y":"morphTargetInfluences[4]*plume.y*1.58"};
        objectNormal.yz=mat2(cos(arc),sin(arc),-sin(arc),cos(arc))*objectNormal.yz;
        if(abs(plume.x)>.5){
          float distal=smoothstep(.117,.217,abs(plume.x)-1.);
          float wave=morphTargetInfluences[1]-distal*morphTargetInfluences[3];
-         vec3 extended=normalize(vec3(-wave*sign(plume.x),1.-morphTargetInfluences[2]-distal*morphTargetInfluences[21],.12))*sign(plume.x);
-         objectNormal=mix(objectNormal,extended,morphTargetInfluences[0]);
+         float sweep=1.-morphTargetInfluences[2]-distal*morphTargetInfluences[21];
+         ${raptor?`
+         vec2 turn=normalize(vec2(sweep,wave*sign(plume.x)));
+         objectNormal.xy=mat2(turn.x,turn.y,-turn.y,turn.x)*objectNormal.xy;`:`
+         // Folded birds build each vane from the tip side toward the
+         // body. Positive X exposes the back face to the sky.
+         vec3 extended=normalize(vec3(-wave*sign(plume.x),sweep,.12))*(-sign(plume.x));
+         objectNormal=mix(objectNormal,extended,morphTargetInfluences[0]);`}
        }`);
     s.fragmentShader="varying vec3 pennon;\nvarying float gorget;\n"+s.fragmentShader.replace(
       "#include <normal_fragment_maps>",`#include <normal_fragment_maps>
@@ -484,7 +632,20 @@ function featherFinish(material){
        float fine=1.-smoothstep(.24,.62,fwidth(filament));
        float detail=1.-smoothstep(.025,.37,fwidth(across));
        float scale=1.-smoothstep(.07,.47,fwidth(pennon.x)+fwidth(pennon.y));
-       if(pennon.z< -3.5){
+       if(pennon.z< -4.5){
+         // Lesser covert rows lie across a convex leading edge. Offset
+         // each row and taper its dark seam to a narrow rounded tip.
+         float u=pennon.x+.094*sin(pennon.x*3.19);
+         float v=pennon.y+.15*sin(u*1.43)+.056*sin(u*5.41);
+         float row=floor(v),cell=u+.45*row;
+         float id=fract(sin(dot(vec2(floor(cell),row),vec2(11.8,5.33)))*3874.61);
+         float x=abs(2.*fract(cell)-1.);
+         float d=fract(v)-.41*x*x;
+         float rim=1.-smoothstep(.023,.135,abs(d));
+         float flute=1.-smoothstep(.01,.15,x);
+         float grain=sin(48.*v+19.*x+id*4.71);
+         diffuseColor.rgb*=1.+scale*(.55*(id-.5)-.37*rim+.18*flute+.09*grain+.32*(.47-fract(v)));
+       }else if(pennon.z< -3.5){
          float scute=fract(pennon.x-.32*pennon.y*pennon.y);
          diffuseColor.rgb*=1.+scale*(.23*smoothstep(.57,.88,scute)-.21*(1.-smoothstep(0.,.19,scute)));
        }else if(pennon.z< -2.55){
@@ -604,8 +765,12 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
     if(!shapes.has(kind))shapes.set(kind,birdShape(T,kind));
     if(!coats.has(tone)){
       const m=new T.MeshStandardMaterial({color:tone,vertexColors:true,roughness:.84,side:T.DoubleSide});
-      finish?.surface(m,"down",.013);featherFinish(m);
-      materials.push(m);coats.set(tone,m);lightField?.receive(m,false);
+      finish?.surface(m,"down",.013);featherFinish(m,kind==="eagle");
+      materials.push(m);coats.set(tone,m);
+      // The eagle stays high above the canopy. It projects its animated
+      // silhouette onto the grounds, but must not resample its own older
+      // silhouette between updates of the low-frequency ground atlas.
+      if(kind!=="eagle")lightField?.receive(m,false);
     }
     const mesh=new T.Mesh(shapes.get(kind),coats.get(tone));
     mesh.name="garden-"+kind;
@@ -614,6 +779,7 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
   }
   const eagle=bird("eagle",0xffffff,2.79);
   eagle.userData.behavior="soar";
+  lightField?.castMoving(eagle);
   const flock=[],small=[],routes=new Map();
   let localTime=0;
   const eye=V(),tangent=V(),next=V();
@@ -914,17 +1080,31 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
     }
     shade.update(!far && hypot(eye.x-cx,eye.z-cz)<15);
     for(const bird of small)bird.visible=!far;
-    // Thermal soaring with a wide banking turn and intermittent power strokes.
-    const a=.31*time+.8;
+    // The glider follows rising air rather than flying an identical circuit.
+    // Compute pitch and bank from the analytic velocity and horizontal turn
+    // rate. Both remain continuous when a frame is missed.
+    const a=.418*time+.8+.084*sin(.53*time),rate=.418+.04452*cos(.53*time);
+    const vx=22*rate*cos(a)+.483*cos(.161*time);
+    const vz=-14*rate*sin(a)-.34*sin(.17*time);
+    const vy=1.32*cos(.6*time)+.154*cos(.14*time);
+    const ax=-22*(rate*rate*sin(a)+.0235956*sin(.53*time)*cos(a))-.077763*sin(.161*time);
+    const az=-14*(rate*rate*cos(a)-.0235956*sin(.53*time)*sin(a))-.0578*cos(.17*time);
+    const speed=hypot(vx,vz),bank=atan2(vx*az-vz*ax,9.81*speed);
     eagle.visible=!night;
-    eagle.position.set(22*sin(a),18.3+2.4*sin(a*2.2),7+14*cos(a));
-    eagle.rotation.set(.067*sin(a),atan2(22*cos(a),-14*sin(a)),-.24-.15*cos(a*2),"YXZ");
-    const lift=smoothstep(cos(.67*time),.54,.94);
-    const beat=.12+.78*sin(13*time)*lift;
+    eagle.position.set(22*sin(a)+3*sin(.161*time),18.8+2.2*sin(.6*time)+1.1*sin(.14*time),
+      5+14*cos(a)+2*cos(.17*time));
+    eagle.rotation.set(-atan2(vy,speed)-.037,atan2(vx,vz),bank,"YXZ");
     const w=eagle.morphTargetInfluences;
+    const lift=smoothstep(vy,.58,1.28),cycle=13.3*time+.34*sin(2.15*time);
+    const flex=cos(cycle),power=.79*lift;
     w[OPEN]=w[TUCK]=1;
-    flap(w,beat,max(0,cos(13*time))*lift*.61,1);
-    w[LOOK]=.21*cos(time*.86);
+    flap(w,.089+.032*sin(2.72*time)+sin(cycle)*power,
+      (flex>0?.68:.12)*flex*power+.047*sin(2.72*time+.62),1);
+    w[PECK]=.83*bank;
+    w[DIP]=.19+.13*cos(.94*time)+.042*sin(2.11*time)-eagle.rotation.x;
+    w[LOOK]=.28*cos(time*.84)+.13*sin(2.32*time);
+    w[BLINK]=1-smoothstep(abs(time%4.2-.91),.024,.087);
+    w[TAIL]=.83*abs(bank)+.23*lift+.05*sin(cycle);
     return !reduced && (!night || !far);
   };
 }

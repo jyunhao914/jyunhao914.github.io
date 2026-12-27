@@ -1,4 +1,4 @@
-import {gardenStops} from "./garden-stops.js?v=leaf160";
+import {gardenStops} from "./garden-stops.js?v=sky161";
 // The ground camera follows the centreline of the perimeter promenade.
 // Air and ground tours are deliberately separate from the gallery's walking rig.
 export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate,reset,locked,reduced,call,blocked,land,play,tapPath,sensitivity,resumeLook}){
@@ -22,12 +22,13 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     button("far","拉遠")+button("near","拉近")+button("exit","結束導覽","返回")+'</div>';
   // Orbit the same landmarks used by the walking path, in garden coordinates.
   const views=[
-    {label:"全園",x:-.7,y:1.95,z:-20.6,angle:.69,pitch:.72},
+    {id:"campus",label:"全園",x:-.7,y:1.95,z:-20.6,angle:.69,pitch:.72},
     {id:"forecourt",label:"前庭水景",x:-.5,y:1.28,z:6,angle:-.47,pitch:.68,radius:24},
-    {label:"溪橋茶亭",x:17.7,y:.8,z:-25,angle:-.78,pitch:.94,radius:18},
-    {label:"二樓天窗",x:-.74,y:5.1,z:-43.3,angle:2.58,pitch:.68,radius:23},
+    {id:"stream",label:"溪橋茶亭",x:17.7,y:.8,z:-25,angle:-.78,pitch:.94,radius:18},
+    {id:"roof",label:"二樓天窗",x:-.74,y:5.1,z:-43.3,angle:2.58,pitch:.68,radius:23},
     {id:"highlands",label:"山林與展館",x:0,y:7.75,z:-24,angle:.017,pitch:.106,radius:59.34},
-    {id:"ridge",label:"史前山林",x:0,y:10.6,z:-84,angle:-.16,pitch:.4,radius:51}
+    {id:"ridge",label:"史前山林",x:0,y:10.6,z:-84,angle:-.16,pitch:.4,radius:51},
+    {id:"pavilions",label:"運動中心與溫室",x:-39,y:4,z:-22,angle:.8075,pitch:.393,radius:44.934}
   ];
   const focus=document.createElement("select");
   focus.setAttribute("aria-label","鳥瞰位置");
@@ -191,7 +192,10 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
       // A constant orbital radius prevents the building pulsing larger and
       // smaller as its diagonal changes. Keep above the tallest canopy.
       // Allow room for the tail and forward motion in portrait as well.
-      const framing=view.tabby?Math.max(.41,.65/aspect)/tan:view.subject && view.id!=="eagle" ? view.radius*(view.id==="dragonfly"?.31:.46) : view.eye ? view.radius : animal ? Math.max(animal.length/(1.35*aspect), (animal.height||3)/1.06)/tan :
+      // Check both axes against the full spread through a bank, including
+      // the outer primary on the camera side of a turn.
+      const framing=view.id==="eagle"?Math.max(1.35,1.44/aspect)/tan:
+        view.tabby?Math.max(.41,.65/aspect)/tan:view.subject ? view.radius*(view.id==="dragonfly"?.31:.46) : view.eye ? view.radius : animal ? Math.max(animal.length/(1.35*aspect), (animal.height||3)/1.06)/tan :
         view.radius ? view.radius*clamp(1/aspect,1,1.53) :
         Math.max(33/aspect,23+9*Math.sin(pitch))/tan+11;
       const minDistance=view.tabby?Math.max(.70,.62*framing):view.subject?view.radius*.24:view.eye?view.radius*.52:animal?animal.length*.65:Math.max(view.radius?13:32,(13-view.y)/Math.sin(pitch));
@@ -209,7 +213,10 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
           follow.lerp(aim,dt>0?1-Math.exp(-12*dt):1);
           aim.copy(follow);
         }
-        if(view.id==="eagle" && aim.y<2)aim.set(15,18,front+17);
+        if(view.id==="eagle"){
+          if(aim.y<2)aim.set(15,18,front+17);
+          else aim.y+=.35;
+        }
       }else aim.set(view.x,view.y,front+view.z);
       camera.position.set(sin*Math.cos(pitch),Math.sin(pitch),cos*Math.cos(pitch)).multiplyScalar(radius).add(aim);
       if(court||west){

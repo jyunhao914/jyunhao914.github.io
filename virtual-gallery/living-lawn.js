@@ -1,5 +1,5 @@
 import {forestEdge} from "./forest-edge.js?v=leaf160";
-import {vergeFlowers} from "./flora-understory.js?v=leaf160";
+import {vergeFlowers} from "./flora-understory.js?v=sky161";
 import {paintFlora} from "./flora-atlas.js?v=clear153";
 import {districtPath,lakeRadius} from "./garden-districts.js?v=herds133";
 // The underlayer is resolved at a fixed scale irrespective of how many
@@ -496,6 +496,8 @@ export function meadow(T,root,{trees,beds,materials,textures,daylight,parkShadow
     const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
     for(let a=0;a<rows;a++)for(let b=0;b<rows;b++){
       const x=minX+(a+rand())/density,z=minZ+(b+rand())/density;
+      // Keep blades out of the beds and the three cross aisles.
+      if(Math.abs(z+24.5)<3.52 && x>32.17 && x<48.91)continue;
       if(districtPath(x,z) || x>30 && lakeRadius(x,z)<1.06)continue;
       const curve=Math.hypot(Math.max(0,Math.abs(x)-15),Math.max(0,z-14.5,-52-z));
       const border=Math.min(Math.abs(curve-3)-1.29,z>0?Math.abs(x-pathCenter(z))-pathWidth(z)*.5:100);

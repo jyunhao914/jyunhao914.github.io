@@ -227,7 +227,9 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
     const leaf=o.name==="woodland-canopy"||o.name==="garden-understory"||o.name.endsWith("-blossoms");
     if(!leaf&&!o.material.isMeshStandardMaterial&&o.name!=="woodland-branches")return;
     receive(o.material,leaf);
-    if(o===grass||o.geometry.isInstancedBufferGeometry||o.name==="brook-koi")return;
+    // Both levels receive shade. Use the folded flower heads as a single
+    // stable silhouette in the light maps, independent of camera distance.
+    if(o.name==="garden-flower-beds"||o===grass||o.geometry.isInstancedBufferGeometry||o.name==="brook-koi")return;
     const proxy=o.isInstancedMesh?o.clone(false):new T.Mesh(o.geometry,casterMaterial(o));
     if(o.isInstancedMesh)proxy.material=casterMaterial(o);
     proxy.matrixAutoUpdate=false;proxy.matrix.copy(o.matrixWorld);

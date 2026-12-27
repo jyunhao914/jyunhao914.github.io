@@ -1,9 +1,9 @@
-import {buildHighlands,weatherOverTerrain} from "./highlands.js?v=air148";
+import {buildHighlands,weatherOverTerrain} from "./highlands.js?v=sky161";
 import {leafBlades} from "./leaf-blades.js?v=court154";
 import {paintFlora} from "./flora-atlas.js?v=clear153";
 import {district} from "./garden-districts.js?v=herds133";
 import {inClearing,verge,ridge} from "./ridge-habitat.js?v=light138";
-import {treeSway} from "./garden-occlusion.js?v=leaf160";
+import {treeSway} from "./garden-occlusion.js?v=sky161";
 // Build a small linear-colour atlas from individual twigs, leaf pairs and their
 // midribs. Each spray has open forks and a broken outline, even in its mipmaps.
 function generator(seed){
@@ -1918,7 +1918,7 @@ function foothills(T,root,materials,textures,daylight,ground,soil,invalidate,pla
   const rings=[17,22,26,30,34,38,42,46,50,54,58,62,66,70,74,78,82,86,90,95,101,107,114,121,128];
   const segments=256,smooth=T.MathUtils.smoothstep;
   const mobile=matchMedia("(pointer:coarse)").matches;
-  buildHighlands(T,root,materials,daylight,relief,mobile,invalidate);
+
   // Preserve the exact triangles used for placing the trees. Refine only
   // beyond them, where the former 30 m radial steps cut pyramids in the sky.
   const transition=rings.length;
@@ -2053,7 +2053,8 @@ function foothills(T,root,materials,textures,daylight,ground,soil,invalidate,pla
   geom.setAttribute("position",new T.Float32BufferAttribute(positions,3));
   geom.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
   geom.setIndex(faces);geom.computeVertexNormals();
-  watershed(T,root,materials,textures,daylight,geom,timberStart,generator(60691),mobile);
+  const woodland=watershed(T,root,materials,textures,daylight,geom,timberStart,generator(60691),mobile,soil);
+  buildHighlands(T,root,materials,daylight,relief,mobile,invalidate,woodland);
   const mat=new T.MeshBasicMaterial({map:relief});
   mat.onBeforeCompile=s=>{
     Object.assign(s.uniforms,daylight.uniforms);
@@ -2110,7 +2111,7 @@ function foothills(T,root,materials,textures,daylight,ground,soil,invalidate,pla
 // travels to the far watershed. Each swathe grows from an exact point of
 // the mountain TIN. This remains in place during turns and reflections;
 // no arrangement depends on the camera and nothing turns to face it.
-function watershed(T,root,materials,textures,daylight,terrain,start,rand,mobile){
+function watershed(T,root,materials,textures,daylight,terrain,start,rand,mobile,soil){
   const canvas=document.createElement('canvas'),pitch=128;
   canvas.width=pitch*4;canvas.height=pitch*2;
   const ctx=canvas.getContext("2d");
@@ -2184,33 +2185,52 @@ function watershed(T,root,materials,textures,daylight,terrain,start,rand,mobile)
   };
   const pos=terrain.attributes.position,norm=terrain.attributes.normal,idx=terrain.index.array;
   const v=new T.Vector3(),m=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
-  const parts=Array.from({length:8},()=>({p:[],n:[],uv:[],rgb:[],idx:[]}));
-  for(let j=start;j<idx.length;j+=3){
+  const parts=()=>Array.from({length:8},()=>({p:[],n:[],uv:[],rgb:[],idx:[]}));
+  const outer=parts(),inner=parts(),sow=generator(3228219);
+  for(let j=0;j<idx.length;j+=3){
+    const near=j<start,bank=near?inner:outer;
+    const seed=near?sow:rand;
     const A=idx[j],B=idx[j+1],C=idx[j+2];
     a.fromBufferAttribute(pos,A);b.fromBufferAttribute(pos,B);c.fromBufferAttribute(pos,C);
     // Sample by projected area, so steep slopes keep a credible spacing
     // and the silhouettes never become regular rows at ring crossings.
     const area=.5*Math.abs((b.x-a.x)*(c.z-a.z)-(c.x-a.x)*(b.z-a.z));
-    const n=Math.floor(area*(mobile?.082:.118)+rand());
+    const n=Math.floor(area*(near?(mobile?.11:.157):(mobile?.082:.118))+seed());
     m.fromBufferAttribute(norm,A).add(v.fromBufferAttribute(norm,B)).add(v.fromBufferAttribute(norm,C)).normalize();
     for(let i=0;i<n;i++){
-      const r=Math.sqrt(rand()),t=rand();
+      const r=Math.sqrt(seed()),t=seed();
       v.copy(a).multiplyScalar(1-r).addScaledVector(b,r*t).addScaledVector(c,r*(1-t));
-      const {x,y,z}=v;
+      const {x,z}=v;
+      // Do not seed the visitor's walks or the wetland. The rolling lawn
+      // and the TIN overlap. Plant on whichever surface reaches daylight.
+      let verge=1;
+      if(near){
+        const band=Math.min(
+          Math.max(Math.abs(x)-36,z-30,-114-z),
+          Math.max(-x-55,x+28,z-13,-z-52),
+          Math.max(x-83,24-x,z-14,-z-53));
+        if(band<.4)continue;
+        const edge=1.8*Math.sin(.33*x+.25*z)+1.35*Math.sin(.57*z-.37*x);
+        verge=T.MathUtils.smoothstep(band+edge,0,15);
+        if(seed()>.55+.45*verge)continue;
+        v.y=Math.max(v.y,soil(x,z));
+      }
+      const y=v.y;
       const aspect=Math.atan2(z+18.55,x);
-      const batch=parts[Math.floor(4+aspect*4/Math.PI)&7],start=batch.p.length/3;
+      const batch=bank[Math.floor(4+aspect*4/Math.PI)&7],start=batch.p.length/3;
       const water=.5+.19*Math.cos(.17*x+.04*z)+.21*Math.sin(.21*z+.34*y)+.10*Math.sin(y*.49+x*.31);
-      const pine=rand()<.22+.33*water;
-      const h=(pine?1.26:1)*(2.92+rand()*3.18)*(.83+water*.35);
-      const radius=h*(pine?.439:.752)*(.66+rand()*.73);
-      const heading=aspect+(rand()-.5)*1.55,dx=Math.sin(heading),dz=-Math.cos(heading);
-      const turn=rand()<.5?-1:1;
-      const glade=(.38+.46*water+.22*rand())*(pine?.62:1);
-      const tone=.57+.68*rand();
-      const tile=pine?5+Math.floor(rand()*3):Math.floor(rand()*5);
+      const pine=seed()<.22+.33*water;
+      const stature=near?.42+.55*verge:1;
+      const h=stature*(pine?1.31:1)*(2.52+seed()*3.57)*(.72+water*.54);
+      const radius=h*(pine?.439:.752)*(.66+seed()*.73);
+      const heading=aspect+(seed()-.5)*1.55,dx=Math.sin(heading),dz=-Math.cos(heading);
+      const turn=seed()<.5?-1:1;
+      const glade=(.38+.46*water+.22*seed())*(pine?.62:1);
+      const tone=(.54+.63*seed())*(near?.70+.24*verge:1);
+      const tile=pine?5+Math.floor(seed()*3):Math.floor(seed()*5);
       for(const sign of [-1,1]){
         const u=sign*radius;
-        const incline=u*(m.x*dx+m.z*dz);
+        const incline=u*(m.x*dx+m.z*dz)*(near?.63:1);
         for(let row=0;row<=1;row++){
           batch.p.push(x+u*dx,y+(row?.94:-.48)*h-.49*incline,z+u*dz);
           batch.n.push(m.x*.82+sign*dx*.32,m.y*.8+.28,m.z*.82+sign*dz*.32);
@@ -2221,7 +2241,7 @@ function watershed(T,root,materials,textures,daylight,terrain,start,rand,mobile)
       batch.idx.push(start,start+1,start+2,start+2,start+1,start+3);
     }
   }
-  for(const batch of parts){
+  for(const bank of [inner,outer])for(const batch of bank){
     const g=new T.BufferGeometry();
     g.setIndex(batch.idx);
     g.setAttribute("position",new T.Float32BufferAttribute(batch.p,3));
@@ -2229,6 +2249,8 @@ function watershed(T,root,materials,textures,daylight,terrain,start,rand,mobile)
     g.setAttribute("uv",new T.Float32BufferAttribute(batch.uv,2));
     g.setAttribute("color",new T.Float32BufferAttribute(batch.rgb,3));
     const layer=new T.Mesh(g,foliage);
-    layer.name="distant-timber";layer.raycast=()=>{};root.add(layer);
+    layer.name=bank===outer?"distant-timber":"lower-montane-forest";
+    layer.raycast=()=>{};root.add(layer);
   }
+  return map;
 }

@@ -1,5 +1,5 @@
 import {lightGallery} from "./light-gallery.js?v=fold150";
-import {parkFar} from "./highlands.js?v=air148";
+import {parkFar} from "./highlands.js?v=sky161";
 import {gardenShader} from "./garden-lighting.js?v=touch157";
 // Pavilion coordinates are measured from the garden elevation. The front
 // follows an oblique line while the upper roof rises gently towards the lawn.

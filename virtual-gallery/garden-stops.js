@@ -26,6 +26,6 @@ export const gardenStops=[
 ];
 // Use the same species identifiers as the observation menu. A shared
 // link follows the live animal, even after it has moved from the trailhead.
-const viewpoints=new Set(["ridge","forecourt","highlands","pteranodon",ridge.id,
+const viewpoints=new Set(["campus","roof","stream","pavilions","ridge","forecourt","highlands","pteranodon",ridge.id,
   ...herd.map(site=>site.id),...gardenStops.map(([key])=>key)]);
 export const isGardenView=id=>viewpoints.has(id);

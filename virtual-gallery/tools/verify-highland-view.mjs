@@ -32,7 +32,7 @@ try{
     await page.waitForFunction(f=>window.outside.frame>f,(await pose()).frame);
   }
   await page.clock.setFixedTime(new Date("2026-05-22T15:57:00+08:00"));
-  await page.goto(base+"?entry=grounds&view=highlands&v=air148",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?v=sky161&entry=grounds&view=highlands",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.outside?.mode==="air" && gardenScene.getObjectByName("central-highlands")&&!document.querySelector(".garden-opening"));
   const start=await pose();
   assert(start.y>=13 && start.y<=18 && start.z>34);

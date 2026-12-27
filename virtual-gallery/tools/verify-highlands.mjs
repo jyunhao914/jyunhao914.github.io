@@ -28,7 +28,7 @@ try{
     };
   },base);
   const survey=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith("/materials/highlands.bin"));
-  await page.goto(base+"?entry=grounds&view=ridge",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?v=sky161&entry=grounds&view=ridge",{waitUntil:"domcontentloaded"});
   const response=await survey;
   assert(response.ok(),"Terrain request failed");
   const bytes=await response.body();
@@ -47,6 +47,22 @@ try{
     check([p,normal,uv,color,ridgeEast,ridgeWest].every(v=>v.count===count),"Mesh dimensions",count);
     check(index.count===6*cols*(rows-1)&&index.array.BYTES_PER_ELEMENT===(phone?2:4),"Index format",index.count);
     check(ridgeEast.normalized&&ridgeWest.normalized&&ridgeEast.itemSize===4&&ridgeWest.itemSize===4,"Horizon channels",0);
+    // gardenSightlines sorts triangles into spatial bins after loading.
+    // Match by oriented vertices, independent of storage order. Cyclic
+    // rotations keep their winding. Base-count triples fit in 49 bits.
+    const triangles=new Set();
+    function key(a,b,c){
+      if(b<a&&b<c)return (b*count+c)*count+a;
+      if(c<a&&c<b)return (c*count+a)*count+b;
+      return (a*count+b)*count+c;
+    }
+    for(let n=0;n<index.count;n+=3){
+      const a=index.getX(n),b=index.getX(n+1),c=index.getX(n+2);
+      check(a<count&&b<count&&c<count&&a!==b&&a!==c&&b!==c,"Invalid triangle",n/3);
+      const face=key(a,b,c);
+      check(!triangles.has(face),"Duplicate triangle",n/3);
+      triangles.add(face);
+    }
     const centre=sky.getWorldPosition(new T.Vector3()),point=new T.Vector3();
     const radius=sky.geometry.parameters.radius;
     const eye=c.getWorldPosition(new T.Vector3());
@@ -75,8 +91,8 @@ try{
         if(j<rows-1){
           // Both triangles wind upwards, including the closing meridian.
           const next=j*cols+(i+1)%cols;
-          const faces=[k,next,k+cols,k+cols,next,next+cols];
-          check(faces.every((id,n)=>index.getX(6*k+n)===id),"Triangle order or seam",k);
+          check(triangles.delete(key(k,next,k+cols))&&triangles.delete(key(k+cols,next,next+cols)),
+            "Missing triangle, inverted winding or open seam",k);
         }
         // Compare all eight decoded directions to the bytes actually
         // served, then test visibility for a sun 0.2 radians above level.
@@ -94,6 +110,7 @@ try{
       nearestPeak=Math.min(nearestPeak,high);
       peak=Math.max(peak,high);
     }
+    check(!triangles.size,"Unexpected triangles",triangles.size);
     return {cols,rows,vertices:count,triangles:index.count/3,minNormalY,lowestPeak:nearestPeak,peak,
       minRelief:layers,levels:levels.map(l=>l.size),lit,shaded,maxDistance,radius,far:c.far,gl:r.getContext().getError()};
   },{phone,packed:bytes.toString("base64")});

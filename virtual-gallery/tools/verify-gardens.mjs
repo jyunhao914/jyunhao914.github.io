@@ -15,6 +15,10 @@ try{
     localStorage.setItem("museum.music.paused","1");
     sessionStorage.setItem("museum.environment.v1",JSON.stringify({weather:"晴朗",season:"冬季"}));
     const T=await import(new URL("vendor/three.module.js",base));
+    const {ridge,herd}=await import(new URL("ridge-habitat.js?v=light138",base));
+    const expected=[ridge,...herd].flatMap(({id,young=[]})=>[id,...young.map((_,i)=>id+"-companion-"+(i+1))]);
+    expected.push("pteranodon","pteranodon");
+    expected.sort();
     const after=T.Scene.prototype.onAfterRender;
     T.Scene.prototype.onAfterRender=function(r,s,c){
       after.apply(this,arguments);
@@ -23,14 +27,15 @@ try{
       if(!root)return;
       const residents=root.getObjectByName("prehistoric-ridge").children;
       const plants=residents.filter(o=>o.name.startsWith("cycad-browse-")).length;
+      const animals=residents.map(o=>o.name).filter(n=>!n.startsWith("cycad-browse-")&&n!=="basalt-roost").sort();
       window.frameData={pos:c.position.toArray(),n:(window.frameData?.n||0)+1,
-        gl:r.getContext().getError(),animals:residents.length-plants,plants};
+        gl:r.getContext().getError(),animals,expected,plants,roost:residents.filter(o=>o.name==="basalt-roost").length};
     };
   },base);
   page.setDefaultTimeout(25000);
   const click=q=>phone?page.locator(q).tap():page.locator(q).click();
   const shot=async id=>key&&page.screenshot({path:"../../"+key+"-"+id+".jpg",scale:"css",quality:90});
-  await page.goto(base+"?entry=grounds&view=orchard&v=leaf160",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=grounds&view=orchard&v=sky161",{waitUntil:"domcontentloaded"});
   await page.waitForSelector("#lobbyStage:not(.garden-opening) .garden-go");
   await page.waitForFunction(()=>window.frameData?.n>2);
   const data=()=>page.evaluate(()=>window.frameData);
@@ -38,7 +43,10 @@ try{
     await page.waitForFunction(n=>window.frameData.n>n+2,(await data()).n);
     assert.equal((await data()).gl,0);
   }
-  assert.equal((await data()).animals,20);
+  const habitat=await data();
+  assert.equal(habitat.animals.length,20);
+  assert.deepEqual(habitat.animals,habitat.expected);
+  assert.equal(habitat.roost,1);
   assert.equal((await data()).plants,4);
   for(const name of ["香蕉","酪梨","柳丁","草莓","椰子","鳳梨","葡萄","蘋果","西瓜","蕃茄"]){
     assert((await page.textContent(".garden-go")).includes(name));
