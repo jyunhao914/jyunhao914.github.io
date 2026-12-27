@@ -88,6 +88,33 @@ function street(ground,parts){
       }
     }
     box(side*(portal-.07),5.67,median,.29,.33,20.65,0x51554f);
+    // A continuous haunch under the lintel, with tunnel lights inset
+    // behind it. Leave 4.6 m of headroom at the outside edge of the road.
+    for(const hand of [-1,1]){
+      const bend=(i,depth,outer)=>{
+        const angle=i*Math.PI/16,r=outer?1.79:1.56;
+        return [side*(portal+depth),3.99+Math.sin(angle)*r,median+hand*(6.13+Math.cos(angle)*r)];
+      };
+      for(let j=0;j<8;j++){
+        const a=bend(j,-.26),b=bend(j+1,-.26);
+        parts.quad(a,b,bend(j+1,15),bend(j,15),0x525249,2);
+        parts.quad(a,b,bend(j+1,-.26,true),bend(j,-.26,true),0xb1b1a6,2);
+        parts.quad(bend(j,-.1),bend(j+1,-.1),[side*(portal-.1),5.68,median+hand*7.7],
+          [side*(portal-.1),5.68,median+hand*7.7],0x73776d,2);
+      }
+      // Lane indicators sit above clear height, facing the oncoming lane.
+      for(const lane of [1.8,5.4]){
+        const mid=median+hand*lane;
+        box(side*(portal-.27),5.96,mid,.19,.54,.62,0x101519);
+        const x=side*(portal-.377);
+        for(const k of [-1,1]){
+          const stripe=(dz,y)=>[x,y,mid+dz*k];
+          const c=side===hand?0x2abb74:0xc33520;
+          const from=side===hand?0:-.155;
+          parts.quad(stripe(from,5.79),stripe(.17,6.04),stripe(.109,6.094),stripe(from,5.895),c,1);
+        }
+      }
+    }
   }
 }
 
@@ -213,7 +240,7 @@ const finish=`
   rgb*=1.-.98*smoothstep(82.,96.,abs(place.x));
   float depth=length(eye);
   vec3 sky=mix(gardenSky,vec3(.62,.69,.8),.24*(1.-gardenNight));
-  rgb=mix(rgb,sky*.56,(1.-exp(-max(0.,depth-26.)*.0016)));
+  rgb=mix(rgb,sky*.56,(1.-exp(-max(0.,depth-26.)*.0016))*(1.-.87*smoothstep(80.,96.,abs(place.x))));
   gl_FragColor=vec4(rgb,opacity);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -247,7 +274,13 @@ const surfaceShader=lighting+`
       float rut=1.-smoothstep(.08,.48,abs(track-.77));
       float flecks=smoothstep(.67,.96,grit.b)*.021;
       float tone=(.071+flecks+.035*wear.b+.013*stone.g)*grain;
-      tone*=1.-.13*rut-.21*smoothstep(6.72,7.14,b);
+      float gritClose=texture2D(fines,p*1.92).g;
+      tone*=.86+.28*gritClose;
+      tone*=1.-.18*rut-.21*smoothstep(6.72,7.14,b);
+      // A dark longitudinal tar seal and narrow exposed shoulders between
+      // paver runs, worn through where the wheel tracks cross the joins.
+      float seal=abs(mod(b+.018*wear.r+.026*grit.r+.05,3.6)-.077);
+      tone*=1.-.34*line(seal,.022,fw.y);
       pigment=vec3(.92,.96,1.)*tone;
       // A cast-iron hatch sits between the tyre tracks, clear of paint.
       vec2 hub=vec2(mod(x+4.5,27.)-13.5,b-5.4);
@@ -314,7 +347,10 @@ const surfaceShader=lighting+`
     float axis=clamp(-dot(projection,baseToPole)/max(dot(projection,projection),.001),0.,7.48);
     float poleShadow=1.-smoothstep(.072,.143+.019*axis,length(baseToPole+axis*projection));
     float roofShadow=1.-smoothstep(-.13,.17,boxDistance(p+2.92*projection-vec2(7.,56.31),vec2(4.03,1.49)));
-    vec3 light=incident(vec3(0.,1.,0.))+lamps(p);
+    // The concrete roof shadows the pavement at the mouth as well as the
+    // distant wall. The sun angle controls how far that apron projects.
+    float tunnel=smoothstep(80.,88.,abs(x+5.7*projection.x));
+    vec3 light=incident(vec3(0.,1.,0.))*(1.-.91*tunnel)+lamps(p);
     light*=1.-min(.57,gardenSunPower*.5)*max(roofShadow,poleShadow)*(1.-night);
     vec3 rgb=pigment*light*shade;
     float grazing=1.-clamp(normalize(eye).y,.0,1.);
@@ -345,6 +381,7 @@ const detailShader=lighting+`
         rgb*=.54+.74*texture2D(paving,pos*.39).g;
       }
       rgb*=incident(n)+lamps(place.xz)*.47;
+      rgb*=1.-.87*smoothstep(83.96,87.,abs(place.x));
     }
     #ifdef BUS_GLASS
       vec3 ray=reflect(-v,n);

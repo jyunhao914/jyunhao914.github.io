@@ -250,8 +250,23 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,stone
             vec4 live=entranceReflection(r,sight,incidence,1.);
             finish=mix(finish,live.rgb*vec3(.93,1.,1.03),live.a*porticoWeight);
           }
-          alpha=clamp(.143+fresnel*.86+.096*(1.-incidence),.12,.91);
-          alpha*=1.-gardenNight*.31;
+          // Account for both air/glass boundaries of the laminate. A bright
+          // forecourt remains visible against the darker room. The second
+          // pass through the glass attenuates the red end of the spectrum.
+          float faces=2.*fresnel/(1.+fresnel);
+          float thickness=1.52*inversesqrt(1.52*1.52-1.+incidence*incidence);
+          float vertical=min(trim.x,trim.z);
+          float edge=1.-smoothstep(.0,.034,vertical);
+          vec3 tint=exp(-vec3(.136,.029,.047)*(thickness+.83*edge));
+          float daylight=1.-gardenNight;
+          float outdoor=dot(finish,vec3(.213,.715,.072));
+          // The main viewport composites after the display transform.
+          // Fit coverage to the available reflected radiance and keep the
+          // interior clear when both the canopy and garden are dark.
+          float sheen=smoothstep(.012,.33,outdoor)*daylight;
+          float density=.055+.106*daylight+.155*sheen+.035*edge;
+          alpha=min(.94,faces+(1.-faces)*density*thickness);
+          finish=finish*tint*(1.+.23*daylight)+vec3(.002,.012,.01)*edge*daylight;
         }else if(dot(sight,paneNormal)<0.){
           finish=mix(vec3(.16,.125,.089),vec3(.67,.72,.71),smoothstep(-.1,.70,r.y))*dusk;
           alpha=.036+.67*fresnel;

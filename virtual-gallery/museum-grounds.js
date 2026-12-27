@@ -16,7 +16,7 @@ import {gardenDeer} from "./garden-deer.js?v=feet188";
 import {gardenInsects} from "./garden-insects.js?v=feet188";
 import {blossomTrees} from "./garden-blossom.js?v=forest186";
 import {southGate,onPavement} from "./south-gate.js?v=hall180";
-import {boulevard} from "./boulevard.js?v=gate173";
+import {boulevard} from "./boulevard.js?v=court189";
 import {openPark,lakeRadius} from "./garden-districts.js?v=ground183";
 import {buildWings} from "./garden-wings.js?v=forest186";
 import {ridgeLife,ridgeShade} from "./ridge-life.js?v=feet188";
@@ -25,18 +25,54 @@ import {waterResponse} from "./water-response.js?v=land159";
 import {gardenOcclusion} from "./garden-occlusion.js?v=forest186";
 import {buildEnvelope} from "./pavilion-envelope.js?v=light187";
 import {gardenCourts} from "./garden-courts.js?v=cliff185";
-import {runningWater} from "./water-features.js?v=cliff185";
-import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=retry185";
+import {runningWater} from "./water-features.js?v=court189";
+import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=court189";
 import {buildGrove,woodlandYear} from "./grove.js?v=forest186";
 import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=feet188";
-import {buildSculptures} from "./sculpture-garden.js?v=forest186";
+import {buildSculptures} from "./sculpture-garden.js?v=court189";
 import {gardenDoors} from "./entrance-doors.js?v=fold150";
-import {parkTrees,parkBirds} from "./park-life.js?v=forest186";
-import {plantBanks} from "./forecourt.js?v=forest186";
+import {parkTrees,parkBirds} from "./park-life.js?v=court189";
+import {plantBanks} from "./forecourt.js?v=court189";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=retry185";
-import {waterMaterial,waterMirror} from "./museum-water.js?v=retry185";
-import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=retry185";
+import {waterMaterial,waterMirror} from "./museum-water.js?v=court189";
+import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=court189";
+
+// The two rows of recessed lamps share their coordinates with the light
+// calculation. Keep the bay symmetric about the entrance and the middle
+// of the canopy. The paired strip lights sit in the timber slots.
+const downlights=[1.2,3.6],rows=[1.12,2.88],slots=[-4.53,-2.88,2.65,4.63];
+const porticoLighting=`
+  // A recessed reflector with a soft cutoff. The shroud blocks grazing
+  // rays. Both the beam angle and the receiving surface affect irradiance.
+  float downlight(vec3 L,vec3 N){
+    float r2=dot(L,L);
+    float inv=inversesqrt(max(r2,.0064));
+    float axial=max(0.,L.y*inv);
+    float cos2=axial*axial;
+    float beam=cos2*cos2;
+    return smoothstep(.64,.84,axial)*beam*beam*cos2*max(0.,dot(N,L)*inv)/(r2+.22);
+  }
+  float canopySpots(vec3 point,vec3 N){
+    float height=3.604-point.y;
+    if(height<=0.)return 0.;
+    vec2 nearX=vec2(${downlights.join(",")})-abs(point.x);
+    vec2 dz=vec2(${rows.join(",")})-point.z;
+    N.x*=point.x<0.?-1.:1.;
+    float irradiance=downlight(vec3(nearX.x,height,dz.x),N)+downlight(vec3(nearX.x,height,dz.y),N)
+        +downlight(vec3(nearX.y,height,dz.x),N)+downlight(vec3(nearX.y,height,dz.y),N);
+    // The inner pair on the opposite side reaches across the centre line.
+    if(abs(point.x)<height*1.21-${downlights[0]}){
+      float farX=-${downlights[0]}-abs(point.x);
+      irradiance+=downlight(vec3(farX,height,dz.x),N)+downlight(vec3(farX,height,dz.y),N);
+    }
+    return irradiance;
+  }
+  float slotLine(vec3 p){
+    vec4 distances=abs(vec4(p.x)-vec4(${slots.join(",")}));
+    vec2 nearest=min(distances.xy,distances.zw);
+    return min(nearest.x,nearest.y);
+  }`;
 
 // Exterior and foyer share metres, the same sun and the same eye height.
 // +z runs from the open south door out to the garden walk.
@@ -328,7 +364,8 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
         s.fragmentShader="uniform vec4 ridgeBodies[RIDGE_COUNT];\n"+s.fragmentShader;
       }
       const wetStone=m===pale || m===concrete || m===ashlar;
-      s.fragmentShader=(wetStone?gardenShader+waterResponse:gardenUniformGLSL)+"varying vec3 groundPoint;uniform sampler2D leafLight,gardenSurroundings,parkShadows;\n"+s.fragmentShader.replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
+      const porch=m===pale||m===ashlar||m===timber||m===bronze;
+      s.fragmentShader=(wetStone?gardenShader+waterResponse:gardenUniformGLSL)+(porch?porticoLighting:"")+"varying vec3 groundPoint;uniform sampler2D leafLight,gardenSurroundings,parkShadows;\n"+s.fragmentShader.replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
         vec3 p=groundPoint-vec3(0.,0.,${d.toFixed(3)});
         vec2 tilt=gardenRay.xz/max(.15,gardenRay.y);
         vec2 atLeaves=p.xz+tilt*max(0.,6.8-p.y);
@@ -389,6 +426,15 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
           float top=7.46+.06267*(p.x+13.95);
           float eave=exp(-3.1*max(0.,top-p.y));
           float wash=mix(.65+exp(-max(0.,3.68-p.y)*1.88),.39+linearGlow*2.3+eave,screen);
+          if(abs(p.x)<5.59 && p.z>.0 && p.z<3.64 && p.y<3.71){
+            // The unlit returns see only the light scattered through the
+            // slats. The underside catches the broad return from the floor.
+            float face=smoothstep(.35,.94,outer);
+            float recess=smoothstep(.32,.536,p.z);
+            float secondary=.18+.28*recess+.37*face;
+            float topReturn=.31+.15*recess+.24*recess*face;
+            wash*=mix(secondary,topReturn,smoothstep(3.46,3.62,p.y));
+          }
           reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.78,.53)*wash*(.055+1.46*gardenNight)*(.54+.46*outer);
           reflectedLight.directDiffuse*=.73+.27*outer;
         `:""}
@@ -455,6 +501,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
         reflectedLight.indirectDiffuse*=mix(.93,1.0,leafShade)*mix(1.,contact*(1.-.08*roof*gardenSunPower),floorMask);
         // Light from the occupied lobby spills through the south opening at night.
         float lampZ=1.8+4.8*clamp(floor((p.z-1.8)/4.8+.5),0.,4.);
+        lampZ-=abs(lampZ-16.2)<.01?.36:0.;
         float lampX=.28-2.65*smoothstep(1.,14.,lampZ)-.5*(4.86-2.23*smoothstep(1.,8.,lampZ))-.12;
         vec2 lampDelta=p.xz-vec2(lampX+.18,lampZ);
         float guide=exp(-2.4*dot(lampDelta,lampDelta))*(1.-smoothstep(.11,.52,p.y));
@@ -473,6 +520,37 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
         float uplight=exp(-.82*dot(beamSpread,beamSpread))/(1.+.47*beamHeight*beamHeight);
         uplight+=.18*exp(-length(toLamp)*2.55-.63*beamHeight);
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.63,.36)*uplight*gardenNight*2.38;
+        ${porch?`
+          if(abs(p.x)<5.58 && p.z>.0 && p.z<7.71 && p.y<3.71){
+            float ax=abs(p.x);
+            float slot=slotLine(p);
+            float jamb=exp(-max(.0,5.02-ax)*4.3)*(1.-smoothstep(3.22,3.54,p.z));
+            float rail=exp(-max(0.,p.z-.25)*4.2);
+            float reveal=smoothstep(3.18,3.60,p.y);
+            float soffit=step(3.50,p.y)*max(0.,-exteriorN.y);
+            float rebate=(1.-smoothstep(.035,.245,slot))*soffit;
+            float lengthwise=smoothstep(.21,.43,p.z)*(1.-smoothstep(3.26,3.52,p.z));
+            // Contact where the deep battens shade the ceiling and the
+            // louvres terminate against the sill. No new shadow pass.
+            float rib=(1.-smoothstep(.58,.83,abs(ax-4.27)))*(1.-smoothstep(.09,.47,abs(p.z-.434)));
+            float toe=exp(-max(.0,p.y-.065)*6.2);
+            float occlusion=(1.-.27*rail-.24*reveal)*(1.-.27*jamb*soffit)*
+              (1.-.36*rebate*lengthwise)*(1.-.47*rib*max(toe,reveal));
+            reflectedLight.indirectDiffuse*=occlusion;
+            float pool=canopySpots(p,exteriorN);
+            float line=lengthwise*exp(-slot*4.4);
+            float low=1.-smoothstep(.0,.21,p.y);
+            float down=max(0.,exteriorN.y);
+            float grazing=pow(max(.0,1.-clamp(dot(normalize(cameraPosition-groundPoint),exteriorN),0.,1.)),3.);
+            vec3 lamp=vec3(1.,.683,.405)*(.038+gardenNight);
+            // The canopy lights illuminate the paving and the piers from
+            // above. Reflections on refinished oak follow the grain.
+            float bounce=.16*low*down*line+.27*line*(1.-soffit)+.16*soffit*lengthwise;
+            reflectedLight.directDiffuse+=lamp*diffuseColor.rgb*(pool*6.2+bounce)*occlusion;
+            reflectedLight.indirectSpecular+=lamp*(.027+.12*grazing)*line*
+              (1.-.78*roughnessFactor)*occlusion;
+          }
+        `:""}
         float apron=exp(-.13*abs(p.x)*abs(p.x)-.30*abs(p.z-.32));
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.57,.27)*apron*gardenNight*.92;
 
@@ -547,15 +625,24 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
   layFeedingGround(batch(bedding),bedding,moisture);
   const underpin=pathFoundation(batch(bedding),pathCenter,pathWidth);
   // A continuous bed closes the reveals between the entrance apron and soil.
-  for(const side of [-1,1])block(bedding,side*3.57,-.156,1.83,2.852,.122,3.634);
-  function flagstone(z0,z1,u0,u1,tone) {
+  for(const side of [-1,1])block(bedding,side*3.48,-.119,1.83,3.04,.148,3.634);
+  function flagstone(z0,z1,u0,u1,tone,wing=0) {
     const data=batch(pale),first=data.p.length/3;
     // Independent quarry cuts retain the same scale and grain direction.
     const stoneU=2.3*Math.sin(z0*12.7+u0*4.3),stoneV=3.1*Math.cos(z0*7.2+u0*5.4);
-    for(const [z,u] of [[z0,u0],[z1,u0],[z1,u1],[z0,u1]]) {
-      const x=pathCenter(z)+(u-.5)*pathWidth(z);
+    const endZ=wing?Math.min(3.66,z1):z1;
+    for(const [z,u] of [[z0,u0],[endZ,u0],[endZ,u1],[z0,u1]]) {
+      // Slice the side aprons on the exact chord of the laid stone.
+      // A rectangular sheet underneath left a tapered gap on one side
+      // and intersected the paving on the other.
+      const v=(z-z0)/(z1-z0);
+      const centre=pathCenter(z0)+(pathCenter(z1)-pathCenter(z0))*v;
+      const width=pathWidth(z0)+(pathWidth(z1)-pathWidth(z0))*v;
+      const x0=wing<0?-5.02:centre+(wing>0?.5:u0-.5)*width;
+      const x1=wing>0?5.02:centre+(wing<0?-.5:u1-.5)*width;
+      const x=u===u0?x0:x1;
       data.p.push(x,-.001,z);data.n.push(0,1,0);data.uv.push(x/1.88+stoneU,z/1.88+stoneV);
-      joint(data,(u-u0)*pathWidth(z),z-z0,(u1-u)*pathWidth(z),z1-z,.004,.004);
+      joint(data,x-x0,z-z0,x1-x,endZ-z,.004,.004);
       data.color.push(tone,tone,tone);
     }
     data.idx.push(first,first+1,first+2,first,first+2,first+3);
@@ -580,6 +667,10 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
       underpin(z,edge);
       flagstone(z,edge,0,split,left);
       flagstone(z,edge,split,1,right);
+      if(z<3.66){
+        flagstone(z,edge,0,1,left,-1);
+        flagstone(z,edge,0,1,right,1);
+      }
     }
     z+=depth;
   }
@@ -617,15 +708,15 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
   for(let i=0;i<20;i++){
     block(timber,0,3.652,.294+i*.164,11.11,.068,.157,.90+rand()*.18);
   }
-  for(const center of [-4.53,-2.88,2.65,4.63]){
+  for(const center of slots){
     for(const offset of [-.112,.112])
       block(timber,center+offset,3.574,1.866,.159,.119,3.30,.95,true);
     block(bronze,center,3.607,1.864,.061,.036,3.25);
     block(lampLens,center,3.586,1.86,.029,.019,3.19);
     for(const z of [.246,3.484])block(bronze,center,3.574,z,.405,.127,.055,1.08);
   }
-  for(const x of [-3.6,-1.20,1.20,3.6]){
-    for(const z of [1.12,2.88]){
+  for(const x of [...downlights.map(x=>-x).reverse(),...downlights]){
+    for(const z of rows){
       block(bronze,x,3.617,z,.124,.017,.124,1.58);
       block(fascia,x,3.608,z,.093,.005,.093,.53);
       block(lampLens,x,3.604,z,.062,.004,.062);
@@ -667,7 +758,6 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
       block(timber,rib,1.841,.434,.054,3.493,.196,.9+rand()*.21,true);
     }
     barrier(side*4.28,.434,1.26,.196);
-    block(pale,side*3.57,-.074,1.83,2.90,.138,3.66);
     block(bronze,side*3.57,-.065,3.68,2.90,.113,.04);
     block(lampLens,side*3.57,-.022,3.705,2.88,.011,.01);
   }
@@ -881,7 +971,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     loadingStreet=true;
     try{
       const [{boulevardTraffic},{avenueFrontage}]=await Promise.all([
-        import("./boulevard-traffic.js?v=gate173"),import("./avenue-frontage.js?v=gate173")
+        import("./boulevard-traffic.js?v=court189"),import("./avenue-frontage.js?v=gate173")
       ]);
       if(disposed)return;
       const env={daylight,materials,textures,stone:limestone,grain,surroundings};

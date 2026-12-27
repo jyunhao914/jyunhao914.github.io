@@ -35,21 +35,34 @@ export function runningWater(T,root,{daylight,materials}){
   nozzle.material.onBeforeCompile=shader=>{
     shader.uniforms.nozzleLight=gardenAmbient;
     shader.uniforms.nozzleNight=gardenNight;
-    shader.vertexShader="varying vec2 turned;\n"+shader.vertexShader.replace(
-      "#include <begin_vertex>","#include <begin_vertex>\nturned=vec2(length(position.xz),position.y);");
-    shader.fragmentShader="uniform float nozzleLight,nozzleNight; varying vec2 turned;\n"+shader.fragmentShader.replace(
+    shader.uniforms.basinSky=root.getObjectByName("garden-reflecting-pool")?.material.uniforms.skyMap??{value:null};
+    shader.vertexShader="varying vec3 turned;\n"+shader.vertexShader.replace(
+      "#include <begin_vertex>","#include <begin_vertex>\nturned=position;");
+    shader.fragmentShader="uniform float nozzleLight,nozzleNight; uniform sampler2D basinSky; varying vec3 turned;\n"+waterCurrent+shader.fragmentShader.replace(
       "#include <lights_fragment_end>",`#include <lights_fragment_end>
         float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
         float sky=inverseTransformDirection(normal,viewMatrix).y;
         vec3 gloss=vec3(.58,.42,.25)*nozzleLight+vec3(.46,.25,.09)*nozzleNight;
-        float line=turned.x+turned.y;
-        float brush=.5+.5*cos(line*1380.)*(1.-smoothstep(.0002,.003,fwidth(line)));
-        vec3 reflected=reflect(-normalize(vViewPosition),normal);
-        float band=pow(max(0.,dot(reflected,normalize(vec3(.41,.78,.48)))),21.);
-        float wet=1.-smoothstep(.047,.063,turned.y);
-        reflectedLight.indirectDiffuse*=.79-.27*wet;
-        reflectedLight.indirectSpecular+=gloss*((.048+.43*pow(1.-facing,4.))*(.4+.6*sky)
-          +(.42+.68*wet)*band)*(.76+.39*brush);
+        float radius=length(turned.xz);
+        float line=radius+turned.y;
+        float brush=.5+.5*cos(line*3210.)*(1.-smoothstep(.0002,.0014,fwidth(line)));
+        vec3 patina=current(110.*turned.xz+38.*turned.y);
+        float wet=1.-smoothstep(.047,.063,turned.y+.009*(patina.x-.5));
+        // Reflect the same world panorama as the water, independent of
+        // camera yaw. The wet rim is smoother than the exposed brass.
+        vec3 r=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+        vec2 q=mat2(-.407,-.913,.913,-.407)*r.xz;
+        vec2 uv=vec2(fract(atan(q.y,-q.x)/6.283185),asin(clamp(r.y,-1.,1.))/3.141593+.5);
+        vec3 trees=texture2D(basinSky,uv,2.-wet).rgb;
+        vec3 above=mix(trees,vec3(.64,.77,.89),smoothstep(.12,.62,r.y));
+        float band=smoothstep(.24,.74,r.y);
+        float join=1.-.68*(1.-smoothstep(.0006,.0024,abs(radius-.078)));
+        float age=.69+.36*patina.z+.18*brush;
+        vec3 tint=mix(gloss,vec3(.16,.26,.21)*nozzleLight,.5*wet*patina.g);
+        vec3 film=above*(.12+.29*max(0.,sky)+.18*wet)+vec3(.085,.069,.046)*band;
+        reflectedLight.indirectDiffuse*=(.82-.28*wet)*age*join;
+        reflectedLight.indirectSpecular+=tint*(film+(.048+.43*pow(1.-facing,4.))*(.4+.6*sky)
+          +.16*nozzleNight*(.4+.6*r.y))*age*join;
       `);
   };
   nozzle.name="garden-aerators";
@@ -83,10 +96,12 @@ export function runningWater(T,root,{daylight,materials}){
       // Sample the early jet densely. Stretching a whole vertical
       // ribbon between sparse points makes laminar stripes up the plume.
       for(let j=0;j<=28;j++){
-        const f=j/28,t=f*lift/9.81*1.54,r=.032+pace*t;
+        // The returning spray already uses individual droplets. End the
+        // sheet at the crest so it cannot draw angular loops against sky.
+        const f=j/28,t=f*lift/9.81,r=.032+pace*t;
         for(const side of [-1,1]){
           // A strand fans with its neighbours, then contracts into drops
-          // over the crest. Allow some surface to turn downward.
+          // over the crest.
           const drift=side*span*(.62+f*(1.8-1.72*f));
           p.push(x+dx*r+dz*drift,.043+t*(lift-4.905*t),z+dz*r-dx*drift);
           u.push(f,side,rand()*.05+i+jet*18,t);
@@ -214,7 +229,7 @@ export function runningWater(T,root,{daylight,materials}){
       varying vec3 world;
       void main(){
         vec3 point=position;
-        float f=streamUV.x,k=streamUV.z;
+        float f=streamUV.x,k=floor(streamUV.z);
         // A fluctuation propagates up the stream with the parcel launched
         // at this time. At the lip displacement is identically zero.
         float launch=parkWind.w-streamUV.w;
@@ -223,12 +238,12 @@ export function runningWater(T,root,{daylight,materials}){
         point.y+=streamUV.w*(.094*pump+.045*sin(phase*.38)+.025*cos(phase*1.943));
         // Convect small vortices with the launch time. Neighbouring
         // filaments start together at the lip, then separate into spray.
-        float eddy=launch*45.+floor(k)*5.7;
-        vec2 wobble=vec2(sin(eddy),cos(eddy*.79))+.54*vec2(cos(eddy*1.81),sin(eddy*2.42));
-        float fan=smoothstep(.02,.58,f);
+        float eddy=launch*34.+k*5.7;
+        vec2 wobble=vec2(sin(eddy),cos(eddy*.79))+.44*vec2(cos(eddy*1.81),sin(eddy*1.66));
+        float fan=smoothstep(.01,.55,f);
         point.xz+=.15*streamUV.w*streamUV.w*parkWind.xy*parkWind.z+
-          f*vec2(.029*sin(phase),.032*cos(phase*1.46))+
-          fan*(.008+.009*f)*wobble;
+          f*vec2(.027*sin(phase),.029*cos(phase*1.46))+
+          fan*(.007+.009*f)*wobble;
         veil=streamUV;
         world=(modelMatrix*vec4(point,1.)).xyz;
         exposure=sunAt(world);
@@ -240,9 +255,9 @@ export function runningWater(T,root,{daylight,materials}){
       varying vec3 world;
       void main(){
         float f=veil.x,k=veil.z,age=veil.w-parkWind.w;
-        vec3 filament=current(vec2(2.*veil.y+8.*k,age*12.));
-        vec3 rim=current(vec2(5.*veil.y+17.*k,age*36.)+filament.xy*1.8);
-        vec3 grain=current(vec2(11.*veil.y+12.*k,age*87.)+rim.xy*2.8);
+        vec3 filament=current(vec2(1.8*veil.y+8.*k,age*32.));
+        vec3 rim=current(vec2(4.*veil.y+17.*k,age*94.)+filament.xy*1.8);
+        vec3 grain=current(vec2(8.*veil.y+12.*k,age*193.)+rim.xy*2.8);
         float ridge=abs(veil.y+.69*(rim.y-.5)+.25*(grain.z-.5));
         float core=(1.-smoothstep(.11,.66,f))*(1.-ridge);
         // Let pockets open in the sheet as air entrainment breaks the
@@ -264,8 +279,24 @@ export function runningWater(T,root,{daylight,materials}){
         float gloss=smoothstep(.66,.99,facet);
         float foam=(.13+.59*filament.x+.28*beads)*(.67+.74*smoothstep(.37,.78,facet));
         opacity+=thread*breakup*(1.-smoothstep(.64,.98,f))*smoothstep(.60,.82,facet)*.68;
-        vec3 c=aeration(foam,gloss*gloss,dot(gardenRay,view),world.y);
-        gl_FragColor=vec4(c,min(.83,opacity));
+        // A corrugated cylindrical film reflects a narrow streak of sky
+        // and a darker patch of garden on either side. Break it up with
+        // entrained air instead of a constant milk-white filament.
+        float theta=floor(k)*.34906585;
+        vec2 outward=vec2(cos(theta),sin(theta));
+        vec2 across=vec2(outward.y,-outward.x);
+        float bend=clamp(veil.y+.93*(rim.g-.5)+.5*(grain.x-.5),-.98,.98);
+        vec2 tilt=outward*sqrt(1.-bend*bend)+across*bend;
+        vec3 n=normalize(vec3(tilt.x,-.07+(.62+f)*(rim.z-.5)+.59*(grain.y-.5),tilt.y));
+        vec3 r=reflect(view,n);
+        float sky=smoothstep(-.16,.44,r.y);
+        float flash=pow(max(0.,dot(r,gardenRay)),83.);
+        float air=smoothstep(.23,.86,.53*rim.x+.47*grain.y+.29*f);
+        vec3 c=aeration(foam*(.26+.79*air)+.37*sky,gloss*gloss+flash*2.2,
+                        dot(gardenRay,view),world.y);
+        c*=.43+.66*air+.48*sky;
+        opacity*=.74+.58*sky+.78*flash;
+        gl_FragColor=vec4(c,min(.89,opacity*(1.-smoothstep(.57,.99,f))));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -369,7 +400,7 @@ export function runningWater(T,root,{daylight,materials}){
     vertexShader:sunProbe+outletDrift+`
       uniform vec3 gardenRay; uniform vec2 screenSize; uniform vec4 parkWind; attribute vec4 speed; attribute vec2 size,parentFlight;
       varying float sparkle; varying vec2 optics;
-      varying vec3 streak;
+      varying vec4 streak;
       void main(){
         float t=fract(size.x+parkWind.w/speed.w)*speed.w;
         float parent=parentFlight.y;
@@ -402,13 +433,15 @@ export function runningWater(T,root,{daylight,materials}){
         float w=max(.01,gl_Position.w);
         vec2 velocity=(v.xy-gl_Position.xy*v.w/w)*.5*screenSize/w;
         float span=min(13.,(.010+.003*descent)*length(velocity));
-        float width=clamp(size.y*(.23+.028*descent)*screenSize.y*projectionMatrix[1][1]/w,1.,3.6);
+        float jet=position.x<0.?1.:0.;
+        float width=clamp(size.y*(.23+(.028+.039*jet)*descent)*screenSize.y*projectionMatrix[1][1]/w,
+                         1.,3.6+.9*jet);
         gl_PointSize=width+span;
-        streak=vec3(normalize(vec2(velocity.x,-velocity.y)+vec2(.001)),gl_PointSize/width);
+        streak=vec4(normalize(vec2(velocity.x,-velocity.y)+vec2(.001)),gl_PointSize/width,jet);
       }`,
     fragmentShader:light+scatter+`
       varying float sparkle; varying vec2 optics;
-      varying vec3 streak;
+      varying vec4 streak;
       void main(){
         vec2 delta=gl_PointCoord-.5;
         vec2 q=vec2(dot(delta,streak.xy),dot(delta,vec2(streak.y,-streak.x))*streak.z);
@@ -416,7 +449,10 @@ export function runningWater(T,root,{daylight,materials}){
         float rim=smoothstep(.01,.15,dot(q,q));
         float glimmer=smoothstep(.59,.84,sparkle+.12*(q.x-q.y));
         vec3 c=aeration(.44+.54*rim+.32*sparkle,glimmer,optics.x,optics.y);
-        gl_FragColor=vec4(c,(.18+.49*sparkle+.2*glimmer)*weight);
+        float lens=smoothstep(.06,.22,abs(q.y)+.19*q.x);
+        c*=mix(1.,.59+.72*lens+.52*glimmer,streak.w);
+        float alpha=.18+.49*sparkle+.20*glimmer+streak.w*(.01+.06*sparkle+.12*glimmer);
+        gl_FragColor=vec4(c,min(1.,alpha*weight));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -424,25 +460,43 @@ export function runningWater(T,root,{daylight,materials}){
   // A single instanced pass on the water surface. At the instant a drop
   // reaches the basin, elapsed wraps to zero and the capillary wave starts.
   const rings=new T.InstancedBufferGeometry();
-  rings.setAttribute("position",new T.Float32BufferAttribute([-1,0,-1,1,0,-1,1,0,1,-1,0,1],3));
-  rings.setIndex([0,2,1,0,3,2]);
+  // An annular splash rises above the pool just after contact, sharing
+  // the instance, wind and launch clock of the following surface wave.
+  // y=0 denotes its horizontal quad, y=1/2 the foot/lip of the crown.
+  const stamp=[-1,0,-1,1,0,-1,1,0,1,-1,0,1],faces=[0,2,1,0,3,2];
+  const sides=10;
+  for(let i=0;i<sides;i++){
+    const x=Math.cos(i*tau/sides),z=Math.sin(i*tau/sides);
+    stamp.push(x,1,z,x,2,z);
+    const a=4+2*i,b=4+2*((i+1)%sides);
+    faces.push(a,b,a+1,a+1,b,b+1);
+  }
+  rings.setAttribute("position",new T.Float32BufferAttribute(stamp,3));
+  rings.setIndex(faces);
   rings.setAttribute("impact",new T.InstancedBufferAttribute(new Float32Array(impacts),3));
   rings.setAttribute("arc",new T.InstancedBufferAttribute(new Float32Array(arc),4));
   rings.instanceCount=impacts.length/3;
   rings.computeBoundingSphere();
   rings.boundingSphere.radius=46;
   const crests=new T.ShaderMaterial({
-    transparent:true,depthWrite:false,uniforms,
+    transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,uniforms,
     vertexShader:sunProbe+outletDrift+`
       attribute vec3 impact;
       attribute vec4 arc;
       uniform vec4 parkWind;
       varying vec2 radial;
       varying float radius,energy;
+      varying vec3 crown;
       void main(){
         float elapsed=fract(arc.x+parkWind.w/arc.y)*arc.y;
         float life=min(arc.y,.48);
         float strength=min(1.,arc.w*.19);
+        float lift=.29+.45*strength;
+        float height=elapsed*(lift-4.905*elapsed);
+        bool raised=position.y>0.;
+        if(elapsed>=life || (raised && (height<=0. || impact.x>=0.))){
+          gl_Position=vec4(2.,2.,2.,1.);return;
+        }
         radius=elapsed*(.34+.11*strength);
         float extent=radius+.018;
         vec3 p=impact;
@@ -456,20 +510,37 @@ export function runningWater(T,root,{daylight,materials}){
         energy=arc.z*32.*(.45+.55*strength)*(1.-smoothstep(.05,life,elapsed))*
                (1.-smoothstep(5.,15.,-v.z));
         exposure=sunAt((modelMatrix*vec4(p,1.)).xyz);
+        crown=vec3(0.,0.,step(0.,impact.y));
+        if(raised){
+          float edge=position.y-1.;
+          float lobe=.88+.45*sin(dot(position.xz,vec2(8.3,11.6))+39.*arc.x);
+          p.y+=height*lobe*edge;
+          radial=position.xz*(radius+.16*arc.z+.47*height*edge*lobe);
+          crown.xy=vec2(edge+1.,lobe);
+        }
         p.xz+=radial;
         gl_Position=energy>.002?projectionMatrix*modelViewMatrix*vec4(p,1.):vec4(2.,2.,2.,1.);
       }`,
     fragmentShader:light+scatter+`
       varying vec2 radial;
       varying float radius,energy;
+      varying vec3 crown;
       void main(){
         float d=length(radial)-radius;
         float blur=.0027+.68*fwidth(d);
         float crest=exp(-d*d/(blur*blur));
         float echo=exp(-(d+.032)*(d+.032)/(blur*blur));
-        float brightness=clamp(.38+dot(normalize(radial+vec2(.00001)),vec2(.36,.21)),.05,1.);
-        float alpha=(crest+.4*echo)*energy*min(.72,.0028/blur)*brightness;
-        gl_FragColor=vec4(aeration(brightness,.61*brightness,.0,.0),alpha);
+        vec2 n=normalize(radial+vec2(.00001));
+        float jet=crown.z;
+        float brightness=clamp(.38+.13*jet+dot(n,vec2(.36,.21)),.05,1.);
+        float alpha=(crest+.4*echo)*energy*min(.72+.09*jet,(.0028+.002*jet)/blur)*brightness;
+        if(crown.x>.5){
+          float rim=smoothstep(1.66,1.97,crown.x);
+          float edge=abs(dot(n,gardenRay.xz));
+          brightness=.32+.53*rim+.47*edge;
+          alpha=energy*(.27+.68*rim+.26*edge)*smoothstep(.54,1.11,crown.y);
+        }
+        gl_FragColor=vec4(aeration(brightness,.61*brightness,.0,.0),min(.94,alpha));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`

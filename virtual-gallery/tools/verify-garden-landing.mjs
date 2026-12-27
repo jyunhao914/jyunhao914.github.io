@@ -10,16 +10,32 @@ const hooks=registerHooks({load(url,context,next){
 const T=await import("../vendor/three.module.js");
 const {onPavement}=await import("../south-gate.js");
 const {landingAt}=await import("../garden-landing.js");
-const {openPark,lakeRadius}=await import("../garden-districts.js?v=estate174");
-const {ground,inStream,stream,lawnGeometry}=await import("../perimeter-garden.js?v=estate174");
-const {gardenPlaces,walkingViews,isGardenView}=await import("../garden-stops.js");
+const {openPark,lakeRadius,districtPath}=await import("../garden-districts.js");
+const {ground,inStream,stream,lawnGeometry}=await import("../perimeter-garden.js");
+const {gardenPlaces,walkingViews,isGardenView,inReserve}=await import("../garden-stops.js");
 hooks.deregister();
 
 // The museum grounds end at the old orchard windbreak. No hot spot,
 // menu item or bird's-eye landing should lead into the former extension.
-assert(openPark(80,-27) && !openPark(82,-27));
-assert(!isGardenView("estate") && !walkingViews.has("manor"));
-assert(!gardenPlaces.some(([id])=>["estate","manor","putting","spa","pool"].includes(id)));
+const places=new Set(gardenPlaces.map(([id])=>id));
+for(const id of ["estate","manor","parlour","library","dining","watercourt","pool","onsen",
+  "poolbar","putting","roses","salonSeat","reader","waterside","lounger"]){
+  assert(!places.has(id) && !isGardenView(id) && !walkingViews.has(id),`unexpected extension stop: ${id}`);
+}
+// Pin the original museum paths, not the lens or the list of new exhibits.
+for(const id of ["arrival","campus","forecourt","fountain","karesansui","stream","roof","sports",
+  "glasshouse","flowers","orchard","gate","street","summit","falls","creek","trail"])
+  assert(places.has(id),`museum destination missing: ${id}`);
+assert(inReserve("ridge") && !places.has("ridge"));
+for(const z of [-46,-27,-16.5,-5,6]){
+  assert(openPark(81,z) && !openPark(81.1,z) && !districtPath(82,z));
+  assert(openPark(-54,z) && !openPark(-54.1,z));
+}
+for(const [z,left,right] of [[6,19,69],[-46,19,69],[-24.5,30,51],[-33,30,51],
+  [-7,-28,-19],[-36,-36,-19]]){
+  for(let x=left;x<=right;x+=.125)
+    assert(openPark(x,z) && districtPath(x,z),`interrupted garden path at ${x},${z}`);
+}
 
 const front=5.9,center={x:0,y:0};
 const shell=[{x:0,z:-8,width:12,depth:15,height:5},

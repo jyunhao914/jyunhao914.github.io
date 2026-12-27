@@ -1,7 +1,7 @@
 // Metres above the asphalt. All vehicles face +X in model space. Batch by
 // body style; each entire lane shares a travel phase so gaps stay positive.
 const {sin,cos,PI}=Math,TAU=PI*2;
-const PAINT=-1,GLASS=-2,METAL=-3,LAMP=-4,TAIL=-5,SIGN=-6,MARKER=-7,TAXI=-8;
+const PAINT=-1,GLASS=-2,METAL=-3,LAMP=-4,TAIL=-5,SIGN=-6,MARKER=-7,TAXI=-8,PLATE=-9;
 const trim=0x181c1e,tyre=0x202124,seat=0x453f3b,silver=0x999fa1;
 
 // Each shape contributes to a single opaque body or a single glass shell.
@@ -10,7 +10,7 @@ function coachwork(T){
   const batch=()=>({xyz:[],col:[],mode:[],axle:[],uv:[],idx:[]});
   const shell=batch(),windows=batch(),tints=new Map();
   let pivot=[0,0,0];
-  function quad(a,b,c,d,finish){
+  function quad(a,b,c,d,finish,uv){
     const g=finish===GLASS?windows:shell,i=g.xyz.length/3;
     if(!tints.has(finish))tints.set(finish,new T.Color(finish<0?0xffffff:finish));
     const color=tints.get(finish);
@@ -18,7 +18,7 @@ function coachwork(T){
       g.xyz.push(...p);g.col.push(color.r,color.g,color.b);
       g.mode.push(Math.max(0,-finish));g.axle.push(...pivot);
     }
-    g.uv.push(0,0,1,0,1,1,0,1);
+    g.uv.push(...(uv||[0,0,1,0,1,1,0,1]));
     g.idx.push(i,i+1,i+2,i,i+2,i+3);
   }
   function stitch(a,b,c,closed=true){
@@ -29,13 +29,14 @@ function coachwork(T){
   }
   // Joined sections give the curved bodywork continuous normals without
   // softening the separate sharp trim, grille, wheel wells or window edges.
-  function sweep(rows,closed){
+  function sweep(rows,closed,finish=PAINT){
+    const tint=new T.Color(finish<0?0xffffff:finish);
     const n=rows[0].length;
     for(const [k,row] of rows.entries()){
       const base=shell.xyz.length/3;
       for(let i=0;i<n;i++){
-        shell.xyz.push(...row[i]);shell.col.push(1,1,1);
-        shell.mode.push(1);shell.axle.push(0,0,0);shell.uv.push(0,0);
+        shell.xyz.push(...row[i]);shell.col.push(tint.r,tint.g,tint.b);
+        shell.mode.push(Math.max(0,-finish));shell.axle.push(...pivot);shell.uv.push(0,0);
         if(!k||(!closed&&i===n-1))continue;
         const a=base+i,b=base+(i+1)%n;
         shell.idx.push(a-n,a,b,a-n,b,b-n);
@@ -63,25 +64,39 @@ function coachwork(T){
     }
   }
   function wheel(x,z,r,thick,side,bike=false){
+    // Circular tread viewed from the side, squeezed into a 10–15 cm
+    // contact patch under load. Spin the wheel centre independently so
+    // the tyre cannot lift as its polygonal edge rolls over the road.
     const n=bike?16:20;
-    const ring=(radius,offset)=>Array.from({length:n},(_,j)=>[x+cos(TAU*j/n)*r*radius,r+sin(TAU*j/n)*r*radius,z+side*thick*offset]);
+    const at=(radius,offset,a)=>[x+cos(a)*r*radius,Math.max(0,r+sin(a)*r*radius),z+side*thick*offset];
+    // Centre the bottom segment on the point below the axle. Even on
+    // the smaller scooter this leaves two vertices on each side grounded.
+    const ring=(radius,offset,res=n)=>Array.from({length:res},(_,j)=>at(radius,offset,TAU*(j+.5)/res));
+    const bead=ring(.695,.494);
+    sweep([ring(.85,-.45),ring(1.022,-.35),ring(1.022,.324),ring(.952,.476),ring(.811,.524),bead],true,0x313030);
+    stitch(bead,ring(.638,.475),METAL);
+    sweep([ring(.638,.475),ring(.617,.304),ring(.212,.302)],true,0x474748);
     pivot=[x,r,r];
-    const inner=ring(.97,-.43),outer=ring(.94,.43),rim=ring(.69,.49);
-    const tread=ring(1,.31);
-    stitch(inner,tread,0x242425);
-    stitch(tread,outer,0x282727);stitch(outer,rim,tyre);
-    stitch(rim,ring(.62,.46),METAL);stitch(ring(.62,.46),ring(.15,.41),0x363739);
-    stitch(ring(.22,.5),ring(0,.51),silver);
-    const hub=ring(.21,.52);
-    const tip=ring(.57,.506);
-    for(let j=0;j<n;j+=bike?2:4){
-      const k=(j+1)%n;
-      quad(hub[j],tip[j],tip[k],hub[k],METAL);
-      if(!bike){
-        quad(hub[j],hub[k],rim[(j+3)%n],rim[(j+2)%n],0xb8bfc1);
-        quad(tip[j],rim[j],rim[k],tip[k],silver);
+    const count=bike?7:5;
+    // Forged Y spokes with a turned bevel, gently recessed around the hub.
+    for(let j=0;j<count;j++){
+      const a=j*TAU/count;
+      const point=(d,b,h)=>at(d,h,a+b);
+      for(const s of [-1,1]){
+        const y=point(.175,s*.255,.454),v=point(.385,s*.145,.492);
+        const p=point(.66,s*.381,.477),q=point(.66,s*.264,.468);
+        quad(y,v,p,q,0x9b9fa2);
+        quad(y,point(.175,0,.436),point(.385,0,.486),v,METAL);
+        quad(v,p,point(.66,s*.408,.396),point(.385,s*.192,.404),0x434648);
       }
     }
+    stitch(ring(.216,.435,10),ring(.162,.495,10),METAL);
+    stitch(ring(.162,.495,10),ring(.107,.503,10),0x29292b);
+    for(let j=0;j<count;j++){
+      const a=j*TAU/count;
+      quad(at(.134,.518,a-.128),at(.194,.51,a-.094),at(.194,.51,a+.094),at(.134,.518,a+.128),0x696969);
+    }
+    stitch(ring(.107,.503,10),ring(0,.516,10),silver);
     pivot=[0,0,0];
   }
   function finish(){
@@ -129,9 +144,10 @@ function passenger(T,suv,taxi){
       [x,bottom+.069,s*half],[x,.6*bottom+.4*shoulder,s*(half-.018)],
       [x,shoulder-.116,s*half],[x,shoulder-.096,s*(half+.008)],
       [x,shoulder-.045,s*(half-.005)],[x,shoulder,s*(half-.054)],
-      [x,shoulder+.027,s*(half-.158)],[x,shoulder+.041,s*(half-.29)]];
+      [x,shoulder+.027,s*(half-.158)],[x,shoulder+.041,s*(half-.29)],
+      [x,shoulder+(x>1.25?.069:.046),s*(half-.41)]];
     const next=[...side(-1),...side(1).reverse()];
-    if(Math.abs(x)===2.31)for(let j=0;j<9;j++)quad(next[j],next[j+1],next[18-j],next[19-j],PAINT);
+    if(Math.abs(x)===2.31)for(let j=0;j<10;j++)quad(next[j],next[j+1],next[20-j],next[21-j],PAINT);
     rows.push(next);
   }
   g.sweep(rows,true);
@@ -151,7 +167,10 @@ function passenger(T,suv,taxi){
   g.sweep(roofSections,false);
   for(const [x,top] of [[base,a],[1.24,b]]){
     const start=roof(x,belt+.002,bw);
-    stitch(start,top,GLASS,false);
+    for(let j=0;j<6;j++){
+      const u=.5+start[j][2]/(2*bw),v=.5+start[j+1][2]/(2*bw);
+      quad(start[j],top[j],top[j+1],start[j+1],GLASS,[u,0,u,1,v,1,v,0]);
+    }
     for(const j of [0,6])rod(start[j],top[j],.039,PAINT);
     rod(start[0],start[6],.023,trim);
   }
@@ -164,7 +183,8 @@ function passenger(T,suv,taxi){
     const glassBottom=[corner,lower(base+.64,belt+.023),lower(seam),lower(.777),lower(1.24)];
     for(let i=0;i<4;i++){
       const u=frame[i],v=frame[i+1],p=glassBottom[i],q=glassBottom[i+1];
-      quad(p,q,v,u,GLASS);
+      const t=(p[0]-corner[0])/(1.24-corner[0]),k=(q[0]-corner[0])/(1.24-corner[0]);
+      quad(p,q,v,u,GLASS,[t,0,k,0,k,1,t,1]);
       quad(p,q,lower(q[0],belt-.031),lower(p[0],belt-.031),PAINT);
       rod(u,v,.033,PAINT);rod(p,q,.012,METAL);
     }
@@ -176,13 +196,23 @@ function passenger(T,suv,taxi){
     if(suv)rod([rear+.216,h+.059,s*.57],[front-.2,h+.059,s*.57],.022,silver);
     for(const x of [seam,.94,tail]){
       if(x!==.94)rod(lower(x),[x-.02,belt-.107,s*w],.007,trim);
-      box(x,belt*.70,s*(w+.002),.008,belt*.44,.005,0x454546);
+      // The back door meets the wheel arch, not the tyre.
+      const sill=x===tail?r+Math.sqrt((r+.083)**2-(tail-axles[0])**2):belt*.48;
+      if(sill<belt*.92)box(x,(belt*.92+sill)/2,s*(w+.002),.008,belt*.92-sill,.005,0x454546);
       if(x!==tail)rod([x,belt*.48,s*w],[x-.061,.253,s*(w+.002)],.004,0x454546);
-      if(x!==.94)box(x+.16,belt-.111,s*(w+.009),.155,.026,.018,METAL);
+      if(x!==.94){
+        box(x+.16,belt-.131,s*w,.128,.032,.01,0x292825);
+        box(x+.16,belt-.111,s*(w+.014),.166,.027,.025,METAL);
+      }
     }
     rod([.95,belt,s*bw],[.9,belt+.072,s*(w+.112)],.033,trim);
     g.bulb(.92,belt+.084,s*(w+.124),.088,.06,.115,PAINT);
     box(.85,belt+.084,s*(w+.124),.012,.062,.136,METAL);
+    // Rear-panel split.
+    const y=belt-.333;
+    rod([-2.314,.37,s*.5],[-2.314,y,s*.583],.004,0x24262a);
+    rod([-2.314,y,s*.583],[-2.314,belt-.142,s*.59],.004,0x24262a);
+    rod([-2.314,.37,s*.5],[-2.314,.37,0],.004,0x24262a);
     box(0,suv ? .253:.208,s*(w-.014),1.97,.075,.07,suv?trim:PAINT);
     for(const x of axles){
       wheel(x,s*(w-.119),r,.229,s);
@@ -192,8 +222,10 @@ function passenger(T,suv,taxi){
       stitch(arc,lip(r+.083,.007),suv?trim:PAINT,false);
     }
     for(const x of [0,-.87]){
-      box(x,belt+.111,s*.381,.16,.394,.405,seat);
-      box(x-.04,belt+.289,s*.381,.151,.15,.24,seat);
+      const back=(height,depth,half)=>[[-1,-1],[-1,1],[1,1],[1,-1]].map(([u,v])=>
+        [x-.19*height+u*depth,belt+height,s*.381+v*half]);
+      g.sweep([back(.025,.085,.204),back(.205,.091,.197),back(.23,.064,.126),
+        back(.32,.064,.128),back(.357,.024,.1),back(.357,0,.095)],true,seat);
     }
     for(const end of [-1,1]){
       // Continuous lens from the bonnet edge around the fender.
@@ -213,6 +245,16 @@ function passenger(T,suv,taxi){
       stitch(lip(.382,.015),lip(.398,.015),head?METAL:0x952d23,false);
     }
   }
+  // Dark interior liner under the tinted glass. The outside bonnet and
+  // the horizontal parcel shelf should not share the same glossy surface.
+  box((base+1.23)*.5,belt+.06,0,1.17-base,.024,bw*1.92,trim);
+  box(.862,belt+.102,0,.47,.08,bw*1.85,0x25282a);
+  for(const s of [-1,1]){
+    // Paired wipers sit below the sight line of the driver.
+    const x=1.178,z=.35*s;
+    rod([x,belt+.094,z-.272],[x,belt+.107,z+.28],.01,trim);
+    rod([x+.029,belt+.076,z-.266],[x,belt+.1,z+.047],.009,trim);
+  }
   driver(g,.16,belt+.026,-.362);
   const grille=(x,o,c)=>{
     const h=belt-.265;
@@ -228,8 +270,15 @@ function passenger(T,suv,taxi){
   for(const s of [-1,1]){
     const y=s<0?belt-.406:.434;
     box(s*2.33,y,0,.032,.146,.376,trim);
-    box(s*2.347,y,0,.012,.122,.346,0xeee9df);
-    for(let j=-3;j<=3;j++)box(s*2.355,y,j*.039,.004,.06,.016,0x353839);
+    quad([s*2.35,y-.062,.175*s],[s*2.35,y-.062,-.175*s],
+         [s*2.35,y+.062,-.175*s],[s*2.35,y+.062,.175*s],PLATE);
+    // Lower air intake, rear diffuser and bumper break.
+    box(s*2.25,.311,0,.132,.066,1.244,trim);
+    box(s*2.318,.302,0,.016,.012,1.18,0x55585b);
+  }
+  if(suv){
+    rod([-2.063,belt+.092,.39],[-2.021,belt+.172,-.27],.014,trim);
+    rod([-2.028,belt+.17,-.42],[-2.031,belt+.155,.108],.011,trim);
   }
   if(taxi){
     box(0,h+.038,0,.332,.044,.524,trim);
@@ -275,6 +324,15 @@ function transit(T,bus){
     box(end,.889,0,.07,.529,1.17,trim);
     for(let j=0;j<4;j++)box(end+.04,.68+.118*j,0,.07,.042,1.072,METAL);
     box(-end,.467,0,.152,.156,w*2+.026,silver);
+  }
+  if(!bus)for(const s of [-1,1]){
+    // Pull-out side guard, fuel tank and steps under the cab.
+    const z=w*s;
+    for(const y of [.614,.83])box(-.06,y,z,2.73,.093,.04,0x777975);
+    for(const x of [-1.25,1.1])box(x,.743,z*.97,.053,.51,.04,0x292c2d);
+    box(.356,.645,z*.893,1.59,.32,.213,0x484844);
+    for(const x of [-2.653,-1.098,1.063])box(x,.726,z,.123,.047,.023,MARKER);
+    box(-2.811,.958,z,.361,.053,.041,TAIL);
   }
   const waist=bus?1.301:1.443,top=bus?2.849:2.454;
   const left=bus?-5.15:1.747,topX=end-(bus ? .127:.236);
@@ -372,13 +430,21 @@ function scooter(T){
 
 function finishes(T,{daylight,materials,textures,surroundings}){
   const route=document.createElement("canvas");
-  route.width=512;route.height=128;
+  route.width=512;route.height=256;
   const c=route.getContext("2d");
   c.fillStyle="#131612";c.fillRect(0,0,512,64);
   c.fillStyle="#ffd173";c.font='bold 49px "PingFang TC", sans-serif';c.textAlign="center";
   c.fillText("203　美 術 館",256,50,502);
   c.fillStyle="#ffca48";c.fillRect(0,64,512,64);
   c.fillStyle="#101511";c.font="bold 57px sans-serif";c.fillText("TAXI",256,116,180);
+  // Small fictional registration plates use spare rows in the sign atlas.
+  // Choose once per instance so letters never crawl as a vehicle moves.
+  for(let row=0;row<4;row++)for(let k=0;k<4;k++){
+    const x=k*128,y=128+row*32;
+    c.fillStyle="#eae9df";c.fillRect(x,y,128,32);
+    c.fillStyle="#292b2c";c.font="bold 23px monospace";
+    c.fillText("VG-"+(3188+row*531+k*189),x+64,y+25,114);
+  }
   const sign=new T.CanvasTexture(route);textures.push(sign);
   const uniforms={...T.UniformsUtils.clone(T.UniformsLib.fog),...daylight.uniforms,skyline:{value:surroundings},route:{value:sign}};
   const vertexShader=`
@@ -386,6 +452,7 @@ function finishes(T,{daylight,materials,textures,surroundings}){
     attribute float finish;
     varying vec3 base,norm,eye;
     varying vec2 tex;
+    varying vec3 road;
     varying float kind,tunnel,level;
     #include <fog_pars_vertex>
     void main(){
@@ -399,10 +466,25 @@ function finishes(T,{daylight,materials,textures,surroundings}){
       mat4 world=modelMatrix*instanceMatrix;
       vec4 point=world*vec4(p,1.);
       vec4 mvPosition=viewMatrix*point;
-      norm=normalize(mat3(world)*n);
       eye=cameraPosition-point.xyz;
+      road=(instanceMatrix*vec4(p,1.)).xyz;
+      // The front and back screens are shallow cylinders. Avoid a flat
+      // reflection or a seam where the two strips meet in their centres.
+      if(finish==2.&&abs(n.x)<=.36){
+        vec3 bend=vec3(.19*uv.x-.095,0.,0.);
+        n=normalize(n+bend*sign(dot(n,p-vec3(0.,1.4,0.))));
+      }else if(finish==2.){
+        // Align the normals along neighbouring facets of a windshield
+        // rather than reflecting the sky independently on each strip.
+        n=normalize(vec3(n.x,n.y,sign(n.x)*(.37*uv.x-.185)));
+      }
+      norm=normalize(mat3(world)*n);
       tunnel=abs(instanceMatrix[3].x);
       kind=finish;level=p.y;tex=uv;
+      if(finish==9.){
+        float id=mod(float(gl_InstanceID)+float(gl_InstanceID/4)*2.+floor(instanceColor.r*16.),16.);
+        tex=vec2((mod(id,4.)+.03+.94*uv.x)*.25,(floor(id/4.)+.04+.92*uv.y)*.125);
+      }
       base=finish==1.?instanceColor:pigment;
       gl_Position=projectionMatrix*mvPosition;
       #include <fog_vertex>
@@ -411,6 +493,7 @@ function finishes(T,{daylight,materials,textures,surroundings}){
   const fragmentShader=`
     varying vec3 base,norm,eye;
     varying vec2 tex;
+    varying vec3 road;
     varying float kind,tunnel,level;
     uniform sampler2D skyline,route;
     uniform vec3 gardenRay,gardenSun,gardenSky;
@@ -426,29 +509,62 @@ function finishes(T,{daylight,materials,textures,surroundings}){
       vec3 light=mix(vec3(.73,.83,.94),gardenSky,.35)*(.50+.23*n.y)*gardenAmbient;
       light+=gardenSun*power*.83;
       light*=.65+.35*smoothstep(.01,.52,level);
-      vec3 rgb=base*(light+night*vec3(.07,.056,.033));
+      // Match the road lights, including the 30 m gap at the museum.
+      // Sample their relative directions continuously as cars pass beneath.
+      float poleX=sign(road.x)*(15.+27.*clamp(floor((abs(road.x)-1.5)/27.),0.,2.));
+      vec3 pole=vec3(poleX,7.355,road.z<46.2?40.35:52.05)-road;
+      float fall=night*52./(16.+dot(pole,pole));
+      vec3 amber=vec3(1.,.72,.45);
+      light+=amber*fall*(.09+.54*max(0.,dot(n,normalize(pole))));
+      vec3 rgb=base*(light+night*vec3(.044,.043,.047));
       float opacity=1.;
       if(kind>.5&&kind<3.5){
         vec3 r=reflect(-v,n);
         vec2 uv=vec2(atan(r.z,r.x)*.159155+.5,asin(clamp(r.y,-1.,1.))*.31831+.5);
-        vec3 env=texture2D(skyline,uv).rgb;
-        env=mix(env*gardenAmbient,gardenSky,smoothstep(.13,.91,r.y));
+        vec3 env=texture2D(skyline,uv,kind<1.5?2.1:.8).rgb;
+        env=mix(env*gardenAmbient,gardenSky*(1.46-.38*r.y),smoothstep(.075,.67,r.y));
+        // Local parallax on the shop side. A window ribbon, the tree
+        // line, and a low plinth are seen in the swept metal and glazing.
+        vec3 shop=road+r*(58.-road.z)/max(.08,r.z);
+        float ribbon=1.-smoothstep(1.31,1.54,abs(shop.y-2.12));
+        float frame=smoothstep(.022,.066,abs(fract(shop.x*.72)-.5));
+        float face=(1.-smoothstep(4.3,4.56,shop.y))*smoothstep(.14,.6,r.z)*
+          (1.-smoothstep(26.,34.,abs(shop.x)));
+        vec3 local=mix(vec3(.094,.075,.055)*gardenAmbient,
+          env*.52+vec3(.46,.275,.115)*night,ribbon*frame);
+        env=mix(env,local,.77*face);
+        // Street-side canopy break and the illuminated brow of the gate.
+        float wallY=road.y+r.y*(34.-road.z)/min(-.12,r.z);
+        float lintel=smoothstep(4.05,4.42,wallY)*(1.-smoothstep(4.51,4.64,wallY));
+        float gateX=road.x+r.x*(34.-road.z)/min(-.12,r.z);
+        float inGate=1.-smoothstep(5.6,6.4,abs(gateX+2.37));
+        env+=vec3(.78,.62,.401)*lintel*inGate*smoothstep(.3,.72,-r.z)*(.28+.53*night);
         env=mix(vec3(.065,.06,.052)*gardenAmbient,env,smoothstep(-.32,.02,r.y));
         float fresnel=pow(max(0.,1.-abs(dot(n,v))),4.);
-        float shine=pow(max(0.,dot(r,gardenRay)),94.)*gardenSunPower;
-        if(kind>2.5)rgb=.43*light+.94*env;
+        float shine=pow(max(0.,dot(r,gardenRay)),210.)*gardenSunPower;
+        float beam=max(0.,dot(r,normalize(pole)));
+        vec3 glow=amber*fall*(.29*pow(beam,14.)+2.9*pow(beam,195.));
+        if(kind>2.5)rgb=.31*light+.79*env+glow;
         else if(kind>1.5){
-          rgb=vec3(.017,.029,.039)*gardenAmbient+env*(.205+.4*fresnel);
-          opacity=.78+.13*fresnel;
-        }else rgb=rgb*(.96-.3*fresnel)+env*(.086+.37*fresnel);
-        rgb+=shine*gardenSun*1.33;
+          vec2 border=min(tex,1.-tex);
+          float edge=smoothstep(.009,.023,min(border.x*2.1,border.y*.61));
+          rgb=(vec3(.008,.012,.014)*gardenAmbient+env*(.173+.46*fresnel)+glow)*(.22+.78*edge);
+          opacity=1.-edge*(.1-.072*fresnel);
+        }else{
+          // Clearcoat over the base colour, with muted road bounce
+          // under the rocker and a tighter highlight across the shoulder.
+          float lip=smoothstep(.12,.58,level);
+          rgb=rgb*(.67+.266*lip-.27*fresnel)+env*(.113+.52*fresnel)*(.41+.59*lip)+glow;
+        }
+        rgb+=shine*gardenSun*(kind>1.5&&kind<2.5?.32:1.6);
       }
       rgb*=shade;
-      float bulb=mix(.48,1.,night);
-      if(kind>7.5)rgb=texture2D(route,tex*vec2(.363,.5)+vec2(.318,0.)).rgb;
+      float bulb=mix(.34,1.,night);
+      if(kind>8.5)rgb=texture2D(route,tex).rgb*(light+amber*.32*night);
+      else if(kind>7.5)rgb=texture2D(route,tex*vec2(.363,.25)+vec2(.318,.5)).rgb;
       else if(kind>6.5)rgb=bulb*vec3(1.,.42,.08);
-      else if(kind>5.5)rgb=texture2D(route,tex*vec2(1.,.5)+vec2(0.,.5)).rgb;
-      else if(kind>4.5)rgb=vec3(1.8,.027,.01)*bulb;
+      else if(kind>5.5)rgb=texture2D(route,tex*vec2(1.,.25)+vec2(0.,.75)).rgb;
+      else if(kind>4.5)rgb=vec3(1.58,.011,.012)*bulb;
       else if(kind>3.5)rgb=vec3(2.,1.95,1.78)*bulb;
       rgb*=1.-smoothstep(91.,99.,tunnel);
       gl_FragColor=vec4(rgb,opacity);
@@ -467,8 +583,10 @@ function finishes(T,{daylight,materials,textures,surroundings}){
     vertexShader:`
       #include <fog_pars_vertex>
       attribute vec3 footprint;
+      attribute vec3 contact;
       uniform vec3 gardenRay;
       varying vec2 sunShift;
+      varying vec3 centres;
       varying vec4 dims;
       varying float fade;
       void main(){
@@ -477,6 +595,7 @@ function finishes(T,{daylight,materials,textures,surroundings}){
         vec2 hi=max(vec2(9.5,1.85),sunShift+.4)+footprint.xy*.5;
         vec2 p=mix(lo,hi,uv);
         dims=vec4(p,footprint.xy*.5);
+        centres=contact;
         fade=1.-smoothstep(89.,99.,abs(instanceMatrix[3].x));
         vec4 mvPosition=modelViewMatrix*instanceMatrix*vec4(p.x,.009,p.y,1.);
         gl_Position=projectionMatrix*mvPosition;
@@ -486,13 +605,21 @@ function finishes(T,{daylight,materials,textures,surroundings}){
     fragmentShader:`
       varying vec4 dims;
       varying vec2 sunShift;
+      varying vec3 centres;
       varying float fade;
       #include <fog_pars_fragment>
       uniform float gardenNight,gardenSunPower;
+      uniform vec4 gardenWeather;
       void main(){
         float x=dims.x,z=abs(dims.y),l=dims.z,w=dims.w;
         vec2 corner=max(abs(dims.xy)-dims.zw*.81,vec2(0.));
-        float shade=.79*exp(-dot(corner,corner)*3.6);
+        // Local occlusion is strongest under each contact patch, not
+        // along a broad dark rectangle fading across the whole road.
+        float shade=.62*exp(-dot(corner,corner)*4.9);
+        vec2 gap=vec2(x-(x>0.?centres.x:centres.y),z-centres.z);
+        float distance2=dot(gap,gap);
+        shade+=.21*exp(-distance2*7.6);
+        shade=mix(shade,.985,exp(-distance2*46.));
         // Closest cross-section of the body along the sun ray. Passenger
         // cabins taper more than the box section of the van or bus.
         vec2 ray=sunShift/dims.zw;
@@ -506,8 +633,9 @@ function finishes(T,{daylight,materials,textures,surroundings}){
         vec2 halo=exp(-pair*pair);
         float white=(halo.x+halo.y)*smoothstep(0.,1.,reach)*(1.-smoothstep(.8,9.,reach));
         float red=exp(-4.*(z-.7*w)*(z-.7*w))*smoothstep(l,l+.31,-x)*(1.-smoothstep(l+.32,l+1.47,-x));
-        vec3 warm=vec3(.91,.81,.63);
-        float lamp=(.39*white+.21*red)*gardenNight;
+        vec3 warm=vec3(.95,.88,.75);
+        float wet=gardenWeather.y;
+        float lamp=(.32*white+.184*red)*gardenNight*(1.+wet*.52);
         vec3 tint=mix(warm,vec3(.81,.034,.012),step(x,0.));
         float alpha=max(shade,lamp)*fade;
         if(alpha<.004)discard;
@@ -575,6 +703,9 @@ export function boulevardTraffic(T,root,kit){
   }
   const patch=new T.PlaneGeometry();
   patch.setAttribute("footprint",new T.InstancedBufferAttribute(new Float32Array(units.flatMap(u=>[u.length,u.width,u.height])),3));
+  const rearAxle={saloon:-1.39,suv:-1.39,taxi:-1.39,bus:-2.94,truck:-1.84,scooter:-.635};
+  patch.setAttribute("contact",new T.InstancedBufferAttribute(new Float32Array(units.flatMap(u=>
+    [u.axle,rearAxle[u.name],u.name==="scooter"?0:u.width*.5-(u.length>6?.148:.119)])),3));
   add("road-light",units,patch,finishesByType[2]);
   let last,time=0;
   function update(){

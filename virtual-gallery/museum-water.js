@@ -1,7 +1,7 @@
 import {parkFar} from "./highlands.js?v=sky161";
 import {waterExposure,waterResponse,waterView,waterOptics,waterCurrent} from "./water-response.js?v=land159";
 import {gardenShader} from "./garden-lighting.js?v=retry185";
-import {sprays,jetFlow} from "./water-features.js?v=cliff185";
+import {sprays,jetFlow} from "./water-features.js?v=court189";
 // Pool and façade geometry share metres. Trace the first opaque architectural
 // surface in the reflected direction, then composite any glass in front of it.
 export function waterMaterial(T, panorama, front, halfWidth, daylight) {
@@ -20,6 +20,22 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
       uniform float front,hallWidth;
       uniform vec3 jets[3];
       varying vec3 waterPoint;
+
+      // Resolve a few of the larger air cells only where the footprint
+      // is fine enough. Their bright rims and dark interiors are carried
+      // by the same short waves as the foam. One hash per cell, with
+      // jitter constrained so adjacent cells never clip the rim.
+      vec2 bubble(vec2 uv,float blur){
+        vec3 h=currentNoise(floor(uv));
+        float size=.08+.29*h.z;
+        vec2 d=fract(uv)-.5-(h.xy-.5)*(.94-2.*size);
+        float radius=length(d);
+        float edge=.035+blur;
+        float ring=1.-smoothstep(.0,edge,abs(radius-size));
+        float lens=1.-smoothstep(size-edge,size+edge,radius);
+        float shine=1.-smoothstep(.014,.076+blur,length(d+size*vec2(.38,.52)));
+        return vec2(lens,.28*ring+.74*shine);
+      }
 
       struct Hit {float t;vec3 normal;int surface;};
       bool bounds(vec3 origin,vec3 inverse,vec3 lo,vec3 hi,out float start,out float end,out vec3 normal) {
@@ -359,8 +375,21 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         float fizz=stir*fine*smoothstep(.81,.98,beads.z);
         // Subsurface aeration stays in the ring while sharp highlights
         // ride the short surface crests, not a static painted disk.
-        pool=mix(pool,white*(.68+.27*grain.x),min(.74,jump+.41*foam));
-        pool+=white*(foam*.24+fizz*.47+light*.062)+jetColor*mirror.x*.044;
+        float aerated=min(1.,jump+.46*foam);
+        // Preserve some dark water between the clumps of bubbles rather
+        // than painting the entire impact area with a broad white halo.
+        float cellMask=(1.-smoothstep(.004,.018,footprint))*smoothstep(.07,.63,stir);
+        float cellShine=0.;
+        if(cellMask>.001){
+          vec2 drift=local.xz-.039*breeze*tide+.026*(grain.xy-.5)+.006*(fleck.xy-.5);
+          vec2 cells=bubble(mat2(46.,21.,-21.,46.)*drift,32.*footprint);
+          cells+=.71*bubble(mat2(89.,-58.,58.,89.)*drift+.68*grain.yz,56.*footprint);
+          float cluster=cellMask*(.22+.78*breakUp);
+          aerated*=1.-.39*cluster*cells.x;
+          cellShine=cluster*cells.y;
+        }
+        pool=mix(pool,white*(.68+.27*grain.x),min(.82,aerated*(.63+.67*beads.z)));
+        pool+=white*(foam*.16+fizz*.49+light*.039+cellShine)+jetColor*mirror.x*.044;
         pool+=vec3(.67,.47,.26)*light*light*gardenNight;
         gl_FragColor=vec4(pool,1.);
         #include <tonemapping_fragment>

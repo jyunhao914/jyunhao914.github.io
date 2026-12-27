@@ -29,8 +29,19 @@ for node in data.nodes:
         for a,b in zip(f[::2],f[1::2]):
             idx=sorted(set(a)|set(b))
             if len(idx)!=4 or idx[-1]-idx[0]!=3:continue
+            # The walk and portico use stone cut to the bend. Its top
+            # vertices run around the outline, with triangles sharing
+            # the 0--2 diagonal. Map the same two triangles as WebGL.
             q,r,s,t=p[idx]
-            if np.linalg.norm(q+t-r-s)>.0002:continue
+            correction=None
+            if np.linalg.norm(q+t-r-s)>.0002:
+                if not (node['bake']=='grounds' and abs(q[0])<5.1 and 5.85<q[2]<10.):
+                    continue
+                if max(abs(v[1]+.001) for v in (q,r,s,t))>.0002:continue
+                if (set(a)&set(b))!={idx[0],idx[2]}:continue
+                idx[2],idx[3]=idx[3],idx[2]
+                s,t=t,s
+                correction=Vector(q+t-r-s)
             U=r-q;V=s-q;w,h=np.linalg.norm(U),np.linalg.norm(V)
             if min(w,h)<.024 or max(w,h)<.12 or max(w,h)>99:continue
             normal=np.cross(p[a[1]]-p[a[0]],p[a[2]]-p[a[0]])
@@ -42,7 +53,7 @@ for node in data.nodes:
             porch=node['bake']=='grounds' and abs(cx)<6.4 and -.15<cy<4.12 and 5.75<cz<10.
             if porch:d=12
             width,height=[max(3,min(180,math.ceil(x*d)+1)) for x in (w,h)]
-            charts.append((width,height,uv,idx,Vector(q),Vector(U),Vector(V),Vector(normal).normalized(),porch))
+            charts.append((width,height,uv,idx,Vector(q),Vector(U),Vector(V),Vector(normal).normalized(),porch,correction))
     if not n.startswith(('museum-grounds','lobby-interior','exhibition-arcade')):continue
     if len(node['instances'])!=1 or mat['alpha']<.91 or mat['cutout'] or 'glass' in n or 'glazing' in n:continue
     if any(k in n for k in ['pier-metal','garden-','orchard','ridge','bird','forest','woodland','herd','canopy','artwork','butterfly','wildlife','light-ray','insect','sky','graphic','pond']):continue
@@ -79,7 +90,7 @@ def pack():
 packed=list(pack())
 height=max(y+q[1] for _,y,q in packed)
 print('Atlas height',height,flush=True)
-for x,y,(w,h,uv,idx,o,u,v,n,porch) in packed:
+for x,y,(w,h,uv,idx,o,u,v,n,porch,correction) in packed:
     tangent=u.normalized();bitangent=n.cross(tangent)
     dirs=detailed if porch else coarse
     samples=len(dirs)
@@ -91,9 +102,14 @@ for x,y,(w,h,uv,idx,o,u,v,n,porch) in packed:
     for j in range(h):
         p=start+j*dv
         for i in range(w):
+            origin=p
+            if correction is not None:
+                # Piecewise affine, not bilinear, just like the mesh UVs.
+                weight=min(a+i*(1-2*a)/(w-1),b+j*(1-2*b)/(h-1))
+                origin=p+correction*weight
             loss=sky=apron=0
             for direction in rays:
-                hit,normal,_,distance=tree.ray_cast(p,direction,12. if porch else 1.6)
+                hit,normal,_,distance=tree.ray_cast(origin,direction,12. if porch else 1.6)
                 if distance is not None and distance<1.6:
                     loss+=(1-distance/1.6)**2/(1+distance*1.6)
                 if not porch:continue
