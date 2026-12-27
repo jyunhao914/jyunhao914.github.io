@@ -46,7 +46,12 @@ try {
         return [r.left+(1+x)*r.width/2,r.top+(1-y)*r.height/2];
       };
       const {x,y,z}=camera.position,yaw=camera.rotation.y,pitch=camera.rotation.x;
-      if(window.stairTrace)window.stairTrace.push({x,y,z});
+      if(window.stairTrace){
+        const sample={x,y,z,t:performance.now()};
+        window.stairTrace.push(sample);
+        // Measure the supported eye again after the render-only stride is removed.
+        queueMicrotask(()=>{sample.rest=camera.position.y;});
+      }
       const last=window.corridorPose;
       const moved=last && last.x===x && last.y===y && last.z===z && last.yaw===yaw && last.pitch===pitch?last.moved:performance.now();
       const assembly=scene.getObjectByName("lobby-corridor-door");
@@ -92,7 +97,7 @@ try {
     try{await page.waitForFunction(done,null,{timeout});}
     finally{await page.keyboard.up(key);}
   }
-  async function traverseStairs(up){
+  async function traverseStairs(up,natural){
     // Compare both walks in the same direction, from the lobby to the upper floor.
     await page.evaluate(()=>{window.stairTrace=[];});
     await walk("w",up?()=>window.corridorPose.z< -36.5:()=>window.corridorPose.z> -7,30000);
@@ -104,10 +109,13 @@ try {
     if(!up)trace.reverse();
     assert(trace.length>2 && trace[0].z> -9.68 && trace.at(-1).z< -36.4,"span both floors");
     assert(Math.abs(trace[0].y-1.60)<.02 && Math.abs(trace.at(-1).y-5.20)<.02,"match both finished floor heights");
+    const bob=Math.max(...trace.map(s=>Math.abs(s.y-s.rest)));
+    assert(natural?bob>.0005&&bob<=.00801:bob===0,"stride bounded in natural mode and absent in steady mode");
     for(let i=1;i<trace.length;i++){
-      const a=trace[i-1],b=trace[i],dz=a.z-b.z,dy=b.y-a.y;
+      const a=trace[i-1],b=trace[i],dz=a.z-b.z,dy=b.rest-a.rest;
+      assert(Math.abs(b.y-a.y)<.15,"keep the rendered step continuous "+JSON.stringify({a,b,up,natural}));
       if(b.y>1.61 && b.y<5.19)assert(Math.abs(b.x-2.84)<1.20,"remain inside the stair opening");
-      assert(dz>=-.001 && dz<.26,"walk continuously through the door, both flights and the landing");
+      assert(dz>=-.001 && dz<.26,"walk continuously through the door, both flights and the landing "+JSON.stringify({a,b,up,natural}));
       assert(dy>=-.001 && dy<.15,"smooth eye movement without jumps or bouncing");
     }
     const flatRun=y=>{
@@ -118,7 +126,7 @@ try {
     assert(flatRun(5.20)>1,"keep walking on level ground upstairs");
     await inLobby();
   }
-  await page.goto(base+"?entry=lobby&v=owl127",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=lobby&v=atrium162",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.corridorPose);
   await inLobby();
   // Step out from behind the wayfinding pier before aiming at the glass.
@@ -155,10 +163,13 @@ try {
     await turnTo(outside.x>2.94?Math.PI/2:-Math.PI/2);
     await walk("w",()=>Math.abs(window.corridorPose.x-2.94)<.20);
   }
-  await turnTo(0);
-  await traverseStairs(true);
-  await turnTo(Math.PI);
-  await traverseStairs(false);
+  for(const mode of ["natural","steady"]){
+    await page.locator("#walkMotion").evaluate((el,mode)=>{el.value=mode;el.dispatchEvent(new Event("change"));},mode);
+    await turnTo(0);
+    await traverseStairs(true,mode==="natural");
+    await turnTo(Math.PI);
+    await traverseStairs(false,mode==="natural");
+  }
   assert((await pose()).gap>1.85,"keep the corridor open after returning");
   const openings=await page.evaluate(()=>window.apertures);
   assert(openings.length && openings.every(gap=>gap>1.85),"keep the glass clear of the threshold");

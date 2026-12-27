@@ -27,7 +27,7 @@ import {plantBanks} from "./forecourt.js?v=sky161";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=touch157";
 import {waterMaterial,waterMirror} from "./museum-water.js?v=sky161";
-import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=sky161";
+import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=atrium162";
 
 // Exterior and foyer share metres, the same sun and the same eye height.
 // +z runs from the open south door out to the garden walk.

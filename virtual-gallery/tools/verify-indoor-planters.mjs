@@ -23,7 +23,7 @@ try{
         window.survey={T,r,s};
     };
   },base);
-  for(const [url,zone] of [["?entry=lobby","lobbyStage"],["#calligraphy","stage"]]){
+  for(const [url,zone] of [["?v=atrium162&entry=lobby","lobbyStage"],["#calligraphy","stage"]]){
     await p.goto(base+url,{waitUntil:"domcontentloaded"});
     await p.waitForFunction(zone=>window.survey?.r.domElement.parentElement?.id===zone&&
       !document.querySelector(".garden-opening"),zone,{timeout:55000});

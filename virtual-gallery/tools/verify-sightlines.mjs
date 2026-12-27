@@ -17,7 +17,7 @@ try{
     localStorage.setItem("virtual-gallery.visitor-controls",JSON.stringify({welcomed:true,controlsDelay:0,landmarks:false}));
     localStorage.setItem("museum.music.paused","1");
   });
-  function probe(renderer,draw,previous){
+  function probe(renderer,draw,previous,Three){
     const render=renderer.render;
     window.measureTicks=0;
     renderer.render=function(scene,camera){
@@ -28,6 +28,14 @@ try{
       const gl=this.getContext();
       const w=target?.width||gl.drawingBufferWidth,h=target?.height||gl.drawingBufferHeight;
       const pixels=()=>{
+        // Use the attachment's native range, including highlights above
+        // white in the floating point floor reflection. Keep the tolerance
+        // in units of one linear 8-bit step for either attachment type.
+        if(target?.texture.type===Three.HalfFloatType){
+          const raw=new Uint16Array(w*h*4);
+          this.readRenderTargetPixels(target,0,0,w,h,raw);
+          return Float32Array.from(raw,value=>Three.DataUtils.fromHalfFloat(value)*255);
+        }
         const buffer=new Uint8Array(w*h*4);
         if(target)this.readRenderTargetPixels(target,0,0,w,h,buffer);
         else gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,buffer);
@@ -55,13 +63,13 @@ try{
   }
   await p.route("**/garden-sightlines.js*",async route=>{
     const response=await route.fetch();
-    const body=(await response.text()).replace("renderer.renderBufferDirect=draw;",x=>x+"("+probe+")(renderer,draw,previous);");
+    const body=(await response.text()).replace("renderer.renderBufferDirect=draw;",x=>x+"("+probe+")(renderer,draw,previous,T);");
     await route.fulfill({response,body});
   });
   p.setDefaultTimeout(65000);
   let mirror=false;
   for(const view of ["front","tabby","forecourt","ridge"]){
-    await p.goto(base+"?entry=grounds"+(view==="front"?"":"&view="+view),{waitUntil:"domcontentloaded"});
+    await p.goto(base+"?v=atrium162&entry=grounds"+(view==="front"?"":"&view="+view),{waitUntil:"domcontentloaded"});
     await p.waitForFunction(()=>window.measureTicks>=12&&!document.querySelector(".garden-opening"));
     if(view==="ridge")await p.selectOption(".garden-focus",{label:"暴龍"});
     await p.evaluate(()=>{window.measureTicks=0;});

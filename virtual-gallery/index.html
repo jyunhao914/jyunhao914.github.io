@@ -350,7 +350,7 @@
       if(!direct && !preview && view==="sports" && entrance.dataset.zone!=="lobby"){
         document.getElementById("lobbyMessage").textContent="運動中心載入中…";
         const sport=document.createElement("link");
-        sport.rel="modulepreload";sport.href="./sports-centre.js?v=room158";document.head.append(sport);
+        sport.rel="modulepreload";sport.href="./sports-centre.js?v=atrium162";document.head.append(sport);
       }
       const cinema=location.hash==="#cinema";
       if(visiting && !cinema && !["#works","#exhibits"].includes(location.hash)){
@@ -377,13 +377,13 @@
         visit.hidden=false;
         document.getElementById("roomWait").hidden=false;
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href=cinema?"./cinema.js?v=flora117":"./gallery.js?v=room158";
+        preload.rel="modulepreload";preload.href=cinema?"./cinema.js?v=flora117":"./gallery.js?v=atrium162";
         document.head.append(preload);
         stage.focus({preventScroll:true});
       }
       if(!preview && (!location.hash || location.hash==="#entrance")) {
         const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href="./lobby.js?v=sky161";
+        preload.rel="modulepreload";preload.href="./lobby.js?v=atrium162";
         document.head.append(preload);
       }
       function captureEarlyNavigation(stage,surface) {
@@ -427,5 +427,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=glow129"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=sky161"></script>
+  <script type="module" src="app.js?v=atrium162"></script>
 </html>

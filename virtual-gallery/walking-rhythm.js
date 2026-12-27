@@ -17,6 +17,25 @@ export function floorProgress(fraction,seconds){
   const covered=(u<1 ? ramp*u*u*u*(1-.5*u) : edge-.5*ramp)/(1-ramp);
   return t<.5 ? covered : 1-covered;
 }
+// Integrate the grade over one tread at each landing. This rounds
+// the change in eye velocity without lag, even when walking backwards.
+// Leave the actual risers, rail heights and collision planes untouched.
+export function supportedHeight(distance,{count,tread,landing,flights=2,rise,floor}){
+  const run=count*tread,half=tread*.5,total=rise??floor;
+  if(distance<=-half)return 0;
+  if(distance>=flights*run+(flights-1)*landing+half)return total;
+  let climbed=0;
+  for(let i=0;i<flights;i++){
+    const d=distance-i*(run+landing);
+    if(d<=-half)break;
+    if(d>=run+half){climbed++;continue;}
+    const nearTop=d>run*.5,edge=nearTop?run-d:d;
+    const u=(edge+half)/tread;
+    const length=edge>=half?edge:half*u*u*u*(2-u);
+    climbed+=nearTop?1-length/run:length/run;
+  }
+  return climbed*(total/flights);
+}
 export function walkingRhythm(){
   let run=0,rise=0,phase=.46,side=1,rest=1,strength=0,up=0,across=0;
   let previousX=0,previousY=0,previousZ=0,shifted=false;

@@ -1,4 +1,4 @@
-import {walkingRhythm,floorSeconds,floorProgress} from "./walking-rhythm.js?v=step152b";
+import {walkingRhythm,floorSeconds,floorProgress,supportedHeight} from "./walking-rhythm.js?v=atrium162";
 import {parkFar} from "./highlands.js?v=sky161";
 import {contactLight} from "./contact-light.js?v=light138";
 import {isGardenView} from "./garden-stops.js?v=sky161";
@@ -7,24 +7,24 @@ import {vestibuleReflection} from "./vestibule-reflection.js?v=pace122";
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
 import {buildArcade} from "./exhibition-arcade.js?v=open128";
 import {buildAuditorium} from "./auditorium.js?v=court154";
-import {connectWalk,below,lowerLevel} from "./lower-walk.js?v=walk120";
+import {connectWalk,below,lowerLevel} from "./lower-walk.js?v=atrium162";
 import {lowerStairs as descent} from "./lower-stairs.js?v=walk120";
 import {drawingRatio,atriumDust} from "./rendering.js?v=estate119";
 import {hangLobby} from "./lobby-art.js?v=room158";
 import {wallPoint} from "./lobby-walls.js?v=touch157";
 import {corridor} from "./lobby-corridor.js?v=touch157";
-import {stairs,floorAt} from "./lobby-stairs.js?v=touch157";
+import {stairs} from "./lobby-stairs.js?v=touch157";
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=touch157";
 import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=touch157";
 import {buildingAcoustics} from "./building-acoustics.js?v=threshold130";
 import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=stride152";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=sky161";
+import { buildMuseumGrounds } from "./museum-grounds.js?v=atrium162";
 import {gardenTour} from "./garden-tour.js?v=sky161";
-import {createFloorReflection} from "./lobby-floor-reflection.js?v=room158";
+import {createFloorReflection} from "./lobby-floor-reflection.js?v=atrium162";
 import { applyPavilionBake } from "./pavilion-bake.js?v=surface146";
-import { buildLobby } from "./lobby-interior.js?v=sky161";
+import { buildLobby } from "./lobby-interior.js?v=atrium162";
 import {westWindow} from "./pavilion-envelope.js?v=sky161";
 
 import {gardenLighting} from "./garden-lighting.js?v=touch157";
@@ -139,7 +139,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     setPointerHighlight(null);
     canvas.style.cursor = "grab";
   }
-  let centre,centreUrl="./sports-centre.js?v=room158";
+  let centre,centreUrl="./sports-centre.js?v=atrium162";
   // The door opens on pointerup. Suppress the subsequent iOS tap on the
   // newly exposed sport button beneath the visitor's finger.
   canvas.addEventListener("touchend",event=>{
@@ -239,6 +239,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     return z>mainDoor.z || Math.abs(x)>plan.halfWidth || z<stairs.upperBack-.16 ||
       (z< -plan.halfDepth && grounds.canWalk(x,z,clearRadius));
   }
+  const floorAt=z=>supportedHeight(stairs.start-z,stairs);
   const indoorFloor=p=>below(p)?lowerLevel(p):floorAt(p.z);
   const elevation=p=>outsideAt(p)?grounds.heightAt(p.x,p.z):indoorFloor(p);
   function syncZone() {
@@ -809,8 +810,17 @@ export function createLobby(host, doors, onEnter, options = {}) {
     }
     const length = Math.hypot(side, forward);
     if (length && !approach) {
-      const limit = Math.min(1, dt * topSpeed / length);
-      moveOrTurn(side, forward, limit, space);
+      // A slow reflection frame must not carry the eye across an entire
+      // tread. Keep the same budget for keyboard and stick, and preserve
+      // the full 60 Hz fast preset in the open areas between flights.
+      let budget=dt*topSpeed;
+      if(zone==="lobby"&&!space){
+        const p=camera.position;
+        const onStairs=below(p)?p.x<descent.start+.5 && p.x>descent.end-.5:
+          p.z<stairs.start+.5 && p.z>stairs.top-.5;
+        budget=Math.min(budget,onStairs ? .22 : Math.max(.22,topSpeed/60));
+      }
+      moveOrTurn(side, forward, Math.min(1,budget/length), space);
     }
     if (disposed || paused) { frame = 0; return; }
     const still=reducedMotion.matches;

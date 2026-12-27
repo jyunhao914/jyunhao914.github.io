@@ -29,9 +29,30 @@ try{
     await p.waitForFunction(()=>window.samples?.length>3&&!document.querySelector(".garden-opening"));
     await p.waitForTimeout(460);
   };
-  await open("?entry=grounds&v=step152b");
+  await open("?entry=grounds&v=atrium162");
   const measurements=await p.evaluate(async base=>{
-    const {walkingRhythm,floorSeconds,floorProgress}=await import(new URL("walking-rhythm.js?v=step152b",base));
+    const {walkingRhythm,floorSeconds,floorProgress,supportedHeight}=await import(new URL("walking-rhythm.js?v=atrium162",base));
+    const {stairs,floorAt}=await import(new URL("lobby-stairs.js?v=touch157",base));
+    const {lowerStairs,lowerFloor}=await import(new URL("lower-stairs.js?v=walk120",base));
+    // Sample the two real staircases every mm, including every transition.
+    for(const [profile,level] of [[stairs,floorAt],[lowerStairs,lowerFloor]]){
+      const {tread,count,landing,flights=2,rise,floor,start}=profile;
+      const run=tread*count,total=rise??floor,end=flights*run+(flights-1)*landing;
+      const height=d=>supportedHeight(d,profile);
+      const grade=total/(run*flights);
+      let prev=0,slope=0;
+      for(let n=-300;n<=Math.round(end*1000)+300;n++){
+        const d=n/1000,h=height(d),next=(h-prev)*1000;
+        if(!Number.isFinite(h)||Math.abs(h-level(start-d))>.017)throw Error("eye left the stair profile");
+        if(next/grade< -1e-7 || next/grade>1.0000001 || Math.abs(next-slope)>.0031)throw Error("discontinuous stair motion");
+        prev=h;slope=next;
+      }
+      if(height(-1)!==0 || height(end+1)!==total)throw Error("incorrect finished floor");
+      for(let i=1;i<flights;i++){
+        const mid=i*(run+landing)-landing/2;
+        if(height(mid+.5)!==height(mid-.5))throw Error("sloping landing");
+      }
+    }
     for(const distance of [.1,1,3.5,6.9,43]){
       let previous=Infinity;
       for(const pace of [.5,1,2.5,4,12]){
@@ -92,11 +113,11 @@ try{
   }
   await walk(true);
   await p.locator("#walkMotion").evaluate(el=>{el.value="steady";el.dispatchEvent(new Event("change"));});
-  await open("?entry=lobby&v=step152b");
+  await open("?entry=lobby&v=atrium162");
   assert.equal(await p.locator("#walkMotion").inputValue(),"steady");
   await walk(false);
   await p.locator("#walkMotion").evaluate(el=>{el.value="natural";el.dispatchEvent(new Event("change"));});
-  await open("?v=step152b#calligraphy");
+  await open("?v=atrium162#calligraphy");
   await walk(true);
   await p.emulateMedia({reducedMotion:"reduce"});
   await p.waitForFunction(()=>document.querySelector("#walkMotion").disabled);

@@ -1,4 +1,5 @@
-import {lowerStairs as stair,lowerFloor} from "./lower-stairs.js?v=walk120";
+import {supportedHeight} from "./walking-rhythm.js?v=atrium162";
+import {lowerStairs as stair} from "./lower-stairs.js?v=walk120";
 import {auditorium as hall} from "./arcade-plan.js?v=walk120";
 
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
@@ -7,7 +8,7 @@ const lane=z=>z>=stair.back+radius && z<=stair.front-radius;
 const junction={x:stair.right+.44,z:stair.z};
 const stairFoot={x:stair.left-.52,z:stair.z};
 export const below=({x,z})=>x<=stair.left || (x<junction.x && z>=stair.back && z<=stair.front);
-export const lowerLevel=p=>lowerFloor(p.x);
+export const lowerLevel=p=>supportedHeight(stair.start-p.x,stair);
 
 // The lobby route solver knows about the upstairs gallery and the garden.
 // Join it at the first landing only, with no shortcuts across foundations.

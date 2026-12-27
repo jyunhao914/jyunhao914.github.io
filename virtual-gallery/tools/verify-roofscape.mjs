@@ -44,7 +44,7 @@ try{
       }
     };
   },base);
-  await page.goto(new URL("?v=sky161&entry=grounds&view=highlands",base).href,{waitUntil:"domcontentloaded"});
+  await page.goto(new URL("?v=atrium162&entry=grounds&view=highlands",base).href,{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.roof&&window.sun&&!document.querySelector(".garden-opening"));
   await page.selectOption(".garden-focus",{label:"二樓天窗"});
   await page.waitForTimeout(1350);

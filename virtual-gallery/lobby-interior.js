@@ -1,15 +1,15 @@
 import {skyRadius} from "./highlands.js?v=sky161";
-import {lobbyGranite,stripLighting,benchLight} from "./atrium-stone.js?v=atrium147";
+import {lobbyGranite,stripLighting,benchLight} from "./atrium-stone.js?v=atrium162";
 import {roofLighting,lampGLSL} from "./roof-lantern.js?v=lantern143";
 import {lobbyLightField} from "./lobby-light-field.js?v=clear153";
 import {lowerStairs,buildLowerStairs} from "./lower-stairs.js?v=walk120";
-import {indoorPlan,planter} from "./interior-planting.js?v=walk156";
+import {indoorPlan,planter} from "./interior-planting.js?v=atrium162";
 import {upperDisplays,installDisplays} from "./upper-displays.js?v=touch157";
 import {atriumLight,cutTravertine} from "./atrium-finish.js?v=glide123";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=touch157";
 import {buildSkylight} from "./lobby-skylight.js?v=touch157";
 import {mountPierLetters} from "./pier-lettering.js?v=light142";
-import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=clear153";
+import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=atrium162";
 import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=touch157";
 import {stairs,buildStairGallery} from "./lobby-stairs.js?v=touch157";
 import {floorContacts} from "./lobby-contact.js?v=glide123";
@@ -777,12 +777,36 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   for(const [left,right,name] of [[.41,slotX-slotWidth/2,"lobby-gallery-ceiling"],[slotX+slotWidth/2,w+.015,"lobby-gallery-ceiling-east"]]){
     box(world,galleryDeck,right-left,.19,run,(left+right)/2,3.325,mid,name);
   }
-  box(world,portalFrame,slotWidth+.015,.031,run,slotX,3.395,mid);
-  box(world,innerStone,4.03,.14,.36,2.97,3.15,midZ,"lobby-gallery-secondary-header");
-  const downGeometry=new T.CylinderGeometry(.059,.059,.015,16),lampPositions=[-4.35,midZ-.58,wallNorth+.77];
+  // The high window starts at 3.19 m, below the 3.23 m underside of
+  // the gallery ceiling. Close the joint on the gallery side only, leaving
+  // the daylight path to the upper room clear behind the ceiling.
+  const upstand=3.23-northSill+.038;
+  box(world,innerStone,openingRight-.42,upstand,.025,(openingRight+.42)/2,northSill+upstand/2-.012,wallNorth+.014,"lobby-gallery-closure");
+  const channel=standard({color:0x292724,metalness:.33,roughness:.51});
+  box(world,channel,slotWidth+.015,.031,run,slotX,3.395,mid,"gallery-track-liner");
+  for(const side of [-1,1]){
+    const x=slotX+side*slotWidth/2;
+    box(world,channel,.007,.156,run,x,3.308,mid,"gallery-track-liner");
+    box(world,channel,.019,.006,run,x,3.228,mid,"gallery-track-liner");
+    box(world,bronze,.004,.003,run,x-side*.006,3.224,mid,"gallery-track-edge");
+  }
+  for(const z of [start-.009,wallNorth+.009])
+    box(world,channel,slotWidth,.158,.018,slotX,3.307,z,"gallery-track-liner");
+  box(world,innerStone,4.03,.151,.36,2.97,3.1555,midZ,"lobby-gallery-secondary-header");
+  const lampPositions=[-4.35,midZ-.58,wallNorth+.77];
+  const downGeometry=new T.CylinderGeometry(.045,.045,.006,24);
   for(const [i,z] of lampPositions.entries()){
+    // Shroud the warm lens with the lip of the lamp can. A grazing view
+    // sees the dark sleeve; a visitor directly below sees the full emitter.
+    const can=new T.Mesh(new T.LatheGeometry([
+      new T.Vector2(.043,0),new T.Vector2(.056,0),new T.Vector2(.06,.004),
+      new T.Vector2(.06,.096),new T.Vector2(.045,.096),new T.Vector2(.045,.008),
+      new T.Vector2(.043,0)
+    ],24),channel);
+    can.position.set(slotX,3.245,z);can.name="gallery-track-baffle";root.add(can);
+    box(world,channel,.052,.055,.072,slotX,3.357,z,"gallery-track-liner");
     const lamp=new T.Mesh(i===0?downGeometry:downGeometry.clone(),warmCut);
-    lamp.position.set(slotX,3.30,z);lamp.name="lobby-gallery-downlight";root.add(lamp);
+    lamp.position.set(slotX,3.255,z);lamp.name="lobby-gallery-downlight";root.add(lamp);
   }
   // Finite projecting wall leaves catch the light down the corridor and produce
   // occluding edges that a visitor passes in sequence over one continuous floor.
@@ -922,6 +946,13 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         #include <colorspace_fragment>
       }`
   });
+  // The far ceiling track and the near one are deliberately offset.
+  // Finish the 25 cm drop with a single lintel over the sliding rail.
+  const fasciaLow=doorHead+.008,fasciaTop=3.231;
+  box(world,innerStone,doorSpan+.024,fasciaTop-fasciaLow,.078,
+    doorX,(fasciaTop+fasciaLow)/2,doorZ+.039,"vestibule-track-fascia");
+  box(world,jambFinish,doorSpan+.038,.023,.088,doorX,fasciaLow+.008,doorZ+.042);
+  box(world,bronze,doorSpan+.024,.006,.009,doorX,fasciaLow+.024,doorZ+.079);
   box(world,jambFinish,doorSpan,.085,.25,doorX,doorHead-.031,doorZ-.057);
   box(world,jambFinish,doorSpan,.012,.24,doorX,.006,doorZ-.057);
   const corridorDoor=buildCorridorDoor(T,root,{

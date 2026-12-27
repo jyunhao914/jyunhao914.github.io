@@ -12,9 +12,17 @@ export function lobbyGranite(shader,doorZ,doorLeft){
     vec2 slab=floor(course);
     vec2 inside=fract(course);
     vec2 edge=min(inside,1.-inside)*moduleSize;
-    vec2 pixelSize=max(fwidth(paving),vec2(.00025));
-    vec2 seam=(1.-smoothstep(.0012-.56*pixelSize,.0019+.56*pixelSize,edge))*min(vec2(1.),.0036/pixelSize);
-    float joint=max(seam.x,seam.y);
+    // Differentiate before rotating the cut. A fragment quad that
+    // crosses the door sill must never see a ten-metre texture jump.
+    vec2 dx=dFdx(lobbyPoint.xz),dy=dFdy(lobbyPoint.xz);
+    if(turnSlab){dx=dx.yx;dy=dy.yx;}
+    vec2 pixelSize=max(abs(dx)+abs(dy),vec2(.00025));
+    // Integrate the 3 mm grout line over each pixel footprint. At glancing
+    // angles several texels straddle a joint and can see both slabs.
+    vec2 band=vec2(.0015);
+    vec2 seam=clamp((band+.5*pixelSize-edge)/pixelSize,0.,1.)-
+              clamp((-band+.5*pixelSize-edge)/pixelSize,0.,1.);
+    float joint=1.-(1.-seam.x)*(1.-seam.y);
     // Small integer hash also reproduced in the offline mesh export.
     float seed=mod(slab.x*31.+slab.y*57.+slab.x*slab.y*13.,251.);
     vec2 ids=mod((seed+vec2(17.,37.))*(seed+vec2(71.,3.)),251.)/251.;
@@ -22,31 +30,41 @@ export function lobbyGranite(shader,doorZ,doorLeft){
     vec2 cutScale=vec2(.306,.151);
     vec2 strip=vec2(.018+.65*ids.y,(floor(ids.x*6.)+.5)/6.-.0755);
     vec2 cut=strip+inside*cutScale;
-    vec2 du=dFdx(paving)*(cutScale/moduleSize),dv=dFdy(paving)*(cutScale/moduleSize);
+    vec2 du=dx*(cutScale/moduleSize),dv=dy*(cutScale/moduleSize);
     vec3 bed=textureGrad(map,cut,du,dv).rgb;
-    // Sub-grain from the same scan. The whole sheet is periodic only in
-    // this fine pass. Suppress the ends of the strips and their cut lines.
-    vec2 detail=paving*vec2(.563,.501)+vec2(.207,.056);
-    float grain=texture2D(map,detail).g;
-    float detailWeight=smoothstep(.01,.12,abs(fract(detail.y*6.+.5)-.5));
-    grain=mix(.078,grain,detailWeight);
-    float crystal=smoothstep(.081,.193,grain);
-    vec3 body=bed*vec3(.264,.278,.286)+vec3(.022,.022,.022);
-    body*=.90+.14*ids.x+.62*grain;
-    diffuseColor.rgb=diffuse*(body+vec3(.012,.011,.010)*crystal);
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.016,.015,.014),joint);
+    // Read the same mineral in two frequency bands. Rebase every slab
+    // independently. Explicit gradients keep the cut from becoming a wide
+    // mip seam, including where the corridor changes direction.
+    vec2 localStone=inside*moduleSize;
+    vec2 mmScale=vec2(1.62,1.44);
+    vec2 microUV=localStone*mmScale+ids.yx;
+    vec3 mineralBed=textureGrad(map,microUV,dx*mmScale,dy*mmScale).rgb;
+    float grain=mineralBed.g;
+    float sheetBlend=smoothstep(.0,.065,abs(fract(microUV.y*6.+.5)-.5))*
+      smoothstep(.0,.019,abs(fract(microUV.x+.5)-.5));
+    grain=mix(.081,grain,sheetBlend);
+    float fleck=smoothstep(.095,.202,grain);
+    float quartz=smoothstep(.063,.150,bed.g*.41+grain*.59);
+    float mica=smoothstep(.014,.065,grain);
+    vec3 body=bed*vec3(.176,.19,.206)+vec3(.024,.023,.022);
+    vec3 tone=mix(vec3(.93,.971,1.02),vec3(1.053,1.009,.958),ids.x);
+    body*=tone*(.85+.23*polish+.18*quartz)*(.64+.26*mica+1.2*grain);
+    diffuseColor.rgb=diffuse*(body+vec3(.026,.025,.023)*fleck);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.022,.020,.018),joint);
   `).replace("#include <roughnessmap_fragment>",`
     float cutRoughness=textureGrad(roughnessMap,cut,du,dv).g;
-    float wear=(1.-smoothstep(.38,2.05,abs(paving.x-.19)))*.018;
-    float roughnessFactor=clamp(.175+.046*polish+.33*(cutRoughness-.53)+.013*crystal-wear,.144,.29);
-    roughnessFactor=mix(roughnessFactor,.67,joint);
+    float traffic=turnSlab?abs(paving.y-1.85):abs(paving.x-.19);
+    float wear=(1.-smoothstep(.26,1.95,traffic))*.015;
+    float roughnessFactor=clamp(.178+.052*polish+.24*(cutRoughness-.53)+.016*quartz-.017*fleck-wear,.155,.28);
+    roughnessFactor=mix(roughnessFactor,.72,joint);
   `).replace("#include <normal_fragment_maps>",`
-    // Both cut edges roll down into the filled joint. Average the 2.5 mm
-    // bevel over pixel coverage, so it vanishes smoothly with distance.
     vec2 width=.0025+.55*pixelSize;
     vec2 roll=(1.-smoothstep(vec2(0.),width,edge))*(.0025/width)*sign(inside-.5);
     vec2 mineral=textureGrad(normalMap,cut,du,dv).rg*2.-1.;
-    vec2 slope=mineral*.128+.048*roll;
+    // Fine cleavages catch light. The broad relief of a cut rock is lost
+    // when the face is polished, so suppress long undulations.
+    vec2 flecks=textureGrad(normalMap,microUV,dx*mmScale,dy*mmScale).rg*2.-1.;
+    vec2 slope=mineral*.031+flecks*(.055*sheetBlend)+.079*roll;
     if(turnSlab)slope=slope.yx;
     normal=normalize(normal+mat3(viewMatrix)*vec3(slope.x,0.,slope.y));
   `);

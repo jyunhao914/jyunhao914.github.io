@@ -30,7 +30,7 @@ try{
       if(extents.length<32)extents.push(extent);
     };
   },base);
-  await p.goto(new URL("?v=sky161&entry=grounds&view=eagle",base).href,{waitUntil:"domcontentloaded"});
+  await p.goto(new URL("?v=atrium162&entry=grounds&view=eagle",base).href,{waitUntil:"domcontentloaded"});
   await p.waitForFunction(()=>window.extents?.length===32,null,{timeout:90000});
   const extent=await p.evaluate(()=>Math.max(...extents.slice(3)));
   console.log(engine,"peak screen fraction",extent);

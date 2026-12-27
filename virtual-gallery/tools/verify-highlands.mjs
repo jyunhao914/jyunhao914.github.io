@@ -28,7 +28,7 @@ try{
     };
   },base);
   const survey=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith("/materials/highlands.bin"));
-  await page.goto(base+"?v=sky161&entry=grounds&view=ridge",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?v=atrium162&entry=grounds&view=ridge",{waitUntil:"domcontentloaded"});
   const response=await survey;
   assert(response.ok(),"Terrain request failed");
   const bytes=await response.body();

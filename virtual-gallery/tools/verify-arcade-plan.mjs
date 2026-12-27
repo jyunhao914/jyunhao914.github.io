@@ -8,7 +8,7 @@ const hooks=registerHooks({load(url,ctx,next){
 }});
 const {arcadePlan}=await import("../arcade-plan.js?v=walk120");
 const {packCatalogue,roomsOf,withoutDirectory}=await import("../visitor-catalogue.js?v=walk120");
-const {connectWalk}=await import("../lower-walk.js?v=walk120");
+const {connectWalk}=await import("../lower-walk.js?v=atrium162");
 hooks.deregister();
 const source=JSON.parse(await readFile(new URL("../exhibitions.json",import.meta.url)));
 function layout(data){

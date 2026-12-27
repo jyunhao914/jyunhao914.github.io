@@ -3,7 +3,7 @@ import {planterAtlas} from "./flora-atlas.js?v=clear153";
 // its area once regardless of tessellation. Propagate the ceiling aperture
 // downwards, widening the penumbra with distance. Bake into vertex tint once,
 // independent of the room shadow pass or the architectural AO atlas.
-function canopy(p,c,blades){
+function canopy(p,c,blades,opening){
   const n=24,layer=n*n,field=new Float32Array(layer*42);
   const cell=x=>Math.max(1,Math.min(n-2,Math.floor(12+x*17)));
   const level=y=>Math.max(0,Math.min(41,Math.floor(y*17)));
@@ -17,17 +17,28 @@ function canopy(p,c,blades){
       field[k]+=area*289;
     }
   }
+  // Two apertures. Keep broad skylight and the more directional fill from
+  // the open side of the room separate. Move the light one voxel layer at
+  // a time, with bilinear filtering to widen the penumbra below the crown.
+  const side=field.slice();
+  const dx=opening.x*.79,dz=opening.z*.79,ax=Math.abs(dx),az=Math.abs(dz);
+  const x=Math.sign(dx),z=n*Math.sign(dz);
   for(let i=field.length-layer-1;i>=0;i--){
     if(i%layer<n || i%layer>=layer-n || i%n===0 || i%n===n-1)continue;
     const j=i+layer;
     field[i]+=.46*field[j]+.12*(field[j-1]+field[j+1]+field[j-n]+field[j+n]);
+    side[i]+=.945*((1-az)*((1-ax)*side[j]+ax*side[j+x])+az*((1-ax)*side[j+z]+ax*side[j+x+z]));
   }
+  const clearance=new Uint8Array(p.length/3);
   for(let i=0;i<p.length;i+=3){
     const k=cell(p[i])+n*cell(p[i+2])+layer*Math.min(41,level(p[i+1])+1);
     const dose=.57*field[k]+.1075*(field[k+1]+field[k-1]+field[k+n]+field[k-n]);
-    const a=.29+.77/(1+dose);
+    const a=.24+.82/(1+1.1*dose);
+    const lateral=.65*side[k]+.0875*(side[k+1]+side[k-1]+side[k+n]+side[k-n]);
+    clearance[i/3]=Math.round(255/(1+2.7*lateral));
     c[i]*=a;c[i+1]*=.04+.96*a;c[i+2]*=.12+.88*a;
   }
+  return clearance;
 }
 
 // Look for a clear direction for each ficus leaf before baking its shade.
@@ -93,23 +104,35 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       idx.push(a,b,a+1,b,b+1,a+1);
     }
   }
+  // Keep the planting seed independent of the number of wheel stations.
+  // A continuous slip and a softly rolled lip share normals across the seam.
+  const wheel=seed*.137,glaze=tall?0xc4bfae:0x83a497;
   function vessel(profile,base,kind=1){
+    const color=new T.Color(base);
     for(let i=0;i<profile.length;i++){
       const [r,h,k]=profile[i],start=p.length/3;
       for(let j=0;j<=52;j++){
         const a=tau*j/52;
-        vert(polar(a,r,h),new T.Color(base).multiplyScalar(k*(.975+.045*random())),j/52,h,kind);
+        const drift=Math.sin(wheel+a*3+h*6)+.4*Math.sin(a*7-h*4+wheel);
+        const rolled=kind===1?.00066*drift:0;
+        vert(polar(a,r+rolled,h+.00054*drift*T.MathUtils.smoothstep(h,.41,.436)),
+          color.clone().multiplyScalar(k*(1+.015*drift)),j/52,h,kind);
       }
       if(i)stitch(start-53,52);
     }
   }
-  // The exposed clay foot and the inner wall are darker than the thrown,
-  // glazed shoulder. Use the same rim radius and soil depth for both forms.
-  const glaze=tall?0xb4b7a5:0x77978c;
-  vessel([[.158,0,.42],[.16,.030,.61],[.177,.033,.5],[.198,.061,.91],
-    [.233,.244,.94],[.230,.404,1.04],[.238,.419,.93],[.237,.433,1.26],
-    [.229,.437,1.13],[.215,.431,.79],[.213,.391,.32]],glaze);
+  vessel([[.153,0,.30],[.158,.003,.48],[.159,.019,.69],[.161,.023,.58],
+    [.169,.026,.49],[.182,.034,.72],[.198,.056,.86],
+    ...(tall?[[.211,.098,.94],[.224,.167,1],[.232,.246,1],[.233,.312,1.03],[.229,.368,1.03]]:
+      [[.217,.091,.94],[.231,.16,1],[.236,.226,1],[.231,.301,1.03],[.22,.364,1.03]]),
+    [tall?.227:.219,.396,.93],[.228,.408,.79],[.236,.414,1.04],
+    [.238,.423,1.19],[.236,.431,1.28],[.229,.437,1.11],[.22,.436,.96],[.214,.43,.70],
+    [.212,.411,.49],[.213,.391,.28]],glaze);
   vessel([[.215,.394,.78],[.16,.399,1],[.001,.40,.81]],0x564739,-1);
+  const glazedEnd=p.length/3;
+  // Keep the established growth pattern. The earlier vessel advanced
+  // the generator once for every vertex on its 14 original stations.
+  for(let j=0;j<14*53;j++)random();
   const up=v(0,1,0);
   const coarse=typeof matchMedia==="function"&&matchMedia("(pointer:coarse)").matches;
   // Petioles and small shoots are tapered three-sided tubes. Preserve a
@@ -153,8 +176,8 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
   function leaf(origin,a,length,width,lift,bend,ficus,age){
     const tilt=(random()-.5)*1.48,curl=(random()-.5)*width*2.24;
     const twist=(random()-.5)*1.62,phase=random()*tau,drop=.06+.22*random();
-    const colour=new T.Color(ficus?0x205035:0x153f2d)
-      .lerp(new T.Color(ficus?0x94bc53:0x80a54f),age*age*.64)
+    const colour=new T.Color(ficus?0x235433:0x20452e)
+      .lerp(new T.Color(ficus?0x88ad50:0x68a440),age*age*.64)
       .multiplyScalar(.73+.51*random());
     const base=p.length,node=ficus?origin:null;
     if(ficus){
@@ -169,14 +192,18 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
     const out=polar(a,length,0),axis=polar(a+Math.PI/2,1,0);
     // Use a curved cross-section for the long arching leaves. Their rolled
     // margins return under the blade and catch narrow grazing highlights.
-    const segments=ficus?(coarse?7:9):(coarse?11:15);
+    const segments=ficus?(coarse?7:9):(coarse?10:tall?13:17);
     const broad=!ficus&&!coarse;
-    const cross=broad?[-.964,-1,-.54,0,.54,1,.964]:[-1,0,1];
+    const cross=broad?[-.964,-1,-.54,0,.54,1,.964]:ficus?[-1,0,1]:[-1,-.46,0,.46,1];
     const first=p.length;
     const shoot=age>.68?T.MathUtils.smoothstep(age,.68,1):0;
     for(let j=0;j<=segments;j++){
       const t=j/segments,s=Math.sin(Math.PI*Math.pow(t,ficus?.91:1.16));
-      const span=width*Math.pow(Math.max(.004,s),ficus?.64:.69)*(1+.14*(.5-t))*(1-.34*shoot);
+      // A pinched drip tip and an unsymmetrical shoulder distinguish
+      // the young folded leaves from the older drooping ones.
+      const tip=T.MathUtils.smoothstep(t,.82,.99);
+      const span=width*Math.pow(Math.max(.003,s),ficus?.63:.68)*(1+.14*(.5-t))*(1-.34*shoot)
+        *(1-tip*(ficus?.37:.24))*(1+.055*Math.sin(phase+7*t));
       const centre=origin.clone().addScaledVector(out,t).addScaledVector(axis,curl*t*t);
       centre.y+=length*t*(lift-t*(bend+t*drop));
       const roll=tilt+twist*t+.21*Math.sin(phase+t*6);
@@ -189,8 +216,9 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
         const ripple=Math.sin(phase+1.3*d+13*t);
         const side=d*span*(1+.075*d*ripple);
         const point=centre.clone().addScaledVector(across,side);
-        const fold=.36*(1-2*t)+.106*ripple+.68*shoot;
-        const wave=margin*margin*span*(.104*Math.sin(phase+17*t+2*d)-.124*t);
+        const fold=.31*(1-2*t)+.127*ripple+.70*shoot;
+        const wave=margin*margin*span*(.103*Math.sin(phase+17*t+2*d)-.227*t
+          -.12+.092*Math.sin(phase+5*d))+.13*span*tip*margin*shoot;
         point.addScaledVector(normal,Math.abs(side)*fold+wave-(lip?.00137:0));
         const exposure=(lip?.68:1.092-.14*margin)*(.64+.44*t);
         vert(point,colour.clone().multiplyScalar(exposure),d,t,(ficus?2:3)+.82*age);
@@ -303,10 +331,10 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       stalk(mid,base,.0037,.0032,stemColour,0,5);
       const n=coarse?9:14,sides=coarse?4:8;
       for(let j=0;j<=n;j++){
-        const t=j/n,s=Math.sin(Math.PI*t),spread=size*(.012+.246*Math.pow(s,.74)*(1.27-.72*t));
-        const centre=base.clone().addScaledVector(front,size*(.29*t-.136*s+(.19-.09*i)*t*t*t));
+        const t=j/n,s=Math.sin(Math.PI*t),spread=size*(.003+.251*Math.pow(s,.77)*(1.28-.74*t));
+        const centre=base.clone().addScaledVector(front,size*(.235*t-.136*s+(young?.042:.21-.09*i)*t*t*t));
         centre.addScaledVector(across,size*(.097*t*t+.029*s));
-        centre.y+=size*(1.37*t-.44*t*t*t);
+        centre.y+=size*((young?1.21:1.39)*t-(young?.18:.40)*t*t*t);
         const index=p.length/3;
         for(let k=0;k<=sides;k++){
           const d=k*2/sides-1,roll=(young?2.75:1.36)*(1.19-.61*t)*d;
@@ -350,20 +378,33 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       }
     }
   }
-  canopy(p,c,blades);
+  // Aim the diffuse side aperture inwards in each room. The upper
+  // landing and the connecting passage have their own local centres.
+  const centreZ=parent.name==="lobby-interior"?(z< -29?-38:z< -12?-18:0):0;
+  const opening=v(-x,0,centreZ-z).normalize();
+  const clearance=canopy(p,c,blades,opening);
   const geometry=new T.BufferGeometry();
   geometry.setAttribute("position",new T.Float32BufferAttribute(p,3));
   geometry.setAttribute("color",new T.Float32BufferAttribute(c,3));
   geometry.setAttribute("surface",new T.Float32BufferAttribute(surface,3));
+  geometry.setAttribute("aperture",new T.Uint8BufferAttribute(clearance,1,true));
   geometry.setIndex(idx);geometry.computeVertexNormals();
+  const normals=geometry.attributes.normal;
+  for(let i=0;i<glazedEnd;i+=53){
+    const seam=v().fromBufferAttribute(normals,i).add(v().fromBufferAttribute(normals,i+52)).normalize();
+    for(const j of [i,i+52])normals.setXYZ(j,seam.x,seam.y,seam.z);
+  }
   const mat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.64});
   const detail=planterAtlas(T,parent,mat);
   mat.onBeforeCompile=shader=>{
     shader.uniforms.pottedFronds={value:detail};
-    shader.vertexShader="attribute vec3 surface;varying vec3 finishCoord;varying vec3 localLeaf;\n"+shader.vertexShader.replace(
-      "#include <begin_vertex>","#include <begin_vertex>\nfinishCoord=surface;localLeaf=position;");
+    shader.uniforms.openSide={value:opening};
+    shader.vertexShader="attribute vec3 surface;attribute float aperture;varying float clearLight;varying vec3 finishCoord;varying vec3 localLeaf;\n"+shader.vertexShader.replace(
+      "#include <begin_vertex>","#include <begin_vertex>\nfinishCoord=surface;localLeaf=position;clearLight=aperture;");
     shader.fragmentShader=`
     uniform sampler2D pottedFronds;
+    uniform vec3 openSide;
+    varying float clearLight;
     varying vec3 finishCoord;
     varying vec3 localLeaf;
     float potGrain(vec2 p){
@@ -406,7 +447,8 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       // each row is the left-hand margin when viewed from the root).
       float underside=gl_FrontFacing?1.:0.;
       float edge=(1.-smoothstep(.009,.029+fwidth(u),u))*(1.-smoothstep(.052,.32,fwidth(u)));
-      float phase=(v-(.121+.062*age)*u+.049*u*u+.008*mottling+step(0.,finishCoord.x)*.025)*(57.+age*21.);
+      float phase=(v-(.153+.074*age)*u+.044*u*u+step(0.,finishCoord.x)*.025)
+        *(50.+age*20.+broad*23.);
       phase+=.48*sin(phase*.31+age*4.);
       float bias=cos(phase);
       float stria=sin((u-.063*t)*47.+3.*mottling)*fine;
@@ -415,7 +457,7 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       float rib=pow(max(0.,bias),14.)*(1.-smoothstep(.35,3.,fwidth(phase)));
       float margin=smoothstep(.87,1.,u);
       vec3 leaf=mix(vec3(1.),frond.rgb*1.32,frond.a*.72);
-      leaf*=.94+.11*edge+.27*rib+.18*mottling+.118*(fleck-.5)-.11*u+.023*stria;
+      leaf*=.96+.11*edge+.31*rib+.18*mottling+.118*(fleck-.5)-.11*u+.023*stria;
       leaf+=mix(.092*branches,.13*parallel,broad);
       // Pale vascular tissue and a thinner, amber edge. A fresh shoot
       // retains a little bronze before the mature blade darkens.
@@ -429,22 +471,38 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       float flute=cos(furrow)*(1.-smoothstep(.55,3.14,fwidth(furrow)));
       float wheel=sin(v*1040.+mottling*.81)*(1.-smoothstep(.35,3.,fwidth(v)*1040.));
       float lip=smoothstep(.41,.435,v);
-      float oxide=smoothstep(.80,.96,fleck);
-      float filament=sin((finishCoord.x-.18*t)*31.+.23*sin(14.*t));
+      float shoulder=1.-smoothstep(.001,.009,abs(v-.412));
+      float bevel=1.-smoothstep(.001,.006+fwidth(v),abs(v-.432-.00091*fleck));
+      // Iron inclusions in the fired body break the glaze irregularly.
+      // Sample in physical dimensions. Filter dots before they become a
+      // fraction of a pixel, especially on the far side of the lip.
+      vec2 clay=vec2(finishCoord.x*278.,v*201.);
+      vec2 cell=floor(clay),q=fract(clay)-.5;
+      float scatter=potGrain(cell);
+      q+=.55*vec2(potGrain(cell+97.)-.5,potGrain(cell+28.)-.5);
+      float speck=length(q)/(.055+.12*scatter);
+      float oxide=(1.-smoothstep(.27,1.1,speck))*smoothstep(.69,.94,scatter)
+        *(1.-smoothstep(.14,.75,length(fwidth(clay))));
+      float vein=(finishCoord.x-.16*t)*27.+.31*sin(11.*t+finishCoord.x);
+      float filament=sin(vein)*(1.-smoothstep(.6,3.1,fwidth(vein)));
       vec2 grain=vec2(16.*finishCoord.x+4.*t,t*21.);
       float grainFade=1.-smoothstep(.29,1.18,length(fwidth(grain)));
       float kernel=sin(6.283185*grain.x)*sin(6.283185*grain.y)*grainFade;
-      diffuseColor.rgb*=1.+flower*mix(.056*filament+.15*edge,.155*kernel,pollen);
+      float lobe=kernel*kernel;
+      diffuseColor.rgb*=1.+pollen*(.31*lobe-.15*grainFade);
+      diffuseColor.rgb*=1.+flower*mix(.085*filament+.15*edge,.155*kernel,pollen);
       // Unglazed foot with an uneven slip boundary. Pool the oxides
       // under the rolled rim, and break the glaze at its rounded crest.
-      float bare=1.-smoothstep(.084,.092,v+.012*mottling+.008*fleck);
-      float run=potNoise(localLeaf.xz*44.+v*3.3);
-      float pool=smoothstep(.281,.411,v+.025*run)*(.47+.59*run)*(1.-lip);
-      vec3 slip=mix(vec3(1.),vec3(.28,.49,.42),pool);
-      slip=mix(slip,vec3(.56,.35,.232),bare);
-      slip=mix(slip,vec3(.94,.83,.63),lip*.43);
+      float bare=1.-smoothstep(.068,.074,v+.012*mottling+.007*fleck);
+      float run=potNoise(localLeaf.xz*36.+v*2.4);
+      float streak=potNoise(localLeaf.xz*98.+v*4.+run*.5);
+      float pool=smoothstep(.238,.426,v+.065*run+.027*streak)*(.24+.52*run+.27*streak)*(1.-lip);
+      vec3 slip=mix(vec3(1.),vec3(.27,.57,.49),pool);
+      slip=mix(slip,vec3(.61,.37,.212),bare);
+      slip*=mix(vec3(1.),vec3(.34,.49,.51),.61*shoulder);
+      slip=mix(slip,vec3(.97,.86,.69),lip*.54+.36*bevel);
       diffuseColor.rgb*=mix(vec3(1.),slip,ware);
-      diffuseColor.rgb*=1.+ware*(.015*flute+.038*wheel-.43*oxide+.123*(fleck-.5)
+      diffuseColor.rgb*=1.+ware*(.021*flute+.021*wheel-.63*oxide+.126*(fleck-.5)
           +.18*(mottling-.5)+.24*lip);
       diffuseColor.rgb*=1.+earth*(.91*(fleck-.5)+.51*(mottling-.5))
           +wood*(.39*(fleck-.5)+.33*(mottling-.5));
@@ -458,56 +516,82 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       diffuseColor.rgb*=1.+wood*.56*(barkNoise-.5);
       diffuseColor.rgb*=1.-.38*wood*(1.-smoothstep(.396,.456,v));
     `).replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
-      roughnessFactor=.79-ware*(.46-.31*bare)-blade*(.35-.16*underside)+.13*(mottling-.5);
+      roughnessFactor=.79-ware*(.55-.43*bare-.12*oxide)-blade*(.45-.19*underside)+.12*(mottling-.5);
     `).replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
       // Millimetre-scale folds bend the ceiling highlight around the midrib.
-      float height=blade*(.00021*edge+.00012*rib+.000041*parallel*broad+.000027*stria)*(1.-1.65*underside)
-            +ware*(.000065*flute+.00009*wheel-.00015*oxide)+earth*.0014*fleck+.0005*wood*barkNoise
-            +flower*mix(.000026*filament,.00036*kernel,pollen);
+      float pleat=(.00021*broad+.000064)*(1.-smoothstep(.14,1.8,fwidth(phase)))
+           *smoothstep(.01,.14,u)*(1.-.66*margin)*(1.-1.65*underside);
+      float height=blade*(.00028*edge+.000071*rib+.000021*parallel*broad+.000011*stria)*(1.-1.65*underside)
+            +ware*(.000029*flute+.000019*wheel-.000084*oxide+.000059*streak)+earth*.0014*fleck+.0005*wood*barkNoise
+            +flower*mix(.000067*filament+.00031*edge,.00059*kernel+.00051*lobe,pollen);
       vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition);
       vec3 tx=cross(sy,normal),ty=cross(normal,sx);
       float det=dot(sx,tx);
-      vec3 gradient=tx*dFdx(height)+ty*dFdy(height);
+      // Differentiate the broad folds analytically so a narrow highlight
+      // sweeps continuously across a vein even at oblique angles.
+      float slope=blade*pleat*sin(phase);
+      vec3 gradient=tx*(dFdx(height)-slope*dFdx(phase))+ty*(dFdy(height)-slope*dFdy(phase));
       normal=normalize(normal-sign(det)*gradient/max(1e-8,abs(det)));
     `).replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
       vec3 N=inverseTransformDirection(normal,viewMatrix);
       float wrap=smoothstep(-.9,.9,N.y);
       float grazing=1.-abs(dot(normal,normalize(vViewPosition)));
-      float wax=blade*(.23+.77*wrap);
-      reflectedLight.indirectDiffuse+=diffuseColor.rgb*
-        (.092+ware*.04+flower*.37+blade*mix(vec3(.50,.49,.26),vec3(.22,.28,.29),wrap));
-      // A thin waxy cuticle reflects more of the bright ceiling at
-      // grazing angles. Preserve the room lights and shadow masks.
-      reflectedLight.indirectSpecular+=wax*vec3(.54,.62,.63)*
-        (.003+.058*grazing*grazing*grazing)*(.74+.21*bias+.38*fleck);
-      // Contrast between matte undersides and the broad overhead
-      // reflection on a curved leaf. Keep the sheen linked to the room
-      // irradiance so it cannot glow in an unlit exhibition.
+      // Soft room light arriving from the open side is filtered through
+      // the overhanging leaves. Their waxy cuticles reflect the luminous
+      // opening and its divider, while thin tissue transmits some light.
+      vec3 lightDir=normalize(openSide+vec3(0.,1.23,0.));
+      float sideLight=dot(lightDir,N);
+      float incoming=.42+.58*clearLight;
+      vec3 lit=reflectedLight.directDiffuse+reflectedLight.indirectDiffuse;
+      float level=clamp(dot(lit,vec3(.4,.58,.02))/max(.002,dot(diffuseColor.rgb,vec3(.4,.58,.02))),0.,1.3);
+      vec3 back=vec3(1.18,1.14,.48)*max(0.,-sideLight)*clearLight*(1.-.64*edge-.42*rib);
+      float transmission=.18+.62*underside+.17*margin;
+      reflectedLight.directDiffuse*=incoming;
+      reflectedLight.indirectDiffuse*=.79+.21*clearLight;
+      reflectedLight.indirectDiffuse+=diffuseColor.rgb*(
+        min(1.,2.1*level)*(vec3(.092)+ware*.04+flower*(.12+clearLight*.19)
+        +blade*mix(vec3(.23,.29,.16),vec3(.16,.21,.23),wrap))
+        +level*(blade*(transmission*back+.16*clearLight)+flower*.37*back+ware*.17*clearLight*max(sideLight,0.)));
       vec3 bounce=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
-      float crown=pow(max(0.,dot(bounce,normalize(vec3(.37,.91,.19)))),6.);
-      float glimmer=pow(max(0.,dot(bounce,normalize(vec3(-.24,.68,.73)))),17.);
-      float shine=(.014+.086*crown+.069*glimmer)*(.57+.43*wrap);
-      float lightLevel=clamp((reflectedLight.directDiffuse.g+reflectedLight.indirectDiffuse.g)*7.,0.,1.);
-      reflectedLight.indirectSpecular+=vec3(.81,.93,1.)*shine*lightLevel*
-        (blade*(.83-.68*underside)+ware*(.81-.66*bare));
-      reflectedLight.directSpecular*=.12+.16*blade+.21*ware;
-      reflectedLight.indirectSpecular*=.80;
+      float crown=pow(max(0.,dot(bounce,lightDir)),7.);
+      vec2 reflection=vec2(dot(bounce,vec3(openSide.z,0.,-openSide.x)),bounce.y);
+      float pane=(1.-smoothstep(.22,.54,abs(reflection.x)))*smoothstep(-.02,.25,reflection.y)
+           *(1.-smoothstep(.69,.91,reflection.y))*smoothstep(.15,.51,dot(bounce,openSide));
+      pane*=.68+.32*smoothstep(.0,.08,abs(reflection.x-.084));
+      float strip=pow(max(0.,bounce.y),25.);
+      float vertical=1.-smoothstep(.13,.39,abs(reflection.x-.14));
+      vertical*=.87-.49*(1.-smoothstep(.009,.064,abs(reflection.x-.07)));
+      vertical*=smoothstep(.31,.8,dot(bounce,openSide))*smoothstep(-.74,-.1,reflection.y);
+      float fresnel=pow(grazing,4.);
+      float dew=blade*(.83-.66*underside)*(.4+.6*wrap)*(.92+.08*bias);
+      float sheen=ware*(1.-.88*bare)*(1.-.56*oxide);
+      reflectedLight.indirectSpecular+=vec3(.86,.94,1.)*level*incoming*(
+        dew*(.013+.084*crown+.073*pane+.082*strip+fresnel*.07)
+        +sheen*(.006+.042*crown+.105*pane+.16*strip+.129*vertical+fresnel*.042+.062*bevel)
+        +flower*.025*crown);
+      reflectedLight.directSpecular*=(.12+.21*blade+.32*ware)*incoming;
+      reflectedLight.indirectSpecular*=.83;
     `);
   };
   const mesh=new T.Mesh(geometry,mat);mesh.name="ceramic-and-foliage";
   group.add(mesh);
   const shade=new T.Mesh(new T.PlaneGeometry(1.25,1.25),new T.ShaderMaterial({
-    transparent:true,depthWrite:false,vertexShader:`varying vec2 st;
+    transparent:true,depthWrite:false,uniforms:{openSide:{value:opening}},vertexShader:`varying vec2 st;
       #include <common>
       #include <logdepthbuf_pars_vertex>
       void main(){st=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       #include <logdepthbuf_vertex>
       }`,
-    fragmentShader:`varying vec2 st;
+    fragmentShader:`uniform vec3 openSide;varying vec2 st;
       #include <logdepthbuf_pars_fragment>
       void main(){
       #include <logdepthbuf_fragment>
-      float r=length(st);gl_FragColor=vec4(.012,.010,.008,.57*(1.-smoothstep(.085,.24,r))+.22*(1.-smoothstep(.08,.49,r)));}`
+      vec2 floorPoint=vec2(st.x,-st.y)*1.25;
+      float radius=length(floorPoint);
+      float contact=1.-smoothstep(.149,.174,radius);
+      float body=1.-smoothstep(.137,.315,length(floorPoint+openSide.xz*.033));
+      float foliage=1.-smoothstep(.128,.54,length(floorPoint+openSide.xz*.081));
+      gl_FragColor=vec4(.012,.010,.008,.46*contact+.26*body+.17*foliage);}`
   }));
   shade.rotation.x=-Math.PI/2;shade.position.y=.003;shade.userData.decorative=true;group.add(shade);
   return {group,mesh,materials:[mat,shade.material]};

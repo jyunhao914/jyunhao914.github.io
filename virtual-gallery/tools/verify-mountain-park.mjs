@@ -29,7 +29,7 @@ try{
         window.walks={r,s,c,frame:(window.walks?.frame||0)+1};
     };
   },base);
-  await page.goto(new URL("?v=sky161&entry=grounds&view=campus",base).href,{waitUntil:"domcontentloaded"});
+  await page.goto(new URL("?v=atrium162&entry=grounds&view=campus",base).href,{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.walks&&window.sun&&walks.s.getObjectByName("highland-treeline")&&!document.querySelector(".garden-opening"));
   const menu=page.locator(".garden-focus");
   assert.equal(await menu.evaluate(e=>e.selectedOptions[0].textContent),"全園");

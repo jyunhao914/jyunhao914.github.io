@@ -4,9 +4,22 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
   strength=1,name="reception-stone-reflection",maxSize=590,edgeFade=0,extensions=[]
 }={}){
   if(!floor)return null;
+  const granite=floor.material.name==="lobby-polished-black-stone";
+  // The garden and recessed lamps can be several stops brighter than
+  // the room. Prefilter in linear light before applying the eye exposure.
+  const hdr=granite&&renderer.extensions.has("EXT_color_buffer_float");
   const mirror=new T.PerspectiveCamera(),target=new T.WebGLRenderTarget(1,1,{
-    depthBuffer:true,stencilBuffer:false,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter,magFilter:T.LinearFilter
+    type:hdr?T.HalfFloatType:T.UnsignedByteType,depthBuffer:true,stencilBuffer:false,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter,magFilter:T.LinearFilter
   });
+  if(granite){
+    const gl=renderer.getContext();
+    // Resolve subpixel strips (under-seat lamps, bronze reveals) before
+    // building the mip chain so their light cannot flicker between texels.
+    const supported=format=>gl.getInternalformatParameter(gl.RENDERBUFFER,format,gl.SAMPLES)||[];
+    const samples=supported(hdr?gl.RGBA16F:gl.RGBA8);
+    const depthSamples=supported(gl.DEPTH_COMPONENT24);
+    target.samples=samples.find(x=>x<=4&&depthSamples.includes(x))||0;
+  }
   // Reuse the mirror pass' depth attachment. WebGL2 can sample it without
   // rendering a second depth pass or keeping a separate depth renderbuffer.
   const depth=new T.DepthTexture(1,1,T.UnsignedIntType);
@@ -19,7 +32,7 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
   const plane=new T.Plane(),normal=new T.Vector3(0,1,0),point=new T.Vector3(0,.006,0);
   const clip=new T.Vector4(),q=new T.Vector4(),enabled={value:0},level={value:0};
   const bounds=new T.Box3().setFromObject(floor);
-  const focal={value:1},granite=floor.material.name==="lobby-polished-black-stone";
+  const focal={value:1};
   // Adjacent coplanar finishes see the same reflected rays. Fit their
   // response separately while sharing the camera, colour and depth pass.
   const receivers=[],seen=new Set();
@@ -30,7 +43,7 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
     const material=floor.material,compile=material.onBeforeCompile,originalKey=material.customProgramCacheKey;
     const granite=material.name==="lobby-polished-black-stone";
     const key=originalKey.call(material);
-    material.customProgramCacheKey=()=>key+(granite?"-polished-granite147":"-polished-stone-depth42");
+    material.customProgramCacheKey=()=>key+(granite?"-polished-granite162":"-polished-stone-depth42");
     material.onBeforeCompile=function(shader,r){
       compile.call(this,shader,r);
       Object.assign(shader.uniforms,{floorMirror:{value:target.texture},floorProjection:{value:textureMatrix},
@@ -89,12 +102,37 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
             `:`
             projected+=clamp(nWorldFloor.xz,vec2(-.16),vec2(.16))*blur*3.6;
             `}
+            ${granite?`
+            // A circular cone about the facet normal projects to an
+            // ellipse about the reflected ray. The short axis contracts at
+            // grazing angles. Follow camera roll instead of smearing the
+            // reflection along a fixed screen diagonal.
+            vec2 axis=normal.xy;
+            axis*=inversesqrt(max(.00001,dot(axis,axis)));
+            float minor=mix(.41,1.,facing);
+            float narrowLod=clamp(.5*log2(1.+radius*radius*minor*minor),0.,4.65);
+            vec2 reach=axis*reflectionPixel*(.68*radius)*sqrt(max(0.,1.-minor*minor));
+            vec3 field=textureLod(floorMirror,projected,narrowLod).rgb*.46;
+            field+=(textureLod(floorMirror,projected+reach,narrowLod).rgb+
+                    textureLod(floorMirror,projected-reach,narrowLod).rgb)*.27;
+            // Dielectric Fresnel for silicate stone, IOR 1.54. Suppress
+            // coherent reflection at matte joints and retain a broad lobe
+            // on the less polished grains.
+            const float indexStone=1.54;
+            float trans=sqrt(indexStone*indexStone-1.+facing*facing);
+            float rs=(facing-trans)/(facing+trans);
+            float rp=(indexStone*indexStone*facing-trans)/(indexStone*indexStone*facing+trans);
+            float fresnel=.5*(rs*rs+rp*rp)*reflectionStrength;
+            fresnel*=1.-.62*roughnessFactor;
+            fresnel*=1.-.83*smoothstep(.30,.68,roughnessFactor);
+            `:`
             vec3 field=textureLod(floorMirror,projected,lod).rgb*.5;
             field+=(textureLod(floorMirror,projected+blur*vec2(.32,1.),lod).rgb+
                     textureLod(floorMirror,projected-blur*vec2(.32,1.),lod).rgb)*.25;
             // Slightly stronger grazing response at the foot of furniture.
             float fresnel=(.05+.49*pow(1.-facing,4.))*(1.-.78*roughnessFactor)*reflectionStrength;
             fresnel*=1.+.48*(1.-smoothstep(.0,.16,pathFraction));
+            `}
             vec2 edge=min(floorPoint.xz-floorEdgeBounds.xy,floorEdgeBounds.zw-floorPoint.xz);
             float contact=floorEdgeFade>0. ? smoothstep(.035,floorEdgeFade,min(edge.x,edge.y)) : 1.;
             outgoingLight=mix(outgoingLight,field,min(.76,fresnel*contact));
@@ -145,7 +183,7 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
     }
     clearTimeout(pending);pending=0;forceNext=false;last=now;
     renderer.getSize(size);
-    const scale=Math.min(.46,maxSize/Math.max(size.x,size.y)),w=Math.max(2,Math.round(size.x*scale)),h=Math.max(2,Math.round(size.y*scale));
+    const scale=Math.min(granite?.64:.46,maxSize/Math.max(size.x,size.y)),w=Math.max(2,Math.round(size.x*scale)),h=Math.max(2,Math.round(size.y*scale));
     if(target.width!==w||target.height!==h)target.setSize(w,h);
     pixel.set(1/w,1/h);
     // Only the visible landing needs a reflection buffer.

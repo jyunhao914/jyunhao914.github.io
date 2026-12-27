@@ -53,7 +53,7 @@ try{
       return {maps,lights,mirrors:window.mirrors,gl:r.getContext().getError()};
     };
   },base);
-  await page.goto(base+"?entry=lobby&v=sight151",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?v=atrium162&entry=lobby",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.mirrors&&window.atrium&&["map","normalMap","roughnessMap"]
     .every(k=>window.atrium.m[k]?.image?.width));
   await page.waitForFunction(()=>{

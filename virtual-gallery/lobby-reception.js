@@ -19,15 +19,19 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
     normalScale:new T.Vector2(.52,.52),roughness:.93};
   sawn.map.anisotropy=sawn.normalMap.anisotropy=sawn.roughnessMap.anisotropy=4;
   const walnut=finish({...sawn,color:0xbdbac0});
-  const ash=finish({color:0xa48b6b,map:ashMap,roughness:.55});
+  walnut.name="reading-room-walnut";
+  const ash=finish({color:0xa48b6b,map:ashMap,roughness:.48});
+  ash.name="reading-room-ash";
   const footStone=finish({color:0x928879,map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.12,.12),roughness:.66});
   const deep=finish({color:0x373a34,roughness:.61});
   const brass=finish({color:0x998569,metalness:.36,roughness:.39});
+  brass.name="reading-room-brass";
   const diffuser=finish({color:0xe2cd9e,emissive:0xf1cf91,emissiveIntensity:.70,roughness:.58});
   const weave=texture("mount/linen-color.webp"),weaveRelief=texture("mount/linen-normal.webp",false);
   weave.anisotropy=weaveRelief.anisotropy=4;
-  const upholstery={map:weave,normalMap:weaveRelief,normalScale:new T.Vector2(.34,.34),roughness:.89};
-  const pad=finish({...upholstery,color:0x686d60});
+  const upholstery={map:weave,normalMap:weaveRelief,normalScale:new T.Vector2(.54,.54),roughness:.93};
+  const pad=finish({...upholstery,color:0x68725f});
+  pad.name="reading-room-wool";
   function group(name,shape){
     const item=new T.Group();item.name=name;item.position.set(shape.x,0,shape.z);item.rotation.y=shape.yaw;root.add(item);return item;
   }
@@ -48,7 +52,11 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
         // upper lip. Keep a different cut of the board on the return.
         const side=Math.abs(norm.getX(i))>.77;
         uv.setXY(i,(side?z:y-z)/.89+.271,(side?y:x)/1.23+.071);
-      }else if(m.map===weave)uv.setXY(i,along/.56,across/.56);
+      }else if(m.map===weave)uv.setXY(i,along/.21,across/.21);
+      else if(m.map===ashMap){
+        const end=Math.abs(norm.getX(i))>.77;
+        uv.setXY(i,(end?z:x)/1.72+.39,(end?y:y-z)/.29);
+      }
       else if(m.map===stoneMap)uv.setXY(i,along/.83,across/.83);
       else uv.setXY(i,(along+.42)/1.84,across/.42);
     }
@@ -117,13 +125,54 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
   slab(seat,brass,0,.239,.295,3.077,.030,.009,.003,.001);
   slab(seat,walnut,0,.269,0,3.36,.094,.70,.071,.007);
   slab(seat,brass,0,.363,0,3.316,.007,.66,.056,.001);
-  const linen=finish({...upholstery,color:0xa79b86});
+  const linen=finish({...upholstery,color:0xb2a48b});
+  linen.name="window-seat-linen";
+  // A back pad cannot stand up by itself. Tilt the continuous walnut
+  // rail with the pads, resting it on the metal deck inside the footprint.
+  const rake=Math.PI/2-.115,backZ=-.25,backY=.597;
+  const support=new T.Group();
+  support.position.set(0,backY,backZ);support.rotation.x=rake;seat.add(support);
+  slab(support,walnut,0,-.078,.036,3.301,.019,.364,.016,.003);
+  slab(support,brass,0,-.059,.036,3.267,.002,.361,.012,.0008);
+  // The recessed apron below the rail carries a narrow brass reveal.
+  slab(seat,deep,0,.260,.003,3.28,.009,.652,.051,.001);
+  slab(seat,brass,0,.263,.003,3.285,.004,.658,.051,.001);
+  // Deform the actual fill, leaving the pinned seam and base untouched.
+  // Slack shortens near the tucked corners. Using unrotated coordinates
+  // keeps the peaks in the same place in reflections and sun shadows.
+  function dress(g,width,height,depth,x,back){
+    const p=g.attributes.position,uv=g.attributes.uv;
+    const phase=x*7.16+(back?1.2:0),wide=width/2,deep=depth/2;
+    for(let i=0;i<p.count;i++){
+      const a=p.getX(i),b=p.getZ(i),h=p.getY(i),u=a/wide,v=b/deep;
+      const free=T.MathUtils.smoothstep(h,0,height*.415);
+      const end=Math.max(.0,wide-Math.abs(a)),side=Math.max(.0,deep-Math.abs(b));
+      // Cloth gathered towards the piping, alternating between ends.
+      const edge=Math.exp(-11*end)+.71*Math.exp(-15*side);
+      const fold=.0038*edge*Math.cos(41*a+phase+7*v)*Math.sin(36*b-5*u+phase);
+      const weight=back ? .0038 : .0093;
+      const dip=weight*Math.exp(-3.8*((u-.12*Math.sin(phase))**2+v*v));
+      const roll=.0035*Math.sin(9*a-2*b+phase)*Math.cos(14*b+phase)*Math.max(0,1-u*u);
+      const pin=back?T.MathUtils.smoothstep(Math.hypot(Math.abs(a)-.247,b),.013,.048):1;
+      p.setY(i,h+free*pin*(fold+roll-dip));
+      uv.setXY(i,uv.getX(i)*.71,uv.getY(i)*.71);
+    }
+    g.computeVertexNormals();
+  }
   function cushion(parent,material,x,y,z,width,height,depth,back=false){
     const g=seatCushion(T,x,z,width,height,depth,back),c=height*.5;
+    dress(g,width,height,depth,x,back);
     const pad=add(parent,g,material,x,y,z);
-    add(pad,seatPiping(T,g),material,0,0,0);
+    const piping=seatPiping(T,g);
+    // Lay the cord on the bias so its yarn winds around the welt.
+    const uv=piping.attributes.uv;
+    for(let j=0;j<uv.count;j++){
+      const s=uv.getX(j),t=uv.getY(j);
+      uv.setXY(j,.66*s-.56*t,.56*s+.66*t);
+    }
+    add(pad,piping,material,0,0,0);
     if(back){
-      pad.rotation.x=Math.PI/2-.115;
+      pad.rotation.x=rake;
       for(const knot of [-.247,.247]){
         const button=new T.SphereGeometry(.009,12,6);
         button.scale(1,.59,1);
@@ -133,7 +182,7 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
   }
   for(const x of [-1.094,0,1.094]){
     cushion(seat,linen,x,.414,.018,1.077,.088,.594);
-    cushion(seat,linen,x,.597,-.274,1.065,.114,.31,true);
+    cushion(seat,linen,x,backY,backZ,1.065,.114,.31,true);
   }
   batchJoinery(seat);
   const flutes=group("atrium-walnut-screen",{x:-3.3,z:-4.527,yaw:0});
@@ -229,9 +278,13 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
   for(const x of [-.81,.81]){
     slab(bench,deep,x,.002,0,.234,.032,.376,.025);
     floorContact(bench,.233,.38,.71,.24,x);
-    slab(bench,footStone,x,.034,0,.219,.30,.382,.026);
+    slab(bench,footStone,x,.040,0,.219,.278,.382,.026);
+    slab(bench,deep,x,.318,0,.214,.006,.377,.024,.001);
+    slab(bench,brass,x,.034,0,.224,.006,.387,.027,.0008);
   }
   slab(bench,ash,0,.334,0,2.52,.081,.57,.051);
+  slab(bench,deep,0,.328,0,2.467,.006,.541,.046,.001);
+  slab(bench,brass,0,.324,0,2.46,.004,.536,.046,.001);
   for(const x of [-.817,0]){
     cushion(bench,pad,x,.442,.002,.796,.054,.519);
   }
@@ -298,7 +351,8 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
   ctx.fillRect(800,61,3,465);
   const face=new T.CanvasTexture(sheet);face.colorSpace=T.SRGBColorSpace;face.anisotropy=4;
   textures.push(face);
-  const print=finish({map:face,alphaTest:.48,roughness:.73});
+  const print=finish({map:face,alphaTest:.48,normalMap:weaveRelief,normalScale:new T.Vector2(.31,.31),roughness:.77});
+  print.name="reading-room-letterpress";
   function jacket(parent,w,d,x,y,offset){
     const geo=new T.PlaneGeometry(w,d),uv=geo.attributes.uv;
     for(let i=0;i<uv.count;i++)uv.setX(i,offset+.001+uv.getX(i)*.498);
@@ -307,8 +361,8 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
   jacket(top,.191,.264,.009,.02252,0);
   jacket(companion,.134,.192,.009,.01852,.5);
   // Recess the source behind a continuous lip, clear of both stone feet.
-  slab(bench,diffuser,0,.316,.22,2.316,.018,.024,.004,.001);
-  slab(bench,brass,0,.298,.24,2.34,.036,.012,.004,.002);
+  slab(bench,diffuser,0,.314,.22,2.316,.010,.024,.004,.001);
+  slab(bench,brass,0,.298,.24,2.34,.026,.012,.004,.002);
   batchJoinery(bench);
   // Concealed cove light continues across the two seating bays at night.
   for(const finish of [linen,ash,deep,footStone,pad,brass,paper,cover,binding,print,walnut]){
@@ -322,13 +376,22 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
       shader.uniforms.seatRay=period.uniforms.gardenRay;
       shader.vertexShader="varying vec3 seatPoint;\n"+shader.vertexShader.replace("#include <begin_vertex>",
         "#include <begin_vertex>\nseatPoint=(modelMatrix*vec4(position,1.)).xyz;");
+      if(finish===print){
+        shader.uniforms.bookCloth={value:weave};
+        shader.fragmentShader="uniform sampler2D bookCloth;\n"+shader.fragmentShader.replace("#include <map_fragment>",`
+          #include <map_fragment>
+          vec3 linen=texture2D(bookCloth,vMapUv*vec2(1.78,1.22)).rgb;
+          float ink=1.-smoothstep(.11,.61,diffuseColor.r);
+          diffuseColor.rgb*=mix(vec3(1.),(.4+.84*linen),.32+.6*ink);`);
+      }
       if(finish===linen||finish===pad){
         // Blend the regular warp with a second, more loosely spaced
         // weft. Both use mipmapped samples, even at grazing angles.
         shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`
           vec3 warp=texture2D(map,vMapUv).rgb;
           vec3 slub=texture2D(map,mat2(1.381,.073,-.11,.741)*vMapUv).rgb;
-          diffuseColor.rgb*=mix(warp,slub,.38);`);
+          vec3 homespun=mix(warp,slub,.28);
+          diffuseColor.rgb*=clamp((homespun-.725)*1.60+.725,.26,1.09);`);
       }
       shader.fragmentShader="uniform float receptionFill; uniform vec3 seatRay,seatSun; uniform float seatPower; varying vec3 seatPoint;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",
         `#include <lights_fragment_end>
@@ -351,7 +414,7 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
          `:""}
          ${finish===pad||finish===linen?`
            bool rear=seatPoint.x<0.;
-           float crease=rear?exp(-14.*abs(seatPoint.z+4.056))*exp(-13.*abs(seatPoint.y-.465)):0.;
+           float crease=rear?exp(-14.*abs(seatPoint.z+4.032))*exp(-13.*abs(seatPoint.y-.465)):0.;
            float height=seatPoint.y-(rear ? .37 : .415);
            float gapShade=.41*exp(-max(0.,height)*58.);
            float surround=rear?1.-smoothstep(-4.12,-3.57,seatPoint.z):smoothstep(4.73,5.26,seatPoint.x);
@@ -372,16 +435,59 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
            // A narrow stitched channel circles the boxing. Fade the thread
            // when its width falls below a screen pixel.
            float band=height-(rear ? .044 : .027);
-           if(rear && height>.11)band=(seatPoint.z+4.122)*.9934+(seatPoint.y-.597)*.11475;
+           if(rear && height>.11)band=(seatPoint.z+4.098)*.9934+(seatPoint.y-.597)*.11475;
            float aa=max(.0001,fwidth(band));
            float thread=(1.-smoothstep(.0014,.0022+aa,abs(band)))*min(1.,.003/aa);
            float rim=exp(-abs(band)*145.)-.68*thread;
+           // A line of short lockstitches is just visible at arm's length.
+           // Suppress the repeating structure below its Nyquist limit.
+           float stitch=across/.0046,rate=fwidth(stitch);
+           float stitchLine=abs(abs(band)-.0051);
+           float sewn=(1.-smoothstep(.00047,.00089+aa,stitchLine))*min(1.,.001/aa);
+           rim+=sewn*(.22+.21*(1.-smoothstep(.23,.50,rate))*cos(stitch*6.283));
            float key=max(0.,dot(facing,vec3(.42,.68,.60)));
-           reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.99,.89,.74)*(.08+.65*key+.26*edge);
+           // The overhead cove subtends a finite angle. Its return and
+           // the shade under the stereo are strongest at the nearby ends.
+           float flank=rear ? min(seatPoint.x+4.91,-1.55-seatPoint.x) : min(seatPoint.z+.32,1.345-seatPoint.z);
+           float soft=mix(.72,1.,smoothstep(0.,.43,flank));
+           float bounce=rear ? .33*smoothstep(-3.92,-3.59,seatPoint.z) : .23*(1.-smoothstep(4.76,4.95,seatPoint.x));
+           float side=rear ? 1.-smoothstep(-4.92,-3.22,seatPoint.x) : smoothstep(.2,1.42,seatPoint.z);
+           reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.99,.89,.74)*(.06+.51*key+.4*edge+.42*side+bounce);
+           reflectedLight.indirectDiffuse*=soft;
+           // A thin specular lobe along the nap, visible mostly on the
+           // rounded returns when looking down the length of the seat.
+           reflectedLight.indirectSpecular+=diffuseColor.rgb*edge*(.34+.31*key);
            float shade=(1.-.77*min(1.,crease))*(1.-gapShade)*(1.-.34*surround)*(1.-.62*rim);
            reflectedLight.indirectDiffuse*=shade;
            reflectedLight.directDiffuse*=shade;`:""}
+         ${finish===ash||finish===brass||finish===walnut?`
+           // Distance to the boxing overhang. A penumbra on the timber
+           // tightens into contact at the cushion base, following the
+           // actual widths and gaps of the three and two-pad seats.
+           bool bay=seatPoint.x<0.;
+           vec2 local=bay ? seatPoint.xz-vec2(-3.23,-3.83) : vec2(seatPoint.z-.94,4.988-seatPoint.x);
+           float span=bay ? 1.094 : .817;
+           float index=clamp(floor(local.x/span+.5),-1.,bay?1.:0.);
+           vec2 q=abs(local-vec2(index*span,0.))-(bay?vec2(.5065,.265):vec2(.375,.2365));
+           float distanceToPad=length(max(vec2(0.),q))+min(max(q.x,q.y),0.)-(bay?.032:.023);
+           if(!bay){
+             vec2 q2=abs(local-vec2(.817,-.002))-vec2(.367,.2335);
+             distanceToPad=min(distanceToPad,length(max(q2,vec2(0.)))-.026);
+           }
+           float below=max(0.,(bay?.37:.415)-seatPoint.y);
+           float edge=exp(-78.*max(.0,distanceToPad)-66.*below);
+           float occlusion=seatPoint.y>(bay?.371:.416)?1.:1.-.53*edge;
+           reflectedLight.indirectDiffuse*=occlusion;
+           reflectedLight.indirectSpecular*=occlusion;
+           reflectedLight.directDiffuse*=occlusion;
+         `:""}
          ${finish===brass?`
+           if(seatPoint.y<.363){
+             // Glancing highlights on the machined lip facing the floor
+             // and the accent bands at the foot of the limestone supports.
+             float reveal=smoothstep(.13,.73,seatPoint.x<0.?facing.z:-facing.x);
+             reflectedLight.indirectSpecular+=vec3(.57,.32,.12)*(.08+.29*reveal)*(.76+.44*receptionFill);
+           }
            if(seatPoint.x<0. && seatPoint.y<.38){
              float lip=smoothstep(-3.571,-3.518,seatPoint.z);
              reflectedLight.indirectDiffuse*=.27+.73*lip;
@@ -392,8 +498,9 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
            reflectedLight.directDiffuse*=shade;
            reflectedLight.indirectDiffuse*=shade;
            float lip=seatPoint.x>0. ? .33:.256;
-           float under=exp(-19.*abs(seatPoint.y-lip));
-           reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.63,.31)*under*(.76+.84*receptionFill);`:""}`);
+           float toward=seatPoint.x>0.? -facing.x : facing.z;
+           float under=exp(-13.*abs(seatPoint.y-lip))*smoothstep(-.22,.89,toward);
+           reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.63,.31)*under*(1.36+1.83*receptionFill);`:""}`);
     };
     finish.customProgramCacheKey=()=>finish.uuid+"-cove";
   }

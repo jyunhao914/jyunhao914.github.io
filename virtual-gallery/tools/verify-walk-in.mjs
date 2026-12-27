@@ -30,7 +30,7 @@ try{
   const read=()=>page.evaluate(()=>pose);
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
   const enter=async route=>{
-    await page.goto(base+"?v=walk156"+route,{waitUntil:"domcontentloaded"});
+    await page.goto(base+"?v=atrium162"+route,{waitUntil:"domcontentloaded"});
     await page.waitForFunction(()=>window.pose && !document.querySelector(".garden-opening"));
     await get("#stepForward:visible").waitFor();
     await page.waitForTimeout(320);

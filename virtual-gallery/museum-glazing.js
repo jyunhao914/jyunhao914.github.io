@@ -170,7 +170,8 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,stone
   const windowMaterial=new T.ShaderMaterial({
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
     uniforms:{...daylight.uniforms,environs:{value:panorama},halfWidth:{value:w},
-      porticoView:{value:null},porticoWeight:{value:0},porticoEye:{value:new T.Vector3()},
+      porticoView:{value:null},porticoDepth:{value:null},porticoWeight:{value:0},foyerWeight:{value:0},
+      porticoDepthScale:{value:1},porticoEye:{value:new T.Vector3()},
       porticoSize:{value:new T.Vector4(w+.18,4,depth+.20,.16)}},
     vertexShader:`attribute vec4 lip; varying vec4 trim; varying vec3 localPoint;varying vec3 worldPoint;varying vec3 paneNormal;
       void main(){trim=lip;paneNormal=normalize(mat3(modelMatrix)*normal);vec4 p=modelMatrix*vec4(position,1.);worldPoint=p.xyz;
@@ -178,10 +179,39 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,stone
       gl_Position=projectionMatrix*viewMatrix*p;}`,
     fragmentShader:gardenShader+profiles+`uniform sampler2D environs;uniform float halfWidth;
       varying vec3 localPoint;varying vec3 worldPoint;varying vec3 paneNormal;
-      uniform sampler2D porticoView;
+      uniform sampler2D porticoView,porticoDepth;
       uniform vec3 porticoEye;
-      uniform float porticoWeight;
+      uniform float porticoWeight,foyerWeight,porticoDepthScale;
       uniform vec4 porticoSize;
+      // Reproject a point on a reflected ray into the most recent capture.
+      // The foyer and forecourt share a single target with opposite bases.
+      vec2 porticoUV(vec3 hit,float orientation){
+        vec3 delta=hit-porticoEye;
+        vec2 clip=porticoEye.xy+delta.xy*abs(porticoSize.z-porticoEye.z)/max(.01,orientation*delta.z);
+        return vec2(.5-.5*orientation*clip.x/porticoSize.x,(clip.y+porticoSize.w)/porticoSize.y);
+      }
+      vec4 entranceReflection(vec3 ray,vec3 eye,float incidence,float orientation){
+        // The sliding doors are offset from the fixed panels. Use the
+        // captured depth for their parallax as well as motion between frames.
+        float range=orientation>0.?13.:7.;
+        if(ray.y<-.02)range=min(range,worldPoint.y/-ray.y);
+        if(ray.y>.02)range=min(range,max(.01,(3.62-worldPoint.y)/ray.y));
+        vec2 st=porticoUV(worldPoint+ray*range,orientation);
+        float nearZ=abs(porticoSize.z-porticoEye.z);
+        float depth=texture2D(porticoDepth,st).r;
+        float distanceZ=nearZ/max(.001,1.-depth*porticoDepthScale);
+        float hitT=(distanceZ-orientation*(worldPoint.z-porticoEye.z))/max(.03,orientation*ray.z);
+        vec2 uvR=porticoUV(worldPoint+ray*clamp(hitT,.01,160.),orientation);
+        vec2 fade=smoothstep(vec2(.0),vec2(.028),min(uvR,1.-uvR));
+        vec2 bend=trim.xy/max(vec2(.01),trim.xy+trim.zw)-.5;
+        uvR+=bend*(1.-4.*bend.yx*bend.yx)*vec2(.0014,.004);
+        // Ghost image from a second interface, separated by 10 mm of
+        // laminate. Snell refraction limits the displacement at oblique angles.
+        float travel=.020*inversesqrt(1.52*1.52-1.+incidence*incidence);
+        vec2 shift=vec2(-orientation*eye.x,eye.y)*travel/vec2(2.*porticoSize.x,porticoSize.y);
+        vec3 image=mix(texture2D(porticoView,uvR).rgb,texture2D(porticoView,uvR+shift).rgb,.21*incidence);
+        return vec4(image,fade.x*fade.y);
+      }
       void main(){
         vec3 sight=normalize(cameraPosition-worldPoint);
         float incidence=clamp(abs(dot(sight,normalize(paneNormal))),0.,1.);
@@ -213,35 +243,29 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,stone
         reflected+=vec3(.006,.013,.011)*(1.-incidence);
         bool entrance=abs(worldPoint.z-porticoSize.z)<.13;
         bool movingLeaf=entrance && localPoint.z<.18;
+        vec3 dusk=mix(vec3(1.),vec3(.47,.47,.48),gardenNight);
+        vec3 finish=reflected*dusk;
         if(entrance && sight.z>0.){
-          // Find the reflected ray's position on the last mirror plane.
-          // Correct between captures using the paving, soffit or tree line
-          // as a depth estimate. The two sliding tracks are 56 mm apart.
-          float t=13.;
-          if(r.y<-.02)t=min(t,worldPoint.y/-r.y);
-          if(r.y>.02 && localPoint.z+r.z*(3.62-worldPoint.y)/r.y<3.64)
-            t=min(t,(3.62-worldPoint.y)/r.y);
-          vec3 hit=worldPoint+max(t,.01)*r;
-          vec3 ray=hit-porticoEye;
-          vec2 clip=porticoEye.xy+ray.xy*(porticoSize.z-porticoEye.z)/max(.01,ray.z);
-          vec2 uvR=vec2(.5-.5*clip.x/porticoSize.x,(clip.y+porticoSize.w)/porticoSize.y);
-          vec2 fade=smoothstep(vec2(.0),vec2(.028),min(uvR,1.-uvR));
-          vec2 bend=trim.xy/max(vec2(.01),trim.xy+trim.zw)-.5;
-          uvR+=bend*(1.-4.*bend.yx*bend.yx)*vec2(.0014,.004);
-          // A weaker secondary image is displaced by refraction through
-          // the pane. Suppress it at grazing incidence.
-          vec2 shift=vec2(-sight.x,sight.y)*vec2(.0014,.0037);
-          vec3 live=mix(texture2D(porticoView,uvR).rgb,texture2D(porticoView,uvR+shift).rgb,.19*incidence);
-          reflected=mix(reflected,live*vec3(.93,1.,1.03),fade.x*fade.y*porticoWeight);
+          if(porticoWeight>0.){
+            vec4 live=entranceReflection(r,sight,incidence,1.);
+            finish=mix(finish,live.rgb*vec3(.93,1.,1.03),live.a*porticoWeight);
+          }
           alpha=clamp(.143+fresnel*.86+.096*(1.-incidence),.12,.91);
           alpha*=1.-gardenNight*.31;
-          if(movingLeaf && abs(worldPoint.x)>2.4)alpha*=.44;
-        }
-        if(dot(sight,paneNormal)<0.){
-          reflected=mix(vec3(.16,.125,.089),vec3(.67,.72,.71),smoothstep(-.1,.70,r.y));
+        }else if(dot(sight,paneNormal)<0.){
+          finish=mix(vec3(.16,.125,.089),vec3(.67,.72,.71),smoothstep(-.1,.70,r.y))*dusk;
           alpha=.036+.67*fresnel;
+          if(entrance && foyerWeight>0.){
+            vec4 room=entranceReflection(r,sight,incidence,-1.);
+            float amount=room.a*foyerWeight;
+            finish=mix(finish,room.rgb*vec3(.93,1.,.986),amount);
+            // An illuminated room is easier to see in the dark garden.
+            // The transmitted view must remain readable during daylight.
+            float twoFaces=2.*fresnel/(1.+fresnel);
+            alpha=mix(alpha,min(.79,.061+twoFaces+.16*gardenNight),amount);
+          }
         }
-        vec3 finish=reflected*mix(vec3(1.),vec3(.47,.47,.48),gardenNight);
+        if(movingLeaf && abs(worldPoint.x)>2.4)alpha*=.44;
         if(movingLeaf){
           // Etch the safety bands into the glass. Narrow beads and seals
           // travel with the leaf, without extra transparent box faces.
@@ -509,12 +533,39 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,stone
   }
   const upperGlass=new T.ShaderMaterial({
     transparent:true,depthWrite:false,side:T.DoubleSide,
-    uniforms:{...daylight.uniforms,sky:{value:panorama},frontView:{value:null},frontWeight:{value:0}},
+    uniforms:{...daylight.uniforms,sky:{value:panorama},frontView:{value:null},frontWeight:{value:0},
+      frontDepth:{value:null},frontClip:{value:new T.Matrix4()},frontRange:{value:new T.Vector2()}},
     vertexShader:`attribute vec4 lip; varying vec4 trim; varying vec3 world;varying vec3 faceNormal;
     void main(){trim=lip;world=(modelMatrix*vec4(position,1.)).xyz;faceNormal=normalize(mat3(modelMatrix)*normal);
       gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);}`,
-    fragmentShader:gardenShader+profiles+`uniform sampler2D sky,frontView;uniform float frontWeight;
+    fragmentShader:gardenShader+profiles+`uniform sampler2D sky,frontView,frontDepth;uniform float frontWeight;
+    uniform mat4 frontClip;uniform vec2 frontRange;
     varying vec3 world;varying vec3 faceNormal;
+    vec3 glazeSeed(vec2 p){
+      vec3 r=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
+      r+=dot(r,r.yzx+33.33);
+      return fract((r.xxy+r.yzz)*r.zyx);
+    }
+    // Movement follows gravity on each upright unit. Short beads collect
+    // in place, larger drops run down their own paths leaving a fine trail.
+    vec3 rivulet(vec2 point,vec2 cell,float aa,bool run){
+      vec2 xy=point/cell;
+      vec3 rand=glazeSeed(floor(xy));
+      float f=fract(parkWind.w*(run?.27:.15)*(.58+.88*rand.z)+rand.x);
+      float t=smoothstep(.13,.92,f);
+      vec2 center=.18+.64*rand.xy;
+      if(run){
+        center.y=.88-.76*t;
+        center.x+=.037*sin(t*9.+rand.z*14.);
+      }
+      float size=(run?.0059:.0031)*(.63+rand.y*.61);
+      vec2 delta=(fract(xy)-center)*cell/vec2(size,run?1.64*size:size);
+      float blur=clamp(aa/size,.04,1.3);
+      float fade=smoothstep(.0,.18,f)*(1.-smoothstep(.74,.98,f));
+      float bead=(1.-smoothstep(max(0.,1.-blur),1.+blur,length(delta)))*min(1.,size/aa);
+      float tail=run && delta.y>0.?exp(-abs(delta.x)*1.95-delta.y*.18)*smoothstep(0.,.33,t):0.;
+      return vec3(delta*bead+vec2(delta.x*.47*tail,0.),bead+.50*tail)*fade;
+    }
     void main(){
       vec3 eye=normalize(cameraPosition-world);vec3 n=normalize(faceNormal);
       float pane=floor((world.x+${(-L).toFixed(4)})/${((R-L)/13).toFixed(5)});
@@ -522,21 +573,42 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,stone
       vec2 localBend=2.*paneUV-1.;
       vec2 bow=.0039*localBend*(1.-localBend.yx*localBend.yx);
       float ripple=sin(world.x*3.71+world.y*1.12+pane*9.17);
-      n=normalize(n+vec3(bow+vec2(.003*sin(pane*11.86+world.y*.65),.003*cos(pane*3.12)),0.));
+      float rim=min(min(trim.x,trim.z),min(trim.y,trim.w));
+      float wet=gardenWeather.y*smoothstep(.025,.097,rim)*smoothstep(.12,1.19,trim.w);
+      vec3 film=vec3(0.);
+      if(gardenWeather.y>.001){
+        float aa=max(.0003,.39*length(fwidth(trim.xy)));
+        vec2 p=vec2(trim.x+2.31*pane,world.y);
+        p.x+=.018*parkWind.x*world.y;
+        film=wet*(rivulet(p,vec2(.038,.054),aa,false)+rivulet(p,vec2(.072,.265),aa,true));
+      }
+      vec3 tangent=vec3(n.z,0.,-n.x);
+      vec2 slopes=bow+.00155*ripple+vec2(.003*sin(pane*11.86+world.y*.65),.003*cos(pane*3.12));
+      slopes+=.14*film.xy;
+      n=normalize(n+slopes.x*tangent+vec3(0.,slopes.y,0.));
       vec3 r=reflect(-eye,n);vec2 local=mat2(-.407,-.913,.913,-.407)*r.xz;
       vec2 uv=vec2(fract(atan(local.y,-local.x)/6.283185),asin(clamp(r.y,-1.,1.))/3.141593+.5);uv=crownRay(uv);
       vec3 exterior=gardenRadiance(texture2D(sky,uv,.48).rgb,r,uv);
       float grazing=pow(max(0.,1.-abs(dot(n,eye))),3.);
       if(frontWeight>0. && abs(world.z-.34*world.x-${(depth+.64).toFixed(3)})<.025){
-        // The slanted front is a single plane. Small local deviations in
-        // each glazed unit soften the reflected canopy at the gaskets.
-        vec2 st=vec2((${R.toFixed(3)}-world.x)/${(R-L).toFixed(3)},(world.y-4.96)/3.94);
-        st+=vec2(.0016*sin(12.2*pane+world.y*1.35),.004*cos(pane*4.37+world.x*2.));
-        st+=vec2(.31,1.94)*bow+vec2(.00084,.0021)*ripple;
-        // Secondary reflection from the inner face of a laminated unit.
-        vec2 ghost=vec2(.0011*eye.x,.0062*eye.y);
+        // Keep the captured clip transform and depth in lockstep when
+        // motion is faster than the mirror refresh. A near tree and the
+        // far sky then move by different amounts as the viewer walks.
+        vec4 origin=frontClip*vec4(world,1.),dir=frontClip*vec4(r,0.);
+        // Sample depth on the pane first. A nearby jamb must stay
+        // attached to its mullion even if the reflected sky is far away.
+        vec2 approx=.5+.5*origin.xy/max(.01,origin.w);
+        float dist=frontRange.x/max(.001,1.-texture2D(frontDepth,approx).r*frontRange.y);
+        vec4 q=origin+dir*clamp((dist-origin.w)/max(.025,dir.w),.01,185.);
+        vec2 st=.5+.5*q.xy/max(.01,q.w);
+        // Fade to the planar ray at discontinuities where a long ray
+        // would fetch the edge of a near jamb from the depth image.
+        float zNext=frontRange.x/max(.001,1.-texture2D(frontDepth,st).r*frontRange.y);
+        st=mix(approx,st,smoothstep(.22,1.3,zNext-frontRange.x));
+        vec2 clear=smoothstep(vec2(.0),vec2(.011),min(st,1.-st));
+        vec2 ghost=vec2(dot(eye,tangent),-eye.y)*vec2(.001,.006);
         vec3 image=mix(texture2D(frontView,st).rgb,texture2D(frontView,st+ghost).rgb,.13);
-        exterior=mix(exterior,image,frontWeight);
+        exterior=mix(exterior,image,frontWeight*clear.x*clear.y);
       }
       float incidence=clamp(abs(dot(n,eye)),0.,1.);
       float value=dot(exterior,vec3(.21,.72,.07));
@@ -550,6 +622,12 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,stone
       float windowBay=step(3.5,pane)*step(pane,9.5)*step(.82,faceNormal.z);
       float alpha=mix(.81,.46,gardenNight)+.16*grazing-windowBay*(.30-.055*gardenNight)*(1.-grazing);
       coated*=1.+windowBay*.33;
+      float sunDisc=pow(clamp(dot(gardenRay,r),0.,1.),540.);
+      coated+=gardenSun*gardenSunPower*sunDisc*(.29+.79*grazing)*(1.-.92*headShade);
+      float trail=clamp(film.z,0.,1.);
+      coated=mix(coated,exterior*vec3(.53,.69,.78),.13*wet);
+      coated+=gardenSky*gardenAmbient*(.06+.37*max(0.,film.y))*trail;
+      alpha=clamp(alpha+.041*wet+.092*trail,0.,.965);
       gl_FragColor=sealProfile(coated*cloud,alpha,incidence,gardenSky);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -561,8 +639,11 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,stone
     const h=(x,t)=>low(x)+.30+(top(x)-low(x)-.30)*t;
     for(let j=0;j<rows;j++){
       const z=i%4===1?.010:0;
-      polygon(upperPanes,[[a+.017,h(a,j/rows)+.013,face(a)+z],[b-.017,h(b,j/rows)+.013,face(b)+z],
-        [b-.017,h(b,(j+1)/rows)-.013,face(b)+z],[a+.017,h(a,(j+1)/rows)-.013,face(a)+z]]);
+      // Trim in the plane of the glazing. Narrowing x alone steepens
+      // the specular normal of every pane, displacing reflected mullions.
+      const u=a+.017,v=b-.017;
+      polygon(upperPanes,[[u,h(u,j/rows)+.013,face(u)+z],[v,h(v,j/rows)+.013,face(v)+z],
+        [v,h(v,(j+1)/rows)-.013,face(v)+z],[u,h(u,(j+1)/rows)-.013,face(u)+z]]);
       if(j>0)strip(black,a,b,x=>[x,h(x,j/rows)-.013,face(x)+.019],x=>[x,h(x,j/rows)+.013,face(x)+.019]);
     }
     block(black,a,(top(a)+low(a)+.30)/2,face(a)+.037,.046,top(a)-low(a)-.30,.135);
@@ -608,28 +689,46 @@ function porticoMirror(T,renderer,scene,facade,compact){
   const lastEye=new T.Vector3();
   const width=compact?448:896;
   let target,last=-Infinity;
+  function reset(){
+    u.foyerWeight.value=u.porticoWeight.value=0;
+    last=-Infinity;
+  }
+  renderer.domElement.addEventListener("webglcontextrestored",reset);
   function render(eye,frustum,now,defer){
-    const gap=eye.z-span.z;
+    // The lobby culls the garden using the actual south/west apertures.
+    // Its garden tour frustum is disabled while walking inside.
+    const gap=eye.z-span.z,inside=gap<0,d=Math.abs(gap),dir=inside?-1:1;
+    const foyer=inside && frustum===false && facade.parent.visible && Math.abs(eye.x)<5.85 && eye.y<4.65;
+    const smooth=T.MathUtils.smoothstep;
+    u.foyerWeight.value=foyer&&doors ? smooth(d,.2,.64)*(1-smooth(d,9,14)) : 0;
     u.porticoWeight.value=frustum && frustum.intersectsBox(bounds) && doors
-      ? T.MathUtils.smoothstep(gap,.14,.64)*(1-T.MathUtils.smoothstep(gap,19,31))
-        *(1-T.MathUtils.smoothstep(eye.y,6.8,11)) : 0;
-    if(!u.porticoWeight.value || (defer && target))return false;
-    const moving=lastEye.distanceToSquared(eye)>.000256;
-    if(now-last<(moving?(compact?75:34):265))return false;
+      ? smooth(gap,.14,.64)*(1-smooth(gap,19,31))*(1-smooth(eye.y,6.8,11)) : 0;
+    if(!u.porticoWeight.value && !u.foyerWeight.value)return false;
+    const travel=lastEye.distanceToSquared(eye);
+    if((lastEye.z-span.z)*gap>0 && travel<.0625 && Number.isFinite(last)){
+      if(defer || now-last<(travel>.000256?(compact?75:34):265))return false;
+    }
     if(!target){
       target=new T.WebGLRenderTarget(width,Math.round(width*span.y/(2*span.x)),{stencilBuffer:false});
+      target.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);
+      target.depthTexture.name="portico-depth";
+      target.depthTexture.minFilter=target.depthTexture.magFilter=T.NearestFilter;
       target.texture.name="portico-courtyard-view";
       target.texture.colorSpace=T.SRGBColorSpace;
     }
+    cam.name=inside?"foyer-glass-camera":"entrance-glass-camera";
+    cam.rotation.y=inside?0:Math.PI;
     cam.position.set(eye.x,eye.y,span.z-gap);
     cam.updateMatrixWorld();
-    cam.near=gap;cam.far=parkFar;
-    cam.projectionMatrix.makePerspective(eye.x-span.x,eye.x+span.x,span.y-span.w-eye.y,-span.w-eye.y,gap,parkFar);
+    cam.near=d;cam.far=parkFar;
+    cam.projectionMatrix.makePerspective(dir*eye.x-span.x,dir*eye.x+span.x,span.y-span.w-eye.y,-span.w-eye.y,d,parkFar);
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     const prior=renderer.getRenderTarget(),a=windows.visible,b=doors.visible;
     doors.visible=windows.visible=false;
     try{
       renderer.setRenderTarget(target);renderer.clear();renderer.render(scene,cam);
+      u.porticoDepth.value=target.depthTexture;
+      u.porticoDepthScale.value=1-d/parkFar;
       u.porticoView.value=target.texture;
       u.porticoEye.value.copy(cam.position);
       lastEye.copy(eye);last=now;
@@ -638,7 +737,10 @@ function porticoMirror(T,renderer,scene,facade,compact){
     }
     return true;
   }
-  return {render,dispose(){target?.dispose();u.porticoView.value=null;}};
+  return {render,dispose(){
+    renderer.domElement.removeEventListener("webglcontextrestored",reset);
+    reset();target?.dispose();u.porticoView.value=u.porticoDepth.value=null;
+  }};
 }
 
 // A cropped, off-axis view of the actual sky, moving crowns and garden.
@@ -663,6 +765,8 @@ export function canopyReflection(T,renderer,scene,facade,compact){
   // the gardens should reflect the forecourt and roof rather than sky foliage.
   const left=limits.min.x-centre.x,right=limits.max.x-centre.x;
   let target,last=-Infinity,oweUpper=false;
+  function reset(){last=-Infinity;u.frontWeight.value=0;oweUpper=false;}
+  renderer.domElement.addEventListener("webglcontextrestored",reset);
   function render(eye,view,now){
     offset.subVectors(eye,centre);
     const gap=offset.dot(normal);
@@ -674,12 +778,18 @@ export function canopyReflection(T,renderer,scene,facade,compact){
     const refreshed=lower.render(eye,view,now,priority);
     oweUpper=false;
     if(!u.frontWeight.value)return;
-    const moving=lastEye.distanceToSquared(eye)>.0004;
-    if(now-last<(moving?(compact?90:48):440))return;
-    if(refreshed && target){oweUpper=true;return;}
+    const travel=lastEye.distanceToSquared(eye);
+    if(Number.isFinite(last) && travel<.18){
+      if(now-last<(travel>.0004?(compact?90:48):440))return;
+      if(refreshed){oweUpper=true;return;}
+    }
     if(!target){
       target=new T.WebGLRenderTarget(width,Math.round(width*3.94/((right-left)*scale)),{stencilBuffer:false});
       target.texture.name="south-glass-view";
+      target.texture.colorSpace=T.SRGBColorSpace;
+      target.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);
+      target.depthTexture.minFilter=target.depthTexture.magFilter=T.NearestFilter;
+      target.depthTexture.name="south-glass-depth";
     }
     camera.position.copy(eye).addScaledVector(normal,-2*gap);
     camera.updateMatrixWorld();
@@ -692,8 +802,15 @@ export function canopyReflection(T,renderer,scene,facade,compact){
     try{
       renderer.setRenderTarget(target);renderer.clear();renderer.render(scene,camera);
       u.frontView.value=target.texture;
+      u.frontDepth.value=target.depthTexture;
+      u.frontClip.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+      u.frontRange.value.set(gap,1-gap/parkFar);
       lastEye.copy(eye);last=now;
     }finally{renderer.setRenderTarget(prior);band.visible=visible;}
   }
-  return {render,dispose(){target?.dispose();lower.dispose();}};
+  return {render,dispose(){
+    renderer.domElement.removeEventListener("webglcontextrestored",reset);
+    reset();u.frontView.value=u.frontDepth.value=null;
+    target?.dispose();lower.dispose();
+  }};
 }
