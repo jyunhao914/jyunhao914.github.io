@@ -51,9 +51,24 @@ try{
         }
         if(j===trunk.count)free++;
       }
-      const litter=s.getObjectByName("fallen-corollas").geometry.attributes.position;
-      let bad=0;
-      for(let i=0;i<litter.count;i++)if(!(litter.getY(i)>=-.0011&&litter.getY(i)<.007))bad++;
+      // Match the three actual path widths and the cross-walks between
+      // them. The slab top is 2 mm below grade. Do not count the
+      // stems and calyx tips over the walk as ground vegetation.
+      const plum=id==="plum",half=plum?1.1:1.6,z=plum?-33:id==="cherry"?6:-46;
+      const prefix=id==="cherry"?"":id+"-";
+      const litter=s.getObjectByName(prefix+"fallen-corollas").geometry.attributes.position;
+      const drifts=s.getObjectByName(prefix+"settled-petals").geometry.attributes.position;
+      let bad=0,margin=0,verge=0;
+      for(const layer of [litter,drifts])for(let i=0;i<layer.count;i++){
+        const x=layer.getX(i),y=layer.getY(i),d=Math.abs(layer.getZ(i)-z);
+        if(x<(plum?31.2:19.4)||x>(plum?49.8:70.2)||d>half||y<=-.002||y>.007)bad++;
+        if(d>half*.5)margin++;
+      }
+      for(let i=0;i<p.count;i++){
+        if(p.getY(i)>.42)continue;
+        verge++;
+        if(Math.abs(p.getZ(i)-z)<half||[30,51,69].some(x=>Math.abs(x-p.getX(i))<1.2))bad++;
+      }
       return {
         visible:sprig.visible,
         sun:bloomDepth.children.some(d=>d.geometry===g),
@@ -62,14 +77,15 @@ try{
         valid:g.index.array.every(index=>index<p.count)&&[p,b,normal,color].every(
           a=>a.count===p.count&&a.array.every(Number.isFinite)),
         triangles:g.index.count/3,
-        litter:litter.count>0&&bad===0,
+        litter:litter.count>0&&drifts.count>0&&bad===0&&margin>.6*(litter.count+drifts.count),
+        verge,
         gl:r.getContext().getError()
       };
     },id);
     assert.ok(sample.visible&&sample.sun&&sample.roots>0&&sample.free===0&&sample.tips&&sample.valid
-      &&sample.triangles>0&&sample.litter&&sample.gl===0,name+" "+JSON.stringify(sample));
+      &&sample.triangles>0&&sample.litter&&sample.verge>0&&sample.gl===0,name+" "+JSON.stringify(sample));
     console.log(engine,id,sample.triangles,"triangles,",sample.roots,"anchored vertices");
   }
   assert.deepEqual(errors,[]);
-  console.log("PASS",engine,"anchored flowering spurs, wind, geometry, sun and settled petals");
+  console.log("PASS",engine,"anchored flowering spurs, wind, geometry, sun, path margins and sedges");
 }finally{await browser.close();}

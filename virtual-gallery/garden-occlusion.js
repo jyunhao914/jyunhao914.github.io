@@ -256,7 +256,7 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
     };
   }
   function registerMesh(o){
-    if(o.name==="garden-reflecting-pool" || o.name==="garden-rill"){
+    if(o.name==="garden-reflecting-pool" || o.name==="garden-rill" || o.name==="cypress-pond"){
       // Attenuate the light at the bed and the highlights, leaving the
       // reflected sky exposed. The water plane itself must not cast a shadow.
       Object.assign(o.material.uniforms,cells);
@@ -267,7 +267,7 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
       return;
     }
     if(!o.isMesh||o.material.transparent||!o.material.visible)return;
-    const leaf=o.name==="woodland-canopy"||o.name==="garden-understory"||o.name.endsWith("-blossoms");
+    const leaf=o.name==="woodland-canopy"||o.name==="garden-understory"||o.name==="glasshouse-palm-and-fern"||o.name.endsWith("-blossoms");
     if(!leaf&&!o.material.isMeshStandardMaterial&&o.name!=="woodland-branches")return;
     receive(o.material,leaf);
     // Both levels receive shade. Use the folded flower heads as a single

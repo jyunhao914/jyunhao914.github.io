@@ -1,4 +1,4 @@
-import {treeSway} from "./garden-occlusion.js?v=ground183";
+import {treeSway} from "./garden-occlusion.js?v=forest186";
 
 // Use the actual two triangles of lawnGeometry. The analytical channel
 // falls much faster than the mesh at some corners of the bank, especially
@@ -59,6 +59,8 @@ export function bankFlora(T,root,{materials,daylight,ground,trees}){
         float a=10.*angle+.33*sin(5.*angle+6.*r);
         float vein=pow(.5+.5*cos(a),29.)+.46*pow(.5+.5*cos(a*2.+r*7.),18.)*r;
         diffuseColor.rgb*=1.+detail*(.26*vein+.037*sin(29.*r+3.*cos(a)));
+        float worn=smoothstep(.78,1.,r+.058*cos(17.*angle)+.031*cos(33.*angle));
+        diffuseColor.rgb*=mix(vec3(1.),vec3(1.25,.95,.64),worn*detail);
       }else if(tissue.y< -1.5){
         float t=-tissue.y-2.;
         float a=tissue.x*(17.+21.*t)+.42*sin(15.*t+8.*tissue.x);
@@ -95,12 +97,13 @@ export function bankFlora(T,root,{materials,daylight,ground,trees}){
     mesh.name=name;mesh.userData.decorative=true;
     mesh.raycast=()=>{};root.add(mesh);
     bed=arrays();
+    return mesh;
   }
   // Tapered, hollow-backed lamina. New leaves start upright while older
   // blades outside the fan curl back over the stems of younger shoots.
-  function blade(p,a,h,reach,droop,width,ink,roll,shade){
+  function blade(p,a,h,reach,droop,width,ink,roll,shade,n=compact?5:8){
     const dir=axis(a),side=axis(a+PI*.5);
-    const n=compact?5:8,flex=h*(.26+.27*droop);
+    const flex=h*(.26+.27*droop);
     let previous=point(p,ink,.17,0,0,0);
     for(let j=1;j<n;j++){
       const t=j/n,weight=t*t;
@@ -210,7 +213,7 @@ export function bankFlora(T,root,{materials,daylight,ground,trees}){
       bloom(head,flex,phase,.054+.025*random(),colour,false);
     }
   }
-  const pads=[],ivory=new C(0xffeed1),rose=new C(0xe99fa7);
+  const pads=[],floating=[],ivory=new C(0xffeed1),rose=new C(0xe99fa7);
   function lily(x,z,size,angle,opening){
     // A radial slit opens up the rim. A corrugated, curled edge sits
     // above the opaque water plane and never occupies the same depth.
@@ -218,11 +221,20 @@ export function bankFlora(T,root,{materials,daylight,ground,trees}){
     pads.push({x,z,r:size});
     const centre=new V(x,-.201,z),n=compact?14:24;
     const ink=rush.clone().lerp(lime,random()*.75);
+    // Keep the pad cluster's existing seed sequence, including flowers
+    // screened by the timber deck, without growing through its joists.
+    if(x-size*1.03<34.23 && z-size*1.03<-.15 && z+size*1.03> -3.85){
+      if(opening){random();random();}
+      return;
+    }
+    const footprint={x,z,r:size,rim:[]};
+    floating.push(footprint);
     const start=point(centre,ink,.62,.002,0,-5);
     for(let j=0;j<=n;j++){
       const t=j/n,a=angle+t*6.031;
       const dir=axis(a);
       const r=size*(.93+.054*sin(a*3)+.031*cos(7*a));
+      footprint.rim.push([r*.99*dir.x,r*.99*dir.z]);
       for(let i=0;i<2;i++){
         const pos=centre.clone().addScaledVector(dir,r*(i?.99:.45));
         pos.y+=r*(i?.048+.031*sin(4*a):.013);
@@ -279,7 +291,40 @@ export function bankFlora(T,root,{materials,daylight,ground,trees}){
       lily(x-d*cos(az)+.74*t*cos(a),z-d*sin(az)+.59*t*sin(a),.089+.103*random(),a,j%5===0);
     }
   }
-  finish("cypress-water-garden");
+  // A short sedge skirt between the tree knees, with taller groups of
+  // flowering reeds at changes of depth. Each plant starts on an actual
+  // terrain triangle. Keep the viewing platform and lawn approaches clear.
+  const streamSeed=seed;
+  seed=184612;
+  const straw=new C(0xb89354),sedge=new C(0x8da448),lower=new C(0x485738);
+  for(const [az,spread,H,count] of [
+    [.37,.53,.38,23],[.99,.22,.55,19],[1.7,.54,.29,25],[2.42,.42,.36,19],
+    [3.88,.49,.63,38],[4.36,.34,.42,22],[4.84,.43,.62,28],[5.26,.39,.77,34],
+    [5.58,.39,.25,23],[5.94,.38,.48,29]
+  ]){
+    for(let j=0;j<count;j++){
+      const a=az+(random()-.5)*spread,dx=cos(a),dz=.59*sin(a);
+      const [X,Z]=shore(40,-2,dx,dz,-.208,9.6);
+      const d=(random()-.34)*.87,x=X+d*dx,z=Z+d*dz;
+      if(x<34.43&&z> -4.03&&z<.03)continue;
+      const y=soil(x,z);
+      if(y<-.29||y>-.059||trunks.some(t=>(x-t.x)**2+(z-t.z)**2<.068))continue;
+      const p=new V(x,y-.021,z),h=H*(.39+.73*random())*(.85+.15*cos(a*33.));
+      const ink=lower.clone().lerp(sedge,random());
+      // Narrow, arched leaves emerge in fans. The older, dry leaves
+      // curve out over the water, young leaves stand nearly upright.
+      for(let i=0;i<6;i++){
+        const u=(i+.4)/6,heading=a+i*2.399+random(),roll=2*random()-1;
+        const q=h*(.78+random()*.55),dry=random()<.24*u;
+        if(compact&&i%3===0)continue;
+        const w=(.008+.009*u)*(.73+h);
+        blade(p,heading,q,q*(.11+.54*u),.12+.67*u*u,w,dry?straw:ink,roll,.95,compact?3:4);
+      }
+      if(j%5===0&&h>.34)stem(p,a,h*1.41,true);
+    }
+  }
+  seed=streamSeed;
+  finish("cypress-water-garden").userData.pads=floating;
   for(const [z0,span,n] of [[-29.2,1.23,14],[-27.35,1.28,10],[-25.13,.87,9]]){
     for(let j=0;j<n;j++){
       const z=z0+span*(random()-.5);

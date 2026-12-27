@@ -33,6 +33,26 @@ try{
     const planes=[pond,brook,pool].map(o=>o.material.uniforms);
     const active=planes.filter(u=>u.waterWeight.value>.001);
     const image=planes[0].waterImage.value;
+    // Read the actual meshes rather than the layout list. A mirrored or
+    // displaced shelter mask must not shadow open water or the timber deck.
+    const {position:leaf,strand}=s.getObjectByName("cypress-water-garden").geometry.attributes;
+    const {data:cover,width,height}=planes[0].leafCover.value.image;
+    const span=pond.geometry.parameters;
+    let pads=0;
+    for(let i=0;i<leaf.count;i++){
+      if(strand.getY(i)>-3.5)continue;
+      const x=leaf.getX(i),z=leaf.getZ(i);
+      if(x<34.218&&z<-.20&&z> -3.8)throw Error("pad under deck");
+      if(strand.getX(i)!==0 || strand.getY(i)!==-5)continue;
+      const u=Math.floor(width*(.5+(x-pond.position.x)/span.width));
+      const v=Math.floor(height*(.5-(z-pond.position.z)/span.height));
+      if(!(cover[v*width+u]>210))throw Error("missing leaf shelter");
+      pads++;
+    }
+    if(pads<20 || cover[(height>>1)*width+(width>>1)]!==0)throw Error("misplaced leaf mask");
+    if(!planes[0].estateDepth?.value || planes[0].estateDepth!==planes[1].estateDepth ||
+      !planes[0].estateAO?.value || planes[0].estateAO!==planes[1].estateAO)
+      throw Error("pond and brook must receive the same sun and sky maps");
     const {position:p,speed,size,parentFlight}=s.getObjectByName("garden-spray").geometry.attributes;
     const {impact,arc}=s.getObjectByName("garden-impact-rings").geometry.attributes;
     let secondaries=0,maxGap=0,landings=0,streamRings=0;
@@ -77,7 +97,7 @@ try{
       }
       banks.push({checked,maxError,bytes:data.byteLength});
     }
-    return {active:active.length,pond:image?.name,size:image?.image.width,secondaries,maxGap,
+    return {pads,active:active.length,pond:image?.name,size:image?.image.width,secondaries,maxGap,
       landings,streamRings,banks,gl:r.getContext().getError()};
   },base);
   assert.equal(stats.active,1);

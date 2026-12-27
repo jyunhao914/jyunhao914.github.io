@@ -1,7 +1,7 @@
 import {sportsRoof,conservatory} from "./district-roofs.js?v=retry185";
-import {waterView,waterOptics,waterCurrent,waterResponse,waterBed} from "./water-response.js?v=land159";
-import {glasshousePlants} from "./garden-tropics.js?v=clear153";
-import {flowerBed} from "./garden-blossom.js?v=ground183";
+import {waterView,waterOptics,waterCurrent,waterResponse,waterExposure,waterBed} from "./water-response.js?v=land159";
+import {glasshousePlants} from "./garden-tropics.js?v=forest186";
+import {flowerBed} from "./garden-blossom.js?v=forest186";
 import {gardenShader} from "./garden-lighting.js?v=retry185";
 
 // Frame the real stand of trees through a circular opening. The screen
@@ -36,6 +36,32 @@ function moonWindow(T,root,{block,material,ashlar,timber,bronze},hall){
   }
   block(bronze,-46.821,.15,hall,.29,.3,15.87);
   for(const y of [.34,4.34])block(timber,-46.813,y,hall,.25,.134,15.87,1.26);
+}
+
+// Leaf margins sit just millimetres above the pond. The coarse light
+// atlas has insufficient depth precision there. Stamp their footprints
+// once in the same UV frame as the bed, without any extra draw passes.
+function lilyShelter(T,surface,pads){
+  const {width,height}=surface.image,w=width*2,h=height*2;
+  // Rasterise the same slit and scalloped margin as the leaf mesh.
+  const canvas=document.createElement("canvas");
+  canvas.width=w;canvas.height=h;
+  const g=canvas.getContext("2d");
+  g.fillStyle="white";g.strokeStyle="white";g.lineJoin="round";
+  g.lineWidth=1.25;
+  for(const {x,z,rim} of pads){
+    const u=(x-40)*32+w*.5,v=(-2-z)*32+h*.5;
+    g.beginPath();g.moveTo(u,v);
+    for(const [dx,dz] of rim)g.lineTo(u+dx*32,v-dz*32);
+    g.closePath();g.fill();g.stroke();
+  }
+  const rgba=g.getImageData(0,0,w,h).data;
+  const values=new Uint8Array(w*h);
+  for(let i=0;i<values.length;i++)values[i]=rgba[4*i+3];
+  const map=new T.DataTexture(values,w,h,T.RedFormat);
+  map.minFilter=map.magFilter=T.LinearFilter;
+  map.name="water-lily-shelter";map.needsUpdate=true;
+  return map;
 }
 
 // Both buildings use the same joinery, limestone and lighting as the museum.
@@ -79,22 +105,25 @@ export function buildWings(T,root,kit){
   // Reflect the actual cypress stand and gallery deck. At aerial distances
   // the shared capture fades to the same moving sky as the foreground pool.
   const lakeBed=waterBed(T,kit.ground,40,-2,19,12,-.208,1);
-  textures.push(lakeBed);
+  const pads=root.getObjectByName("cypress-water-garden")?.userData.pads??[];
+  const leafCover=lilyShelter(T,lakeBed,pads);
+  textures.push(lakeBed,leafCover);
   const pond=new T.ShaderMaterial({
-    uniforms:{...kit.daylight.uniforms,...waterView(T),canopy:{value:kit.surroundings},bedMap:{value:lakeBed}},
+    uniforms:{...kit.daylight.uniforms,...waterView(T),canopy:{value:kit.surroundings},bedMap:{value:lakeBed},leafCover:{value:leafCover}},
     vertexShader:`varying vec3 worldPoint;varying vec2 bankUv;
       void main(){worldPoint=(modelMatrix*vec4(position,1.)).xyz;bankUv=uv;
         gl_Position=projectionMatrix*viewMatrix*vec4(worldPoint,1.);}`,
-    fragmentShader:gardenShader+waterOptics+waterCurrent+waterResponse+`
+    fragmentShader:gardenShader+waterOptics+waterCurrent+waterResponse+waterExposure+`
       varying vec3 worldPoint;
       varying vec2 bankUv;
-      uniform sampler2D canopy,bedMap;
+      uniform sampler2D canopy,bedMap,leafCover;
       void main(){
         vec3 eye=normalize(cameraPosition-worldPoint);
         vec2 p=worldPoint.xz;
         float t=parkWind.w,footprint=length(fwidth(p));
         float depth=max(0.,(texture2D(bedMap,bankUv).r*255.-40.)*.003);
-        float shelter=smoothstep(.004,.26,depth);
+        float pad=texture2D(leafCover,bankUv).r*(1.-smoothstep(.057,.18,footprint));
+        float shelter=smoothstep(.004,.26,depth)*(1.-pad);
         float fine=1.-smoothstep(.01,.11,footprint);
         vec2 D=parkWind.xy;
         float alongWind=dot(p,D);
@@ -108,7 +137,8 @@ export function buildWings(T,root,kit){
           vec2(-.86,.52)*.007*sin(wake-7.13*t)+D*.009*sin(alongWind*14.-t*9.3+ripple.z);
         slope+=(ripple.xy-.5)*.021+fine*(capillary.xy-.5)*.016;
         slope*=(.23+.77*shelter)*(.32+parkWind.z*1.12)*(.69+.57*gust.x);
-        vec3 rain=rainWave(p,footprint);
+        vec2 exposure=waterExposure(worldPoint);
+        vec3 rain=rainWave(p,footprint)*(1.-pad);
         vec3 N=normalize(vec3(slope.x+.075*rain.x,1.,slope.y+.075*rain.y));
         vec3 ray=reflect(-eye,N);
         vec2 q=mat2(-.407,-.913,.913,-.407)*ray.xz;
@@ -119,17 +149,29 @@ export function buildWings(T,root,kit){
         vec3 through=refract(-eye,N,.751);
         float path=depth/max(.1,-through.y);
         vec2 bottom=p+through.xz*path;
+        // Submerged stones and organic deposits stay anchored to the bed.
+        // Only the refracted sightline walks across them as the water moves.
         vec3 silt=current(bottom*14.5);
-        float fleck=.41+.44*silt.y+.34*gust.z+.25*fine*capillary.y;
+        vec3 sediment=current(bottom*2.7);
+        float contact=smoothstep(.001,.065,depth);
         float glint=pow(clamp(dot(ray,gardenRay),0.,1.),380.)*gardenSunPower;
-        float shallows=exp(-path*10.);
-        vec3 tint=mix(vec3(.014,.043,.036),vec3(.135,.097,.047)*fleck,shallows);
-        float contact=smoothstep(.001,.055,depth);
-        vec3 water=tint*gardenAmbient*(.52+.39*gust.z+.21*silt.z)*(.33+.67*contact);
-        float scatter=(.061+.068*gust.x)*shelter;
-        water=mix(water,trees*(.72+.28*contact),grazing+(1.-grazing)*scatter);
-        water+=gardenSun*.69*glint*contact+gardenAmbient*rain.z*vec3(.11,.15,.17);
-        gl_FragColor=vec4(water,1.);
+        float pebbles=.45+1.1*silt.y+.21*sediment.z;
+        if(path<.32 && fine>.01){
+          vec3 chips=current(bottom*76.+.44*silt.xy);
+          pebbles*=1.+fine*(chips.x-.5)*1.25*(1.-smoothstep(.18,.32,path));
+        }
+        vec3 bed=mix(vec3(.066,.057,.022),vec3(.179,.122,.059),sediment.x)*pebbles;
+        // Short paths reveal the bank. Red light attenuates first in the
+        // deeper centre, where the indirect fill from the crowns dominates.
+        vec3 transmission=exp(-path*vec3(9.4,6.3,7.5));
+        vec3 tint=mix(vec3(.013,.040,.034)*(.72+.5*sediment.g),bed,transmission);
+        vec3 water=tint*(gardenAmbient*exposure.y+.28*exposure.x*gardenSunPower*gardenSun)
+          *(.43+.57*contact);
+        // A near leaf shadow darkens the bed, not the reflected sky.
+        float scatter=(.041+.036*gust.x)*shelter;
+        water=mix(water,trees*(.69+.31*contact),grazing+(1.-grazing)*scatter);
+        water+=gardenSun*.69*glint*contact*exposure.x+gardenAmbient*rain.z*vec3(.11,.15,.17);
+        gl_FragColor=vec4(water*(1.-.44*pad),1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -138,10 +180,25 @@ export function buildWings(T,root,kit){
   const surface=new T.Mesh(new T.PlaneGeometry(19,12),pond);
   surface.rotation.x=-Math.PI/2;surface.position.set(40,-.208,-2);
   surface.name="cypress-pond";root.add(surface);
-  for(let i=0;i<14;i++)block(timber,31.25+i*.22,-.061,-2,.215,.155,3.6,.89+.11*Math.cos(i));
+  // Planks span two submerged bents. Recess the ends of the supporting
+  // joists behind the fascia and bolt each rail to the outer stringer.
+  for(let i=0;i<14;i++){
+    const x=31.25+i*.22;
+    block(timber,x,-.037,-2,.215,.107,3.6,.92+.15*Math.cos(i*2.14));
+    for(const z of [-3.48,-.52])for(const dx of [-.061,.061])
+      block(bronze,x+dx,.017,z,.011,.002,.011);
+  }
+  for(const z of [-3.65,-2,-.35])
+    block(timber,32.66,-.17,z,3.02,.16,.135,.54);
   for(const z of [-3.65,-.35]){
     block(bronze,32.63,.42,z,2.93,.043,.047);
-    for(const x of [31.25,32.62,34])block(bronze,x,.04,z,.06,.83,.06);
+    block(timber,32.63,.461,z,2.98,.041,.083,1.06);
+    for(const x of [31.25,32.62,34]){
+      block(timber,x,-.435,z,.143,.685,.143,.48,true);
+      block(bronze,x,.20,z,.056,.41,.056);
+      block(bronze,x,.029,z,.109,.024,.108);
+      block(bronze,x,.363,z,.066,.028,.066,.72);
+    }
   }
   path(-23.25,-7,7.9,5.6);
   path(-22.65,-36,6.7,4.4);
@@ -252,8 +309,8 @@ export function buildWings(T,root,kit){
       block(bronze,X,.459,Z,.183,.012,.183);
     }
   }
-  flowerBed(T,root,kit,plots);
-  glasshousePlants(T,root,kit);
+  const raisedBeds=flowerBed(T,root,kit,plots);
+  glasshousePlants(T,root,kit,raisedBeds);
   const door=new T.Mesh(new T.PlaneGeometry(4.6,3.82),new T.MeshBasicMaterial({visible:false,side:T.DoubleSide}));
   door.name="sports-door";door.rotation.y=Math.PI/2;door.position.set(-27.52,1.91,court);
   materials.push(door.material);root.add(door);

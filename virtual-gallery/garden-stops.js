@@ -35,7 +35,7 @@ export const aerialViews=[
   {id:"highlands",label:"山林與展館",x:0,y:7.75,z:-24,angle:.017,pitch:.106,radius:59.34},
   {id:"mountain",label:"後山全景",x:-64,y:28,z:-71,angle:1.23,pitch:.38,radius:98},
   {id:"boulevard",label:"大門鳥瞰",x:-2.37,y:1.5,z:35.7,angle:.4,pitch:.42,radius:32},
-  {id:"ridge",label:"史前山林",x:0,y:10.6,z:-84,angle:-.16,pitch:.4,radius:51},
+  {id:"ridge",label:"史前山林",x:0,y:6.5,z:-84.5,angle:-.16,pitch:.76,radius:43.5},
   {id:"pavilions",label:"運動中心與溫室",x:-39,y:4,z:-22,angle:.8075,pitch:.393,radius:44.934},
   {id:"arrival",label:"前庭上空",x:0,y:4.42,z:3.5,angle:-.195,pitch:.12,radius:25.6}
 ];

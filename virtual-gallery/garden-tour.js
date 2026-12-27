@@ -1,7 +1,7 @@
 import {mountainFloor,mountainHeight} from "./mountain-land.js?v=cliff185";
-import {landingAt} from "./garden-landing.js?v=retry185";
+import {landingAt} from "./garden-landing.js?v=forest186";
 import {gardenMarkers} from "./garden-markers.js?v=sun181";
-import {aerialViews,gardenStops,inReserve,lookout,mountainViews,gateViews,walkingViews} from "./garden-stops.js?v=sun181";
+import {aerialViews,gardenStops,inReserve,lookout,mountainViews,gateViews,walkingViews} from "./garden-stops.js?v=forest186";
 // The ground camera follows the centreline of the perimeter promenade.
 // Air and ground tours are deliberately separate from the gallery's walking rig.
 export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate,reset,locked,reduced,call,blocked,land,enterPark,onFoot,onView,leaveRidge,visitLobby,play,tapPath,sensitivity,resumeLook}){

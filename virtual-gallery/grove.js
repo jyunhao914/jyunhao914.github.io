@@ -4,7 +4,7 @@ import {leafBlades} from "./leaf-blades.js?v=court154";
 import {paintFlora} from "./flora-atlas.js?v=clear153";
 import {district} from "./garden-districts.js?v=ground183";
 import {inClearing,verge,ridge} from "./ridge-habitat.js?v=light138";
-import {treeSway} from "./garden-occlusion.js?v=ground183";
+import {treeSway} from "./garden-occlusion.js?v=forest186";
 // Build a small linear-colour atlas from individual twigs, leaf pairs and their
 // midribs. Each spray has open forks and a broken outline, even in its mipmaps.
 function generator(seed){
@@ -1388,7 +1388,7 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       fan(neck,tip,spread*.65,roll-side*1.27,side>0?2:next,tone*.91,joint);
     }
   }
-  function plant(x,y,z,h,r,kind,depth,food=null){
+  function plant(x,y,z,h,r,kind,depth,food=null,windbreak=false){
     const specimen=forecourt,near=depth<8,far=depth>21,cedar=kind==="cedar",willow=kind==="willow";
     if(splitSpecimens)specimenId++;
     const broad=kind==="oak";
@@ -1498,6 +1498,38 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
           const end=food.clone().addScaledVector(horizontal(a),r*(1-t)*.52);
           end.y+=r*(1-t)*(.36*rand()-.11);
           spray(crown,bud,end,.55*r,(rand()-.5)*2.6,i%3,fresh,.85+.37*rand(),center,.46,true);
+        }
+      }
+      // The tall oaks and cedars on the meadow rim are seen from both
+      // sides, above and below. Start each tier on the existing leader
+      // with the same wind weight, then fork the sprays at the next node.
+      if(windbreak && k===0){
+        const whorls=generator(15589+Math.round(118*x));
+        const steps=cedar?16:12;
+        for(let j=0;j<steps;j++){
+          const t=(j+.82*whorls())/steps;
+          const f=.20+.79*t,theta=phase+2.39996*j+whorls()*.59;
+          const origin=fork.clone().lerp(leader,f);
+          const arm=horizontal(theta),across=horizontal(theta+Math.PI/2);
+          const length=r*(cedar?1.02-.67*t:.60+.31*Math.sin(t*3.65))*(.75+.41*whorls());
+          const joint=origin.clone().addScaledVector(arm,length*.36);
+          joint.y+=length*(cedar?-.09:.13+.22*whorls());
+          const tip=joint.clone().addScaledVector(arm,length*.40).addScaledVector(across,.17*length*(whorls()-.5));
+          tip.y+=length*(cedar?-.05:.16*whorls());
+          const baseFlex=.32*f;
+          limb(frame,[[origin,.07-.044*t,baseFlex],[joint,.032,.35],[tip,.006,.53]],4,wood,whorls);
+          const count=compact?4:7;
+          for(let m=0;m<count;m++){
+            const inner=m%3===0;
+            const axis=theta+Math.PI*2*m/count+.44*whorls();
+            const start=inner?joint:tip,flex=inner?.35:.53;
+            const l=r*(.375+.32*whorls())*(cedar?1.02-.45*t:1.);
+            const end=start.clone().addScaledVector(horizontal(axis),.72*l);
+            end.addScaledVector(arm,.32*l);
+            end.y+=l*(cedar?-.40+.47*whorls():-.18+.96*whorls());
+            const light=(.63+.63*t)*(.74+.42*whorls());
+            spray(crown,start,end,l,(whorls()-.5)*2.8,cedar?3:(j+m)%3,coat,light,center,flex,false,whorls);
+          }
         }
       }
       const branches=specimen?7:far?6:Math.ceil((near?14:9)/leaders);
@@ -1977,7 +2009,7 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
     [9.69,-64.42,18.92,5.66,"oak"],[14.25,-62.99,15.22,4.71,"oak"],
     [18.76,-64.1,16.52,3.77,"cedar"],[22.62,-63.44,12.46,4.93,"oak"]
   ]){
-    plant(x,soil(x,z),z,h,r,species,26);
+    plant(x,soil(x,z),z,h,r,species,26,null,true);
     trees.push({x,z,radius:r,height:h});
     if(z>=-64)barrier(x,z,h*.056,h*.056);
   }
@@ -2021,6 +2053,56 @@ function crownRelief(T,rand){
   tex.needsUpdate=true;
   return tex;
 }
+
+// Occlusion on the wooded slopes beyond the garden's two sun cameras.
+// Rasterise the same triangles that support the trees. A texel covers
+// three metres, well below the spacing of the outermost survey rings.
+function woodedRelief(T,terrain){
+  const size=256,top=new Uint8Array(size*size);
+  const p=terrain.attributes.position.array,index=terrain.index.array;
+  for(let i=0;i<index.length;i+=3){
+    const a=3*index[i],b=3*index[i+1],c=3*index[i+2];
+    const x=p[a]/3+127.5,z=(p[a+2]+18.55)/3+127.5;
+    const u=(p[b]-p[a])/3,v=(p[b+2]-p[a+2])/3;
+    const s=(p[c]-p[a])/3,t=(p[c+2]-p[a+2])/3;
+    const inv=1/(u*t-v*s);
+    if(!Number.isFinite(inv))continue;
+    const left=Math.ceil(x+Math.min(0,u,s)),right=x+Math.max(0,u,s);
+    const low=Math.ceil(z+Math.min(0,v,t)),high=z+Math.max(0,v,t);
+    for(let j=low;j<=high;j++)for(let k=left;k<=right;k++){
+      const r=((k-x)*t-(j-z)*s)*inv,l=((j-z)*u-(k-x)*v)*inv;
+      if(r<0 || l<0 || l+r>1)continue;
+      const y=p[a+1]+r*(p[b+1]-p[a+1])+l*(p[c+1]-p[a+1]);
+      top[j*size+k]=Math.min(255,Math.max(0,Math.round(24+2*y)));
+    }
+  }
+  const map=new T.DataTexture(top,size,size,T.RedFormat);
+  map.name="woodland-skyline";
+  map.minFilter=map.magFilter=T.LinearFilter;map.needsUpdate=true;
+  return map;
+}
+
+// March towards the moving sun in park coordinates. A wider cone at
+// each step softens the transition between a shaded fold and its crest.
+const hillLight=`
+  uniform sampler2D woodlandTop;
+  float hillSun(vec3 point,vec3 ray){
+    if(ray.y<.005)return 0.;
+    if(ray.y>.88)return 1.;
+    vec3 run=ray/max(.08,length(ray.xz));
+    vec2 centre=vec2(.5)+vec2(point.x,point.z+18.55)/768.;
+    float openSky=1.,d=5.4;
+    for(int i=0;i<7;i++){
+      vec2 at=centre+run.xz*d/768.;
+      float top=texture2D(woodlandTop,at).r*127.5-12.;
+      float gap=point.y+run.y*d-top;
+      float penumbra=1.45+.065*d;
+      openSky=min(openSky,smoothstep(-penumbra,penumbra,gap+.55));
+      d*=1.77;
+    }
+    return mix(openSky,1.,smoothstep(.71,.88,ray.y));
+  }
+`;
 
 function foothills(T,root,materials,textures,daylight,ground,soil,invalidate,plant){
   // Keep the distant ridges independent of changes to the paths and trees.
@@ -2216,19 +2298,22 @@ function foothills(T,root,materials,textures,daylight,ground,soil,invalidate,pla
   geom.setAttribute("position",new T.Float32BufferAttribute(positions,3));
   geom.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
   geom.setIndex(faces);geom.computeVertexNormals();
-  const woodland=watershed(T,root,materials,textures,daylight,geom,timberStart,generator(60691),mobile,soil);
+  const cover=woodedRelief(T,geom);
+  textures.push(cover);
+  const woodland=watershed(T,root,materials,textures,daylight,cover,geom,timberStart,generator(60691),mobile,soil);
   buildHighlands(T,root,materials,daylight,relief,mobile,invalidate,woodland);
   const mat=new T.MeshBasicMaterial({map:relief});
   mat.onBeforeCompile=s=>{
     Object.assign(s.uniforms,daylight.uniforms);
-    s.vertexShader="varying vec3 hillNormal,hillPoint;varying float airDepth;\n"+s.vertexShader
+    s.uniforms.woodlandTop={value:cover};
+    s.vertexShader=hillLight+"uniform vec3 gardenRay;varying vec3 hillNormal,hillPoint;varying float airDepth,litSlope;\n"+s.vertexShader
       .replace("#include <project_vertex>",`#include <project_vertex>
-        hillPoint=position;hillNormal=normal;airDepth=length(mvPosition.xyz);
+        litSlope=hillSun(position,gardenRay);hillPoint=position;hillNormal=normal;airDepth=length(mvPosition.xyz);
       `);
     weatherOverTerrain(s,daylight.uniforms.gardenWeather);
     s.fragmentShader=`
       ${forestAir}
-      varying vec3 hillNormal,hillPoint;varying float airDepth;
+      varying vec3 hillNormal,hillPoint;varying float airDepth,litSlope;
       uniform vec3 gardenLeaf,gardenRay,gardenSun,gardenSky;
       uniform float gardenSunPower,gardenAmbient,gardenNight;
       uniform vec4 gardenWeather;
@@ -2251,8 +2336,8 @@ function foothills(T,root,materials,textures,daylight,ground,soil,invalidate,pla
       woods=mix(woods,vec3(.69,.76,.79),gardenWeather.z*.68);
       float openSky=.30+.27*detail.b+.25*canopy.b+.33*leaves.b;
       vec3 skyLight=mix(vec3(.72,.84,.94),gardenSky,.32)*gardenAmbient;
-      vec3 direct=gardenSun*gardenSunPower*sun*(.48+.59*detail.b);
-      vec3 forest=woods*openSky*(skyLight*.57+direct*.87)*(1.-.58*gardenNight);
+      vec3 direct=gardenSun*gardenSunPower*sun*(.32+.82*detail.b)*(.10+.90*litSlope);
+      vec3 forest=woods*openSky*(skyLight*vec3(.44,.54,.62)+direct*1.09)*(1.-.58*gardenNight);
       forest+=vec3(.006,.012,.021)*openSky*gardenNight;
       // Cool scattered light collects in low passes. Maintain separation
       // between wetland, tree line and high crest as the camera rises.
@@ -2274,7 +2359,7 @@ function foothills(T,root,materials,textures,daylight,ground,soil,invalidate,pla
 // travels to the far watershed. Each swathe grows from an exact point of
 // the mountain TIN. This remains in place during turns and reflections;
 // no arrangement depends on the camera and nothing turns to face it.
-function watershed(T,root,materials,textures,daylight,terrain,start,rand,mobile,soil){
+function watershed(T,root,materials,textures,daylight,cover,terrain,start,rand,mobile,soil){
   const canvas=document.createElement('canvas'),pitch=128;
   canvas.width=pitch*4;canvas.height=pitch*2;
   const ctx=canvas.getContext("2d");
@@ -2297,7 +2382,13 @@ function watershed(T,root,materials,textures,daylight,terrain,start,rand,mobile,
         const u=x+Math.cos(th)*w*(pine?17:14);
         const v=y+Math.sin(th)*w*10+(pine?6.1*w*w:2*w);
         const lum=Math.min(255,Math.round(232*light*(.44+rand()*.54+.46*(.5-.71*Math.sin(th)))));
-        ctx.fillStyle='rgb('+lum+','+lum+','+lum+')';
+        // Preserve the green-channel occlusion used on the high ridges.
+        // The other channels carry the lateral and vertical inclinations
+        // of each fan and its parent bough. Average the normals in the mip chain.
+        const flank=(x-64)/59,shoulder=(66-y)/62;
+        const right=.52*flank+.38*Math.cos(th)*reach+.12*Math.sin(a);
+        const rise=.39*shoulder-.53*Math.sin(th)*reach+.11*Math.cos(a*1.7);
+        ctx.fillStyle='rgb('+Math.round(128+118*right)+','+lum+','+Math.round(128+118*rise)+')';
         ctx.beginPath();ctx.ellipse(u,v,.78+3.1*rand(),.61+rand()*2.14,.7*Math.sin(th),0,Math.PI*2);
         ctx.fill();
       }
@@ -2311,7 +2402,10 @@ function watershed(T,root,materials,textures,daylight,terrain,start,rand,mobile,
   foliage.name="distant-timber";
   foliage.onBeforeCompile=s=>{
     Object.assign(s.uniforms,daylight.uniforms);
-    s.vertexShader=`
+    s.uniforms.woodlandTop={value:cover};
+    s.vertexShader=hillLight+`
+      attribute vec2 crossAxis;
+      varying vec3 crownSun;
       varying vec4 timberHaze;
       uniform vec3 gardenLeaf,gardenRay,gardenSun,gardenSky;
       uniform float gardenSunPower,gardenAmbient,gardenNight;
@@ -2322,6 +2416,10 @@ function watershed(T,root,materials,textures,daylight,terrain,start,rand,mobile,
       #include <color_vertex>
       vec3 dir=normalize(hillside);
       float sun=dot(gardenRay,dir);
+      float light=hillSun(position,gardenRay);
+      // Project sunlight on the actual bough axes, including mirrored
+      // stands. Its direction is independent of camera and view distance.
+      crownSun=vec3(dot(gardenRay.xz,crossAxis),gardenRay.y,light);
       float crown=fract(uv.y*2.);
       float tint=clamp(dot(color,vec3(.21,.72,.07)),.0,.6);
       vec3 hue=gardenLeaf/max(.04,dot(gardenLeaf,vec3(.21,.72,.07)));
@@ -2330,17 +2428,24 @@ function watershed(T,root,materials,textures,daylight,terrain,start,rand,mobile,
       sap=mix(sap,vec3(.69,.76,.79),gardenWeather.z*top*.78);
       vec3 sky=mix(vec3(.72,.84,.94),gardenSky,.32)*gardenAmbient;
       vec3 beam=gardenSun*gardenSunPower*max(.02,.78*sun+.32)*smoothstep(-.26,.38,sun);
-      vColor.rgb=sap*(sky*(.47+.29*top)+beam*(.18+1.16*top))*(1.-.56*gardenNight);
+      vColor.rgb=sap*(sky*(.34+.36*top)+beam*(.16+1.37*top)*(.075+.925*light))*(1.-.56*gardenNight);
       vColor.rgb+=vec3(.008,.016,.026)*gardenNight*(.7+.5*top);
       vec3 eye=cameraPosition-(modelMatrix*vec4(position,1.)).xyz;
       timberHaze=woodlandAir(length(eye),position,gardenWeather,gardenSky,gardenNight);
     `);
     weatherOverTerrain(s,daylight.uniforms.gardenWeather);
-    s.fragmentShader="varying vec4 timberHaze;\n"+s.fragmentShader.replace("#include <map_fragment>",`
+    s.fragmentShader="varying vec3 crownSun;uniform vec3 gardenSun;uniform float gardenSunPower;varying vec4 timberHaze;\n"+s.fragmentShader.replace("#include <map_fragment>",`
       vec4 patchTree=texture2D(map,vMapUv);
       diffuseColor.a*=patchTree.a;
-      float leaf=patchTree.g/max(.01,patchTree.a);
-      diffuseColor.rgb*=mix(vec3(.18,.27,.36),vec3(1.52,1.37,1.08),leaf);
+      vec3 layer=patchTree.rgb/max(.01,patchTree.a);
+      vec2 tilt=2.*layer.rb-1.;
+      float sunlit=dot(tilt,crownSun.xy);
+      float flank=crownSun.z*gardenSunPower;
+      float shoot=smoothstep(.39,.91,layer.g+.32*sunlit);
+      vec3 tint=mix(vec3(.086,.17,.27),vec3(1.63,1.40,1.15),layer.g);
+      tint*=clamp(1.+1.6*flank*sunlit,.36,1.65);
+      diffuseColor.rgb*=tint;
+      diffuseColor.rgb+=vec3(.054,.054,.013)*gardenSun*flank*shoot*shoot;
     `).replace("#include <opaque_fragment>",`
       outgoingLight=mix(outgoingLight,timberHaze.rgb,timberHaze.a);
       #include <opaque_fragment>
@@ -2348,7 +2453,7 @@ function watershed(T,root,materials,textures,daylight,terrain,start,rand,mobile,
   };
   const pos=terrain.attributes.position,norm=terrain.attributes.normal,idx=terrain.index.array;
   const v=new T.Vector3(),m=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
-  const parts=()=>Array.from({length:8},()=>({p:[],n:[],uv:[],rgb:[],idx:[]}));
+  const parts=()=>Array.from({length:8},()=>({p:[],n:[],uv:[],rgb:[],idx:[],axis:[]}));
   const outer=parts(),inner=parts(),sow=generator(3228219);
   for(let j=0;j<idx.length;j+=3){
     const near=j<start,bank=near?inner:outer;
@@ -2396,10 +2501,14 @@ function watershed(T,root,materials,textures,daylight,terrain,start,rand,mobile,
         +.22*Math.sin(.32*x-.11*z+.21*y),.19,.84);
       const tone=(.71+.41*seed())*(near?.70+.24*verge:1)*(.59+.71*exposure);
       const tile=pine?5+Math.floor(seed()*3):Math.floor(seed()*5);
+      const level=cover.image.data;
+      const cell=Math.floor(x/3+128)+256*Math.floor((z+18.55)/3+128);
+      level[cell]=Math.max(level[cell],Math.min(255,Math.round(24+2*(y+.73*h))));
       for(const sign of [-1,1]){
         const u=sign*radius;
         const incline=u*(m.x*dx+m.z*dz)*(near?.63:1);
         for(let row=0;row<=1;row++){
+          batch.axis.push(Math.round(127*turn*dx),Math.round(127*turn*dz));
           batch.p.push(x+u*dx,y+(row?.94:-.48)*h-.49*incline,z+u*dz);
           batch.n.push(m.x*.82+sign*dx*.32,m.y*.8+.28,m.z*.82+sign*dz*.32);
           batch.uv.push(((tile%4)+.5+sign*turn*.49)*.25,((tile>>2)+.019+.962*row)*.5);
@@ -2414,6 +2523,7 @@ function watershed(T,root,materials,textures,daylight,terrain,start,rand,mobile,
     const g=new T.BufferGeometry();
     g.setIndex(batch.idx);
     g.setAttribute("position",new T.Float32BufferAttribute(batch.p,3));
+    g.setAttribute("crossAxis",new T.Int8BufferAttribute(batch.axis,2,true));
     g.setAttribute("hillside",new T.Float32BufferAttribute(batch.n,3));
     g.setAttribute("uv",new T.Float32BufferAttribute(batch.uv,2));
     g.setAttribute("color",new T.Float32BufferAttribute(batch.rgb,3));
