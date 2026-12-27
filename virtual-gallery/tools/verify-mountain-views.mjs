@@ -43,9 +43,17 @@ try{
   p.setDefaultTimeout(42000);
   p.on("pageerror",e=>errors.push(e.message));
   p.on("console",m=>{if(/shader error|GL_INVALID|webgl: invalid|uniforms do not match/i.test(m.text()))errors.push(m.text().slice(0,160));});
+  await p.route("**/media/music/**",r=>r.abort());
   await p.addInitScript(async base=>{
     localStorage.setItem("museum.music.paused","1");
     const T=await import(new URL("vendor/three.module.js",base));
+    // Count only draws to the visitor view, not reflections or shadow maps.
+    const before=T.Mesh.prototype.onBeforeRender;
+    T.Mesh.prototype.onBeforeRender=function(renderer){
+      before.apply(this,arguments);
+      if(this.name==="falling-rivulets" && !renderer.getRenderTarget())
+        window.cascadeTime=this.material.uniforms.seconds.value;
+    };
     const after=T.Scene.prototype.onAfterRender;
     T.Scene.prototype.onAfterRender=function(renderer,scene,camera){
       after.apply(this,arguments);
@@ -68,6 +76,19 @@ try{
     await tap('[data-mountain="'+id+'"]');
     await p.waitForFunction(id=>new URL(location.href).searchParams.get("view")===id,id);
   };
+  // The west ridge is visible above the roof, even when the trail is too far
+  // away for its detailed model. In portrait the waterfall can be just offscreen.
+  await p.goto(new URL("?entry=grounds",base).href,{waitUntil:"domcontentloaded"});
+  await p.waitForFunction(()=>window.pose && document.getElementById("lobbyMessage").hidden);
+  if(phone){
+    for(let n=0;n<10;n++)await p.keyboard.press("ArrowLeft");
+    await p.waitForFunction(()=>project(-70,38,-67)[0]>0 && project(-70,38,-67)[0]<innerWidth);
+  }
+  await p.waitForFunction(()=>Number.isFinite(window.cascadeTime));
+  const start=await p.evaluate(()=>cascadeTime);
+  await p.waitForFunction(start=>cascadeTime>start+.12,start);
+  assert(await p.evaluate(()=>pose.y<3 && shown("mountain-cascade") && !shown("mountain-walk")));
+  console.log(engine,"PASS moving waterfall seen from forecourt");
   await p.goto(new URL("?entry=grounds&view=summit",base).href,{waitUntil:"domcontentloaded"});
   await p.locator(".mountain-bar:visible").waitFor();
   await p.waitForFunction(()=>window.pose?.y>55 && pose.dx>.5 && pose.dz>.4);

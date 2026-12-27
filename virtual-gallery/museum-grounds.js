@@ -1,10 +1,10 @@
 import {layFeedingGround} from "./dovecote-site.js?v=path178";
-import {mountainPark,mountainHeight,mountainFloor} from "./mountain-land.js?v=zen179";
-import {mountainFalls} from "./mountain-falls.js?v=zen179";
+import {mountainPark,mountainHeight,mountainFloor} from "./mountain-land.js?v=cliff185";
+import {mountainFalls} from "./mountain-falls.js?v=cliff185";
 import {mountainRoad} from "./mountain-road.js?v=peak172";
 import {mountainClouds} from "./mountain-clouds.js?v=peak172";
 import {lookout} from "./garden-stops.js?v=sun181";
-import {finishMap} from "./arrival-mips.js?v=entry184";
+import {finishMap} from "./arrival-mips.js?v=cliff185";
 import {rakeCourt} from "./raked-court.js?v=land159";
 import {facadeStone} from "./facade-stone.js?v=hall180";
 import {gardenSightlines} from "./garden-sightlines.js?v=sight151";
@@ -24,18 +24,18 @@ import {gardenWildlife} from "./garden-wildlife.js?v=ground183";
 import {waterResponse} from "./water-response.js?v=land159";
 import {gardenOcclusion} from "./garden-occlusion.js?v=ground183";
 import {buildEnvelope} from "./pavilion-envelope.js?v=hall180";
-import {gardenCourts} from "./garden-courts.js?v=park182";
-import {runningWater} from "./water-features.js?v=land159";
-import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=ground183";
-import {buildGrove,woodlandYear} from "./grove.js?v=entry184";
+import {gardenCourts} from "./garden-courts.js?v=cliff185";
+import {runningWater} from "./water-features.js?v=cliff185";
+import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=cliff185";
+import {buildGrove,woodlandYear} from "./grove.js?v=cliff185";
 import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=ground183";
-import {buildSculptures} from "./sculpture-garden.js?v=ground183";
+import {buildSculptures} from "./sculpture-garden.js?v=cliff185";
 import {gardenDoors} from "./entrance-doors.js?v=fold150";
-import {parkTrees,parkBirds} from "./park-life.js?v=entry184";
-import {plantBanks} from "./forecourt.js?v=ground183";
+import {parkTrees,parkBirds} from "./park-life.js?v=cliff185";
+import {plantBanks} from "./forecourt.js?v=cliff185";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=touch157";
-import {waterMaterial,waterMirror} from "./museum-water.js?v=sky161";
+import {waterMaterial,waterMirror} from "./museum-water.js?v=cliff185";
 import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=hall180";
 
 // Exterior and foyer share metres, the same sun and the same eye height.
@@ -894,8 +894,12 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     const car=street.traffic.closest(eye.x,eye.z-d);
     if(car)return {x:car.x,y:car.y,z:car.z+d};
   }
+  // Standing in the forecourt, the upper cascade is visible above the
+  // west wing long before a visitor gets near the trail. Construct that
+  // same fall on its first sighting and keep the walkway distance-based.
+  const fallsBounds=new T.Box3(new T.Vector3(-78,9,d-73),new T.Vector3(-64,44,d-61));
   const mountainKit={materials,textures,daylight,height:mountainHeight};
-  const mountain=mountainPark(T,root,{daylight,materials,floors,stone:limestone,grain});
+  const mountain=mountainPark(T,root,{daylight,materials,floors,stone:limestone,grain,textures});
   const road=mountainRoad(T,root,mountainKit),clouds=mountainClouds(T,root,mountainKit);
   let falls;
   yield;
@@ -945,7 +949,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
       if(streetVisible)street?.frontage(position,now,reduced,frustum);
       if(streetVisible || nearStreet)street?.traffic(position,now,reduced);
       const nearMountain=mountain(position);
-      if(!falls && nearMountain)falls=mountainFalls(T,root,mountainKit);
+      if(!falls && (nearMountain || frustum?.intersectsBox(fallsBounds)))falls=mountainFalls(T,root,mountainKit);
       falls?.(position,now,reduced);
       road(position,now,reduced);
       clouds(position,now,reduced);

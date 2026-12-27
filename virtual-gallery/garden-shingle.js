@@ -76,14 +76,19 @@ export function buildShingle(T,data,ground){
     const angle=PI*rand(),cs=cos(angle),sn=sin(angle);
     const y=ground(x,z)-h*(.03+.34*rand());
     const phase=rand()*2*PI,tilt=.49*rand()-.245;
-    const tone=.66+.64*rand(),warmth=.18*rand()-.08;
+    // Concentrate the chips around local shale, with occasional
+    // pale quartz and blue slate. Keep one pair of samples per stone
+    // so the contact footprints stay aligned with the sand.
+    const mineral=rand(),warmth=.24*rand()-.116;
+    const tone=.43+.76*mineral+.37*mineral**7;
+    const slate=1-T.MathUtils.smoothstep(mineral,.03,.38);
     const start=p.length/3;
     function vertex(dx,dy,dz){
       const X=x+cs*dx-sn*dz,Z=z+sn*dx+cs*dz;
-      const shade=tone*(.64+.36*T.MathUtils.smoothstep(dy,-.36,.68));
+      const shade=tone*(.46+.54*T.MathUtils.smoothstep(dy,-.15,.69));
       p.push(X,y+h*(dy+tilt*dx/a),Z);
       uv.push(X,Z);
-      color.push(shade*(1+warmth),shade,shade*(1-.96*warmth));
+      color.push(shade*(1+warmth-.24*slate),shade,shade*(1.04-.96*warmth+.37*slate));
       n.push(0,0,0);
     }
     const first=idx.length;

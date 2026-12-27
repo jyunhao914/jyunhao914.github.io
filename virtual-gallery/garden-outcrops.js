@@ -55,7 +55,7 @@ export function stoneFinishes(T,{texture,materials,daylight,parkShadows}){
   `;
   function finish(scanned,tread=false){
     const m=new T.MeshStandardMaterial({vertexColors:true,map:scanned?scan:grain,
-      normalMap:scanned?relief:null,roughness:.85,normalScale:new T.Vector2(.84,.84)});
+      normalMap:scanned?relief:null,roughness:.85,normalScale:new T.Vector2(.76,.76)});
     materials.push(m);
     m.customProgramCacheKey=()=>scanned?"outcrop-scan":tread?"garden-tread":"path-gravel";
     m.onBeforeCompile=shader=>{
@@ -66,9 +66,12 @@ export function stoneFinishes(T,{texture,materials,daylight,parkShadows}){
       shader.fragmentShader=shared+shader.fragmentShader
         .replace("#include <map_fragment>",`
           vec3 wN=inverseTransformDirection(normalize(vNormal),viewMatrix);
-          float wet=max(.86*gardenWeather.y,1.-smoothstep(-.24,-.13,rockPos.y));
+          float wet=.86*gardenWeather.y;
           vec3 lum=vec3(.2126,.7152,.0722);
+          // The bedding has a gentle dip. Use the same height on both
+          // faces at a corner and wrap its texture over the top.
           vec3 pStone=rockPos*1.29;
+          pStone.y+=dot(pStone.xz,vec2(-.19,.13));
           vec3 weight=wN*wN;
           weight*=weight;
           weight/=dot(weight,vec3(1.));
@@ -77,23 +80,46 @@ export function stoneFinishes(T,{texture,materials,daylight,parkShadows}){
           float value=dot(veins,lum);
           float strata=clamp((value-.028)*13.,-.42,.32);
           ${scanned?`
+            // The five scans carry the broad mineral bands.
             vec3 mineral=texture2D(map,vMapUv).rgb;
             float cavity=texture2D(crevices,vMapUv).r;
-            // Retain the scan's iron and lichen colour variation while
-            // bringing the ochre into the cooler palette of the stream bed.
-            vec3 grey=vec3(dot(mineral,lum));
-            vec3 body=mix(grey,mineral*vec3(.78,1.,1.55),.51);
-            float micro=texture2D(crust,pStone.zy*2.3).r*weight.x+
-                        texture2D(crust,pStone.xz*2.3).r*weight.y+texture2D(crust,pStone.xy*2.3).r*weight.z;
-            float patina=smoothstep(.104,.21,micro+.099*(1.-cavity)+.044*wN.y);
-            vec3 hue=mix(vec3(.85,.945,1.07),vec3(.74,.96,.52),.66*patina);
+            float grey=dot(mineral,lum);
+            vec3 body=mix(vec3(grey),mineral*vec3(.78,1.,1.55),.41);
+            body*=.895/(.66+1.91*grey);
+            // Small UV islands resolve large-scale colour but stretch
+            // individual crystals. Carry the fine detail around the
+            // shoulder with the same metre scale as on a vertical face.
+            body=mix(body,vec3(.119,.115,.111),.31);
+            vec3 crustSample=texture2D(crust,pStone.zy*2.3).rgb*weight.x+
+                       texture2D(crust,pStone.xz*2.3).rgb*weight.y+
+                       texture2D(crust,pStone.xy*2.3).rgb*weight.z;
+            float micro=dot(crustSample,lum);
             float bloom=texture2D(crust,pStone.xz*.75+pStone.y*vec2(.64,.31)).g;
             float coolFace=.5-.5*wN.x;
             float sheltered=1.-smoothstep(-.08,.22,rockPos.y-.35*bloom+.074*strata);
-            float reach=smoothstep(.56,.77,.24*coolFace+.18*wN.y+2.9*bloom+.32*sheltered+1.02*micro);
-            float green=reach*(1.-smoothstep(.15,.48,rockPos.y))*smoothstep(-.17,-.05,rockPos.y);
-            hue*=mix(vec3(1.),vec3(.50,.82,.24),green);
-            diffuseColor.rgb=body*1.59*hue*(.24+.76*cavity)*(.83+2.1*micro+1.25*strata)*(.66+.34*smoothstep(-.09,.06,rockPos.y));
+            float growth=.3*coolFace+.22*wN.y+2.5*bloom+.27*sheltered+.94*micro+.19*(1.-cavity);
+            float moss=smoothstep(.55,.79,growth)*(1.-smoothstep(.16,.52,rockPos.y))*smoothstep(-.17,-.05,rockPos.y);
+            vec3 hue=mix(vec3(.85,.938,1.055),vec3(.54,.75,.32),moss);
+            float lichen=smoothstep(.078,.176,micro)*smoothstep(.018,.15,bloom+.05*wN.y);
+            float fissure=smoothstep(.006,.036,value);
+            float granules=clamp(.775+3.56*micro,.775,1.68);
+            // Spray reaches the banks from the two falling sheets in
+            // water-features. Follow their ballistic upper envelopes. The
+            // rough waterline climbs slightly higher in porous fractures.
+            if(rockPos.z<0.){
+              vec3 p=rockPos;
+              float upper=clamp((p.x-10.82)/.33,0.,1.);
+              float lower=clamp((p.x-11.45)/.39,0.,1.);
+              float level=.808-.59*upper*upper-.496*lower*lower;
+              float width=mix(.513,.635,upper);
+              float dist=length(max(vec3(10.07-p.x,p.y-level,abs(p.z+26.96+.06*upper)-width),0.));
+              float pore=.062*(1.-fissure)+.089*bloom-.062*strata;
+              float spray=1.-smoothstep(.014,.27,dist-pore);
+              float edge=1.-smoothstep(-.262,-.159,p.y-pore);
+              wet=max(wet,max(edge,.93*spray));
+            }
+            vec3 stoneBody=body*1.63*hue*(.31+.69*cavity)*(.55+.45*fissure)*(.97+1.39*strata)*granules;
+            diffuseColor.rgb=mix(stoneBody,vec3(.21,.216,.157)*granules,.57*lichen)*(.69+.31*smoothstep(-.09,.06,rockPos.y));
           `:`
             // Triplanar sampling avoids stretching the lip of a tread
             // down its side, especially from eye level at the door.
@@ -112,12 +138,12 @@ export function stoneFinishes(T,{texture,materials,daylight,parkShadows}){
               vec3 detail=texture2D(crust,pStone.xz*3.71+pStone.y*vec2(2.2,-1.6)).rgb;
               float grains=dot(detail,lum);
               float wetEdge=1.-smoothstep(-.009,.039,vMapUv.x+.019*strata);
-              float island=.39*rim+.19*wetEdge+1.02*cool+1.36*grains-.34*strata;
+              float island=.31*rim+.17*wetEdge+1.07*cool+1.55*grains-.42*strata;
               // Clumps spread from the damp side of a split rather than
               // tracing a uniform outline around the entire walking face.
               float pocket=texture2D(crust,pStone.xz*.79+vec2(.12,.53)).g;
               island+=.12*sin(5.*rockPos.x+8.3*rockPos.z)+1.7*pocket;
-              float moss=smoothstep(.36,.56,island)*smoothstep(.18,.61,rim);
+              float moss=smoothstep(.40,.61,island)*smoothstep(.17,.64,rim);
               vec3 mineral=diffuseColor.rgb*vec3(.83,.91,1.02)*clamp(.84+1.7*grains+.41*strata,.56,1.51);
               vec3 growth=vec3(.068,.094,.027)*clamp(.44+6.2*grains+1.4*cool,.53,1.93);
               diffuseColor.rgb=mix(mineral,growth,.87*moss)*(1.-.35*wetEdge);
@@ -127,21 +153,41 @@ export function stoneFinishes(T,{texture,materials,daylight,parkShadows}){
           diffuseColor.rgb*=1.-.41*wet;
         `)
         .replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
-          roughnessFactor=mix(.86,.36,wet);`)
+          // Rain darkens recesses. Flat exposed mineral faces reflect
+          // more sky than moss, even on the same piece of stone.
+          float roughRock=mix(.91,.72,smoothstep(-.18,.26,strata));
+          roughnessFactor=mix(roughRock,.35,wet);
+          ${scanned||tread?`roughnessFactor=mix(roughnessFactor,.94,.72*moss);`:""}`)
         .replace("#include <emissivemap_fragment>",`#include <emissivemap_fragment>
           vec3 field=texture2D(parkShadows,.5+(rockPos.xz+vec2(0.,19.))/128.).rgb;
           totalEmissiveRadiance+=diffuseColor.rgb*gardenNight*(vec3(.083,.11,.19)+vec3(.69,.41,.15)*field.b);`);
       shader.fragmentShader=shader.fragmentShader.replace("#include <normal_fragment_maps>",`
         #include <normal_fragment_maps>
-        vec2 xz=texture2D(grit,pStone.xz).rg*2.-1.;
-        vec2 zy=texture2D(grit,pStone.zy).rg*2.-1.;
-        vec2 xy=texture2D(grit,pStone.xy).rg*2.-1.;
+        // Use the same projection for the surface pores and their
+        // relief. Project the slope back to the tangent plane so a
+        // seam between axes never pushes a normal through the stone.
+        vec3 pits=${scanned?'2.3*':''}pStone;
+        vec2 xz=texture2D(grit,pits.xz).rg*2.-1.;
+        vec2 zy=texture2D(grit,pits.zy).rg*2.-1.;
+        vec2 xy=texture2D(grit,pits.xy).rg*2.-1.;
         vec3 offset=vec3(0.,zy.y,zy.x)*weight.x+vec3(xz.x,0.,xz.y)*weight.y+vec3(xy,0.)*weight.z;
         ${tread?`
           vec2 grainSlope=texture2D(grit,pStone.xz*3.71+pStone.y*vec2(2.2,-1.6)).rg-.5;
           offset+=vec3(grainSlope.x,0.,grainSlope.y)*(.83+.65*moss);
         `:""}
-        normal=normalize(normal+.46*mat3(viewMatrix)*offset);
+        // Give the irregular cracks in the shale real relief in the
+        // lighting. Screen derivatives convert a metric height into a
+        // slope. Fade below a pixel rather than sparkling in the air.
+        vec3 dx=dFdx(rockPos),dy=dFdy(rockPos);
+        vec3 r1=cross(dy,wN),r2=cross(wN,dx);
+        float det=dot(dx,r1);
+        float height=${scanned?`(.0028*strata+.0012*fissure+.0023*micro)`:`.0024*strata`};
+        vec3 slope=(dFdx(height)*r1+dFdy(height)*r2)*(det/max(det*det,1.e-18));
+        float fade=1.-smoothstep(.002,.011,max(length(dx),length(dy)));
+        offset+=vec3(-.19,0.,.13)*offset.y;
+        offset-=wN*dot(offset,wN);
+        offset=.81*offset-fade*slope*inversesqrt(1.+dot(slope,slope)*2.1);
+        normal=normalize(normal+mat3(viewMatrix)*offset);
       `);
     };
     return m;

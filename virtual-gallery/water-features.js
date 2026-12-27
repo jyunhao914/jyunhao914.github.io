@@ -10,6 +10,15 @@ export const jetFlow=`
     return sin(5.4*launch+jet*2.1);
   }
 `;
+// Tangential fluctuations at launch keep the spray from tracing the same
+// paths on every cycle. Each parcel retains this velocity all the way to
+// the pool. Reuse the identical launch time for its splash and ripple.
+const outletDrift=`
+  vec2 jetDrift(float launch,float phase){
+    vec2 a=vec2(13.3,17.2)*launch+vec2(11.13,19.7)*phase;
+    return .052*sin(a)+.021*cos(a.yx*2.16);
+  }
+`;
 export function runningWater(T,root,{daylight,materials}){
   const {parkWind,gardenNight,gardenAmbient,gardenSun,gardenSunPower}=daylight.uniforms;
   const uniforms={gardenRay:daylight.uniforms.gardenRay,parkWind,gardenNight,gardenAmbient,gardenSun,gardenSunPower,screenSize:{value:new T.Vector2(1024,640)}};
@@ -66,16 +75,19 @@ export function runningWater(T,root,{daylight,materials}){
     }
   }
   for(const [jet,[x,z,h]] of sprays.entries()){
-    const height=Math.sqrt(2*9.81*h),v=.21+.1*h;
+    const height=Math.sqrt(2*9.81*h),v=.21+.1*h,streams=[];
     for(let i=0;i<18;i++){
-      const a=i*tau/18,dx=Math.cos(a),dz=Math.sin(a),lift=height*(.81+.18*rand()),pace=v*(.4+.94*rand());
+      const a=i*tau/18,dx=Math.cos(a),dz=Math.sin(a),lift=height*(.79+.22*rand()),pace=v*(.48+1.04*rand());
+      streams.push({lift,pace});
       const span=.016+.025*rand(),first=p.length/3;
       // Sample the early jet densely. Stretching a whole vertical
       // ribbon between sparse points makes laminar stripes up the plume.
       for(let j=0;j<=28;j++){
-        const f=j/28,t=f*lift/9.81*1.36,r=.032+pace*t;
+        const f=j/28,t=f*lift/9.81*1.54,r=.032+pace*t;
         for(const side of [-1,1]){
-          const drift=side*span*(.62+f);
+          // A strand fans with its neighbours, then contracts into drops
+          // over the crest. Allow some surface to turn downward.
+          const drift=side*span*(.62+f*(1.8-1.72*f));
           p.push(x+dx*r+dz*drift,.043+t*(lift-4.905*t),z+dz*r-dx*drift);
           u.push(f,side,rand()*.05+i+jet*18,t);
         }
@@ -87,9 +99,14 @@ export function runningWater(T,root,{daylight,materials}){
     }
     const firstDrop=src.length/3;
     for(let i=0;i<1640;i++){
-      const a=rand()*tau,dx=Math.cos(a),dz=Math.sin(a);
-      const scale=.68+.415*rand(),pace=v*(.3+1.74*rand());
-      mist(x+dx*.041,.047,z+dz*.041,dx*pace,height*scale,dz*pace,.011+rand()*.016,.047);
+      // Most drops inherit the launch direction and speed of the nearest
+      // sheet. The wider, slower spray comes from its entrained edges.
+      const lane=rand()*18,nearest=Math.round(lane),strand=streams[nearest%18];
+      const spread=i%5===0;
+      const a=(nearest+(lane-nearest)*(spread ? 1.54 : .76))*tau/18,dx=Math.cos(a),dz=Math.sin(a);
+      const lift=strand.lift+height*(rand()-.49)*(spread ? .23 : .098);
+      const pace=strand.pace+v*(rand()-.34)*(spread ? 1.21 : .58);
+      mist(x+dx*.032,.047,z+dz*.032,dx*pace,lift,dz*pace,.011+rand()*.016,.047);
     }
     for(let i=0;i<390;i++){
       const parent=firstDrop+4*i,age=motion[4*parent+3];
@@ -208,10 +225,10 @@ export function runningWater(T,root,{daylight,materials}){
         // filaments start together at the lip, then separate into spray.
         float eddy=launch*45.+floor(k)*5.7;
         vec2 wobble=vec2(sin(eddy),cos(eddy*.79))+.54*vec2(cos(eddy*1.81),sin(eddy*2.42));
-        float fan=smoothstep(.0,.5,f);
+        float fan=smoothstep(.02,.58,f);
         point.xz+=.15*streamUV.w*streamUV.w*parkWind.xy*parkWind.z+
-          f*vec2(.053*sin(phase),.046*cos(phase*1.46))+
-          fan*(.011+.014*f)*wobble;
+          f*vec2(.029*sin(phase),.032*cos(phase*1.46))+
+          fan*(.008+.009*f)*wobble;
         veil=streamUV;
         world=(modelMatrix*vec4(point,1.)).xyz;
         exposure=sunAt(world);
@@ -227,22 +244,26 @@ export function runningWater(T,root,{daylight,materials}){
         vec3 rim=current(vec2(5.*veil.y+17.*k,age*36.)+filament.xy*1.8);
         vec3 grain=current(vec2(11.*veil.y+12.*k,age*87.)+rim.xy*2.8);
         float ridge=abs(veil.y+.69*(rim.y-.5)+.25*(grain.z-.5));
-        float core=(1.-smoothstep(.1,.71,f))*(1.-ridge);
+        float core=(1.-smoothstep(.11,.66,f))*(1.-ridge);
         // Let pockets open in the sheet as air entrainment breaks the
         // water into threads. Thin curved edges catch a narrow highlight.
         float beads=smoothstep(.26,.76,.51*filament.y+.49*rim.z);
         float thread=1.-smoothstep(.14,.99,ridge);
         float opacity=thread*(.11+.41*rim.g)*(.18+filament.r);
-        opacity*=1.-smoothstep(.23,.85,f+.28*(filament.y-.5));
+        opacity*=1.-smoothstep(.36,.95,f+.24*(filament.y-.5));
         opacity+=.22*max(0.,core)*(.18+1.45*filament.b);
         opacity+=.31*thread*beads*(1.-smoothstep(.36,.94,f));
         vec3 view=normalize(world-cameraPosition);
         // Small transparent voids, then glints on the curved air/water
         // boundary. Their spacing follows the launch, not the camera.
-        float breakup=smoothstep(.09,.64,f);
+        float breakup=smoothstep(.18,.72,f);
         opacity*=mix(.56+.69*grain.g,smoothstep(.29,.72,.61*grain.g+.39*rim.y),breakup);
-        float gloss=smoothstep(.62,.94,.55*rim.x+.59*grain.b+.13*ridge);
-        float foam=.13+.59*filament.x+.28*beads;
+        // Folds in translucent sheets reflect alternating dark and bright
+        // bands before they break up. Keep the lips of these folds sharp.
+        float facet=.52*rim.x+.28*filament.z+.30*grain.b+.15*ridge;
+        float gloss=smoothstep(.66,.99,facet);
+        float foam=(.13+.59*filament.x+.28*beads)*(.67+.74*smoothstep(.37,.78,facet));
+        opacity+=thread*breakup*(1.-smoothstep(.64,.98,f))*smoothstep(.60,.82,facet)*.68;
         vec3 c=aeration(foam,gloss*gloss,dot(gardenRay,view),world.y);
         gl_FragColor=vec4(c,min(.83,opacity));
         #include <tonemapping_fragment>
@@ -345,7 +366,7 @@ export function runningWater(T,root,{daylight,materials}){
   }
   const spray=new T.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms,
-    vertexShader:sunProbe+`
+    vertexShader:sunProbe+outletDrift+`
       uniform vec3 gardenRay; uniform vec2 screenSize; uniform vec4 parkWind; attribute vec4 speed; attribute vec2 size,parentFlight;
       varying float sparkle; varying vec2 optics;
       varying vec3 streak;
@@ -359,20 +380,29 @@ export function runningWater(T,root,{daylight,materials}){
         vec3 p=position+speed.xyz*t;
         p.y-=4.905*t*t;
         p.xz+=.15*(t*t+parent*parent)*parkWind.xy*parkWind.z;
+        // West of the origin the emitter is an aerator, not a spillway.
+        vec2 launchDrift=vec2(0.);
+        if(position.x<0.){
+          launchDrift=jetDrift(parkWind.w-t-parent,parent>0.?parentFlight.x:size.x);
+          p.xz+=launchDrift*(parent>0.?parent:t);
+        }
         vec3 world=(modelMatrix*vec4(p,1.)).xyz;
         exposure=sunAt(world);
         optics=vec2(dot(normalize(world-cameraPosition),gardenRay),max(0.,world.y));
         vec4 point=viewMatrix*vec4(world,1.);
-        sparkle=.48+.33*sin(size.x*61.+t*18.);
+        // The returning spray catches reflected sky and highlights on
+        // the back of each arc, where the sheet has already separated.
+        float descent=step(3.,speed.y)*smoothstep(.4,.62,t/speed.w);
+        sparkle=.48+.33*sin(size.x*61.+t*18.)+.074*descent;
         gl_Position=projectionMatrix*point;
         // Project instantaneous velocity through the same lens as the
         // scene. Keep falling drops streaked and apex drops nearly round.
-        vec2 wind=.3*t*parkWind.xy*parkWind.z;
+        vec2 wind=.3*t*parkWind.xy*parkWind.z+(parent>0.?vec2(0.):launchDrift);
         vec4 v=projectionMatrix*modelViewMatrix*vec4(speed.xyz+vec3(wind.x,-9.81*t,wind.y),0.);
         float w=max(.01,gl_Position.w);
         vec2 velocity=(v.xy-gl_Position.xy*v.w/w)*.5*screenSize/w;
-        float span=min(13.,.010*length(velocity));
-        float width=clamp(size.y*.23*screenSize.y*projectionMatrix[1][1]/w,1.,3.6);
+        float span=min(13.,(.010+.003*descent)*length(velocity));
+        float width=clamp(size.y*(.23+.028*descent)*screenSize.y*projectionMatrix[1][1]/w,1.,3.6);
         gl_PointSize=width+span;
         streak=vec3(normalize(vec2(velocity.x,-velocity.y)+vec2(.001)),gl_PointSize/width);
       }`,
@@ -403,7 +433,7 @@ export function runningWater(T,root,{daylight,materials}){
   rings.boundingSphere.radius=46;
   const crests=new T.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms,
-    vertexShader:sunProbe+`
+    vertexShader:sunProbe+outletDrift+`
       attribute vec3 impact;
       attribute vec4 arc;
       uniform vec4 parkWind;
@@ -419,6 +449,7 @@ export function runningWater(T,root,{daylight,materials}){
         // Match drift at the end of the arc. The wave centre stays at the
         // landing distance while the next drop starts at the nozzle.
         p.xz+=.15*arc.y*arc.y*parkWind.xy*parkWind.z;
+        if(impact.x<0.)p.xz+=arc.y*jetDrift(parkWind.w-elapsed-arc.y,arc.x);
         if(p.y<0.)p.x+=elapsed*.27;
         radial=position.xz*extent;
         vec4 v=modelViewMatrix*vec4(p,1.);

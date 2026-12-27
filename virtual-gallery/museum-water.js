@@ -1,7 +1,7 @@
 import {parkFar} from "./highlands.js?v=sky161";
 import {waterExposure,waterResponse,waterView,waterOptics,waterCurrent} from "./water-response.js?v=land159";
 import {gardenShader} from "./garden-lighting.js?v=touch157";
-import {sprays,jetFlow} from "./water-features.js?v=land159";
+import {sprays,jetFlow} from "./water-features.js?v=cliff185";
 // Pool and façade geometry share metres. Trace the first opaque architectural
 // surface in the reflected direction, then composite any glass in front of it.
 export function waterMaterial(T, panorama, front, halfWidth, daylight) {
@@ -145,13 +145,13 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
       // Trace a ray through the aerated core and the looser cloud that
       // surrounds it. Flight time is the rising root of the same gravity
       // equation as the jets. The falling spray spreads farther downwind.
-      float plumeDensity(vec2 base,vec3 ray,int i,vec2 breeze,float grain){
+      vec2 plumeDensity(vec2 base,vec3 ray,int i,vec2 breeze,float grain){
         float run=dot(ray.xz,ray.xz);
         float t=-dot(base,ray.xz)/max(.0001,run);
         float h=jets[i].z;
         float peak=sqrt(2.*h/9.81);
         float q=ray.y*t/h;
-        if(t<=0. || q>1.28 || q<0.)return 0.;
+        if(t<=0. || q>1.28 || q<0.)return vec2(0.);
         float crest=1.+.094*peak*pressure(parkWind.w-peak,float(i))/h;
         float f=q/crest;
         float rise=peak*(1.-sqrt(max(0.,1.-f)));
@@ -159,10 +159,19 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         vec2 delta=base+ray.xz*t;
         float core=length(delta-.15*rise*rise*breeze);
         float mist=length(delta-.15*fall*fall*breeze);
-        float radius=.037+(.21+.1*h)*rise;
-        float volume=exp(-core*core/(radius*radius))*(1.-smoothstep(.61,1.,f));
-        float veil=exp(-mist*mist/(.021+.17*fall*fall))*(1.-smoothstep(.78,1.19,f));
-        return smoothstep(.0,.034,t)*(.91*volume+.25*veil)*grain;
+        // The reflected silhouette widens with the outgoing sheets.
+        // Denser tangents around each fan replace the bright axial stripe
+        // of a solid column. The returning drops occupy a much wider arc.
+        float pace=.21+.1*h;
+        float radius=.032+pace*rise;
+        float spread=.032+pace*fall;
+        float skirt=exp(-2.5*abs(core/radius-.87));
+        float volume=(.74*exp(-core*core/(radius*radius))+.57*skirt)*(1.-smoothstep(.46,1.,f));
+        float veil=exp(-1.6*abs(mist/spread-.84))*(1.-smoothstep(.64,1.15,f));
+        float pulse=pressure(parkWind.w-rise,float(i));
+        float density=smoothstep(.0,.034,t)*((.96+.10*pulse)*volume+.26*veil)*grain;
+        float height=q*h;
+        return vec2(density,density/(1.+2.7*height*height));
       }
       void main() {
         vec3 local=waterPoint-vec3(0,0,front);
@@ -189,15 +198,16 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         float coarse=1.-smoothstep(.04,.18,footprint);
         float breakUp=smoothstep(.34,.85,.39*grain.z+.32*fleck.x+.38*beads.y);
         vec2 nozzleOffset=local.xz-jets[0].xy;
-        float foam=0.,light=0.,mirror=0.,stir=0.,collar=0.,jump=0.;
+        vec2 mirror=vec2(0.);
+        float foam=0.,light=0.,stir=0.,collar=0.,jump=0.;
         for(int i=0;i<3;i++){
           vec2 nozzle=local.xz-jets[i].xy;
           if(dot(nozzle,nozzle)<dot(nozzleOffset,nozzleOffset))nozzleOffset=nozzle;
           float h=jets[i].z;
           // Mean flight, launch radius, radial velocity and quadratic
           // wind offset from the ballistic spray in water-features.
-          float flight=2.*sqrt(2.*h/9.81)*.8875;
-          float landing=.041+1.17*(.21+.10*h)*flight;
+          float flight=2.*sqrt(2.*h/9.81)*.90;
+          float landing=.032+1.11*(.21+.10*h)*flight;
           vec2 delta=nozzle-.15*flight*flight*breeze;
           float radius=length(delta);
           float phase=radius*26.-tide*15.97+.73*swell+dot(chop,vec2(.78,1.26));
@@ -207,14 +217,17 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
           // Eddies drift radially away from each point of re-entry.
           vec2 radial=delta/max(.04,radius);
           float pump=pressure(tide-flight,float(i));
-          vec3 boil=current(vec2(9.*radius-1.64*tide,2.4*radial.x)+2.5*radial.yx+.8*grain.yz);
-          float rim=exp(-6.6*abs(radius-landing*(1.+.024*pump)+.112*chop.x+.09*(boil.z-.5)));
-          rim*=.56+.87*boil.x;
+          // Adjacent streams have different exit speeds. Shear the
+          // bubble field outwards from the wet footprint instead of
+          // lighting a continuous ring at one fixed distance.
+          vec3 boil=current(4.7*radial+vec2(9.*radius-1.64*tide,3.7*radius-.67*tide)+.73*grain.yz);
+          float band=radius-landing*(.90+.024*pump+.61*(boil.z-.5));
+          float rim=exp(-6.4*abs(band+.12*chop.x))*(.31+1.32*boil.x);
           // Phase speed follows gravity-wave dispersion. Short capillary
           // crests broaden, then vanish as they approach the pixel pitch.
           float crest=coarse*(.078*sin(phase)+.04*cos(trail))+fine*.029*sin(trail*1.8+3.*fleck.z);
-          normal.xz+=disturbed*(radial*crest+(.121+.36*rim)*chop);
-          jump+=rim*(.09+.63*breakUp)*(.81+.19*cos(phase))*fine;
+          normal.xz+=disturbed*(radial*crest+(.105+.38*rim)*chop);
+          jump+=rim*(.037+.74*breakUp)*(.76+.24*cos(phase))*fine;
           float flecks=mix(.18,smoothstep(.64,.93,fleck.z+.31*grain.z+.71*(beads.x-.5)),fine);
           foam+=rim*(.066+.76*flecks)*(.55+.63*grain.g);
           light+=disturbed*(.46+.21*grain.z+.085*cos(phase));
@@ -241,7 +254,7 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         // A local reflected ray sees an unoccluded part of the stream,
         // even where the capture omits transparent sub-pixel spray.
         for(int i=0;i<3;i++){
-          mirror+=plumeDensity(local.xz-jets[i].xy,ray,i,breeze,.46+.68*fleck.g+.38*beads.x);
+          mirror+=plumeDensity(local.xz-jets[i].xy,ray,i,breeze,1.+fine*(fleck.g+.52*beads.x-.76));
         }
         vec4 shore=shoreView(waterPoint,ray);
         vec3 reflected=shore.a>.999?shore.rgb:mix(reflection(local,ray),shore.rgb,shore.a);
@@ -261,7 +274,7 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         float shade=0.,beam=direct;
         if(beam>.002 && gardenRay.y>.0){
           for(int i=0;i<3;i++){
-            shade+=plumeDensity(sunPoint+vec2(-7.27,8.62)-jets[i].xy,gardenRay,i,breeze,1.);
+            shade+=plumeDensity(sunPoint+vec2(-7.27,8.62)-jets[i].xy,gardenRay,i,breeze,1.).x;
           }
         }
         beam*=1.-.75*min(1.,shade);
@@ -324,7 +337,11 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         }
         // Long paths through the water lose warmer wavelengths first.
         bottom*=exp(-vec3(.71,.24,.16)*depth);
-        reflected=mix(reflected,white*(.81+.4*grain.r),clamp(mirror,0.,1.));
+        // Warm uplights are recessed in the basin, so their reflection
+        // decays towards the top of the spray as on the visible jets.
+        vec3 jetColor=vec3(.66,.79,.89)*gardenAmbient+
+          vec3(1.,.66,.33)*gardenNight*mirror.y/max(.0001,mirror.x);
+        reflected=mix(reflected,jetColor*(.54+.8*grain.r),clamp(mirror.x,0.,1.));
         // Short broken reflection from the brass lip. The mirror alone
         // cannot resolve a two-centimetre rise above the waterline.
         if(nozzleDistance<.32){
@@ -343,7 +360,7 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         // Subsurface aeration stays in the ring while sharp highlights
         // ride the short surface crests, not a static painted disk.
         pool=mix(pool,white*(.68+.27*grain.x),min(.74,jump+.41*foam));
-        pool+=white*(foam*.24+fizz*.47+light*.062+mirror*.044);
+        pool+=white*(foam*.24+fizz*.47+light*.062)+jetColor*mirror.x*.044;
         pool+=vec3(.67,.47,.26)*light*light*gardenNight;
         gl_FragColor=vec4(pool,1.);
         #include <tonemapping_fragment>

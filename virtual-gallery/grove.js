@@ -1,4 +1,4 @@
-import {mountainHeight,mountainFloor} from "./mountain-land.js?v=zen179";
+import {mountainHeight,mountainFloor} from "./mountain-land.js?v=cliff185";
 import {buildHighlands,weatherOverTerrain} from "./highlands.js?v=sky161";
 import {leafBlades} from "./leaf-blades.js?v=court154";
 import {paintFlora} from "./flora-atlas.js?v=clear153";
@@ -2191,6 +2191,27 @@ function foothills(T,root,materials,textures,daylight,ground,soil,invalidate,pla
     if(Math.abs(mountainHeight(x+.47,z)-y)>1.8)continue;
     base.set(x,y-.21,z);
     plant(base,fir,1.56+fir()*2.63,.8);
+  }
+  // Broken bands of wind-pruned evergreens around the exposed ridge.
+  // The summit sight cone, waterfall lip and stair landings stay clear.
+  const sapling=generator(26132);
+  for(let k=0;k<86;k++){
+    const a=sapling()*2*Math.PI,r=6+sapling()*18;
+    const cx=-82+Math.sin(a)*r,cz=-78+Math.cos(a)*r*1.16;
+    const stature=2.6+sapling()*3.7;
+    for(let j=0;j<(mobile?4:6);j++){
+      const x=cx+8*(sapling()-.5),z=cz+7*(sapling()-.5);
+      const y=mountainHeight(x,z);
+      if(y<9 || mountainFloor(x,z,-3.15)!==null || Math.hypot(x+83,z+80)<8.8 ||
+         (x> -79 && Math.abs(z+67)<5) || (x> -71 && z> -75 && z< -58) ||
+         (x> -79 && z> -75 && y>44))continue;
+      const dx=mountainHeight(x+.36,z)-mountainHeight(x-.36,z);
+      const dz=mountainHeight(x,z+.36)-mountainHeight(x,z-.36);
+      const grade=Math.hypot(dx,dz);
+      if(grade>2.64)continue;
+      base.set(x,y-.55,z);
+      plant(base,sapling,stature*(1-.20*grade)*(.84+.32*sapling()),.3+.43*sapling());
+    }
   }
   geom.setAttribute("position",new T.Float32BufferAttribute(positions,3));
   geom.setAttribute("uv",new T.Float32BufferAttribute(uv,2));

@@ -33,6 +33,25 @@ export function mountainFloor(x,z,r=0){
   }
   return null;
 }
+// Coherent outcrops, split by cross cuts. Evaluate the same field
+// for trail footings, tree roots and the visible height grid.
+function grainAt(i,j){
+  let h=Math.imul(i,1597334677)^Math.imul(j,3812015801);
+  h=Math.imul(h^h>>>15,2246822519);
+  return ((h^h>>>13)>>>0)/4294967296;
+}
+function fold(x,z){
+  const i=Math.floor(x),j=Math.floor(z),u=smooth(x-i),v=smooth(z-j);
+  return mix(mix(grainAt(i,j),grainAt(i+1,j),u),mix(grainAt(i,j+1),grainAt(i+1,j+1),u),v);
+}
+function escarpmentRelief(w,n){
+  const warp=fold(w*.091,n*.081)*3.15;
+  const a=w+.34*n+warp,b=n-.23*w-.6*warp;
+  const spur=abs(2*fold(a*.17,b*.062)-1);
+  const gully=abs(2*fold(b*.23,a*.086)-1);
+  const crack=fold(.65*a,.31*b);
+  return 3.3*spur-2.75*gully+1.4*crack-.91;
+}
 export function mountainHeight(x,z){
   const w=-x,n=-z;
   if(w<33 || n<44 || n>131 || w>128)return -5;
@@ -44,6 +63,14 @@ export function mountainHeight(x,z){
   const shelf=12+.42*(n-67)+.24*(w-56)+ridge*1.2+fault;
   let h=mix(shelf,peak+ridge*1.7,smooth((w-69+spine)/12))+crag;
   h=min(h,peak+ridge*1.7+crag,(w-37)*1.42+ridge,(n-45)*2.35+ridge,(131-n)*1.67+ridge);
+  // Keep the watercourses and the stair cuttings at their original
+  // levels. The larger spurs wrap around the south and west faces.
+  if(h>3){
+    const strength=smooth((h-3)/13)*(1.-smooth((w-113)/12));
+    const cut=escarpmentRelief(w,n);
+    const shoulder=smooth((w-76)/15)*smooth((84-n)/14);
+    h+=strength*(cut*(1.21+.72*shoulder)+shoulder*(6.3*fold(w*.086,n*.073)-3.7));
+  }
   // Clear the sight line over the pool between the short lookout
   // spur and the foot of the falls.
   if(x> -60 && x< -49 && z> -75 && z< -63){
@@ -86,15 +113,48 @@ export function mountainHeight(x,z){
   return min(h,(128-w)*1.8-4,(n-44)*2.5-4,(w-33)*1.2-4,(131-n)*2-4);
 }
 
-function escarpment(T,root,materials,stone){
+function escarpment(T,root,materials,stone,textures){
   const p=[],uv=[],colour=[],index=[],n=184,m=169;
-  const moss=new T.Color(0x6e8451),shale=new T.Color(0xb6b2a7),tone=new T.Color();
+  const moss=new T.Color(0x70895a),shale=new T.Color(0xb6b7b1),tone=new T.Color();
   for(let j=0;j<=m;j++)for(let i=0;i<=n;i++){
     const x=-128+95*i/n+.09*sin(i*23+j*71),z=-131+87*j/m+.09*cos(i*11-j*43);
     const y=mountainHeight(x,z),k=i+(n+1)*j;
     p.push(x,y,z);
     uv.push((x-.43*z)*.17,(z+.38*x-.73*y)*.17);
     if(i && j)index.push(k-n-2,k-1,k,k,k-n-1,k-n-2);
+  }
+  // Exposed ledges can be vertical or overhang the slope. Root each
+  // broken slab in an actual triangle vertex, not an interpolated height
+  // above the surface. Keep the stair cut and the whole fall line open.
+  const groundCount=p.length/3;
+  let seed=71921;
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  for(let i=0;i<1380;i++){
+    const k=Math.floor(rand()*groundCount)*3;
+    const x=p[k],y=p[k+1],z=p[k+2];
+    if(y<6 || x< -103 || z< -100 || x> -54 || mountainFloor(x,z,-3.3)!==null ||
+       (x> -78 && x< -63 && abs(z+67)<5.4) || (x> -71 && z< -52 && z> -77 && y<15))continue;
+    const split=fold(x*.204+.075*y,z*.207);
+    if(split<.29)continue;
+    const size=.67+1.46*rand(),angle=.31+.46*fold(.09*x,.11*z);
+    const depth=size*(.67+.32*rand()),height=.29+size*(.46+.43*split);
+    const tilt=.28*rand()-.08,slant=.11+.37*rand();
+    const start=p.length/3;
+    const corners=6;
+    for(let c=0;c<corners;c++){
+      const a=2*Math.PI*(c+.31*rand())/corners;
+      const u=size*cos(a),v=depth*sin(a),dx=u*cos(angle)-v*sin(angle),dz=v*cos(angle)+u*sin(angle);
+      const top=height-.21*dz+.29*dx+.22*(rand()-.5);
+      for(let j=0;j<3;j++){
+        const f=(j===0?.79:j===1?1:.62)+.21*(rand()-.5);
+        const h=j===0?-height*1.09:j===1?top-slant*height:top;
+        p.push(x+dx*f+h*tilt,y+h,z+dz*f-.18*h);
+        uv.push((x+dx)*.24,(z+dz+h)*.24);
+      }
+      const t=start+3*c,l=start+3*((c+1)%corners);
+      for(let j=0;j<2;j++)index.push(t+j,t+j+1,l+j,l+j,t+j+1,l+j+1);
+      if(c>0 && c<corners-1)index.push(start+2,l+2,t+2,start,t,l);
+    }
   }
   const geo=new T.BufferGeometry();
   geo.setAttribute("position",new T.Float32BufferAttribute(p,3));
@@ -103,62 +163,74 @@ function escarpment(T,root,materials,stone){
   const normals=geo.attributes.normal;
   for(let k=0;k<normals.count;k++){
     const x=p[k*3],z=p[k*3+2],y=p[k*3+1];
-    const stratum=sin(x*.37+z*.41+y*1.8+sin(z*.31+cos(.75*x)));
-    const shade=.77+.15*stratum+.17*cos(.9*x-.36*z)+.12*sin(4*x-8*z);
-    const wet=min(1,.72+abs(z+67)*.05+abs(x+71)*.024);
-    const plant=smooth((normals.getY(k)+stratum*.09-.42)/.37);
+    // Sample sky occlusion across narrow crevices and broader gullies.
+    const i=k%(n+1),j=Math.floor(k/(n+1));
+    let cover=0;
+    if(k>=groundCount){
+      const layer=(k-groundCount)%3;
+      cover=layer===0?5.5:layer===1?2.3:.45;
+    }else if(i>7 && i<n-7 && j>7 && j<m-7){
+      const sy=3*k+1;
+      for(const axis of [3,3*(n+1)]){
+        for(const span of [2,7]){
+          const d=axis*span;
+          cover+=clamp((p[sy+d]+p[sy-d]-2*y)*.86/span);
+        }
+      }
+    }
+    const shade=(.79+.39*fold(.38*x-.23*z,.16*y+.13*z))*(1-.109*cover);
+    const wet=.66+.34*clamp(abs(z+67)*.115+abs(x+71)*.038);
+    const plant=smooth((normals.getY(k)+.27*fold(x*.3,z*.38)-.49)/.41);
     tone.copy(shale).lerp(moss,plant).multiplyScalar(shade*wet);
     colour.push(tone.r,tone.g,tone.b);
   }
   geo.setAttribute("color",new T.Float32BufferAttribute(colour,3));
   const rock=new T.MeshStandardMaterial({map:stone,vertexColors:true,roughness:.97});
-  // Rock joints are measured in world units. Vertical cuts need their
-  // own projection to avoid stretching the ground texture down a cliff.
+  // Reuse the garden's shale and lichen. Project in metres on both
+  // cliff faces and horizontal ledges without stretching the bedding.
+  const shaleMap=textures.find(t=>t.name==="shale-color.webp") || stone;
+  const lichenMap=textures.find(t=>t.name==="lichen-color.webp") || stone;
   rock.onBeforeCompile=s=>{
+    s.uniforms.mountainShale={value:shaleMap};
+    s.uniforms.mountainLichen={value:lichenMap};
     s.vertexShader="varying vec3 rockP,rockN;\n"+s.vertexShader.replace("#include <begin_vertex>",
       "#include <begin_vertex>\nrockP=position;rockN=normal;");
-    s.fragmentShader="varying vec3 rockP,rockN;\n"+s.fragmentShader.replace("#include <map_fragment>",`
+    s.fragmentShader="varying vec3 rockP,rockN;\nuniform sampler2D mountainShale,mountainLichen;\n"+s.fragmentShader.replace("#include <map_fragment>",`
       vec3 w=pow(abs(normalize(rockN)),vec3(4.));
       w/=max(.001,w.x+w.y+w.z);
-      vec3 q=rockP*.16;
-      q.y+=.09*sin(rockP.x+rockP.z*.42)+.05*sin(rockP.x*1.8-rockP.z);
-      vec3 mineral=texture2D(map,q.yz).rgb*w.x+texture2D(map,q.xz).rgb*w.y+texture2D(map,q.xy).rgb*w.z;
-      float strata=sin(q.y*54.+8.*mineral.g+.35*q.x+2.*cos(rockP.z*.8+rockP.y*.31));
-      float talus=texture2D(map,vec2(q.z+q.x,q.y)*5.32).g;
-      float mossField=sin(rockP.z*.82+sin(rockP.x+rockP.y*.7))+.68*cos(rockP.x*.24+rockP.y*.38+talus*2.);
-      vec3 exposed=mix(vec3(.51,.57,.60),vec3(.27,.42,.23),smoothstep(.1,1.36,mossField))*(.54+.82*talus+.07*strata);
-      diffuseColor.rgb*=mineral*mix(exposed,vec3(.94),w.y);
+      vec3 q=rockP;
+      vec3 uvw=vec3(q.x+.12*q.z,q.y+.17*q.x-.08*q.z,q.z-.16*q.x);
+      vec2 uv=(q.xz+q.y*vec2(.57,-.32))*.138;
+      vec3 crust=texture2D(mountainLichen,uv).rgb;
+      vec3 s1=uvw*vec3(.162,.24,.17);
+      s1.y+=.108*(crust.g-.12)+.038*sin(.23*q.x+.48*q.z);
+      vec3 shale=texture2D(mountainShale,s1.zy).rgb*w.x+
+        texture2D(mountainShale,s1.xz).rgb*w.y+texture2D(mountainShale,s1.xy).rgb*w.z;
+      float lamina=clamp(shale.g*22.,.08,1.9);
+      float mineral=texture2D(map,uv*3.47).g;
+      float grain=clamp(crust.g*5.5,.06,1.45);
+      float damp=1.-smoothstep(.12,.61,abs(q.z+67.)*.065+abs(q.x+71.)*.036);
+      float ledge=smoothstep(.42,.95,rockN.y+.35*grain+.15*lamina);
+      float green=ledge*smoothstep(.29,1.1,grain+.23*lamina+.17*damp);
+      float deep=1.-smoothstep(.17,.6,lamina);
+      vec3 bed=vec3(.29,.318,.34)*(.47+.52*lamina+.25*grain)*(.95-.27*deep);
+      vec3 deposits=vec3(.21,.312,.122)*(.58+.67*grain);
+      diffuseColor.rgb*=mix(bed,deposits,green)*(.33+1.09*mineral)*(1.-.29*damp);
+      float relief=.06*lamina+.031*grain+.021*mineral;
+    `).replace("#include <normal_fragment_maps>",`
+      // Derive relief in the view-space surface frame. Fade in the
+      // distance to prevent sparkling seams when the camera is in motion.
+      vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition);
+      vec3 dx=cross(py,normal),dy=cross(normal,px);
+      float det=dot(px,dx);
+      vec3 dh=sign(det)*(dFdx(relief)*dx+dFdy(relief)*dy);
+      float strength=1.-smoothstep(20.,108.,length(vViewPosition));
+      normal=normalize(normal-strength*dh/max(abs(det),.000001));
     `);
   };
   materials.push(rock);
   const slope=new T.Mesh(geo,rock);
   slope.name="mountain-west-ridge";slope.receiveShadow=true;root.add(slope);
-  // Until the detailed waterfall loads, fill its recess with a low-cost
-  // rock face sampled vertically. A height grid alone spans 30 m with
-  // only six rows of vertices here, stretching shadows into stripes.
-  const xyz=[],faces=[],tones=[],cols=39,rows=43;
-  for(let i=0;i<=cols;i++){
-    const z=-79+i*24/cols,edge=abs(z+67);
-    const lip=mountainHeight(-74.4,z);
-    for(let j=0;j<=rows;j++){
-      const t=j/rows,y=mix(8,lip-.15,t),k=xyz.length/3;
-      const u=z-y*.13+.37*sin(.74*y+.3*z)+.55*cos(y*.54-.39*z);
-      const seam=sin(y*1.83+z*.48+cos(u))+.53*sin(j*13.17+i*35.32);
-      const joint=.53*sin(u*1.32)+.44*cos(u*3.27)+.4*sin(z*.4+y*.6);
-      const thickness=2.45+joint+seam*.61-5*smooth((edge-9)/3);
-      xyz.push(-71-3.45*t+thickness*smooth((1-t)*11),y,z+.13*seam);
-      tone.copy(shale).lerp(moss,smooth((joint+seam*.5)*.77)).multiplyScalar(.84+.16*joint+.17*seam);
-      tones.push(tone.r,tone.g,tone.b);
-      if(i&&j)faces.push(k-rows-2,k-rows-1,k,k,k-1,k-rows-2);
-    }
-  }
-  const relief=new T.BufferGeometry();
-  relief.setAttribute("position",new T.Float32BufferAttribute(xyz,3));
-  relief.setAttribute("color",new T.Float32BufferAttribute(tones,3));
-  relief.setIndex(faces);relief.computeVertexNormals();
-  const facade=new T.Mesh(relief,rock);
-  facade.receiveShadow=true;slope.add(facade);
-  return facade;
 }
 
 function boardwalk(T,group,materials,grain,night){
@@ -249,8 +321,8 @@ function boardwalk(T,group,materials,grain,night){
   };
 }
 
-export function mountainPark(T,root,{daylight,materials,floors,stone,grain}){
-  const facade=escarpment(T,root,materials,stone);
+export function mountainPark(T,root,{daylight,materials,floors,stone,grain,textures=[]}){
+  escarpment(T,root,materials,stone,textures);
   const p=[],index=[];
   function span(x,y,z,u,v,len,rise,r){
     const k=p.length/3;
@@ -274,7 +346,6 @@ export function mountainPark(T,root,{daylight,materials,floors,stone,grain}){
       peaks=true;
     }
     if(near && !walk){
-      facade.visible=false;
       walk=new T.Group();walk.name="mountain-walk";root.add(walk);
       illuminate=boardwalk(T,walk,materials,grain,daylight.uniforms.gardenNight);
     }

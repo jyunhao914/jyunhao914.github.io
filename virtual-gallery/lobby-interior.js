@@ -1,4 +1,4 @@
-import {finishMap} from "./arrival-mips.js?v=entry184";
+import {finishMap} from "./arrival-mips.js?v=cliff185";
 import {skyRadius} from "./highlands.js?v=sky161";
 import {lobbyGranite,stripLighting,benchLight} from "./atrium-stone.js?v=hall180";
 import {roofLighting,lampGLSL} from "./roof-lantern.js?v=lantern143";
@@ -157,16 +157,25 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   const limestone=cutStone(0x706b64,.60);
   const soffit=standard({map:plasterMap,normalMap:plasterNormal,normalScale:new T.Vector2(.12,.12),color:0x888881,roughness:.91});
   const splay=standard({map:plasterMap,normalMap:plasterNormal,normalScale:new T.Vector2(.085,.085),color:0xb3a48e,roughness:.88,side:T.DoubleSide});
-  const timberVeneer=standard({color:0x908b82,map:oakMap,normalMap:oakNormal,normalScale:new T.Vector2(.13,.13),roughness:.60});
+  // Reuse the reading-room walnut scan. The floorboard atlas contains
+  // transverse joints, which should never run across a single milled panel.
+  const veneer=part=>texture("mount/veneer/walnut_veneer_"+part+".webp",part==="Diffuse");
+  const joinery=(name,color)=>{
+    const mat=standard({color,map:veneer("Diffuse"),normalMap:veneer("nor_gl"),roughnessMap:veneer("Rough"),
+      normalScale:new T.Vector2(.50,.50),roughness:.95});
+    mat.name=name;
+    return mat;
+  };
+  const timberVeneer=joinery("reading-niche-veneer",0x837d76);
   const pierStone=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.13,.13),color:0xb9b5a5,roughness:.68});
   stone.name="lobby-polished-black-stone";
   const portalStone=cutStone(0x8c8983,.60);
   const innerStone=cutStone(0x96928b,.69);
   const galleryDeck=standard({map:plasterMap,color:0xb1aa9a,roughness:.82});
-  const walnut=texture("mount/walnut-color.webp"),walnutNormal=texture("mount/walnut-normal.webp",false);
-  const darkVeneer=standard({map:walnut,normalMap:walnutNormal,roughnessMap:texture("mount/walnut-rough.webp",false),
-    normalScale:new T.Vector2(.15,.15),color:0x695344,roughness:.72});
-  const ribOak=standard({map:oakMap,normalMap:oakNormal,normalScale:new T.Vector2(.09,.09),color:0x908980,roughness:.68});
+  const walnut=texture("mount/walnut-color.webp");
+  const darkVeneer=joinery("smoked-walnut-veneer",0xa39b95);
+  const ribVeneer=joinery("lobby-panel-veneer",0x827972);
+  const panelDepth=.082,westPanelX=-w+.035+panelDepth,westSill=3.13;
   const warmCut=standard({color:0xe5b57b,emissive:0xffbc74,emissiveIntensity:1.16,roughness:.70});
   const bronze=standard({color:0x8d7862,metalness:.44,roughness:.47});
   const metal=standard({color:0x706653,metalness:.32,roughness:.57});
@@ -253,7 +262,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   const frontOpening={value:0};
   function daylight(mat) {
     const patch=mat===stone?shell.floor:mat===soffit?shell.ceiling:mat===galleryDeck?shell.passage:
-      mat.map===vein?shell.masonry:[timberVeneer,darkVeneer,ribOak].includes(mat)?shell.niches:null;
+      mat.map===vein?shell.masonry:[timberVeneer,darkVeneer,ribVeneer].includes(mat)?shell.niches:null;
     mat.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,period.uniforms);
       shader.uniforms.treeShadow={value:canopy};
@@ -292,15 +301,30 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
             #include <tonemapping_fragment>`);
         shader.fragmentShader=stripLighting+shader.fragmentShader;
         lobbyGranite(shader,doorZ,doorLeft);
-      }else if(mat===oak || mat===timberVeneer || mat===ribOak || mat===darkVeneer){
+      }else if(mat===oak || mat===timberVeneer || mat===ribVeneer || mat===darkVeneer){
         shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`#include <map_fragment>
-          vec3 axes=abs(inverseTransformDirection(normalize(vNormal),viewMatrix));
-          vec2 cutEnd=lobbyPoint.xy;
-          float ray=length((cutEnd-vec2(.345,.28))*vec2(1.1,.71));
-          float rings=sin(ray*292.+3.*sin(7.*cutEnd.x))*exp(-96.*fwidth(ray));
-          diffuseColor.rgb*=1.+.08*rings*axes.z;
           float woodValue=dot(diffuseColor.rgb,vec3(.26,.63,.11));
           diffuseColor.rgb=mix(diffuseColor.rgb,woodValue*vec3(1.28,.98,.76),.63)*1.14;`);
+        if(mat===ribVeneer){
+          // On the upper west panels the static atlas carries a detached
+          // shadow band across empty wall. Use the physical cornice and
+          // the soffit above it for the contact term on this face instead.
+          const westFace=westPanelX.toFixed(4);
+          shader.vertexShader=shader.vertexShader.replace("#include <uv_vertex>",`#include <uv_vertex>
+            #ifdef USE_AOMAP
+              if(normal.x>.99 && abs(position.x-(${westFace}))<.001 && position.y>${(westSill-.01).toFixed(3)})
+                vAoMapUv=vec2(0.);
+            #endif`);
+          shader.fragmentShader=shader.fragmentShader.replace("#include <aomap_fragment>",`
+            #include <aomap_fragment>
+            if(abs(lobbyPoint.x-(${westFace}))<.001 && lobbyPoint.y>${(westSill-.01).toFixed(3)}){
+              float ledge=max(.0,lobbyPoint.y-${(westSill+.015).toFixed(3)});
+              float sideGap=max(.0,lobbyPoint.z+4.51);
+              float reveal=(1.-.37*exp(-13.*ledge))*(1.-.28*exp(-8.*sideGap));
+              reflectedLight.indirectDiffuse*=reveal;
+              reflectedLight.indirectSpecular*=reveal;
+            }`);
+        }
       }else if(mat===soffit || mat===splay){
         shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",
           "#include <map_fragment>\ndiffuseColor.rgb=mix(diffuse,diffuseColor.rgb,.34);");
@@ -452,7 +476,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.77,.52)*cove*(1.63+1.1*gardenNight);
         // Warm side light from the ceiling slots is strongest on vertical
         // surfaces. Keep the skylight cooler, including its reflected fill.
-        ${[wallStone,portalStone,innerStone,timberVeneer,darkVeneer,ribOak,limestone].includes(mat)?`
+        ${[wallStone,portalStone,innerStone,timberVeneer,darkVeneer,ribVeneer,limestone].includes(mat)?`
           float baseOcclusion=.54+.46*smoothstep(.0,.24,p.y);
           float corner=mix(${w.toFixed(3)}-abs(p.x),min(abs(p.z+3.08),abs(p.z-5.90)),
             smoothstep(.32,.92,abs(nWorld.x)));
@@ -513,14 +537,37 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     };
     mat.customProgramCacheKey=()=>"central-court-"+mat.uuid;
   }
-  for(const mat of [wallStone,stone,limestone,soffit,splay,oak,pierStone,timberVeneer,portalStone,innerStone,galleryDeck,darkVeneer,ribOak])daylight(mat);
+  for(const mat of [wallStone,stone,limestone,soffit,splay,oak,pierStone,timberVeneer,portalStone,innerStone,galleryDeck,darkVeneer,ribVeneer])daylight(mat);
+  // Unwrap each member in its own frame before batching. Carry the
+  // figure across the arrises; leave the seam on the hidden return.
+  function layVeneer(geo,width,height,depth,x,y,z,upright=false){
+    const {position,normal,uv}=geo.attributes;
+    const lengths=[width,height,depth];
+    const axis=upright?1:lengths.indexOf(Math.max(...lengths));
+    const cross=axis===1?(width>depth?0:2):1,face=3-cross-axis;
+    const a=lengths[cross]/2,b=lengths[face]/2;
+    const facing=[x,y,z][face]>0?-1:1;
+    const seed=x*5.57+y*7.19+z*9.83;
+    const offsetU=seed*.61803399%1,offsetV=seed*.38117%1;
+    for(let i=0;i<position.count;i++){
+      const u=position.getComponent(i,cross),v=facing*position.getComponent(i,face);
+      const n=normal.getComponent(i,cross),end=normal.getComponent(i,axis);
+      let across=u;
+      if(n)across=n*(a+b-v);
+      else if(facing*normal.getComponent(i,face)<0)across=2*(a+b)-u;
+      const along=end?v:position.getComponent(i,axis);
+      uv.setXY(i,offsetU+across/1.24,offsetV+along/(end ? .93 : 2.38));
+    }
+  }
   function box(wall,mat,width,height,depth,x,y,z,name="") {
     if(Math.min(width,height,depth)<=0)return;
     const key=name||mat;
     let batch=batches.get(key);
     if(!batch){batch={mat,name,pos:[],normal:[],uv:[],index:[]};batches.set(key,batch);}
     const geo=new T.BoxGeometry(width,height,depth);
-    const {position,normal}=geo.attributes;
+    const isJoinery=mat===darkVeneer||mat===ribVeneer||mat===timberVeneer;
+    if(isJoinery)layVeneer(geo,width,height,depth,x,y,z);
+    const {position,normal,uv}=geo.attributes;
     const c=Math.cos(wall.yaw),s=Math.sin(wall.yaw),first=batch.pos.length/3;
     for(let i=0;i<position.count;i++) {
       const u=position.getX(i)+x,v=position.getY(i)+y,n=position.getZ(i)+z;
@@ -530,7 +577,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
       const across=Math.abs(nx*c+nz*s)>.5 ? Z : X;
       const metreUv=mat.map===vein,cutStone=mat.map===stoneMap;
       if(mat===stone)batch.uv.push(X/1.20,Z/1.20);
-      else if(mat===darkVeneer||mat===ribOak||mat===timberVeneer)batch.uv.push(across*.68,v*.32);
+      else if(isJoinery)batch.uv.push(uv.getX(i),uv.getY(i));
       else if(mat===oak)batch.uv.push((Math.abs(ny)>.5 ? Z : v)*.64,X*.26);
       else batch.uv.push(across/(metreUv ? 1 : cutStone ? .86 : 1.96),(Math.abs(ny)>.5 ? Z : v)/(metreUv ? 1 : cutStone ? .64 : 1.96));
     }
@@ -825,7 +872,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   // Finite projecting wall leaves catch the light down the corridor and produce
   // occluding edges that a visitor passes in sequence over one continuous floor.
   for(const [i,leaf] of galleryLeaves.entries()){
-    const finish=[innerStone,darkVeneer,ribOak][i],edgeX=leaf.x+(leaf.x<2 ? 1 : -1)*(leaf.width/2-.011);
+    const finish=[innerStone,darkVeneer,ribVeneer][i],edgeX=leaf.x+(leaf.x<2 ? 1 : -1)*(leaf.width/2-.011);
     box(world,finish,leaf.width,leaf.height,leaf.depth,leaf.x,leaf.height/2,leaf.z,leaf.name);
     box(world,bronze,.022,3.12,.028,edgeX,1.57,leaf.z+(leaf.depth-.028)/2);
   }
@@ -857,8 +904,8 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
         box(world,mat,.17,height,length,x+side*.085,height/2,mid,"lobby-glass-vestibule-side");
         box(world,jambFinish,.022,.065,length,x-side*.005,.032,mid);
         // Timber cornice and narrow shadow line carried around each turn.
-        box(world,ribOak,.064,.09,length,x-side*.027,height-.047,mid,"lobby-cypress-reveals");
-        box(world,ribOak,.019,.04,length,x-side*.008,.085,mid,"lobby-cypress-reveals");
+        box(world,ribVeneer,.064,.09,length,x-side*.027,height-.047,mid,"lobby-cypress-reveals");
+        box(world,ribVeneer,.019,.04,length,x-side*.008,.085,mid,"lobby-cypress-reveals");
       }
     }
   }
@@ -875,7 +922,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
       (outerRight+outerLeft)/2,(head+ceiling)/2,z,name);
     for(const x of [left,right]){
       box(world,jambFinish,.017,head-.016,.042,x,head/2,z+depth/2+.005);
-      box(world,ribOak,.067,head,.034,x+(x===left?-.05:.05),head/2,z+depth/2+.012,"lobby-cypress-reveals");
+      box(world,ribVeneer,.067,head,.034,x+(x===left?-.05:.05),head/2,z+depth/2+.012,"lobby-cypress-reveals");
     }
   }
   reveal(firstTurn,doorLeft,doorRight,nearHead,"lobby-vestibule-first-reveal");
@@ -988,11 +1035,10 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
 
   // The open bay carries the timber rhythm of the entrance above the seat.
   const warmPiers=(length,place)=>{
-    const widths=[.32],margin=.014;let pos=0;
-    for(let i=0;pos<length-.04;i++){
-      const span=Math.min(widths[0],length-pos);
-      const deep=.082;
-      place(pos+span/2,span-margin,deep,ribOak);
+    const pitch=.32,margin=.014;let pos=0;
+    while(pos<length-.04){
+      const span=Math.min(pitch,length-pos);
+      place(pos+span/2,span-margin,panelDepth,ribVeneer);
       pos+=span;
     }
   };
@@ -1001,7 +1047,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   warmPiers(w+.17,(offset,span,deep,mat)=>box(world,mat,span,upperHeight-.045,deep,-w+offset,upperMid,-4.59+deep/2));
   box(world,bronze,w+.17,.10,.26,(-w+.17)/2,3.015,-4.49);
   box(world,warmCut,w+.05,.014,.024,(-w+.17)/2,3.045,-4.48);
-  warmPiers(6.48,(offset,span,deep,mat)=>box(world,mat,deep,H-3.13,span,-w+.035+deep/2,(H+3.13)/2,-4.57+offset));
+  warmPiers(6.48,(offset,span,deep,mat)=>box(world,mat,deep,H-westSill,span,westPanelX-deep/2,(H+westSill)/2,-4.57+offset));
   box(world,bronze,.22,.081,6.5,-w+.094,3.105,-1.34);
   box(world,warmCut,.023,.014,6.32,-w+.115,3.136,-1.34);
   // Cabinet-height side niches leave a service route in front of the joinery.
@@ -1009,8 +1055,8 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   for(const b of recesses){
     const span=b.end-b.start,mid=(b.start+b.end)/2,faceX=b.side*(w-.054);
     const label=b.side<0?"lobby-reception-recess":"lobby-reading-recess";
-    const skin=new T.BoxGeometry(.10,b.top-.13,span),uv=skin.attributes.uv,pts=skin.attributes.position;
-    for(let i=0;i<uv.count;i++)uv.setXY(i,pts.getZ(i)*.62,pts.getY(i)*.26);
+    const skin=new T.BoxGeometry(.10,b.top-.13,span);
+    layVeneer(skin,.10,b.top-.13,span,faceX,(b.top+.13)/2,mid,true);
     const back=new T.Mesh(skin,b.side<0?darkVeneer:timberVeneer);back.position.set(faceX,(b.top+.13)/2,mid);back.name=label;root.add(back);
     const panels=Math.max(2,Math.round(span/.72));
     for(let i=1;i<panels;i++)box(world,bronze,.018,b.top-.21,.009,faceX-b.side*.056,(b.top+.14)/2,b.start+span*i/panels);

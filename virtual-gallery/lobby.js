@@ -1,8 +1,8 @@
-import {finishQueue,previewClouds} from "./arrival-mips.js?v=entry184";
+import {finishQueue,previewClouds} from "./arrival-mips.js?v=cliff185";
 import {walkingRhythm,floorSeconds,floorProgress,supportedHeight} from "./walking-rhythm.js?v=atrium162";
 import {parkFar} from "./highlands.js?v=sky161";
 import {contactLight} from "./contact-light.js?v=light138";
-import {mountainFloor,mountainTrail} from "./mountain-land.js?v=zen179";
+import {mountainFloor,mountainTrail} from "./mountain-land.js?v=cliff185";
 import {isGardenView,lookout,walkingViews} from "./garden-stops.js?v=sun181";
 import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=walk156";
 import {vestibuleReflection} from "./vestibule-reflection.js?v=pace122";
@@ -22,11 +22,11 @@ import { mobileControls } from "./mobile-controls.js?v=touch157";
 import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=entry175";
 import {buildingAcoustics} from "./building-acoustics.js?v=audio166";
 import {footsteps,wildlifeSound,leaveGarden,leaveRidge,ridgeCall} from "./soundscape.js?v=sun181";
-import { buildGroundsInStages } from "./museum-grounds.js?v=entry184";
-import {gardenTour} from "./garden-tour.js?v=ground183";
+import { buildGroundsInStages } from "./museum-grounds.js?v=cliff185";
+import {gardenTour} from "./garden-tour.js?v=cliff185";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=speed165";
 import { applyPavilionBake } from "./pavilion-bake.js?v=park182";
-import { buildLobby } from "./lobby-interior.js?v=entry184";
+import { buildLobby } from "./lobby-interior.js?v=cliff185";
 import {westWindow} from "./pavilion-envelope.js?v=hall180";
 
 import {gardenLighting} from "./garden-lighting.js?v=touch157";
