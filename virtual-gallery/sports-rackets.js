@@ -1,6 +1,6 @@
 // Singles practice. X runs along the baseline. Y=0 is the playing surface
 // (the floor, or the top of the table), and the player faces -Z.
-export function racketGame(T,kind,scene,camera,canvas,hud,listen,impact=()=>{}){
+export function racketGame(T,kind,scene,camera,canvas,hud,listen,impact=()=>{},invalidate=()=>{}){
   const {PI,sin,cos,abs,min,max,hypot,exp,atan2,tan}=Math;
   const {clamp}=T.MathUtils,table=kind==="table",shuttle=kind==="badminton";
   const W=table?.7625:shuttle?2.59:3.05,L=table?1.37:6.705;
@@ -136,7 +136,7 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen,impact=()=>{}){
   mesh(new T.PlaneGeometry(table?2.61:12,3.75*unit),mat(0xfffbf5,.75,0,mural),0,3.44*unit,-depth+.085*unit);
   // The glass and frames occupy actual openings. Project the garden
   // beyond the mullions so the reflected view also has parallax.
-  const garden=new T.TextureLoader().load(new URL("./materials/study-garden-preview.webp",import.meta.url).href);
+  const garden=new T.TextureLoader().load(new URL("./materials/study-garden-preview.webp",import.meta.url).href,invalidate);
   garden.colorSpace=T.SRGBColorSpace;
   const trees=new T.MeshBasicMaterial({map:garden});
   trees.name="court-garden";
@@ -746,6 +746,7 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen,impact=()=>{}){
     if(shot?.sign<0&&shot.time>shot.delay)cpu.want=shot.to;
     else if(!shot||shot.sign>0)cpu.want=0;
     move(player,dt);move(cpu,dt);
+    const recovering=cooldown>0;
     if(shot){
       const previous=shot.time/shot.duration;shot.time+=dt;
       const u=min(1,shot.time/shot.duration);
@@ -777,6 +778,10 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen,impact=()=>{}){
     ballShade.position.set(clamp(ball.position.x+lateral,-W+.08*unit,W-.08*unit),.006,
       clamp(ball.position.z-lateral,-L+.1*unit,L-.1*unit));
     ballShade.scale.setScalar(.8+.24*ball.position.y/unit);
+    // One more frame after the result to return the ball to the server.
+    return !finished&&(shot||recovering||cooldown||preparing||keys.size||player.swing||cpu.swing||
+      abs(cpu.x-cpu.want)+abs(player.x-player.want)>.00001||
+      abs(player.velocity)+abs(cpu.velocity)>.0001);
   }
   function steer(e){
     const b=canvas.getBoundingClientRect();

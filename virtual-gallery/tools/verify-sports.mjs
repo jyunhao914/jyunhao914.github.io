@@ -37,9 +37,12 @@ try{
     return box;
   }
   page.setDefaultTimeout(20000);
-  await page.goto(base+"?entry=grounds&view=sports&v=courts164",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=grounds&view=sports&v=speed165",{waitUntil:"domcontentloaded"});
   await page.waitForSelector(".sport-directory [data-game]");
   assert.equal(await page.locator(".sport-rooms button").count(),6);
+  assert.equal(await page.locator("#lobbyStage > canvas").count(),0);
+  assert.equal(await page.evaluate(()=>performance.getEntriesByType("resource").some(e=>
+    /\/(museum-grounds|lobby)\.js[?]/.test(e.name))),false,"direct game must not fetch the park");
   await shot("directory");
   for(const game of ["basketball","table","pickle","badminton","pool","bowling"]){
     await click('[data-game="'+game+'"]');
@@ -64,7 +67,7 @@ try{
     if(game==="table"){
       await page.keyboard.press("Space");
       assert.notEqual(await hint(),before);
-      assert.equal(await page.inputValue(".garden-focus"),"運動中心");
+      assert.equal(await page.locator("#lobbyStage > canvas").count(),0,"no park running behind the match");
     }
     await page.setViewportSize(size);
     await ready();

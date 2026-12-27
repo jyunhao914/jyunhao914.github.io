@@ -13,6 +13,33 @@ export function drawingRatio(mode,compact,width,height,moving=false,budget=1.75)
   return Math.min(target,cap,Math.sqrt(pixels/Math.max(1,width*height)));
 }
 
+// Learn only from consecutive steps. A single upload, a resize or a
+// background tab should never dictate the resolution of a whole visit.
+export function motionBudget(){
+  let cap,frames,time,headroom;
+  function reset(){cap=1.4;frames=time=headroom=0;}
+  reset();
+  return {reset,sample(moved,ms){
+    if(!moved||ms<=0||ms>500){
+      frames=time=headroom=0;
+    }else{
+      time+=Math.min(ms,85);frames++;
+      if(time>=430 && frames>=6){
+        const mean=time/frames;
+        if(mean>22){
+          cap=Math.max(.78,cap*Math.max(.70,Math.sqrt(17/mean)));
+          headroom=0;
+        }else if(mean<17.9 && ++headroom>=4){
+          cap=Math.min(1.4,cap+.10);
+          headroom=0;
+        }else if(mean>=17.9)headroom=0;
+        frames=time=0;
+      }
+    }
+    return cap;
+  }};
+}
+
 // The few visible specks are confined to the cone through the glazed court.
 // Animate entirely on the GPU, without material uploads or shadow passes.
 export function atriumDust(T,scene){

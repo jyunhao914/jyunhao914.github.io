@@ -477,7 +477,7 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen,impact=()=>{}){
         strikeTime=max(0,strikeTime-dt);
         const pull=R+(.014+power*.18)*(strikeTime/.12)**2;
         stick.position.set(cue.x-dx*pull,R+.011,cue.z-dz*pull);
-        if(strikeTime)return;
+        if(strikeTime)return true;
         impact("cue",cue.x,R,cue.z,.15+.85*power);
         stick.visible=false;
       }
@@ -489,6 +489,7 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen,impact=()=>{}){
       for(const b of balls)if(!b.sunk){
         b.mesh.position.set(b.x,R,b.z);b.shadow.position.set(b.x-.005,.001,b.z-.006);
       }
+      return active;
     }
     function key(code){
       if(active||finished)return;
@@ -939,6 +940,7 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen,impact=()=>{}){
       camera.lookAt(0,.07,cameraZ-2.35);
       camera.updateProjectionMatrix();camera.updateMatrixWorld();
       updateDiagram();
+      return running;
     }
     function key(code){
       if(running||finished)return;

@@ -65,7 +65,7 @@ try{
         map:lamp.shadow.map?.width,error:gl.getError()};
     };
   },base);
-  await page.goto(base+"?entry=grounds&view=sports&v=courts164",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=grounds&view=sports&v=speed165",{waitUntil:"domcontentloaded"});
   const click=q=>phone?page.tap(q):page.click(q);
   const frame=async(id,hour)=>{
     await page.waitForFunction(([id,hour])=>window.courtFrame?.id===id&&window.courtFrame.hour===hour,[id,hour]);

@@ -1,6 +1,6 @@
 // A regulation-height hoop. The aim point sets the plane of the throw and
 // how deep it travels. Preview and collisions use the same ballistic arc.
-export function basketball(T,scene,camera,canvas,hud,listen,impact=()=>{}){
+export function basketball(T,scene,camera,canvas,hud,listen,impact=()=>{},invalidate=()=>{}){
   const {sin,cos,PI,hypot}=Math,clamp=T.MathUtils.clamp;
   const V=T.Vector3;
   scene.background=new T.Color(0x1b292b);
@@ -107,7 +107,7 @@ export function basketball(T,scene,camera,canvas,hud,listen,impact=()=>{}){
   panel(dark,0,4,-3.1,6.16,9,.3);
   panel(dark,0,1.96,-3.11,18,3.92,.3);
   panel(dark,0,7.62,-3.11,18,1.24,.3);
-  const panorama=new T.TextureLoader().load(new URL("./materials/study-garden-preview.webp",import.meta.url).href);
+  const panorama=new T.TextureLoader().load(new URL("./materials/study-garden-preview.webp",import.meta.url).href,invalidate);
   panorama.colorSpace=T.SRGBColorSpace;
   const view=new T.MeshBasicMaterial({map:panorama});
   view.name="court-garden";
@@ -509,5 +509,6 @@ export function basketball(T,scene,camera,canvas,hud,listen,impact=()=>{}){
     const gap=Math.max(0,p.y-r);
     shadow.scale.setScalar(1+gap*.69);
     shadow.material.opacity=.61/(1+gap*7.4);
+    return active||netAge<1.2;
   };
 }

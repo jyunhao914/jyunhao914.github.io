@@ -5,7 +5,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
   const arcadeLink=el("lowerGallery");
   const stereoBack=el("stereoBack");
   const enter=el("lobbyEnterDoor"), expand=el("lobbyExpand"), home=el("lobbyHome"), retry=el("lobbyRetry");
-  let scene, sceneEvents, generation=0, active=false, unavailable=false, fallbackFull=false, quietTimer, zone="grounds";
+  let directCentre,scene,sceneEvents, generation=0, active=false, unavailable=false, fallbackFull=false, quietTimer, zone="grounds";
   let works=[],previewWork,rooms=[], directoryState="loading", pointer, crossing=false, blend, pendingEntry=false;
   let arrivalRoute=null, lastBearing="";
   function entranceBearing(x,y,keepClear) {
@@ -154,6 +154,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
   }
   function destroyScene() {
     ++generation;
+    directCentre?.dispose();directCentre=null;
     sceneEvents?.abort();
     sceneEvents=null;
     scene?.dispose();
@@ -210,13 +211,42 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
     message.hidden=false;
     el("lobbyHint").hidden=true;
     try {
-      const {createLobby}=await import("./lobby.js?v=courts164");
+      // A direct sports visit needs neither the park nor a second WebGL
+      // context. Only build the garden if the visitor leaves via its door.
+      if(startZone==="grounds" && search.get("view")==="sports" && !panel.open && !pendingEntry){
+        const {sportsCentre}=await import("./sports-centre.js?v=speed165");
+        if(!active || version!==generation)return;
+        if(!panel.open && !pendingEntry){
+          const ui=document.createElement("dialog");
+          ui.className="sport-house";ui.setAttribute("aria-label","運動中心");
+          stage.append(ui);ui.showModal();
+          message.hidden=true;
+          try{
+            await new Promise(resolve=>{
+              directCentre=sportsCentre(()=>import("./vendor/three.module.js"),ui,resolve);
+            });
+          }finally{
+            if(ui.open)ui.close();
+            ui.remove();
+          }
+          if(!active || version!==generation)return;
+          directCentre=null;
+          message.textContent="戶外園區載入中…";message.hidden=false;
+          stage.dispatchEvent(new Event("discardnavigation"));
+        }
+      }
+      const {createLobby}=await import("./lobby.js?v=speed165");
       if(!active || version!==generation)return;
       const signs=rooms.map(({title,room,show,sections})=>({title,room,showId:show.id,show,sections}));
       scene=createLobby(stage,signs,index=>{
         if(active && !panel.open && rooms[index])enterRoom(rooms[index]);
       },{
         preparedRoom,
+        onReady(){
+          if(!active || version!==generation)return;
+          message.hidden=true;
+          el("lobbyHint").hidden=false;
+        },
         lightPreview:startZone==="grounds" && ["grove","fireflies"].includes(search.get("view")) &&
           ["night","dusk"].includes(search.get("light")) ? search.get("light") : null,
         startZone,gardenView:search.get("view"),fromRoom:{id:search.get("fromShow"),room:search.get("fromRoom")},
@@ -252,8 +282,6 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
       home.disabled=false;
       enter.disabled=false;
       el("lobbyGrounds").disabled=false;
-      message.hidden=true;
-      el("lobbyHint").hidden=false;
       if(panel.open)scene.setPaused(true);
       else if(pendingEntry)scene.enterMuseum();
       await exit;

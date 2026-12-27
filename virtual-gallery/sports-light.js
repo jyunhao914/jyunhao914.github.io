@@ -1,5 +1,5 @@
 import {localDaylight} from "./museum-daylight.js?v=daylight71";
-import {createFloorReflection} from "./lobby-floor-reflection.js?v=atrium162";
+import {createFloorReflection} from "./lobby-floor-reflection.js?v=speed165";
 
 // The play camera can cross the near wall. Keep the light field tied to
 // the court, never the view direction. Dimensions are metres from the game
@@ -271,6 +271,8 @@ export function sportsLight(T,id,scene,renderer){
       for(const item of hidden)if(item.visible){visible.push(item);item.visible=false;}
       try{pending=!reflection.render(camera,true,now,bounds[id][2]);}
       finally{for(const item of visible)item.visible=true;}
+      // A rate-limited mirror needs one last frame after play stops.
+      return pending;
     },
     dispose(){
       reflection?.dispose();shadow.dispose();

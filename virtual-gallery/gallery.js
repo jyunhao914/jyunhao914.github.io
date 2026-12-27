@@ -4,7 +4,7 @@ import {contactLight} from "./contact-light.js?v=light138";
 import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=walk156";
 import {galleryLighting} from "./gallery-lighting.js?v=studio145";
 import {galleryPassage,passageLength,passageWidth,passageHeight} from "./gallery-passage.js?v=walk120";
-import {drawingRatio} from "./rendering.js?v=estate119";
+import {drawingRatio,motionBudget} from "./rendering.js?v=speed165";
 import {roomPlanting} from "./interior-planting.js?v=atrium162";
 import {footsteps} from "./soundscape.js?v=courts164";
 import {circulation} from "./space-model.js?v=museum98";
@@ -23,7 +23,7 @@ import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
 import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=room158";
 import { architecture } from "./architecture.js?v=room158";
-import { createFloorReflection } from "./lobby-floor-reflection.js?v=atrium162";
+import { createFloorReflection } from "./lobby-floor-reflection.js?v=speed165";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 export function gallery(host, works, onPick, onMove, onRead = () => {}, tools, portalEntry = false, reuseCanvas = false, connection = null) {
@@ -193,12 +193,31 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   let reflection, disposed=false;
   signal.addEventListener("abort",()=>{disposed=true;},{once:true});
   surfaces.then(()=>{if(!disposed){surfaceReady=true;invalidateReflection();}});
-  let probeTimer;
+  let probeTimer,probeQueued=false;
+  // Compile both the viewer and the reflection cameras with the final
+  // lighting format from the outset. A black, prefiltered cube contributes
+  // no light to the first probe, just like an absent environment. Unlike
+  // null it shares the shader variants used by subsequent floor passes.
+  function prepareProbe(cube,pmrem) {
+    if(reflection)return;
+    const color=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha();
+    try{
+      renderer.setClearColor(0,1);
+      cube.clear(renderer);
+    }finally{renderer.setClearColor(color,alpha);}
+    reflection=pmrem.fromCubemap(cube.texture);
+    scene.environment=reflection.texture;
+    // Queue even the walls behind the visitor. Compiling all materials
+    // together lets the GPU work in parallel while the probe is captured.
+    renderer.compile(scene,cam);
+  }
   function captureEnvironment() {
     if (disposed) return;
+    probeQueued=false;
     const cube = new T.WebGLCubeRenderTarget(compact?64:128, {type:T.HalfFloatType});
     const pmrem = new T.PMREMGenerator(renderer);
     try {
+      prepareProbe(cube,pmrem);
       const probe = new T.CubeCamera(.08,cam.far,cube);
       probe.position.set(0,1.7,0);
       floorReflection.render(cam,false,0);
@@ -220,7 +239,10 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     captureEnvironment();
     queueProbe=()=>{
       clearTimeout(probeTimer);
-      probeTimer=setTimeout(captureEnvironment,180);
+      probeQueued=false;
+      // Artwork arrives in bursts. A refresh renders six more views, so
+      // retain the current probe during a walk and update once at rest.
+      probeTimer=setTimeout(()=>{probeQueued=true;},180);
     };
   });
   signal.addEventListener("abort",()=>clearTimeout(probeTimer),{once:true});
@@ -1458,8 +1480,26 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   });
   ro.observe(host);
   const frameMeter=document.getElementById("frameMeter");
-  let elapsed=0, frames=0, fastFrames=0, highRefresh=false;
-  let quality="自動",lastAdjust=-Infinity,stillSince=0,budget=1.65;
+  let elapsed=0,frames=0;
+  let quality="自動",lastAdjust=-Infinity,stillSince=0;
+  // Measure the continuous gesture itself. Idle frames and pauses spent
+  // loading a new texture are a poor predictor of a phone's fill rate.
+  const governor=motionBudget();
+  function movementRatio(now,ms){
+    const moved=!cam.position.equals(lastPose)||!cam.quaternion.equals(lastRotation);
+    if(moved){
+      stillSince=now;lastPose.copy(cam.position);lastRotation.copy(cam.quaternion);
+    }
+    const budget=governor.sample(moved && now-lastAdjust>=95,ms);
+    const moving=now-stillSince<430;
+    const ceiling=drawingRatio(quality,compact,canvas.clientWidth,canvas.clientHeight,moving,budget);
+    const adaptive=moving && (quality==="自動"||quality==="流暢");
+    const ratio=adaptive?Math.min(budget,ceiling):ceiling;
+    if(now-lastAdjust>650 && Math.abs(ratio-renderer.getPixelRatio())>.065){
+      renderer.setPixelRatio(ratio);lastAdjust=now;invalidateReflection();
+    }
+    return adaptive && budget<1;
+  }
   const lastPose=new T.Vector3(),lastRotation=new T.Quaternion();
   let last = performance.now(),dialTick=null;
   function renderFrame(now) {
@@ -1470,16 +1510,11 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     last = now;
     if (ms>0 && ms<300 && !document.hidden) {
       elapsed+=ms; frames++;
-      if(ms<11)fastFrames++;
       if(elapsed>=1500) {
-        if(fastFrames>frames*.35) highRefresh=true;
-        const fps=1000*frames/elapsed;
-        if(frameMeter)frameMeter.textContent=Math.round(fps)+" FPS";
-        const goal=highRefresh?120:60;
-        if(!onMove)budget=T.MathUtils.clamp(budget+(fps<goal*.72?-.14:fps>goal*.93?.07:0),.85,1.75);
-        elapsed=frames=fastFrames=0;
+        if(frameMeter)frameMeter.textContent=Math.round(1000*frames/elapsed)+" FPS";
+        elapsed=frames=0;
       }
-    } else {elapsed=frames=fastFrames=0;}
+    } else {elapsed=frames=0;}
     let lateral=0,longitudinal=0,cap=0;
     if(mobile && mobile.vector.lengthSq()>0) {
       endTour();
@@ -1608,6 +1643,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       (!travel||!travel.look||travel.returning),preferences.naturalWalk&&!reducedMotion.matches);
     rhythm.apply(cam);
     try{
+      const busy=!onMove && movementRatio(now,ms);
+      if(probeQueued && (onMove || now-stillSince>430))captureEnvironment();
       const cameraChanged=!cam.position.equals(reflectedPosition)||!cam.quaternion.equals(reflectedRotation);
       const movingArtwork=animated.length || videos.some(video=>video.readyState>=2&&!video.paused);
       if(surfaceReady)glassReflection?.render(cam,reflectionDirty || (movingArtwork && now-lastReflection>=42),now);
@@ -1618,21 +1655,10 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
         lastReflection=now;
         reflectionDirty=false;
       }
-      if(!onMove){
-        if(!cam.position.equals(lastPose)||!cam.quaternion.equals(lastRotation)){
-          stillSince=now;lastPose.copy(cam.position);lastRotation.copy(cam.quaternion);
-        }
-        const moving=now-stillSince<430;
-        // Resizing the WebGL buffer at both ends of a tap can flash a blank frame on mobile.
-        const ratio=drawingRatio(quality,compact,canvas.clientWidth,canvas.clientHeight,moving,budget);
-        if(now-lastAdjust>650 && Math.abs(ratio-renderer.getPixelRatio())>.065){
-          renderer.setPixelRatio(ratio);lastAdjust=now;invalidateReflection();
-        }
-      }
       if(!onMove)footsteps(cam.position,"gallery",0,cam.rotation.y,theme==="calligraphy" || design?.floor==="木地板" ? "wood":"stone",stride.beat);
       paintWaypoints(now);
       renderer.render(scene, cam);
-      contactPass?.draw(cam,false,quality);
+      if(!busy)contactPass?.draw(cam,false,quality);
     }finally{rhythm.restore(cam);}
     if(surfaceReady && arrivalArtworkReady && markDrawn && !renderer.getContext().isContextLost()) {
       markDrawn();
@@ -2047,7 +2073,10 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       endTour();remember();stopInspection();navigate(new T.Vector3(p.x,cam.position.y,p.z));return true;
     },
     freeWalk(){endTour();stopInspection();wheelZoom=travel=null;details.clear();canvas.focus({preventScroll:true});},
-    setQuality(mode){quality=mode;lastAdjust=-Infinity;},
+    setQuality(mode){
+      if(mode!==quality)governor.reset();
+      quality=mode;lastAdjust=-Infinity;
+    },
     get eyeLevel(){return {value:cam.position.y,min:.18,max:clearance(cam.position),pitch:T.MathUtils.radToDeg(cam.rotation.x),pitchLimit:69};},
     setEyeLevel,setViewAngles,startTour,pauseTour,endTour,showWaypoints,hideWaypoints,
     nextTourStop(){if(tour)visitTourStop(tour.stop+1);},

@@ -171,14 +171,14 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
       0,2/(y1-y0),0,-(y1+y0)/(y1-y0), 0,0,1,0, 0,0,0,1);
   }
   let last=-Infinity,pending=0,forceNext=false,disposed=false;
-  function render(camera,inside,now,height=0){
+  function render(camera,inside,now,height=0,interval=28){
     if(disposed)return false;
     enabled.value=Number(inside);
     if(!inside){clearTimeout(pending);pending=0;forceNext=false;return false;}
     // Texture loads, the last step of a walk and the final card transition may
     // arrive inside the rate limit. Always capture their settled state once.
-    if(!forceNext && level.value===height && now-last<28){
-      if(invalidate && !pending)pending=setTimeout(()=>{pending=0;forceNext=true;invalidate();},Math.ceil(29-(now-last)));
+    if(!forceNext && level.value===height && now-last<interval){
+      if(invalidate && !pending)pending=setTimeout(()=>{pending=0;forceNext=true;invalidate();},Math.ceil(interval+1-(now-last)));
       return false;
     }
     clearTimeout(pending);pending=0;forceNext=false;last=now;

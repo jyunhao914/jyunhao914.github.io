@@ -9,7 +9,7 @@ import {buildArcade} from "./exhibition-arcade.js?v=open128";
 import {buildAuditorium} from "./auditorium.js?v=court154";
 import {connectWalk,below,lowerLevel} from "./lower-walk.js?v=atrium162";
 import {lowerStairs as descent} from "./lower-stairs.js?v=walk120";
-import {drawingRatio,atriumDust} from "./rendering.js?v=estate119";
+import {drawingRatio,motionBudget,atriumDust} from "./rendering.js?v=speed165";
 import {hangLobby} from "./lobby-art.js?v=room158";
 import {wallPoint} from "./lobby-walls.js?v=touch157";
 import {corridor} from "./lobby-corridor.js?v=touch157";
@@ -22,7 +22,7 @@ import {buildingAcoustics} from "./building-acoustics.js?v=threshold130";
 import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=courts164";
 import { buildMuseumGrounds } from "./museum-grounds.js?v=courts164";
 import {gardenTour} from "./garden-tour.js?v=sky161";
-import {createFloorReflection} from "./lobby-floor-reflection.js?v=atrium162";
+import {createFloorReflection} from "./lobby-floor-reflection.js?v=speed165";
 import { applyPavilionBake } from "./pavilion-bake.js?v=surface146";
 import { buildLobby } from "./lobby-interior.js?v=atrium162";
 import {westWindow} from "./pavilion-envelope.js?v=sky161";
@@ -55,6 +55,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
   camera.rotation.order = "YXZ";
   const {renderer,release}=publicRenderer(T,host,{antialias:true,stencil:true,powerPreference:"high-performance"});
   const canvas = renderer.domElement;
+  let firstFrame=true,shown=false;
   let openingFrame=options.startZone!=="lobby";
   host.classList.toggle("garden-opening",openingFrame);
   canvas.style.cssText = "display:block;width:100%;height:100%;touch-action:none;cursor:grab";
@@ -80,8 +81,9 @@ export function createLobby(host, doors, onEnter, options = {}) {
   const compact=matchMedia("(any-pointer:coarse), (max-width:700px)").matches;
   const contactPass=contactLight(T,renderer,compact,false);
   const quality=document.getElementById("quality");
+  const governor=motionBudget();
   const sampledPosition=new T.Vector3(),sampledRotation=new T.Quaternion();
-  let outdoorFog=0,dayStrength=0,adaptedAt=0,stillSince=0,adjustedAt=-Infinity,settleTimer,dust;
+  let reflectionDelay=28,outdoorFog=0,dayStrength=0,adaptedAt=0,stillSince=0,adjustedAt=-Infinity,settleTimer,dust;
   function adapt(now){
     if(options.editor)return;
     const position=camera.position;
@@ -90,12 +92,21 @@ export function createLobby(host, doors, onEnter, options = {}) {
       sampledPosition.copy(position);sampledRotation.copy(camera.quaternion);stillSince=now;
     }
     const moving=now-stillSince<540;
-    const ratio=drawingRatio(quality?.value,compact,canvas.clientWidth,canvas.clientHeight,moving);
+    const mode=quality?.value||"自動";
+    const adaptive=mode==="自動"||mode==="流暢";
+    const cap=governor.sample(adaptive && travel && now-adjustedAt>=95,now-adaptedAt);
+    const ceiling=drawingRatio(mode,compact,canvas.clientWidth,canvas.clientHeight,moving);
+    const ratio=moving&&adaptive?Math.min(cap,ceiling):ceiling;
+    // Keep a close reflection responsive. The small strip visible from
+    // the path and reflections in a stationary view can update less often.
+    reflectionDelay=options.editor||mode==="極致"||mode==="高畫質"?28:
+      !moving?116:zone==="grounds" && position.z-mainDoor.z>4?84:
+      mode==="流暢"||cap<1||compact?52:28;
     if(now-adjustedAt>640 && Math.abs(renderer.getPixelRatio()-ratio)>.065){
       renderer.setPixelRatio(ratio);adjustedAt=now;
     }
     // Keep the last frame sharp even with reduced motion (no ambient timer).
-    if(!compact && travel){
+    if(travel && (!compact || ratio<ceiling)){
       clearTimeout(settleTimer);settleTimer=setTimeout(invalidate,680);
     }
     const inside=zone==="grounds"?0:1-T.MathUtils.smoothstep(position.z,mainDoor.z-3,mainDoor.z);
@@ -139,7 +150,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     setPointerHighlight(null);
     canvas.style.cursor = "grab";
   }
-  let centre,centreUrl="./sports-centre.js?v=courts164";
+  let centre,centreUrl="./sports-centre.js?v=speed165";
   // The door opens on pointerup. Suppress the subsequent iOS tap on the
   // newly exposed sport button beneath the visitor's finger.
   canvas.addEventListener("touchend",event=>{
@@ -723,6 +734,56 @@ export function createLobby(host, doors, onEnter, options = {}) {
     artwork.detail(entry);
     invalidate();return true;
   }
+  // Submit shaders in batches before the driver needs individual uniforms.
+  // The two variants here are the screen and linear offscreen views. Keep
+  // the latter out of the visible framebuffer, including on context reuse.
+  function prepareView(){
+    if(!renderer.extensions.has("KHR_parallel_shader_compile"))return;
+    const target=new T.WebGLRenderTarget(1,1),previous=renderer.getRenderTarget();
+    try{
+      renderer.compile(scene,camera);
+      renderer.setRenderTarget(target);
+      renderer.compile(scene,camera);
+    }finally{
+      renderer.setRenderTarget(previous);
+      target.dispose();
+    }
+  }
+  // An indoor arrival can face away from the glass. Stage one texture at a
+  // time while idle so the first glance outside doesn't upload the park at once.
+  let warmFrame;
+  function stageGarden(){
+    const queue=new Set([interior.panorama,daylight.uniforms.gardenSkyMask.value]);
+    scene.traverse(o=>{
+      const m=o.material;
+      if(!m || !m.visible)return;
+      for(const tex of [m.map,m.normalMap,m.roughnessMap])if(tex?.isTexture)queue.add(tex);
+      if(m.uniforms)for(const u of Object.values(m.uniforms))if(u?.value?.isTexture)queue.add(u.value);
+    });
+    const textures=[...queue].filter(t=>t && !t.isRenderTargetTexture && !t.isDepthTexture && !t.isVideoTexture);
+    const start=performance.now();
+    // Program metadata is queried lazily on first use in the bundled Three.
+    // Poll only linked programs, never wait for the GPU on the input path.
+    const programs=renderer.extensions.has("KHR_parallel_shader_compile")?[...renderer.info.programs]:[];
+    function upload(now){
+      if(disposed||paused||grounds.root.visible||now-start>4500||renderer.getContext().isContextLost())return;
+      if(!keys.size&&!drag&&!approach&&!stick?.vector?.lengthSq()){
+        const end=performance.now()+3;
+        while(programs.length && performance.now()<end){
+          const program=programs.pop();
+          if(program.program && program.isReady?.()){
+            program.getUniforms();program.getAttributes();
+          }
+        }
+        // Skip render targets and canvas textures owned by the simulation.
+        const i=textures.findIndex(t=>t.image?.src && t.image.width && t.version>0);
+        if(i>=0)renderer.initTexture(textures.splice(i,1)[0]);
+        else if(!programs.length&&!textures.some(t=>!t.image))return;
+      }
+      if(textures.length||programs.length)warmFrame=requestAnimationFrame(upload);
+    }
+    warmFrame=requestAnimationFrame(upload);
+  }
   function tick(now) {
     // A nonzero frame ID suppresses duplicate requests from input applied in this tick.
     if (disposed || paused || document.hidden) { frame = 0; return; }
@@ -854,13 +915,18 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if(host.hasAttribute("data-distant")!==distant)host.toggleAttribute("data-distant",distant);
     const belowLintel=eye.z>=stairs.lowerWall ||
       eye.y*(mainDoor.z-stairs.lowerWall)<corridor.farHead*(mainDoor.z-eye.z);
-    grounds.root.visible=zone==="grounds" ||
+    grounds.root.visible= zone==="grounds" ||
       (eye.x<.42 && eye.z>=corridor.wallNorth && eye.z< -4.53 && visibleSpace.intersectsBox(clerestory)) ||
       (belowLintel && (eye.z>corridor.doorZ || visibleSpace.intersectsBox(passage)) &&
         (visibleSpace.intersectsBox(southGlazing) || visibleSpace.intersectsBox(westGlazing)));
     const basement=zone==="lobby" && below(eye);
     if(basement)grounds.root.visible=false;
+    // Prime the outdoor shadow maps without rendering a second world
+    // through the entrance mirror when the initial view faces inwards.
+    const warmOnly=firstFrame&&!grounds.root.visible&&!basement&&!options.editor;
+    if(warmOnly)grounds.root.visible=true;
     if(grounds.frame(eye,now,still,visibleSpace,tour?.onRidge,camera.rotation.y,zone==="grounds"&&!options.editor&&!tour?.active,chosenAnimal,tour?.focusId))dirty=true;
+    if(warmOnly)grounds.root.visible=false;
     tour?.refreshHarvest();
     interior.frontOpening.value=grounds.opening;
     const flying=grounds.birds.frame(still);
@@ -920,7 +986,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
         try{
           const inArcade=basement && eye.x<descent.end+2;
           doorReflection.render(eye,!basement && seeLobby && visibleSpace.intersectsBox(passage),now);
-          floorReflection?.render(camera,!inArcade && seeLobby && visibleSpace.intersectsObject(interior.reflectionFloor),now,level);
+          floorReflection?.render(camera,!inArcade && seeLobby && visibleSpace.intersectsObject(interior.reflectionFloor),now,level,reflectionDelay);
           arcadeMirror?.render(camera,inArcade && visibleSpace.intersectsObject(arcade.floors[0]),now,lower.y);
         }
         finally{interior.garden.visible=hasDome;scene.background=sky;}
@@ -938,12 +1004,18 @@ export function createLobby(host, doors, onEnter, options = {}) {
           }
           chosenAnimal=-1;
         }
+        if(warmOnly)stageGarden();
+        firstFrame=false;
         renderer.render(scene,camera);
         contactPass?.draw(camera,zone==="grounds",quality?.value);
       }finally{rhythm.restore(camera);}
       if(openingFrame && (skyReady || interior.panorama.userData.loadFailed || approach || drag?.moved || keys.size || joy?.lengthSq() || zone==="lobby")){
         openingFrame=false;
         host.classList.remove("garden-opening");
+      }
+      if(!shown&&!openingFrame){
+        shown=true;
+        options.onReady?.();
       }
     }
     const needsFrame=dialTick || dirty || lensBlend || stride.active || tour?.running || looking || (!stereoOrigin && stereoBlend) || approach || keys.size || joy?.lengthSq();
@@ -1181,7 +1253,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       observer?.disconnect();
       cancelAnimationFrame(frame);
       stick?.dispose();
-      clearTimeout(settleTimer);dust?.dispose();
+      cancelAnimationFrame(warmFrame);clearTimeout(settleTimer);dust?.dispose();
       delete host.dataset.distant;
       centre?.dispose();
       tour?.dispose();
@@ -1294,7 +1366,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     scene.add(destinationRing);
     if(!options.editor){
       dust=atriumDust(T,scene);
-      if(quality)listen(quality,"change",()=>{adjustedAt=-Infinity;invalidate();});
+      if(quality)listen(quality,"change",()=>{governor.reset();adjustedAt=-Infinity;invalidate();});
     }
     let lightPreview=options.lightPreview;
     const applyDaylight=sample=>{
@@ -1408,8 +1480,8 @@ export function createLobby(host, doors, onEnter, options = {}) {
           pendingReturn={from:options.fromRoom,place:camera.position.clone()};
       }
       if(options.previewWork)approachArt(artwork?.entries.findIndex(e=>e.a.id===options.previewWork),true);
+      prepareView();
       host.dispatchEvent(new CustomEvent("viewerready", {detail:earlyInput}));
-      if(zone==="grounds" && options.gardenView==="sports" && !document.querySelector("dialog[open]"))playSports();
     }
   } catch (error) {
     dispose(true);
