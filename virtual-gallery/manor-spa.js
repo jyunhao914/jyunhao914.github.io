@@ -2,7 +2,7 @@
 // One batch for the architecture and all planting, one for water and one
 // for vapour. Surface motion shares a clock and stops with reduced motion.
 const {sin,cos,PI}=Math,turn=2*PI;
-const teak=0xb58057,cedar=0x825433,ash=0xc9a577,brass=0xc49a5d,iron=0x30312d;
+const teak=0xb99a74,cedar=0x907352,ash=0xc8b590,brass=0xa5875e,iron=0x30312d;
 const trav=0xeadcc4,slate=0x626358,cloth=0xfff1d2,lamp=0xffdd95,indigo=0x254544;
 
 function stock(T){
@@ -120,6 +120,11 @@ function spring(s){
   const {box,face,tube,pole,wall,contact,planter}=s;
   box(143,3.56,-22,15.65,.32,7.82,iron,0,.05);
   box(143,3.736,-22,15.26,.05,7.51,brass,3);
+  box(143,3.645,-22,16.15,.075,8.16,iron,0,.06);
+  for(let j=-18;j<=18;j++){
+    box(143+j*.421,3.474,-18.18,.09,.123,.73,ash,2,.13);
+    box(143+j*.421,3.474,-17.80,.082,.11,.037,iron,0,.13);
+  }
   box(143,3.86,-22,14.96,.201,7.29,0x4b4d44,1);
   for(let i=0;i<=40;i++)box(135.6+i*.37,3.97,-22,.037,.045,7.29,iron);
   box(143,3.35,-22,15.38,.116,7.59,teak,2,.18);
@@ -173,6 +178,10 @@ function spring(s){
   box(143,1.02,-25.48,5.65,.19,.39,teak,2,.3);
   for(const dx of [-1.46,1.46]){
     box(143+dx,2,-25.48,.053,2.1,.074,cedar,2,.23);
+    // Short sliding lattice wings frame, rather than fill, the garden outlook.
+    const side=Math.sign(dx);
+    for(let i=0;i<=5;i++)box(143+side*(1.54+.233*i),2.028,-25.367,.026,1.85,.047,teak,2,.22);
+    for(let i=0;i<=5;i++)box(143+side*2.125,1.135+.351*i,-25.356,1.217,.026,.066,teak,2,.29);
     box(143+dx,.84,-24.84,.29,.18,1.2,ash,2,.31);
     for(const a of [-.135,.135])box(143+dx+a,.983,-24.84,.032,.132,1.2,teak,2,.27);
     // A gently narrowing sheet accelerates from each wooden spout.
@@ -485,7 +494,10 @@ const opaque=`
     if(kind==1.){
       albedo*=.36+.91*texture2D(spaStone,stSpa).rgb;
     }else if(kind==2.){
-      albedo*=.38+1.19*texture2D(spaWood,stSpa).rgb;
+      vec3 hinoki=texture2D(spaWood,stSpa).rgb;
+      albedo*=.33+1.17*mix(hinoki,vec3(dot(hinoki,vec3(.31,.57,.12))),.32);
+      albedo*=1.-.32*roof*exp(-abs(3.05-y)*3.);
+      albedo*=1.-.18*spring*exp(-abs(.46-y)*6.);
     }else if(kind==4.){
       vec2 cell=vec2(pos.x*.89,pos.y*1.51);
       bool deck=(pos.x<138.34 && pos.y<4.53 && pos.y> -12.55) ||
@@ -493,7 +505,7 @@ const opaque=`
       if(deck){
         cell=vec2(pos.x*.38,5.58*pos.y);
         cell.x+=.43*floor(cell.y);
-        albedo=vec3(.54,.273,.123)*(.42+texture2D(spaWood,pos*vec2(.63,.52)).rgb);
+        albedo=vec3(.42,.293,.176)*(.42+texture2D(spaWood,pos*vec2(.63,.52)).rgb);
       }else{
         albedo=mix(albedo,vec3(.32,.307,.25),spring)*(.47+.79*texture2D(spaStone,pos*.49).rgb);
       }

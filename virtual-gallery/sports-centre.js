@@ -1,5 +1,5 @@
 import {courtAudio} from "./sports-acoustics.js?v=estate174";
-import {sportsLight} from "./sports-light.js?v=speed165";
+import {sportsLight} from "./sports-light.js?v=zen179";
 // The directory is usable even when a single room is slow or unavailable.
 function room(src,entry){
   let ready;
@@ -9,9 +9,9 @@ function room(src,entry){
     throw error;
   });
 }
-const basketball=room("./sports-court.js?v=speed165","basketball");
-const lanesGame=room("./sports-lanes.js?v=speed165","lanesGame");
-const racketGame=room("./sports-rackets.js?v=speed165","racketGame");
+const basketball=room("./sports-court.js?v=zen179","basketball");
+const lanesGame=room("./sports-lanes.js?v=zen179","lanesGame");
+const racketGame=room("./sports-rackets.js?v=zen179","racketGame");
 
 const disciplines=[
   ["basketball","籃球場","十球投籃",'<circle cx="24" cy="24" r="18"/><path d="M11 11l26 26M11 37l26-26M6 23q17 0 17-17M25 42q0-17 17-17"/>',basketball],

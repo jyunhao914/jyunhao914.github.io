@@ -51,12 +51,13 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen,impact=()=>{},i
     c.strokeStyle="#fff8e3bb";c.setLineDash([2,2]);c.strokeRect(3,3,w-6,h-6);
   });
   const dark=mat(0x1e252a),navy=mat(0x213337),metal=mat(0x738284,.4,.33),white=mat(0xfffae1);
-  const padding=mat(table?0x355477:shuttle?0x285552:0x315465,.8,0,bolster);
+  const padding=mat(table?0x596261:shuttle?0x505f4d:0x495b57,.8,0,bolster);
   const hardware=mat(0x3a4749,.45,.3);
   const leather=mat(0x436163,.5,0,bolster);
-  const ash=mat(0x9f7454);
+  const ash=mat(0xbb9264);
   hardware.name=leather.name=ash.name="court-solid";
-  const accent=mat(table?0xf15547:shuttle?0x66c4bf:0xffc269),strip=light(0xffedc7),wood=mat(0x9e7150);
+  const accent=mat(table?0xf15547:shuttle?0x9cbdb2:0xffc269),strip=light(0xffedc7),wood=mat(0xcda776,.75);
+  const paper=light(0xffffff);paper.name="court-washi";
   const surface=texture(640,1024,(c,w,h)=>{
     const g=c.createRadialGradient(w*.46,h*.44,16,w*.5,h*.5,h*.59);
     g.addColorStop(0,"#ffffff");g.addColorStop(1,"#c3cbca");
@@ -75,7 +76,7 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen,impact=()=>{},i
       c.fillStyle="#fffaed2c";c.fillRect(w/4*i+1,0,1,h);
     }
   });
-  const base=mat(table?0x39495e:shuttle?0x176855:0x217773,.68,0,surface),lines=mat(0xfffaed),wall=mat(0x6c7983);
+  const base=mat(table?0x39495e:shuttle?0x396657:0x356d65,.68,0,surface),lines=mat(0xfffaed),wall=mat(0x8e8878);
   scene.background=new T.Color(0x222e3a);
   const sun=new T.DirectionalLight(0xfff4e1,2.15);sun.position.set(-4,9,3);
   scene.add(sun,new T.HemisphereLight(0xe1f5ff,0xc7af9e,1.55));
@@ -85,14 +86,14 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen,impact=()=>{},i
   const grain=texture(768,768,(c,w,h)=>{
     // End joints wrap across the tile. A quiet satin varnish reveals
     // plank-by-plank colour changes without the old horizontal bands.
-    c.fillStyle=table?"#653737":"#694733";c.fillRect(0,0,w,h);
+    c.fillStyle=table?"#634934":"#715741";c.fillRect(0,0,w,h);
     for(let i=0;i<24;i++){
       const x=i*32,offset=Math.floor(h*random());
       let start=0;
       for(let j=0;j<3;j++){
         const length=j===2?h-start:Math.floor(198+112*random()),v=Math.floor(30*random());
-        const tint=table?[129+v*.48,57+v*.23,51+v*.28]:
-          [173+v,119+v*.92+(shuttle?7:-3),76+v*.84];
+        const tint=table?[136+v*.68,97+v*.62,63+v*.56]:
+          [175+v*.85,134+v*.77+(shuttle?5:-3),93+v*.76];
         const data=Array.from({length:26},()=>[random()**2,.55+random()*1.7,random()*length,random()*133]);
         for(const y of [start-offset,start-offset+h]){
           c.fillStyle="rgb("+tint.join(",")+")";c.fillRect(x+.45,y+.65,31.55,length-.45);
@@ -121,16 +122,27 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen,impact=()=>{},i
   box(dark,0,top,0,2*span,.14*unit,2*depth);
   const mural=texture(1024,320,(c,w,h)=>{
     const g=c.createLinearGradient(0,0,0,h);
-    g.addColorStop(0,"#172938");g.addColorStop(1,table?"#924855":shuttle?"#368275":"#4d7990");
+    g.addColorStop(0,"#c5b89c");g.addColorStop(.5,"#f7ecd5");g.addColorStop(1,"#c2bbac");
     c.fillStyle=g;c.fillRect(0,0,w,h);
-    c.fillStyle="#ffd698";c.beginPath();c.arc(w*.73,h*.35,h*.17,0,2*PI);c.fill();
+    c.fillStyle="#b65d42";c.beginPath();c.arc(w*.73,h*.46,h*.104,0,2*PI);c.fill();
+    // A separate sequence keeps the wash and paper independent of play.
+    let ink=3151;
+    const speck=()=>(ink=Math.imul(ink,48271)>>>0)/4294967296;
     for(let i=0;i<4;i++){
       c.beginPath();c.moveTo(0,h);
-      for(let x=0;x<=w;x+=4){
-        const y=h*(.4+.15*i+.084*cos(.016*x+.35*i)+.061*sin(.024*x+i)+.02*sin(x*.08+2*i));
+      let crest=0;
+      for(let x=0;x<=w;x++){
+        crest=.91*crest+5*(speck()-.5);
+        const y=h*(.39+.14*i+.12*cos(.013*x+1.35*i)+.06*sin(.024*x+i)+.02*sin(x*.087+2*i))+crest;
         c.lineTo(x,y);
       }
-      c.lineTo(w,h);c.fillStyle=["#406366","#2e5158","#23434b","#172e39"][i];c.fill();
+      const wash=c.createLinearGradient(0,h*(.28+.14*i),0,h*(.67+.14*i));
+      wash.addColorStop(0,["#aaa891","#81877a","#58675e","#23372e"][i]);
+      wash.addColorStop(1,i===3?"#40524a":"#ddd6bf");
+      c.lineTo(w,h);c.fillStyle=wash;c.fill();
+    }
+    for(let i=0;i<27000;i++){
+      c.fillStyle=i%2?"#fbf7dd25":"#452e1516";c.fillRect(speck()*w,speck()*h,2,1);
     }
   });
   mesh(new T.PlaneGeometry(table?2.61:12,3.75*unit),mat(0xfffbf5,.75,0,mural),0,3.44*unit,-depth+.085*unit);
@@ -155,6 +167,10 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen,impact=()=>{},i
         box(dark,dx*sign,.65,-depth+.049,.051,1.65,.097);
         box(wood,dx*sign,.65,-depth+.103,.035,1.65,.025);
       }
+      const center=sign*(1.35+span)*.5;
+      box(paper,center,.078,-depth+.061,span-1.35,.41,.009);
+      for(const dx of [1.58,2.025])box(wood,dx*sign,.078,-depth+.079,.011,.41,.015);
+      for(const y of [.01,.14,.27])box(wood,center,y,-depth+.079,span-1.35,.012,.015);
     }
   }
   for(const side of [-1,1]){
@@ -174,8 +190,12 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen,impact=()=>{},i
       box(dark,side*7.77*unit,y-.066*unit,-unit,.19*unit,.039*unit,bay);
     }
     box(dark,side*7.88*unit,4.55*unit,-unit,.11*unit,.055*unit,bay);
+    // Slide a translucent screen up from the sill, below the clear glass.
+    box(paper,side*7.82*unit,sill+.47*unit,-unit,.025*unit,.94*unit,bay);
+    for(const y of [.31,.62,.94])box(wood,side*7.79*unit,sill+y*unit,-unit,.032*unit,.032*unit,bay);
     for(let i=0;i<=10;i++){
       const z=(-9+1.6*i)*unit;
+      if(i<10)for(let k=1;k<4;k++)box(wood,side*7.79*unit,sill+.47*unit,z+.4*k*unit,.035*unit,.94*unit,.029*unit);
       box(dark,side*7.866*unit,(sill+lintel)/2,z,.2*unit,lintel-sill,.083*unit);
       box(wood,side*7.728*unit,(sill+lintel)/2,z,.166*unit,lintel-sill,.054*unit);
     }
@@ -277,7 +297,7 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen,impact=()=>{},i
   floorShade.position.y=floor+.001;floorShade.scale.set(3.26*W,2.74*L,1);
   if(table){
     box(base,0,-.042,0,2*W,.078,2*L);
-    box(mat(0x1b65a7,.52,0,surface),0,-.008,0,2*W,.015,2*L);
+    box(mat(0x356786,.57,0,surface),0,-.008,0,2*W,.015,2*L);
     for(const s of [-1,1]){
       box(white,0,-.025,L*s,2*W,.012,.003);
       box(dark,0,-.066,L*s,2*W,.032,.006);
@@ -297,7 +317,7 @@ export function racketGame(T,kind,scene,camera,canvas,hud,listen,impact=()=>{},i
   }else{
     box(base,0,-.008,0,W*2+.97,.015,L*2+1.52);
     const zone=shuttle?1.98:2.135;
-    if(!shuttle)box(mat(0x215b91,.65,0,surface),0,0,0,2*W,.001,2*zone);
+    if(!shuttle)box(mat(0x2c5375,.65,0,surface),0,0,0,2*W,.001,2*zone);
     for(const s of [-1,1]){
       box(lines,0,.002,s*zone,W*2,.002,line);
       box(lines,0,.002,s*(zone+L)*.5,line,.002,L-zone);

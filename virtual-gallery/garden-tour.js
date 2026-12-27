@@ -1,9 +1,9 @@
-import {mountainFloor,mountainHeight} from "./mountain-land.js?v=peak172";
+import {mountainFloor,mountainHeight} from "./mountain-land.js?v=zen179";
 import {manorPlaces,manorStops} from "./manor-plan.js?v=estate174";
 import {manorGuide} from "./manor-guide.js?v=estate174";
-import {landingAt} from "./garden-landing.js?v=path178";
+import {landingAt} from "./garden-landing.js?v=zen179";
 import {gardenMarkers} from "./garden-markers.js?v=estate174";
-import {aerialViews,gardenStops,inReserve,lookout,mountainViews,gateViews,walkingViews} from "./garden-stops.js?v=path178";
+import {aerialViews,gardenStops,inReserve,lookout,mountainViews,gateViews,walkingViews} from "./garden-stops.js?v=zen179";
 // The ground camera follows the centreline of the perimeter promenade.
 // Air and ground tours are deliberately separate from the gallery's walking rig.
 export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate,reset,locked,reduced,call,blocked,land,enterPark,onFoot,onView,leaveRidge,visitLobby,play,tapPath,sensitivity,resumeLook}){
@@ -344,7 +344,9 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
       // the near corners. A portrait screen needs a longer diagonal view.
       const aspect=camera.aspect;
       const animal=view.animal;
-      const lens=view.tabby?clamp(42/aspect**.36,31,59):view.subject?clamp(39/aspect**.43,30,55):view.eye?clamp(58/aspect**.37,48,75):animal?clamp(54/aspect**.7,40,93):clamp(55/aspect**.44,43,67);
+      // Widen the portrait lens before backing up. Pulling past the south
+      // gate puts its roof between the eye and the landing path.
+      const lens=view.id==="arrival"?clamp(57/aspect**.44,45,75):view.tabby?clamp(42/aspect**.36,31,59):view.subject?clamp(39/aspect**.43,30,55):view.eye?clamp(58/aspect**.37,48,75):animal?clamp(54/aspect**.7,40,93):clamp(55/aspect**.44,43,67);
       if(camera.fov!==lens){camera.fov=lens;camera.updateProjectionMatrix();}
       // From a façade stop, sweep across the court without sending the
       // orbit through the wall. Keep the eye outside the overhanging eave.
@@ -368,7 +370,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
       const stopRadius=groupWidth ? Math.max(view.radius*(deer?1:1.1),Math.min(11.2,groupWidth/(2*tan*aspect))) : view.radius;
       // Keep portrait visitors above the street instead of pulling the
       // camera over the bookshop roof, which hides the nearer lanes.
-      const framing=view.id==="estate"?view.radius*clamp(.71/aspect,1,1.34):view.id==="boulevard"?view.radius:view.id==="mountain"?view.radius*clamp(.53/aspect,1,1.24):entry ? view.radius*clamp(.92/aspect,1,1.35) : view.id==="eagle"?Math.max(1.35,1.44/aspect)/tan:
+      const framing=view.id==="estate"?view.radius*clamp(.71/aspect,1,1.34):view.id==="boulevard"?view.radius:view.id==="mountain"?view.radius*clamp(.53/aspect,1,1.24):entry ? view.radius*clamp(.92/aspect,1,1.082) : view.id==="eagle"?Math.max(1.35,1.44/aspect)/tan:
         view.tabby?Math.max(.41,.65/aspect)/tan:view.subject ? view.radius*(view.id==="dragonfly"?.31:.46) : view.eye ? stopRadius : animal ? Math.max(animal.length/(1.35*aspect), (animal.height||3)/1.06)/tan :
         view.radius ? view.radius*clamp(1/aspect,1,1.53) :
         Math.max(33/aspect,23+9*Math.sin(pitch))/tan+11;

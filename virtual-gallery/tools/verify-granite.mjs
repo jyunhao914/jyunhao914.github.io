@@ -55,7 +55,7 @@ try{
   },base);
   await page.goto(base+"?v=atrium162&entry=lobby",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.mirrors&&window.atrium&&["map","normalMap","roughnessMap"]
-    .every(k=>window.atrium.m[k]?.image?.width));
+    .every(k=>window.atrium.m[k]?.image?.width===768));
   await page.waitForFunction(()=>{
     const fins=window.atrium.s.getObjectByName("atrium-walnut-screen");
     return fins?.children.some(o=>["map","normalMap","roughnessMap"]

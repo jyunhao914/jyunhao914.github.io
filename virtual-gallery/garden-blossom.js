@@ -211,9 +211,9 @@ export function blossomTrees(T,root,{materials,textures,ground,barriers,daylight
       float sunBack=max(0.,-dot(gardenRay,litSide));
       float thin=smoothstep(.25,.75,max(diffuseColor.r,diffuseColor.g));
       float rim=max(0.,-dot(normalize(vViewPosition),mat3(viewMatrix)*gardenRay));
-      float transmitted=(.34+.47*rim*rim)*sunBack*gardenSunPower;
-      vec3 through=(.19+.32*thin)*gardenAmbient*vec3(.97,.98,1.02)+
-        gardenSun*transmitted*(.27+.93*thin);
+      float transmitted=(.36+.61*rim*rim)*sunBack*gardenSunPower;
+      vec3 through=(.14+.29*thin)*gardenAmbient*vec3(.91,.96,1.09)+
+        gardenSun*transmitted*(.21+1.15*thin);
       outgoingLight+=diffuseColor.rgb*(.009+through);
       #include <opaque_fragment>`);
   }
@@ -316,13 +316,18 @@ export function blossomTrees(T,root,{materials,textures,ground,barriers,daylight
       // Give each twig a bowed cross-section and its own terminal
       // direction. The fans share a bud but part as they extend.
       const cross=new V().crossVectors(w,axis);
+      // Blossom load varies along a branch. Thin spurs leave glimpses
+      // of the sky while the heavier, older sprays bow at their tips.
+      const load=.72+.25*sin(a*2.3+p.y*3.2+p.x);
+      const flush=sin(.93*p.x+.64*p.z+1.51*p.y);
+      end.y-=length*.19*load*load;
       for(const y of [0,1])for(const x of [-1,0,1]){
-        const pt=(y?end:p).clone().addScaledVector(w,x*length*(y?.46:.33));
+        const pt=(y?end:p).clone().addScaledVector(w,x*length*load*(y?.46:.33));
         pt.addScaledVector(cross,fold*abs(x)*length*(y?1.27:.68)+skew*y);
         g.p.push(pt.x,pt.y,pt.z);
         g.uv.push((index+.5+.493*x)/3,(1+variant+.007+.986*y)/3);
-        const br=shade*(y?1.14:.79)*(x?.83:1.1);
-        g.rgb.push(br,br*(.94+.06*(x?rand():detail())),br*(.97+.08*(x?rand():detail())));
+        const br=shade*(y?1.17:.71)*(x?.83:1.1)*(1+.11*flush);
+        g.rgb.push(br,br*(.94+.06*(x?rand():detail())+.10*flush),br*(.97+.08*(x?rand():detail())+.06*flush));
         g.bend.push(y*.74);
       }
       for(const n of [0,1,3,3,1,4,1,2,4,4,2,5])g.idx.push(start+n);

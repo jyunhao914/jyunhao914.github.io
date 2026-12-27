@@ -1,7 +1,7 @@
 // Sunny Ridge House. Local origin on the centre line of the great room.
 // The cross gallery remains open from the library to the dining room.
-const stone=1,oak=2,brass=3,lamp=4,linen=5,paving=6,print=7,copper=8,ember=9;
-const ivory=0xeee1cb,bronze=0xb58a53,walnut=0xab7550,ebony=0x594135,slate=0x343638,warm=0xffdfa5;
+const stone=1,oak=2,brass=3,lamp=4,linen=5,paving=6,print=7,copper=8,ember=9,washi=10;
+const ivory=0xe7e0d0,bronze=0x997750,walnut=0xbe9b76,ebony=0x51463b,slate=0x32393a,warm=0xffdfa5;
 const tau=2*Math.PI;
 
 function wallArt(T){
@@ -134,6 +134,18 @@ function joinery(T,kit){
 }
 
 function pavilion({box,column,block}){
+  // Screens are fitted into the fixed perimeter bays. Keep the garden
+  // view clear through the centre and the full cross aisle open.
+  function screen(x,y,z,w,h){
+    box(x,y,z,w,h,.039,0xf3e2c4,washi);
+    for(let i=-2;i<=2;i++)
+      box(x+i*w*.25,y,z+.03,i%2?.021:.039,h+.06,.062,walnut,oak,.33);
+    for(let i=-4;i<=4;i++){
+      const py=y+i*h/8;
+      box(x,py,z+.031,w+.035,Math.abs(i)===4?.05:.022,.067,walnut,oak,.35);
+    }
+    box(x,y-h*.5-.098,z+.016,w+.066,.145,.116,ebony,oak,.32);
+  }
   function pier(x,z,w,d,h){
     box(x,h/2,z,w,h,d,ivory,stone,.12);
     box(x,.105,z,w+.04,.21,d+.04,slate,stone);
@@ -185,6 +197,9 @@ function pavilion({box,column,block}){
       box(c,4.13,4.42,width,.12,.164,slate,brass);
       box(c,.041,4.42,width,.08,.164,slate,brass);
     }
+    screen(s*5.57,3.11,-7.38,2.31,4.87);
+    screen(s*15.39,2.22,4.55,.84,3.4);
+    screen(s*8.25,2.22,4.55,.77,3.4);
     // Tall internal portals break up the long gallery.
     for(const z of [-6.65,1.09]){
       box(s*7.34,3.21,z,.51,6.42,.51,ebony,oak,.2);
@@ -231,6 +246,13 @@ function pavilion({box,column,block}){
   box(0,5.19,6.14,13.48,.45,3.88,ebony,oak,.24);
   box(0,5.44,6.14,13.63,.087,4.02,bronze,brass);
   box(0,4.969,7.87,13.14,.038,.117,warm,lamp);
+  // A dark drip edge and exposed rafter tails continue around the porch.
+  box(0,5.51,6.14,13.96,.086,4.28,slate,copper);
+  for(let k=-20;k<=20;k++){
+    box(k*.323,4.906,6.23,.081,.122,3.75,walnut,oak,.3);
+    box(k*.323,4.906,8.116,.074,.093,.028,bronze,brass);
+  }
+  for(const side of [-1,1])screen(side*4.44,5.73,4.63,3.89,.89);
   box(0,5.47,8.15,4.89,1.23,.16,bronze,brass,.48);
   box(0,5.47,8.25,4.79,1.14,.069,0xffffff,print,1);
 }
@@ -251,8 +273,9 @@ function furnishings({box,ball,column,block,shade}){
   function pendant(x,z,top,y,r){
     column(x,(top+y)*.5,z,.017,top-y,bronze,brass);
     column(x,y+r*.68,z,r*.45,r*.93,bronze,brass,.35);
-    ball(x,y,z,1.97*r,r*1.89,1.97*r,0xffdfaa,lamp);
-    column(x,y,z,r*2,.018,bronze,brass,.52);
+    // Ribbed washi shades, dark caps above and below the diffuser.
+    ball(x,y,z,1.91*r,r*2.49,1.91*r,0xffe8c5,washi,1);
+    for(const t of [-1,1])column(x,y+t*r*1.191,z,r*.61,.028,ebony,oak,.58);
   }
   function couch(x,z,w,tone){
     block(x,z,w,1.02,.88);
@@ -319,9 +342,9 @@ function furnishings({box,ball,column,block,shade}){
     column(s*5.94,1.164,-1.83,.5,.44,warm,lamp);
     block(s*5.94,-1.83,.67,.67,1.38);
   }
-  for(let i=0;i<25;i++){
-    const a=i*2.39996,d=2.38*Math.sqrt((i+.23)/25);
-    pendant(1.34*d*Math.cos(a),-2.45+.66*d*Math.sin(a),6.32,4.27+.37*d+.4*Math.sin(i*1.37),.086+.08*(i%3));
+  for(let i=0;i<7;i++){
+    const a=i*2.39996,d=2.46*Math.sqrt((i+.2)/7);
+    pendant(1.34*d*Math.cos(a),-2.45+.66*d*Math.sin(a),6.32,4.63+.48*Math.sin(i*1.37),.248+.055*(i%3));
   }
   // The library uses a shared atlas with varying sections of spines.
   box(-12.48,1.984,-7.297,8.39,3.915,.868,ebony,oak,.18);
@@ -472,7 +495,10 @@ function finishes(T,kit,contact){
         c*=.49+.83*texture2D(hStone,plane*.37).rgb;
         c*=mix(.76,1.,seams(plane*vec2(.54,1.06)));
       }else if(style>1.5 && style<2.5){
-        c*=.43+1.09*texture2D(hWood,plane*vec2(.39,.72)).rgb;
+        vec2 woodUV=plane*vec2(.39,.72);
+        vec3 grain=texture2D(hWood,woodUV).rgb;
+        c*=.42+1.06*mix(grain,vec3(dot(grain,vec3(.32,.56,.12))),.34);
+        c*=.96+.08*cos(plane.x*7.78+plane.y*.31);
       }else if(style>2.5 && style<3.5){
         c*=.63+.66*skyH(r);
         glint=c*(.15+fres*.68+2.*pow(max(.0,dot(r,gardenRay)),40.));
@@ -528,10 +554,20 @@ function finishes(T,kit,contact){
         lampTable*1.67+sp*(1.-wing)*1.84+wingWash*wing*1.2+floorLights*.21)*(.51+.74*night);
       if(style>6.5&&style<7.5)lamplight+=trimH.y<.5?.55:trimH.y<1.5?.89:.32;
       light+=vec3(1.,.75,.476)*lamplight+vec3(1.,.47,.17)*hearth*.86;
-      float dark=(1.-.54*depthH*(1.-opening))*smoothstep(-.77,.23,p.y);
+      // Bounce from the two pale paper recesses onto the back wall.
+      light+=vec3(.98,.83,.66)*exp(-.8*abs(X-5.57)-1.08*abs(p.z+7.2)-.39*abs(p.y-2.75))*.62;
+      float dark=(1.-.41*depthH*(1.-opening))*smoothstep(-.77,.23,p.y);
       vec3 finalH=c*light*soft*dark*max(.29,directional)+glint*(1.-.66*night);
       if(style>3.5&&style<4.5)finalH=c*(1.36+.62*max(dot(n,v),0.));
-      if(style>8.5){
+      if(style>9.5){
+        float bulb=trimH.y;
+        float ripple=tex.y*18.;
+        float rib=1.-smoothstep(.015,.096,abs(fract(ripple)-.5));
+        float weave=texture2D(hStone,tex*vec2(2.,4.)).r;
+        float paperLight=.46+.18*night+.18*opening+.12*smoothstep(.06,.49,tex.y);
+        finalH=c*mix(paperLight,1.05+.66*abs(dot(n,v)),bulb)*(.88+.21*weave)
+          *(1.-.21*rib*bulb*(1.-smoothstep(.1,.43,fwidth(ripple))));
+      }else if(style>8.5){
         float t=hTime,yy=tex.y;
         float b=p.x+.035*sin(t*7.43+yy*3.77)+.073*cos(yy*7.83-t*6.39+p.x*7.34);
         float flick=.43+.1*cos(b*4.+t*.56)+.12*sin(22.*b+3.77*t)+.17*cos(54.*b-7.4*t);

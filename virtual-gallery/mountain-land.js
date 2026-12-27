@@ -133,6 +133,32 @@ function escarpment(T,root,materials,stone){
   materials.push(rock);
   const slope=new T.Mesh(geo,rock);
   slope.name="mountain-west-ridge";slope.receiveShadow=true;root.add(slope);
+  // Until the detailed waterfall loads, fill its recess with a low-cost
+  // rock face sampled vertically. A height grid alone spans 30 m with
+  // only six rows of vertices here, stretching shadows into stripes.
+  const xyz=[],faces=[],tones=[],cols=39,rows=43;
+  for(let i=0;i<=cols;i++){
+    const z=-79+i*24/cols,edge=abs(z+67);
+    const lip=mountainHeight(-74.4,z);
+    for(let j=0;j<=rows;j++){
+      const t=j/rows,y=mix(8,lip-.15,t),k=xyz.length/3;
+      const u=z-y*.13+.37*sin(.74*y+.3*z)+.55*cos(y*.54-.39*z);
+      const seam=sin(y*1.83+z*.48+cos(u))+.53*sin(j*13.17+i*35.32);
+      const joint=.53*sin(u*1.32)+.44*cos(u*3.27)+.4*sin(z*.4+y*.6);
+      const thickness=2.45+joint+seam*.61-5*smooth((edge-9)/3);
+      xyz.push(-71-3.45*t+thickness*smooth((1-t)*11),y,z+.13*seam);
+      tone.copy(shale).lerp(moss,smooth((joint+seam*.5)*.77)).multiplyScalar(.84+.16*joint+.17*seam);
+      tones.push(tone.r,tone.g,tone.b);
+      if(i&&j)faces.push(k-rows-2,k-rows-1,k,k,k-1,k-rows-2);
+    }
+  }
+  const relief=new T.BufferGeometry();
+  relief.setAttribute("position",new T.Float32BufferAttribute(xyz,3));
+  relief.setAttribute("color",new T.Float32BufferAttribute(tones,3));
+  relief.setIndex(faces);relief.computeVertexNormals();
+  const facade=new T.Mesh(relief,rock);
+  facade.receiveShadow=true;slope.add(facade);
+  return facade;
 }
 
 function boardwalk(T,group,materials,grain,night){
@@ -224,7 +250,7 @@ function boardwalk(T,group,materials,grain,night){
 }
 
 export function mountainPark(T,root,{daylight,materials,floors,stone,grain}){
-  escarpment(T,root,materials,stone);
+  const facade=escarpment(T,root,materials,stone);
   const p=[],index=[];
   function span(x,y,z,u,v,len,rise,r){
     const k=p.length/3;
@@ -248,6 +274,7 @@ export function mountainPark(T,root,{daylight,materials,floors,stone,grain}){
       peaks=true;
     }
     if(near && !walk){
+      facade.visible=false;
       walk=new T.Group();walk.name="mountain-walk";root.add(walk);
       illuminate=boardwalk(T,walk,materials,grain,daylight.uniforms.gardenNight);
     }

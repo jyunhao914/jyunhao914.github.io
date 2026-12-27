@@ -51,7 +51,9 @@ try{
     const roots=window.pavilion.s.getObjectByName("museum-grounds");
     let samples=0,sky=0,ground=0,contrast=0;
     for(const o of roots.children){
-      if(!o.material?.map?.image?.src?.includes("white_oak_veneer_Diffuse")||!o.material.aoMap)continue;
+      // ImageBitmap has no src. Identify the actual veneer on both the
+      // low resolution plate and the full resolution upload.
+      if(o.material?.map?.name!=="mount/veneer/white_oak_veneer_Diffuse.webp"||!o.material.aoMap)continue;
       const {uv1,position}=o.geometry.attributes;
       const image=o.material.aoMap.image;
       const canvas=document.createElement("canvas");

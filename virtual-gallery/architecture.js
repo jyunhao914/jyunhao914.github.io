@@ -1,9 +1,9 @@
 import {studyAperture,studySection,wellOpening,courtVisibility} from "./west-aperture.js?v=court154";
 import {roomGlass} from "./gallery-glass.js?v=light142";
 import {endWallRuns,passageHeight,passageWidth} from "./gallery-passage.js?v=walk120";
-import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=fast167";
+import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=zen179";
 import {roomClimate} from "./room-climate.js?v=estate119";
-import {aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=room158";
+import {roomJoinery,aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=zen179";
 import {roomBounce} from "./gallery-bounce.js?v=lens149";
 import * as T from "./vendor/three.module.js";
 
@@ -49,8 +49,8 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       }`;
   }
   const palettes = {
-    calligraphy: [0x838478, 0x7c8275, 0x83887c, 0x75827a],
-    ink: [0x34433f, 0x383746, 0x2c3b49, 0x464443],
+    calligraphy: [0xada899, 0xaea996, 0xb0ab9c, 0xa5a592],
+    ink: [0x70776a, 0x8e8978, 0x74786e, 0x8b8375],
   };
   const colors = palettes[theme];
   const dark = Boolean(colors);
@@ -203,7 +203,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     const height = roomHeight ?? (study ? 3.9 : theater ? 3.35 : 5.8);
     const w = halfWidth, l = halfDepth;
     const tones = design ? Array(4).fill(design.tint) : colors || (theater ? [0x3d414b, 0x3c343f, 0x34413e, 0x3d414a] :
-      main?[0xaca99f,0xa7a39a,0xa4a399,0xafada5]:[0x4b5458, 0x524e4a, 0x49554e, 0x555354]);
+      main?[0xaca99f,0xa7a39a,0xa4a399,0xafada5]:[0x928f7f, 0x989384, 0x868676, 0x8a897b]);
     const gardenDetail=study && !passage ? texture("study-garden-detail.webp",true,1,1,"study-garden-preview.webp") : null;
     const finish=({"木飾面":"wood","石材":"stone"})[design?.wall] || "plaster";
     const plaster = {...surface(finish, 1, 1), roughness: design ? design.rough/100 : .79, normalScale: new T.Vector2(.13,.13)};
@@ -223,7 +223,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     const floorSkin=main?{
       map:texture("vein-cut-color.webp",true),normalMap:texture("vein-cut-surface.webp")
     }:surface(study || design?.floor==="木地板" ? "boards" : "stone", 1, 1);
-    const floor = facing(box(scene, w*2, .14, l*2, study ? 0xbcbab6 : theater ? 0x7e8083 : 0xb9b6b0, 0, -.07, 0,
+    const floor = facing(box(scene, w*2, .14, l*2, study ? 0xbcbab6 : theater ? 0x7e8083 : roofGallery ? 0x9fb7d5 : 0xb9b6b0, 0, -.07, 0,
       {...floorSkin, roughness: design? .89-design.reflection*.005 : study ? .54 : .56,
         normalScale: new T.Vector2(.15,.15)}), study ? 1.96 : roofGallery ? 4.2 : 1.5);
     const lightBays=Math.max(1,Math.round(l*2/2.95));
@@ -283,6 +283,8 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     if(fitted)architecturalTrim(T,scene,w,l,height,study,{x:apertureX,z:apertureZ,a:halfPaneX,b:halfPaneZ},passage);
     const aisle=design?null:aisleLights(T,scene,w,l,study,theater);
     const layout={study,w,l,height,apertureX,halfPaneX,halfPaneZ,bayPitch,openingWidth};
+    if(!theater)roomJoinery(T,scene,{...layout,bays:lightBays,passage,custom:!!design},
+      wood.map||texture("mount/veneer/ash_veneer_Diffuse.webp",true));
     const diffuseField=roomBounce(T,{...layout,apertureZ,
       skyOpening:!design||design.ceiling==="天窗",gain:fitted ? 1 : theater ? .29 : .53});
     if(diffuseField)textures.push(diffuseField.map);
@@ -487,7 +489,12 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       vec2 roofHit=roomPoint.xz+sunDir.xz*(5.28-roomPoint.y)/max(.09,sunDir.y);
       float skylight=min(.27-abs(abs(roofHit.x)-3.),6.92-abs(roofHit.y));
       float edgeWidth=.009+.005*max(0.,5.28-roomPoint.y)/max(.1,sunDir.y)+.5*fwidth(skylight);
-      float roof=smoothstep(-edgeWidth,edgeWidth,skylight);
+      // Diffusing glass spreads the solar disk as the distance
+      // from the vault grows, while a clear fraction keeps the mullions.
+      float softEdge=edgeWidth+.049*max(0.,5.28-roomPoint.y)/max(.19,sunDir.y);
+      float field=smoothstep(-softEdge,softEdge,skylight)
+                 -smoothstep(-softEdge,softEdge,-skylight-.54);
+      float roof=mix(field,smoothstep(-edgeWidth,edgeWidth,skylight),.32);
       float rail=abs(mod(roofHit.y+5.+1.75,3.5)-1.75);
       roof*=.62+.38*smoothstep(.02,.02+edgeWidth,rail);
       vec2 winHit=roomPoint.yz+sunDir.yz*(roomPoint.x+6.13)/max(.07,-sunDir.x);
@@ -518,6 +525,14 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
         vec3 worldN=inverseTransformDirection(normal,viewMatrix);
         vec3 roomPoint=galleryPoint,worldNormal=worldN;
         ${aperture}
+        ${mesh===floor?`
+        // Cool diffuse fill from both long roof slots and the garden.
+        // Leave the direct solar term warm and in the real shadow map.
+        float across=abs(galleryPoint.x)-3.;
+        vec2 garden=vec2(galleryPoint.x+6.,max(0.,abs(galleryPoint.z+4.5)-1.98));
+        float viewSky=.44/(1.+.46*across*across)+.98/(1.+.35*dot(garden,garden));
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*windowRGB*skyLevel*viewSky;
+        `:""}
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*daylightTerm;
         `);
       if(face!==0){
@@ -593,7 +608,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     new T.PlaneGeometry(12, 14),
     new T.MeshStandardMaterial({
       ...stone,
-      color: dark ? 0x696963 : 0xc4c3b9,
+      color: dark ? 0x75879c : 0xa2c0da,
       roughness: 0.54,
       normalScale: new T.Vector2(0.13, 0.13),
     }),
@@ -717,6 +732,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     box(scene, .024, .074, 13.84, 0x393934, side * 5.930, .038, 0,skirting);
     box(scene,.018,.013,13.84,0x242421,side*5.928,.082,0);
   }
+  roomJoinery(T,scene,{w:6,l:7,height:5.26,passage,vault:true},wood.map);
   const seat = new T.Shape();
   seat.moveTo(-1.33, -0.31);
   seat.lineTo(1.33, -0.31);
@@ -752,10 +768,20 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
   top.material.lightMapIntensity = top.material.userData.dayMap = 10;
   const bench=[top];
   for (const x of [-0.98, 0.98]) {
-    const leg=box(scene, 0.084, 0.395, 0.44, 0x393632, x, 0.2, -1.2, {
-      metalness: 0.52,
-      roughness: 0.43,
+    const leg=box(scene, 0.084, 0.395, 0.44, 0x777470, x, 0.1975, -1.2, {
+      metalness: 0.34,
+      roughness: 0.48,
+      // Reuse local skylight irradiance under the solid ash seat.
+      lightMap: illumination, lightMapIntensity: 2.3,
     });
+    const foot=leg.geometry.attributes.position;
+    const uv=new T.BufferAttribute(new Float32Array(2*foot.count),2);
+    for(let i=0;i<foot.count;i++){
+      uv.setXY(i,(.5+(x+foot.getX(i))/12)/4,(.5+(foot.getZ(i)-1.2)/14)/2);
+    }
+    leg.geometry.setAttribute("uv1",uv);
+    leg.material.userData.dayMap=leg.material.lightMapIntensity;
+    baked.push(leg.material);
     leg.castShadow=true;
     bench.push(leg);
   }

@@ -22,7 +22,7 @@ import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
 import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=room158";
-import { architecture } from "./architecture.js?v=turn167";
+import { architecture } from "./architecture.js?v=zen179";
 import { createFloorReflection } from "./lobby-floor-reflection.js?v=speed165";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";

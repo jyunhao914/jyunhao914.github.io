@@ -1,4 +1,4 @@
-import {mountainHeight,mountainFloor} from "./mountain-land.js?v=peak172";
+import {mountainHeight,mountainFloor} from "./mountain-land.js?v=zen179";
 import {buildHighlands,weatherOverTerrain} from "./highlands.js?v=sky161";
 import {leafBlades} from "./leaf-blades.js?v=court154";
 import {paintFlora} from "./flora-atlas.js?v=clear153";
@@ -78,10 +78,10 @@ function sprays(T){
       const l=(.71+.46*detail())*light*(.72+.34*t);
       for(const side of [-1,1]){
         const spread=side*(.33+.68*Math.sin(Math.PI*t)**.72)*(.72+.39*detail())*18;
-        const span=5+detail()*9;
-        ctx.beginPath();ctx.moveTo(a-u*2.6,b-v*2.6);
+        const span=4+detail()*7;
+        ctx.beginPath();ctx.moveTo(a-u*1.63,b-v*1.63);
         ctx.quadraticCurveTo(a-v*spread*.7,b+u*spread*.7,a+u*span-v*spread,b+v*span+u*spread);
-        ctx.quadraticCurveTo(a+u*6-v*spread*.47,b+v*6+u*spread*.47,a-u*2.6,b-v*2.6);
+        ctx.quadraticCurveTo(a+u*3.8-v*spread*.47,b+v*3.8+u*spread*.47,a-u*1.63,b-v*1.63);
         const c=l*(.95+.13*side);
         ctx.fillStyle='rgb('+c+','+(.97*c)+','+(.82*c)+')';ctx.fill();
       }
@@ -175,12 +175,12 @@ function sprays(T){
 // look disconnected even where its roots are buried in the exact triangle.
 const forestAir=`
   vec4 woodlandAir(float depth,vec3 point,vec4 weather,vec3 sky,float night){
-    float range=max(0.,depth-36.);
+    float range=max(0.,depth-18.);
     float hollow=1.-smoothstep(11.,46.,point.y);
     // Moist air collects in the folds beyond the exposed meadow.
     float flank=mix(39.,point.x<0.?54.:82.,smoothstep(-74.,-51.,point.z));
     float inland=max(abs(point.x)-flank,max(-point.z-103.,point.z-32.));
-    float distanceFog=mix(.22,1.,smoothstep(-3.,22.,inland));
+    float distanceFog=mix(.33,1.,smoothstep(-3.,22.,inland));
     float mist=smoothstep(47.,130.,depth)*hollow;
     float density=distanceFog*(range*(.00137+range*.0000025)+mist*(.072+.38*weather.y));
     float haze=1.-exp(-density);
@@ -306,7 +306,7 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
         uniform float gardenSunPower,gardenAmbient,gardenNight;
         attribute float bend;
         varying vec4 woodlandMist;
-        ${mat===individual?"varying vec4 leafLight; varying vec3 leafPoint;":""}
+        ${mat===individual?"varying vec4 leafLight; varying vec3 leafPoint;":mat===leaves?"varying vec2 sprigLight;":""}
         ${forestAir}
       `+s.vertexShader.replace("void main() {",`void main() {
         vec3 toEye=cameraPosition-(modelMatrix*vec4(position,1.)).xyz;
@@ -550,7 +550,14 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
             float spec=pow(clamp(abs(dot(halfRay,normal)),0.,1.),22.);
             vColor.rgb+=gardenSun*exposure*(.11+.27*gardenWeather.y)*spec*lit;
             vColor.rgb+=gardenAmbient*vec3(.035,.048,.073)*(.13+rim)*(.34+sky);
-          `:""}
+          `:`
+            float across=smoothstep(-.14,.31,-ndl*dot(normal,eye));
+            sprigLight=vec2((.12+.88*sky)*gardenSunPower*(.18+.82*across+.57*through),sky);
+          `}
+          // Shaded leaves return more of the blue sky than the warm
+          // upper surface. Keep the effect subtle on sunlit tips.
+          float bounce=dot(vColor.rgb,vec3(.21,.72,.07));
+          vColor.rgb=mix(vColor.rgb,bounce*vec3(.83,.96,1.14),.27-.16*sky);
         `);
         if(mat===individual)s.fragmentShader=`
           varying vec4 leafLight;
@@ -584,7 +591,7 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
           tissue+=vec3(.09,.074,.02)*leafLight.w*lit;
           diffuseColor*=vec4(tissue*1.07,blade.a);
         `);
-        if(mat===leaves)s.fragmentShader=s.fragmentShader.replace("#include <map_fragment>",`
+        if(mat===leaves)s.fragmentShader="varying vec2 sprigLight;\n"+s.fragmentShader.replace("#include <map_fragment>",`
           vec4 twig=texture2D(map,vMapUv);
           // When grazing a spray, thin out its edge before the mip level
           // averages neighbouring twigs into a single sharp streak.
@@ -602,6 +609,11 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
           tint=mix(tint,tint*vec3(.72,.8,.9)+vec3(.19,.21,.21),.8*(1.-wax));
           tint*=mix(vec3(.91,1.,1.12),vec3(1.28,1.19,.98),wax);
           if(broad)tint*=mix(vec3(.72,.83,.88),vec3(.99,1.05,1.12),wax);
+          // Shadowed, overlapping plates scatter less than the thin
+          // edges of a backlit leaf, even within a single distant spray.
+          float transmittance=(.75*wax+.25*(1.-twig.a))*sprigLight.x;
+          tint*=mix(vec3(.76,.84,.98),vec3(.98,1.,.96),sprigLight.y)
+            +vec3(.67,.45,.16)*transmittance;
           diffuseColor*=vec4(tint,twig.a*(.32+.68*openness));
         `);
       }
@@ -772,6 +784,10 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
     // Short shoots near the trunk carry smaller leaf pairs. Keep the width
     // proportional so the leaflet pattern never smears sideways.
     width=Math.min(width,tip.distanceTo(base)*(tile<3?1.07:1.22));
+    // Thin alternate growth tips independently of the planting stream.
+    // The stem stays attached and both wind and depth see the same fan.
+    const curl=Math.sin(base.x*34.06+tip.y*17.82+tip.z*9.36);
+    if(tile<=3)width*=tile===3?.86+.13*curl:.79+.2*curl;
     const axis=tip.clone().sub(base).normalize();
     const side=axis.clone().cross(up).normalize().applyAxisAngle(axis,roll);
     const arch=axis.clone().cross(side).multiplyScalar(width*(tile>3?.09+random()*.083:.11+random()*.18));
@@ -779,7 +795,6 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
     const rows=tile>3?3:fine?2:1;
     // Bend each shoot asymmetrically without changing the pivot at the
     // bud. Keep the distant crown on the same four triangles.
-    const curl=Math.sin(base.x*34.06+tip.y*17.82+tip.z*9.36);
     const twist=tile>3?Math.sin(base.x*31+tip.z*21)*.28:curl*.34;
     for(let row=0;row<=rows;row++)for(let i=-1;i<=1;i++){
       const f=row/rows,mid=row>0 && row<rows;
@@ -787,7 +802,7 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       if(i)p.addScaledVector(arch,(.44+f*.75)*(1.+.36*curl*i));
       p.addScaledVector(side,curl*width*f*f*.083);
       if(mid)p.y+=width*(tile>3?.045:.085);
-      if(tile<=3)p.y+=width*(twist*i*f-f*f*.096);
+      if(tile<=3)p.y+=width*(twist*i*f-f*f*(tile===3?.24:.13));
       if(tile>3){
         p.y-=width*f*f*(.18+twist*.5);
         p.y+=i*width*twist*f;
@@ -795,7 +810,7 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       const normal=p.clone().sub(center).multiplyScalar(.5);
       normal.addScaledVector(axis,.28).addScaledVector(side,i*.53);
       normal.y+=.37+(mid?.31:0)+twist*i;normal.normalize();
-      const brightness=(.51+.65*f)*(.88+random()*.22);
+      const brightness=(.51+.65*f)*(.88+random()*.22)*(tile<=3?1.+curl*.16:1.);
       vertex(g,p,coat,tone*brightness,flex+(1-flex)*f);
       g.n.push(normal.x,normal.y,normal.z);
       g.uv.push((left+.5+i*(flip?-.498:.498))/3,(bottom+.003+f*.994)*.5);
@@ -1901,6 +1916,19 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
       }
     }
   }
+  // A second, taller tree line separates the museum eaves from the far
+  // meadow. Keep the walk on the south side and the grazing trails clear.
+  for(const [x,z,h,r,species] of [
+    [-17.2,-63.8,13.1,4.76,"oak"],[-11.43,-65.1,16.1,4.91,"oak"],
+    [-7.6,-62.8,18.41,3.79,"cedar"],[-3.58,-64.6,19.35,5.25,"oak"],
+    [1.43,-63.62,18.05,5.49,"oak"],[5.89,-62.87,20.39,4.25,"cedar"],
+    [9.69,-64.42,18.92,5.66,"oak"],[14.25,-62.99,15.22,4.71,"oak"],
+    [18.76,-64.1,16.52,3.77,"cedar"],[22.62,-63.44,12.46,4.93,"oak"]
+  ]){
+    plant(x,soil(x,z),z,h,r,species,26);
+    trees.push({x,z,radius:r,height:h});
+    if(z>=-64)barrier(x,z,h*.056,h*.056);
+  }
   finish();
   return perch;
 }
@@ -2230,7 +2258,7 @@ function watershed(T,root,materials,textures,daylight,terrain,start,rand,mobile,
       sap=mix(sap,vec3(.69,.76,.79),gardenWeather.z*top*.78);
       vec3 sky=mix(vec3(.72,.84,.94),gardenSky,.32)*gardenAmbient;
       vec3 beam=gardenSun*gardenSunPower*max(.02,.78*sun+.32)*smoothstep(-.26,.38,sun);
-      vColor.rgb=sap*(sky*(.39+.39*top)+beam*(.12+1.58*top))*(1.-.56*gardenNight);
+      vColor.rgb=sap*(sky*(.47+.29*top)+beam*(.18+1.16*top))*(1.-.56*gardenNight);
       vColor.rgb+=vec3(.008,.016,.026)*gardenNight*(.7+.5*top);
       vec3 eye=cameraPosition-(modelMatrix*vec4(position,1.)).xyz;
       timberHaze=woodlandAir(length(eye),position,gardenWeather,gardenSky,gardenNight);
@@ -2290,7 +2318,11 @@ function watershed(T,root,materials,textures,daylight,terrain,start,rand,mobile,
       const heading=aspect+(seed()-.5)*1.55,dx=Math.sin(heading),dz=-Math.cos(heading);
       const turn=seed()<.5?-1:1;
       const glade=(.38+.46*water+.22*seed())*(pine?.62:1);
-      const tone=(.54+.63*seed())*(near?.70+.24*verge:1);
+      // Groups on a shared spur catch daylight together. Break up the
+      // line of equally bright tips without spending another texture fetch.
+      const exposure=T.MathUtils.smoothstep(.5+.28*Math.cos(.081*x+.185*z+.31*y)
+        +.22*Math.sin(.32*x-.11*z+.21*y),.19,.84);
+      const tone=(.71+.41*seed())*(near?.70+.24*verge:1)*(.59+.71*exposure);
       const tile=pine?5+Math.floor(seed()*3):Math.floor(seed()*5);
       for(const sign of [-1,1]){
         const u=sign*radius;
@@ -2299,7 +2331,8 @@ function watershed(T,root,materials,textures,daylight,terrain,start,rand,mobile,
           batch.p.push(x+u*dx,y+(row?.94:-.48)*h-.49*incline,z+u*dz);
           batch.n.push(m.x*.82+sign*dx*.32,m.y*.8+.28,m.z*.82+sign*dz*.32);
           batch.uv.push(((tile%4)+.5+sign*turn*.49)*.25,((tile>>2)+.019+.962*row)*.5);
-          batch.rgb.push((.013+glade*.087)*tone,(.045+glade*.114)*tone,(.034+.018*glade)*tone);
+          batch.rgb.push((.013+glade*(.057+.045*exposure))*tone,(.045+glade*.114)*tone,
+            (.034+.018*glade+.025*(1-exposure))*tone);
         }
       }
       batch.idx.push(start,start+1,start+2,start+2,start+1,start+3);

@@ -39,7 +39,7 @@ export const aerialViews=[
   {id:"boulevard",label:"大門鳥瞰",x:-2.37,y:1.5,z:35.7,angle:.4,pitch:.42,radius:32},
   {id:"ridge",label:"史前山林",x:0,y:10.6,z:-84,angle:-.16,pitch:.4,radius:51},
   {id:"pavilions",label:"運動中心與溫室",x:-39,y:4,z:-22,angle:.8075,pitch:.393,radius:44.934},
-  {id:"arrival",label:"前庭上空",x:0,y:3.8,z:3.5,angle:-.105,pitch:.211,radius:28}
+  {id:"arrival",label:"前庭上空",x:0,y:4.42,z:3.5,angle:-.195,pitch:.12,radius:25.6}
 ];
 const north=-61.08,south=-56.26;
 export const lookout={

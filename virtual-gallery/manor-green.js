@@ -17,7 +17,7 @@ export function puttingGreen(T,root,{materials,lawn,daylight,invalidate}){
       const a=i*2*Math.PI/n,r=scale*(1+.077*Math.sin(a*3+.47)+.04*Math.cos(a*5));
       const x=92.28+9.68*Math.cos(a)*r,z=-6.21+7.32*Math.sin(a)*r;
       p.push(x,h,z);uv.push(x/1.95,z/1.95);
-      c.setHex(tone).multiplyScalar(2.37);colors.push(c.r,c.g,c.b);
+      c.setHex(tone).multiplyScalar(1.78);colors.push(c.r,c.g,c.b);
       if(j){const k=j*n+i,l=j*n+(i+1)%n;idx.push(k-n,l,k,k-n,l-n,l);}
     }
   }
@@ -29,7 +29,7 @@ export function puttingGreen(T,root,{materials,lawn,daylight,invalidate}){
     s.fragmentShader=s.fragmentShader.replace("#include <map_fragment>",`
       vec3 grass=texture2D(map,vMapUv).rgb;
       float stripe=smoothstep(-.19,.19,sin(5.33*vMapUv.x+2.13*vMapUv.y));
-      diffuseColor.rgb*=vec3(.28+dot(grass,vec3(.32,1.72,.18)))*(.94+.08*stripe);
+      diffuseColor.rgb*=vec3(.28+dot(grass,vec3(.32,1.72,.18)))*(.94+.065*stripe);
     `);
   };
   const tee=[86.5,-5],holes=[[96.25,-6.21],[95.5,-3.75],[97.55,-8.61]];

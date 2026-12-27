@@ -8,15 +8,15 @@ export function basketball(T,scene,camera,canvas,hud,listen,impact=()=>{},invali
   const key=new T.DirectionalLight(0xffeedb,2.1);
   key.position.set(-4,8,4);scene.add(key);
   const mat=(color,opts={})=>new T.MeshStandardMaterial({color,...opts});
-  const white=mat(0xfffaed,{emissive:0x888478,roughness:.42}),steel=mat(0x263c42,{metalness:.4,roughness:.36});
+  const white=mat(0xfffaed,{emissive:0x888478,roughness:.42}),steel=mat(0x4a443a,{metalness:.4,roughness:.36});
   const rust=mat(0xef4711,{emissive:0x891d04,roughness:.28,metalness:.17});
-  const dark=mat(0x152727);
+  const dark=mat(0x332f26);
   const timber=document.createElement("canvas");
   timber.width=256;timber.height=512;
   const t=timber.getContext("2d");
   let seed=7187;
   const rand=()=>(seed=Math.imul(seed,48271)>>>0)/4294967296;
-  t.fillStyle="#a2714d";t.fillRect(0,0,256,512);
+  t.fillStyle="#c19a69";t.fillRect(0,0,256,512);
   for(let i=0;i<2250;i++){
     const x=rand()*256,y=rand()*720-220;
     t.strokeStyle=i%2?"#3a1c0a27":"#ffe4ac27";t.lineWidth=.25+rand();
@@ -25,12 +25,13 @@ export function basketball(T,scene,camera,canvas,hud,listen,impact=()=>{},invali
   }
   const mapWood=new T.CanvasTexture(timber);
   mapWood.colorSpace=T.SRGBColorSpace;
-  const warm=mat(0xffffff,{map:mapWood,roughness:.49});
+  const warm=mat(0xffffff,{map:mapWood,roughness:.72});
+  const paper=new T.MeshBasicMaterial({name:"court-washi"});
   const pad=document.createElement("canvas");
   pad.width=256;pad.height=512;
   const leatherPad=pad.getContext("2d");
   const roll=leatherPad.createLinearGradient(0,0,256,0);
-  for(const [x,c] of [[0,"#193337"],[.024,"#42585b"],[.17,"#374f53"],[.91,"#2f484a"],[1,"#192d32"]])roll.addColorStop(x,c);
+  for(const [x,c] of [[0,"#272d2a"],[.024,"#596454"],[.17,"#495546"],[.91,"#424c40"],[1,"#282f27"]])roll.addColorStop(x,c);
   leatherPad.fillStyle=roll;leatherPad.fillRect(0,0,256,512);
   for(let i=0;i<42000;i++){
     leatherPad.fillStyle=i%2?"#0b132324":"#f6f3e30e";
@@ -40,7 +41,7 @@ export function basketball(T,scene,camera,canvas,hud,listen,impact=()=>{},invali
   leatherPad.strokeRect(5,5,246,502);
   const cover=new T.CanvasTexture(pad);cover.colorSpace=T.SRGBColorSpace;
   const cushion=mat(0xffffff,{map:cover,roughness:.74,bumpMap:cover,bumpScale:.0035});
-  const seats=mat(0x396265,{roughness:.35});
+  const seats=mat(0x6b7561,{roughness:.68});
   const rubber=mat(0x20282a);
   const fascia=mat(0x8f9c99,{metalness:.42,roughness:.32});
   const support=mat(0x31545a);
@@ -63,7 +64,7 @@ export function basketball(T,scene,camera,canvas,hud,listen,impact=()=>{},invali
     const y=i*6;
     for(let x=-95*rand();x<1024;){
       const length=55+rand()*83;
-      ctx.fillStyle="hsl("+ (32+2.8*rand()) +" 51% "+(60+10*rand())+"%)";
+      ctx.fillStyle="hsl("+ (34+2.8*rand()) +" 39% "+(61+9*rand())+"%)";
       ctx.fillRect(x,y,length,6);
       ctx.fillStyle="#53260461";ctx.fillRect(x,y,length,.24);ctx.fillRect(x,y,.38,6);
       for(let k=0;k<10;k++){
@@ -79,8 +80,8 @@ export function basketball(T,scene,camera,canvas,hud,listen,impact=()=>{},invali
   ctx.save();
   ctx.translate(512,192);ctx.scale(64,64);
   const base=-1.575,free=base+5.8;
-  ctx.fillStyle="#113f46e6";ctx.fillRect(-2.45,base,4.9,5.8);
-  ctx.fillStyle="#1b404ad9";ctx.fillRect(-8,-3,16,3+base);
+  ctx.fillStyle="#254a41e6";ctx.fillRect(-2.45,base,4.9,5.8);
+  ctx.fillStyle="#28473dd9";ctx.fillRect(-8,-3,16,3+base);
   ctx.fillStyle=ctx.strokeStyle="#fff9e8";ctx.lineWidth=.05;
   const arc=(y,r,a,b)=>{ctx.beginPath();ctx.arc(0,y,r,a,b);ctx.stroke();};
   ctx.strokeRect(-2.425,base,4.85,5.775);
@@ -130,7 +131,7 @@ export function basketball(T,scene,camera,canvas,hud,listen,impact=()=>{},invali
   shell.translate(0,0,-.2385);
   const tread=mat(0xb59571,{roughness:.46});
   const aisle=new T.MeshBasicMaterial({color:0xfbd593});
-  const slat=mat(0x785135,{roughness:.74});
+  const slat=mat(0x866440,{roughness:.74});
   for(let i=-8;i<=8;i++)panel(cushion,i*.92,1.39,-2.847,.909,2.57,.18);
   panel(rubber,0,.051,-2.84,16,.102,.18);
   panel(warm,0,2.731,-2.807,16,.104,.246);
@@ -156,6 +157,12 @@ export function basketball(T,scene,camera,canvas,hud,listen,impact=()=>{},invali
     panel(fascia,side*5.437,4.012,-2.76,4.79,.018,.088);
     for(let i=0;i<4;i++){
       const x=side*(3.659+i*1.19);
+      // A low shoji screen diffuses direct glare. The treetops remain
+      // visible in the upper panes, clear of the shooter's sight line.
+      panel(paper,x,4.575,-2.816,1.11,1.12,.019);
+      for(const dx of [-.196,.196])panel(slat,x+dx,4.575,-2.788,.028,1.12,.04);
+      for(const y of [4.36,4.68,5.])panel(slat,x,y,-2.788,1.11,.028,.04);
+      panel(warm,x,5.15,-2.776,1.11,.06,.107);
       panel(steel,x,6.391,-2.824,1.132,.036,.126);
       for(const s of [-1,1]){
         panel(fascia,x+s*.513,6.63,-2.84,.027,.475,.086);

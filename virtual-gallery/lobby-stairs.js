@@ -87,25 +87,30 @@ export const washGLSL=`
 // attachment heights use the same model as the collision and hanging plans.
 export function buildStairGallery(T,root,corridor,{
   box,standard,stone,floorName,plasterMap,plasterNormal,stoneMap,stoneNormal,
-  jambFinish,lightLens,darkVeneer,bronze,material,textures,period
+  jambFinish,lightLens,darkVeneer,oakMap,bronze,material,textures,period
 }){
   const {centre,left,right,start,top,lowerWall,foyerLeft,foyerRight,
     rise,upperLeft,upperRight,upperBack,upperHead,count,tread,landing}=stairs;
   const {farHead,vestibuleBack,farLeft,farRight}=corridor;
   const width=right-left,roof=rise+upperHead,step=rise/(2*count),mid=start-run;
   const midX=(upperLeft+upperRight)/2,upperX=.44,upperZ=(top+upperBack)/2;
-  const plaster=standard({map:plasterMap,normalMap:plasterNormal,normalScale:new T.Vector2(1.04,1.04),color:0xbab6ad,roughness:.86});
-  const limestone=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.29,.29),color:0x9b9388,roughness:.72});
-  const treadStone=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.22,.22),color:0x726e69,roughness:.52});
+  const plaster=standard({map:plasterMap,normalMap:plasterNormal,normalScale:new T.Vector2(0.64,0.64),color:0xc1baac,roughness:.86});
+  const limestone=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.29,.29),color:0xafa695,roughness:.76});
+  const treadStone=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.22,.22),color:0xa29986,roughness:.79});
+  const grip=standard({color:0xf3d9b1,map:oakMap,roughness:.62});
   const trim=standard({color:0x936e4d,metalness:.68,roughness:.28});
-  const led=standard({color:0xffdeae,emissive:0xffc180,emissiveIntensity:1.45});
+  const led=standard({color:0xffdeae,emissive:0xffd299,emissiveIntensity:1.19});
   const diffuser=standard({color:0xd4c7b7,emissive:0xffecd0,emissiveIntensity:1.38,roughness:.84});
   // Keep the pools of light registered with actual lighting and steps. Local
   // occlusion and diffuse bounce stay on the surfaces enclosing each space.
-  for(const finish of [plaster,limestone,treadStone,trim,diffuser]){
+  for(const finish of [plaster,limestone,treadStone,trim,diffuser,grip]){
     finish.customProgramCacheKey=()=>"stair-bay-"+finish.uuid;
     finish.onBeforeCompile=shader=>{
-      if(finish.map)mineralFinish(shader,finish===plaster?"plaster":finish===treadStone?"treads":"limestone","bayPos");
+      if(finish===grip)shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`
+        vec3 grain=texture2D(map,vec2(vMapUv.y*.16,vMapUv.x*4.77)).rgb;
+        diffuseColor.rgb*=.19+.79*grain;
+      `);
+      else if(finish.map)mineralFinish(shader,finish===plaster?"plaster":finish===treadStone?"treads":"limestone","bayPos");
       shader.vertexShader="varying vec3 bayPos;\n"+shader.vertexShader.replace("#include <begin_vertex>",
         "#include <begin_vertex>\nbayPos=(modelMatrix*vec4(position,1.)).xyz;");
       Object.assign(shader.uniforms,period.uniforms);
@@ -201,7 +206,7 @@ export function buildStairGallery(T,root,corridor,{
           float landing=exp(-.76*abs(bp.z - (${mid-landing/2})));
           float skylight=smoothstep(.23,1.,run2);
           float spill=smoothstep(-.04,.85,N.y+.18)*.26;
-          lit=.245+.29*smoothstep(.28,2.7,h)+1.21*lightwell+side*(2.30*light);
+          lit=.33+.29*smoothstep(.28,2.7,h)+1.21*lightwell+side*(2.76*light);
           lit+=.125*landing+.56*skylight+spill;
           // The side wall is raked by the linear lights over the stair.
           float rake=1.+.66*clamp(N.y,-.26,.26);
@@ -296,7 +301,9 @@ export function buildStairGallery(T,root,corridor,{
       // Extend the tread under the recessed toe of the next riser.
       slab(treadStone,left,right,z,z-depth-(n===count-1 && f ? 0 : .036),y,.036,"stair-tread");
       box(limestone,width,step-.036,.045,centre,y-(step+.036)/2,z-.048,"stair-riser");
-      box(jambFinish,width-.06,.003,.017,centre,y+.001,z-.035,"stair-inlay");
+      // A dark fluted nosing provides contrast at each pale stone tread.
+      box(jambFinish,width-.06,.003,.027,centre,y+.001,z-.035,"stair-inlay");
+      box(jambFinish,width-.06,.003,.006,centre,y+.001,z-.059,"stair-inlay");
       box(trim,width-.14,.006,.007,centre,y-.036,z-.020,"stair-edge");
       if(n%3===1)for(const x of [left+.005,right-.005]){
         box(jambFinish,.012,.091,.20,x,y+.22,z-tread/2);
@@ -315,7 +322,7 @@ export function buildStairGallery(T,root,corridor,{
     pts.unshift(new T.Vector3(x+side*.087,.97,start+.26));
     pts.push(new T.Vector3(x+side*.087,.97+rise,top));
     for(let i=1;i<pts.length;i++)path.add(new T.LineCurve3(pts[i-1],pts[i]));
-    const tube=new T.Mesh(new T.TubeGeometry(path,180,.025,12,false),trim);
+    const tube=new T.Mesh(new T.TubeGeometry(path,180,.025,12,false),grip);
     tube.name="gallery-handrail";root.add(tube);
     for(const z of [start, start-1.7, mid,mid-landing,mid-landing-1.7,top+.08]){
       const y=floorAt(z)+.97;
@@ -346,10 +353,19 @@ export function buildStairGallery(T,root,corridor,{
     box(bronze,upperRight-upperLeft-.18,.03,.09,midX,roof-.016,z);
     box(plaster,upperRight-upperLeft-.18,.06,.076,midX,roof-.069,z);
   }
+  // A low cypress reveal around the upper gallery, below hanging height.
+  for(const x of [upperLeft+.008,upperRight-.008])
+    box(darkVeneer,.021,.045,top-upperBack,x,rise+.097,upperZ,"upper-cypress-trim");
+  for(const [a,b,z] of [[upperLeft,upperRight,upperBack+.008],[upperLeft,left-.16,top-.008],[right+.16,upperRight,top-.008]])
+    box(darkVeneer,b-a,.045,.021,(a+b)/2,rise+.097,z,"upper-cypress-trim");
   // Recessed luminous raft, timber edge and perimeter picture lights.
   box(darkVeneer,6.86,.124,4.26,upperX,roof-.113,upperZ);
   box(diffuser,6.74,.018,4.14,upperX,roof-.178,upperZ);
-  for(let j=-2;j<=2;j++)box(bronze,.018,.022,4.14,upperX+1.124*j,roof-.192,upperZ);
+  for(let j=-2;j<=2;j++){
+    const x=upperX+1.124*j;
+    box(darkVeneer,.038,.038,4.14,x,roof-.202,upperZ,"upper-cypress-trim");
+    for(const side of [-1,1])box(bronze,.009,.022,4.14,x+.045*side,roof-.192,upperZ);
+  }
   for(const side of [-1,1]){
     box(bronze,6.74,.012,.018,upperX,roof-.188,upperZ+side*.69);
     box(trim,6.86,.012,.014,upperX,roof-.174,upperZ+side*2.13);

@@ -1,8 +1,8 @@
-import {manorHouse} from "./manor-house.js?v=estate174";
+import {manorHouse} from "./manor-house.js?v=zen179";
 import {manorCourt} from "./manor-court.js?v=estate174";
-import {manorSpa} from "./manor-spa.js?v=estate174";
-import {manorPark} from "./manor-park.js?v=meadow177";
-import {puttingGreen} from "./manor-green.js?v=estate174";
+import {manorSpa} from "./manor-spa.js?v=zen179";
+import {manorPark} from "./manor-park.js?v=zen179";
+import {puttingGreen} from "./manor-green.js?v=zen179";
 
 // Limit the pedestrian lookup to nearby walls and furniture. Tapping a
 // distant floor can ask for thousands of collision checks along a route.

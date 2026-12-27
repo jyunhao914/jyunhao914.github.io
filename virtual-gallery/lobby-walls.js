@@ -1,7 +1,7 @@
-import {lowerStairs} from "./lower-stairs.js?v=walk120";
-import {corridor} from "./lobby-corridor.js?v=touch157";
+import {lowerStairs} from "./lower-stairs.js?v=zen179";
+import {corridor} from "./lobby-corridor.js?v=zen179";
 import {screens,upperDisplays} from "./upper-displays.js?v=touch157";
-import {stairs} from "./lobby-stairs.js?v=touch157";
+import {stairs} from "./lobby-stairs.js?v=zen179";
 
 // Local U runs to the right when facing the wall. Y is always height above
 // the finished floor. Origins are on the front surface, in lobby metres.

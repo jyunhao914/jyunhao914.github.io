@@ -90,10 +90,10 @@ function wash(mat,role){
 
 export function buildLowerStairs(T,root,{box,standard,material,textures,vein,surface,stoneMap,stoneNormal,
   walnut,walnutNormal,jambFinish,lightLens}){
-  const ashlar=standard({map:vein,normalMap:surface,normalScale:new T.Vector2(.55,.55),color:0x868789,roughness:.71});
-  const steps=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.21,.21),color:0x787676,roughness:.64});
-  const timber=standard({map:walnut,normalMap:walnutNormal,normalScale:new T.Vector2(.12,.12),color:0x825f52,roughness:.6});
-  const rail=standard({color:0x876952,metalness:.39,roughness:.37});
+  const ashlar=standard({map:vein,normalMap:surface,normalScale:new T.Vector2(.55,.55),color:0xaaa294,roughness:.76});
+  const steps=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.21,.21),color:0xa29a8b,roughness:.81});
+  const timber=standard({map:walnut,normalMap:walnutNormal,normalScale:new T.Vector2(.12,.12),color:0xe4d4bb,roughness:.6});
+  const rail=standard({color:0x73634d,metalness:.27,roughness:.55});
   wash(ashlar,"ashlar");wash(steps,"steps");wash(timber,"ceiling");wash(rail,"bronze");
 
   // Mill the string walls and the soffit to the same section. A vertical
@@ -150,7 +150,10 @@ export function buildLowerStairs(T,root,{box,standard,material,textures,vein,sur
   // bronze inlay. Keep each surface in the floor picking set.
   function treadSlab(a,b,y,nose){
     box(steps,a-b,.04,width,(a+b)/2,y-.02,z,"lower-tread");
-    if(nose)box(rail,.023,.004,width-.08,b+.046,y+.0015,z,"lower-edge");
+    if(nose){
+      box(rail,.028,.004,width-.08,b+.046,y+.0015,z,"lower-edge");
+      box(rail,.006,.004,width-.08,b+.071,y+.0015,z,"lower-edge");
+    }
   }
   treadSlab(right-.08,start,0,true);
   for(let f=0;f<flights;f++){

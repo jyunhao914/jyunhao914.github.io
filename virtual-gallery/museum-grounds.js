@@ -1,42 +1,42 @@
 import {layFeedingGround} from "./dovecote-site.js?v=path178";
-import {mountainPark,mountainHeight,mountainFloor} from "./mountain-land.js?v=peak172";
-import {mountainFalls} from "./mountain-falls.js?v=peak172";
+import {mountainPark,mountainHeight,mountainFloor} from "./mountain-land.js?v=zen179";
+import {mountainFalls} from "./mountain-falls.js?v=zen179";
 import {mountainRoad} from "./mountain-road.js?v=peak172";
 import {mountainClouds} from "./mountain-clouds.js?v=peak172";
-import {lookout} from "./garden-stops.js?v=path178";
+import {lookout} from "./garden-stops.js?v=zen179";
 import {finishMap} from "./arrival-mips.js?v=fast167";
 import {rakeCourt} from "./raked-court.js?v=land159";
-import {facadeStone} from "./facade-stone.js?v=clear153";
+import {facadeStone} from "./facade-stone.js?v=zen179";
 import {gardenSightlines} from "./garden-sightlines.js?v=sight151";
 import {pathFoundation} from "./path-foundation.js?v=court154";
 import {mountMuseumName} from "./pier-lettering.js?v=light142";
 import {gardenOrchard} from "./garden-orchard.js?v=meadow177";
 import {gardenFlock} from "./garden-flock.js?v=path178";
-import {gardenDeer} from "./garden-deer.js?v=path178";
+import {gardenDeer} from "./garden-deer.js?v=zen179";
 import {gardenInsects} from "./garden-insects.js?v=water155";
-import {blossomTrees} from "./garden-blossom.js?v=meadow177";
-import {southGate,onPavement} from "./south-gate.js?v=gate173";
+import {blossomTrees} from "./garden-blossom.js?v=zen179";
+import {southGate,onPavement} from "./south-gate.js?v=zen179";
 import {boulevard} from "./boulevard.js?v=gate173";
 import {openPark,lakeRadius} from "./garden-districts.js?v=estate174";
-import {buildWings} from "./garden-wings.js?v=path178";
+import {buildWings} from "./garden-wings.js?v=zen179";
 import {ridgeLife,ridgeShade} from "./ridge-life.js?v=flow168";
-import {gardenWildlife} from "./garden-wildlife.js?v=path178";
+import {gardenWildlife} from "./garden-wildlife.js?v=zen179";
 import {waterResponse} from "./water-response.js?v=land159";
 import {gardenOcclusion} from "./garden-occlusion.js?v=meadow177";
-import {buildEnvelope} from "./pavilion-envelope.js?v=sky161";
+import {buildEnvelope} from "./pavilion-envelope.js?v=zen179";
 import {gardenCourts} from "./garden-courts.js?v=land159";
 import {runningWater} from "./water-features.js?v=land159";
 import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=path178";
-import {buildGrove,woodlandYear} from "./grove.js?v=meadow177";
-import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=path178";
+import {buildGrove,woodlandYear} from "./grove.js?v=zen179";
+import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=zen179";
 import {buildSculptures} from "./sculpture-garden.js?v=path178";
 import {gardenDoors} from "./entrance-doors.js?v=fold150";
-import {parkTrees,parkBirds} from "./park-life.js?v=path178";
+import {parkTrees,parkBirds} from "./park-life.js?v=zen179";
 import {plantBanks} from "./forecourt.js?v=path178";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=touch157";
 import {waterMaterial,waterMirror} from "./museum-water.js?v=sky161";
-import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=fast167";
+import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=zen179";
 
 // Exterior and foyer share metres, the same sun and the same eye height.
 // +z runs from the open south door out to the garden walk.
@@ -70,6 +70,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     const t=finishMap(T,loading,file,new URL("./materials/"+file,import.meta.url).href,finishesQueue,()=>{
       if(!disposed)invalidate();
     });
+    t.name=file; // Survives the switch from a preview canvas to ImageBitmap.
     t.wrapS=t.wrapT=T.RepeatWrapping;
     t.anisotropy=4;
     if(color)t.colorSpace=T.SRGBColorSpace;
@@ -876,7 +877,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     if(status==="ready" || status==="loading" || disposed)return;
     status="loading";
     try{
-      const {buildManor}=await import("./manor.js?v=meadow177");
+      const {buildManor}=await import("./manor.js?v=zen179");
       if(disposed)return;
       manor=buildManor(T,estateRoot,{daylight,materials,textures,stone:limestone,grain,
         lawn:lawn.map,surroundings,invalidate,parkShadows});

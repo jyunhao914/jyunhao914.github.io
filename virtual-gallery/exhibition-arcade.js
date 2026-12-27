@@ -51,7 +51,12 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null,sharedTexture){
         if(p.x>0. && abs(hall.z-p.y+13.50)<1.4)room+=1.4-abs(hall.z-p.y+13.50);
         float side=min(room,min(p.y,hall.z-hall.w-p.y));
         float occlusion=(.36+.64*smoothstep(.0,.14,side))*(.63+.37*smoothstep(.0,.94,side));
-        vec3 granite=texture2D(map,p/1.2).rgb;
+        // Sample one consistent strip from the same six-cut granite as the foyer.
+        vec2 section=floor(grid);
+        vec2 cut=vec2(.016+.65*polish,(.5+mod(dot(section,vec2(5.,7.)),6.))/6.-.074)
+          +fract(grid)*vec2(.29,.148);
+        vec2 dx=dFdx(grid)*vec2(.29,.148),dy=dFdy(grid)*vec2(.29,.148);
+        vec3 granite=textureGrad(map,cut,dx,dy).rgb*vec3(.84,.79,.71)+vec3(.198,.181,.154);
         float beam=length(vec2(room-.85,mod(p.y+.675,1.35)-.675));
         diffuseColor.rgb=(granite+.003)*(.88+.21*polish)*(1.-.45*saw);
         vec3 receiver=vec3(hall.x+p.x,.0,hall.z-p.y);
@@ -60,11 +65,11 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null,sharedTexture){
         // lifts the false skirting shadow across the open floor.
         occlusion=mix(occlusion,1.,smoothstep(.12,.24,indirect.r)*(1.-smoothstep(.0,.5,room)));
         occlusion*=indirect.a;
-        diffuseColor.rgb*=vec3(.42,.44,.47)+indirect.rgb*1.36+vec3(.74,.58,.42)/(1.+1.9*beam*beam);
+        diffuseColor.rgb*=vec3(.52,.55,.59)+indirect.rgb*1.36+vec3(.57,.47,.37)/(1.+1.9*beam*beam);
 
       `)
       .replace("#include <normal_fragment_maps>",`
-        vec2 slope=texture2D(normalMap,p/1.2).rg*2.-1.;
+        vec2 slope=textureGrad(normalMap,cut,dx,dy).rg*2.-1.;
         normal=normalize(tbn*vec3(slope*normalScale,1.));
         roughnessFactor+=saw*.17+.08*polish;
       `)
@@ -79,7 +84,7 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null,sharedTexture){
   // maps are allocated for individual halls.
   const finish=new T.ShaderMaterial({
     uniforms:{...light,hall:bounds,stone:{value:map("vein-cut-color")},relief:{value:map("vein-cut-surface",false)},
-      wood:{value:map("mount/walnut-color")}},
+      wood:{value:map("boards-color")}},
     vertexShader:`
       #include <common>
       #include <logdepthbuf_pars_vertex>
@@ -135,8 +140,12 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null,sharedTexture){
           vec2 line=(.5-abs(fract(grid)-.5))*vec2(1.35,1.12);
           float join=min(line.x,line.y),aa=max(.00052,.6*fwidth(join));
           float shadow=(1.-smoothstep(.0008-aa,.002+aa,join))*min(1.,.002/aa);
-          base=(vec3(.157,.161,.165)+.49*pigment)*(.91+.14*key.x)*(1.-.47*shadow);
-          if(veins.y>.02)base*=.84+.32*veins.y;
+          // A honed dado and an uninterrupted lime finish above the ash cap.
+          bool dado=p.y<.72;
+          base=dado ? (vec3(.18,.175,.16)+.41*pigment)*(.95+.08*key.x)*(1.-.47*shadow)
+            : vec3(.483,.461,.425)+.095*pigment;
+          ao*=1.-.32*exp(-27.*abs(p.y-.72));
+          if(veins.y>.02)base*=.91+.18*veins.y;
           ao*=.65+.35*smoothstep(.0,.54,drop);
           // The edges of the stone abut a 12 cm casing. The projecting
           // blade also cuts a soft shadow below its mounting bracket.
@@ -157,17 +166,24 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null,sharedTexture){
           energy+=vec3(.28,.171,.083)*exp(-10.*abs(p.y-.122));
         }else if(skin<1.5){
           vec2 uv=abs(n.y)>.5?p.xz:vec2(wall,p.y);
-          vec3 grain=texture2D(wood,uv*vec2(.91,.32)).rgb;
-          base=vec3(.094,.044,.022)*(.22+1.26*grain.r);
-          float groove=abs(fract(wall/.225)-.5);
-          base*=1.-.31*(1.-smoothstep(.0,.008+fwidth(groove),groove))*min(1.,.023/max(.002,fwidth(groove)));
+          // Timber is cut lengthways on caps and rails, upright at the jambs.
+          if(abs(n.y)>.5 ? skin>1.3 : skin>1.1)uv=uv.yx;
+          float board=floor(uv.x/.215);
+          float shift=fract(board*.38196);
+          vec2 cut=uv*vec2(.94,.29);
+          vec3 grain=textureGrad(wood,cut+vec2(shift*.78,shift),dFdx(cut),dFdy(cut)).rgb;
+          base=(vec3(.177,.123,.073)+.70*grain)*(.89+.18*shift);
+          energy+=vec3(.21,.19,.164);
           energy+=vec3(.46,.328,.176)*exp(-6.*abs(p.y-2.49));
           if(a<0.&&abs(n.x)>.5){
             float frame=min(min(panel.x,panel.y),2.504-p.y);
             ao*=.49+.51*smoothstep(.0,.078,frame);
             energy+=vec3(.15,.08,.035)*exp(-7.*abs(2.4-p.y));
           }
-          if(p.y>3.28)ao*=abs(n.y)>.5?.68:.31;
+          if(p.y>3.28){
+            energy=vec3(.72,.625,.512)+indirect.rgb*.78;
+            ao=abs(n.y)>.5?.94:.62;
+          }
           if(abs(n.z)>.5&&a>.08)ao*=.69;
         }else if(skin<2.5){
           vec3 ray=reflect(-eye,n);
@@ -178,6 +194,13 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null,sharedTexture){
           base=vec3(.024,.021,.017);
         }else if(skin<4.5){
           base=vec3(1.52,1.051,.645);energy=vec3(1.);ao=1.;
+        }else if(skin>8.5){
+          // Recessed paper diffusers. Crossrails cast a narrow penumbra on the paper.
+          vec2 spacing=vec2(.32,.675);
+          vec2 dist=abs(fract(vec2(x,t)/spacing+.5)-.5)*spacing;
+          float shade=.76+.24*smoothstep(.0,.078,min(dist.x,dist.y));
+          base=vec3(1.24,1.059,.787)*shade;
+          energy=vec3(1.);ao=1.;
         }else if(skin>5.5){
           // Inside the opening, flanking linear lights wash the stone
           // returns. Local coordinates remain valid in the reverse view.
@@ -185,7 +208,7 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null,sharedTexture){
           if(skin>7.5){
             vec2 grain=vec2(run*.38,p.z*1.8);
             float oak=texture2D(wood,grain).r;
-            base=vec3(.168,.116,.076)*(.82+oak);
+            base=vec3(.218,.169,.119)*(.82+oak);
             float joint=abs(fract(p.z*3.8)-.5);
             base*=1.-.27*(1.-smoothstep(.001,.015+fwidth(joint),joint));
             energy=vec3(.72,.69,.65)+vec3(.44,.39,.30)*smoothstep(2.,10.,run);
@@ -209,7 +232,7 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null,sharedTexture){
           base=vec3(.49,.48,.425);
           float rim=min(a,1.67-a);
           ao=.5+.5*smoothstep(.0,.56,b);
-          energy=vec3(.112,.124,.136)+indirect.rgb*1.32+vec3(.91,.697,.47)*exp(-5.7*abs(rim));
+          energy=vec3(.205,.208,.211)+indirect.rgb*1.32+vec3(.91,.697,.47)*exp(-5.7*abs(rim));
         }
         if(n.y<-.5&&skin<3.5)ao*=.68;
         gl_FragColor=vec4(base*energy*ao*layer.y,1.);
@@ -222,7 +245,7 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null,sharedTexture){
   // opaque batches. Keep text and hit volumes separate for picking.
   const positions=[],normal=[],surface=[],trim=[],indices=[];
   const unit=new T.BoxGeometry(1,1,1),v=unit.attributes.position;
-  const stone=0,walnut=1,bronze=2,black=3,lamp=4,plaster=5;
+  const stone=0,cypress=1,bronze=2,black=3,lamp=4,plaster=5;
   function flush(name){
     const geo=new T.BufferGeometry();
     geo.setAttribute("position",new T.Float32BufferAttribute(positions,3));
@@ -235,9 +258,12 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null,sharedTexture){
   }
   function box(mat,x,h,z,sx,sy,sz,gain=1){
     const offset=positions.length/3;
+    // Encode the timber's longest axis in the existing material channel.
+    // Grain remains continuous across rails crossing a vertical stanchion.
+    const skin=mat===cypress && sy<Math.max(sx,sz) ? (sx>sz ? 1.4 : 1.2) : mat;
     for(let i=0;i<v.count;i++){
       positions.push(x+sx*v.getX(i),h+sy*v.getY(i),z+sz*v.getZ(i));
-      surface.push(mat,gain);
+      surface.push(skin,gain);
       trim.push(sz*(.5+v.getZ(i)),sz*(.5-v.getZ(i)));
     }
     normal.push(...unit.attributes.normal.array);
@@ -257,16 +283,26 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null,sharedTexture){
     lengthwise(lamp,1.623,head-.038,.044,.017);
     lengthwise(lamp,.031,head-.014,.015,.022,1.35);
   }
-  for(let i=-10;i<=10;i++)
-    box(walnut,cx+i*.098,head-.059,cz,.065,.116,len,1.32+.19*Math.cos(i*4.59));
+  // A continuous run of backlit kumiko, stopping at each end of the spine.
+  const paper=9;
+  box(paper,cx,head-.016,cz,1.92,.018,len);
+  for(let i=-3;i<=3;i++){
+    const outer=Math.abs(i)===3;
+    box(cypress,cx+i*.32,head-.065,cz,outer ? .106 : .027,outer ? .124 : .083,len);
+  }
+  for(let k=0;k*.675<len;k++){
+    const deep=k%4===0;
+    box(cypress,cx,head-(deep ? .114 : .079),front-k*.675,1.92,deep ? .065 : .041,deep ? .076 : .022);
+  }
   for(const z of [front,back]){
     const side=z===front?1:-1;
     box(stone,cx,head/2,z+side*.11,w,head,.22);
     box(black,cx,.047,z-side*.006,w,.094,.012);
-    // Travertine surrounded by fluted walnut at the ends of the gallery.
+    box(cypress,cx,.72,z-side*.018,w,.055,.036);
+    // Travertine surrounded by fluted cypress at the ends of the gallery.
     for(const hand of [-1,1])for(let i=0;i<8;i++){
       const x=cx+hand*(w/2-.05-.093*i);
-      box(walnut,x,1.728,z-side*.039,.069,3.24,.078,1.34+.17*Math.sin(i*5.52));
+      box(cypress,x,1.728,z-side*.039,.069,3.24,.078,1.34+.17*Math.sin(i*5.52));
     }
   }
   const sensor=own(new T.MeshBasicMaterial({visible:false}));
@@ -285,19 +321,19 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null,sharedTexture){
     const canvas=document.createElement("canvas");canvas.width=1024*scale;canvas.height=224*scale;
     const g=canvas.getContext("2d");g.scale(scale,scale);
     const patina=g.createLinearGradient(0,0,926,224);
-    patina.addColorStop(0,"#28251f");patina.addColorStop(.4,"#34312a");patina.addColorStop(1,"#191714");
+    patina.addColorStop(0,"#dccdb7");patina.addColorStop(.4,"#f2e8d7");patina.addColorStop(1,"#d8cab5");
     g.fillStyle=patina;g.fillRect(0,0,1024,224);
+    g.fillStyle="#963d2e";g.fillRect(29,41,8,142);
     g.textAlign="center";g.textBaseline="middle";
     function line(text,height,center,colour){
       const chars=Array.from(text);
-      g.font="600 "+height+"px "+family;
+      g.font='600 '+height+'px "Songti TC","Noto Serif TC",'+family;
       if("letterSpacing" in g)g.letterSpacing=(chars.length>9?0:height*.075)+"px";
       const label=chars.length<=18?text:chars.slice(0,17).join("")+"…";
-      g.fillStyle="#080706";g.fillText(label,514,center+4,942);
       g.fillStyle=colour;g.fillText(label,512,center,942);
     }
-    line(title,secondary?97:125,secondary?72:116,"#fff2d7");
-    if(secondary)line(secondary,66,164,"#e5c996");
+    line(title,secondary?97:125,secondary?72:116,"#261e1a");
+    if(secondary)line(secondary,66,164,"#664936");
     const map=own(new T.CanvasTexture(canvas));
     map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
     const ink=own(new T.MeshBasicMaterial({map,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
@@ -320,10 +356,11 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null,sharedTexture){
     const centre=-(d+depth/2);
     const tone=door.room==="書法展廳"?.54:door.room==="映像廳"?.71:1;
     fit(paving,-d/2,-.042,0,d,.084,width);
-    fit(black,-d/2,h+.045,0,d,.09,width);
+    fit(cypress,-d/2,h+.045,0,d,.09,width);
     for(const sign of [-1,1]){
       fit(plasterWall,-d/2,h/2,sign*(half+.05),d,h,.10,.84);
       fit(bronze,-d/2,.044,sign*(half-.009),d,.088,.018,.74);
+      fit(cypress,-d/2,.72,sign*(half-.012),d,.055,.024);
       fit(lamp,-d/2,h-.012,sign*(half-.093),d-.17,.016,.028,1.44);
     }
     fit(boards,centre,-.05,mid,depth,.10,span,door.room==="主展廳"?.45:.72);
@@ -345,7 +382,7 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null,sharedTexture){
     // Low timber seating provides a depth cue well beyond the threshold.
     if(door.room==="主展廳" && depth>5 && span>4.4){
       const x=-d-.61*depth;
-      fit(walnut,x,.40,mid,.56,.092,2.56,3.5);
+      fit(cypress,x,.40,mid,.56,.092,2.56,1.54);
       for(const s of [-1,1])fit(black,x,.18,mid+s*.94,.46,.36,.075);
     }
   }
@@ -356,7 +393,8 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null,sharedTexture){
       box(material,x-side*out,h,z+offset,depth,high,wide,gain);
     for(const hand of [-1,1]){
       fitting(black,.012,height/2,hand*(margin+.06),.062,height,.12);
-      fitting(bronze,.046,height/2,hand*(margin+.057),.011,height,.066,.82);
+      fitting(cypress,.057,height/2,hand*(margin+.064),.041,height,.097);
+      fitting(bronze,.072,height/2,hand*(margin+.018),.016,height,.008,.80);
       fitting(lamp,.042,height/2,hand*(margin+.007),.013,height-.06,.009,.86);
     }
     if(!stair && door!==omitDoor){
@@ -377,7 +415,9 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null,sharedTexture){
     const detail=stair?"":door.room&&door.room!==title?door.room:"";
     const sign=plaque(title,detail);
     const size=stair?1.53:2.28,mid=height+(head-.09-height)/2;
-    fitting(black,.025,mid,0,.063,head-.09-height,width+.24);
+    fitting(cypress,.025,mid,0,.063,head-.09-height,width+.24,.74);
+    fitting(cypress,.072,height+.013,0,.086,.044,width+.311);
+    fitting(cypress,.072,head-.118,0,.086,.055,width+.311);
     fitting(bronze,.058,mid,0,.009,size*224/1024+.027,size+.025,.82);
     letters(sign,x-side*.064,mid,z,-side*Math.PI/2,size);
     const bladeH=stair?2.66:2.47,bladeZ=z-(margin+.19),bladeW=1.14;
@@ -408,6 +448,8 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null,sharedTexture){
         box(stone,x+side*.1025,head/2,z,.205,head,length);
         box(black,x-side*.007,.048,z,.014,.096,length);
         box(bronze,x-side*.009,.104,z,.017,.016,length,.74);
+        box(cypress,x-side*.017,.72,z,.034,.055,length);
+        box(cypress,x-side*.038,3.318,z,.076,.092,length);
         // Thin flush banks of fluted timber divide long blank runs of
         // masonry, never across a jamb or within the pedestrian clearance.
         const count=Math.floor(length/5.6);
@@ -416,7 +458,7 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null,sharedTexture){
           fixtures.push({side,z:axis,radius:.255});
           box(black,x-side*.016,1.74,axis,.032,3.25,.51,.73);
           for(let k=-3;k<=3;k++)
-            box(walnut,x-side*.047,1.74,axis+k*.07,.064,3.242,.048,1.05+.17*Math.cos(k*3.14));
+            box(cypress,x-side*.047,1.74,axis+k*.07,.064,3.242,.048,1.05+.17*Math.cos(k*3.14));
           box(bronze,x-side*.032,1.74,axis-.252,.054,3.24,.014,.87);
           box(lamp,x-side*.024,1.74,axis+.243,.027,3.15,.01,.92);
         }

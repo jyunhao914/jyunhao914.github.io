@@ -38,6 +38,27 @@ function lamps(room){
 }
 const lampHeight={basketball:7.97,pickle:8.67,badminton:8.67,table:8.67,pool:1.25,bowling:3.522};
 
+// Paper backed by close-set battens. A room shares a single small sheet,
+// lit through by the garden or (in the alley) by the recess lights.
+function paperLight(T){
+  const sheet=document.createElement("canvas");
+  sheet.width=sheet.height=192;
+  const c=sheet.getContext("2d");
+  const glow=c.createRadialGradient(94,78,8,96,96,133);
+  glow.addColorStop(0,"#fffaed");glow.addColorStop(.74,"#f5ecd9");glow.addColorStop(1,"#dfcfb4");
+  c.fillStyle=glow;c.fillRect(0,0,192,192);
+  let seed=428;
+  const rand=()=>(seed=Math.imul(seed,48271)>>>0)/4294967296;
+  for(let j=0;j<3900;j++){
+    const x=192*rand(),y=192*rand();
+    c.strokeStyle=j%2?"#ffecc655":"#55350914";
+    c.beginPath();c.moveTo(x,y);c.lineTo(x+rand()*7-3,y+rand()*3-1.5);c.stroke();
+  }
+  const map=new T.CanvasTexture(sheet);
+  map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+  return map;
+}
+
 function finish(material,room,sky,sunRay){
   const court=room==="pickle"||room==="badminton"||room==="table";
   const scale=room==="table"?".286":"1.";
@@ -105,6 +126,7 @@ function finish(material,room,sky,sunRay){
           float pen=.018+travel*.019;
           float beam=smoothstep(-pen,pen,edgeBay)*(.28+.72*smoothstep(-pen,pen,.746-frameZ));
           beam*=.3+.7*smoothstep(-pen,pen,abs(pane.y-4.55)-.031);
+          beam*=.19+.81*smoothstep(.94-pen,.94+pen,pane.y-sill);
           beam*=max(0.,dot(sportsSun,nSport))*smoothstep(.09,.35,abs(sportsSun.x));
           lightSport+=sportsLight.rgb*vec3(1.,.92,.76)*beam*1.24;
           // Contact and bounce in the recess under both benches.
@@ -157,8 +179,15 @@ export function sportsLight(T,id,scene,renderer){
   const key=scene.children.find(o=>o.isDirectionalLight);
   const fill=scene.children.find(o=>o.isHemisphereLight);
   const sky={value:new T.Vector4()},sunRay={value:new T.Vector3()};
-  const garden=new Set();
-  scene.traverse(o=>{if(o.material?.name==="court-garden")garden.add(o.material);});
+  const garden=new Set(),screens=new Set();
+  let paper;
+  scene.traverse(o=>{
+    if(o.material?.name==="court-garden")garden.add(o.material);
+    if(o.material?.name==="court-washi"){
+      o.material.map=paper??=paperLight(T);
+      screens.add(o.material);
+    }
+  });
   let minute=-1;
   function climate(){
     const now=Math.floor(Date.now()/60000);
@@ -168,11 +197,12 @@ export function sportsLight(T,id,scene,renderer){
     const open=alley||pool?0:day.ambientPower*(1-day.night);
     const sun=open*day.sunPower;
     for(const m of garden)m.color.setHex(day.window).multiplyScalar(.32+1.24*open);
+    for(const m of screens)m.color.setHex(alley?0xf7ce95:0xffead2).multiplyScalar(alley?.59:.35+.53*open);
     sunRay.value.fromArray(day.direction);
     sky.value.set(1.03*sun,1.03*sun,sun,open);
     key.color.setHex(0xfff4e1).lerp(new T.Color(day.sun),.41*sun);
     key.intensity=alley?1.19:pool?1.47:1.37+sun*.43;
-    fill.color.setHex(alley?0xb0cee9:0xfff5ed).lerp(new T.Color(day.ambient),.77*open);
+    fill.color.setHex(alley?0xf4e9dc:0xfff5ed).lerp(new T.Color(day.ambient),.77*open);
     fill.groundColor.setHex(0xa2876c);
     fill.intensity=alley?1.06:pool?1.18:1.22+.21*open;
   }

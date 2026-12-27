@@ -18,7 +18,7 @@ export function buildAuditorium(T,parent,door){
     batches.push([matrix.clone(),new T.Color(colour).multiplyScalar(gain)]);
   }
   const seatLight=0xffcd84;
-  const wood=0x6c3825,black=0x110f10;
+  const wood=0x937456,black=0x111413;
   // Repeated oak fins, sloping acoustic panels and warm guide lights.
   for(const side of [-1,1]){
     block(depth/2,h/2,side*(w+.065),depth,h,.13,black);
@@ -29,18 +29,23 @@ export function buildAuditorium(T,parent,door){
       const u=(n+.5)*1.44+.28;
       for(let k=0;k<14;k++)block(u+(k-6.5)*.094,h/2,side*(w-.069-k*.006),
         .073,h-.52,.122,wood,.38+.24*Math.cos(k*1.45)+.16*Math.cos(n));
-      block(u,2.18,side*(w-.21),.21,.93,.125,black);
+      // Recessed paper lanterns. Slats stay behind the bronze light,
+      // completely outside both the chair backs and the central aisle.
+      block(u,2.4,side*(w-.205),.81,3.38,.026,0x987955,.66);
+      for(const t of [-1,-.33,.33,1])block(u+t*.408,2.4,side*(w-.236),.029,3.426,.038,0x332820);
+      for(let k=-4;k<=4;k++)block(u,2.4+k*.42,side*(w-.239),.852,.03,.037,0x332820);
+      block(u,2.18,side*(w-.255),.21,.93,.044,black);
       block(u,2.18,side*(w-.28),.061,.82,.012,seatLight,1.25);
     }
     for(let j=0;j<4;j++)for(let k=0;k<5;k++){
       const x=hall.backRow+j*(hall.frontRow-hall.backRow)/3,z=side*(1.4+.744*k);
-      const colour=0x632c25,gain=.63+.16*j;
+      const colour=0x3f584c,gain=.63+.16*j;
       block(x,.24,z,.42,.48,.54,black);
       block(x,.49,z,.60,.174,.62,colour,gain);
       block(x-.275,.79,z,.174,.83,.63,colour,gain,.116);
       block(x-.315,1.168,z,.185,.17,.54,colour,gain*1.14,.116);
-      block(x-.37,.86,z,.04,.44,.576,0x481f1a,gain,.116);
-      for(const s of [-1,1])block(x+.03,.6,z+s*.328,.65,.17,.069,0x392420);
+      block(x-.37,.86,z,.04,.44,.576,0x2d4138,gain,.116);
+      for(const s of [-1,1])block(x+.03,.6,z+s*.328,.65,.17,.069,0x453829);
       if(k===0)block(x+.04,.28,side*1.104,.14,.035,.035,seatLight);
     }
     block(6.2,.014,side*.98,7.6,.011,.018,0xeeae70,.52);
@@ -55,6 +60,8 @@ export function buildAuditorium(T,parent,door){
     block(x,h-.10,0,1.26,.195,hall.width-.52,0x211f1e);
     for(const s of [-1,1])block(x,h-.205,s*3.65,.113,.016,.131,seatLight,.95);
   }
+  for(let i=-36;i<=36;i++)
+    block(depth-.075,2.77,i*.142,.117,4.85,.089,wood,.44+.09*Math.sin(i*1.62));
   block(depth-.21,2.75,0,.33,4.32,7.56,0x080808);
   const count=batches.length;
   const panels=new T.InstancedMesh(unit,keep(houseLights(T)),count);
@@ -157,7 +164,9 @@ function houseLights(T,carpet=false){
         vec3 lit=vec3(.155,.129,.126)+vec3(.26,.42,.61)*spill*(.74+.21*u);
         lit+=vec3(1.,.55,.205)*(source*5.6+vertical*1.46+.34*max(0.,norm.y));
         float grain=1.+.084*noise;
-        if(wall<.26 && abs(norm.z)>.7)grain+=.067*sin(513.*u+.55*sin(y*8.));
+        float grainPhase=513.*u+.55*sin(y*8.);
+        float fade=1.-smoothstep(.5,2.9,fwidth(grainPhase));
+        if(wall<.26 && abs(norm.z)>.7)grain+=.067*fade*sin(grainPhase);
         float row=abs(mod(u-4.45+.616667,1.233333)-.616667);
         float chair=smoothstep(3.7,4.25,u)*(1.-smoothstep(8.35,8.9,u))*smoothstep(.97,1.28,z);
         #ifdef CARPET

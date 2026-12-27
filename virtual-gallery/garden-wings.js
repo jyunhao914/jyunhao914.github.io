@@ -1,8 +1,42 @@
-import {sportsRoof,conservatory} from "./district-roofs.js?v=sky161";
+import {sportsRoof,conservatory} from "./district-roofs.js?v=zen179";
 import {waterView,waterOptics,waterCurrent,waterResponse,waterBed} from "./water-response.js?v=land159";
 import {glasshousePlants} from "./garden-tropics.js?v=clear153";
-import {flowerBed} from "./garden-blossom.js?v=meadow177";
+import {flowerBed} from "./garden-blossom.js?v=zen179";
 import {gardenShader} from "./garden-lighting.js?v=touch157";
+
+// Frame the real stand of trees through a circular opening. The screen
+// stands just inside the glazing so its reveal reads from both sides.
+function moonWindow(T,root,{block,material,ashlar,timber,bronze},hall){
+  const square=new T.Shape();
+  square.moveTo(-2,-2);square.lineTo(2,-2);square.lineTo(2,2);square.lineTo(-2,2);square.closePath();
+  const eye=new T.Path();
+  eye.absarc(0,0,1.72,0,2*Math.PI,true);square.holes.push(eye);
+  const rim=new T.Shape();
+  rim.absarc(0,0,1.76,0,2*Math.PI,false);
+  const reveal=new T.Path();
+  reveal.absarc(0,0,1.65,0,2*Math.PI,true);rim.holes.push(reveal);
+  function inset(shape,depth,finish){
+    const g=new T.ExtrudeGeometry(shape,{curveSegments:48,depth,bevelSegments:2,
+      bevelThickness:.009,bevelSize:.009});
+    const face=new T.Mesh(g,finish);
+    face.rotation.y=Math.PI/2;face.position.set(-46.9,2.34,hall);
+    root.add(face);
+  }
+  inset(square,.092,material({vertexColors:false,color:0xeeddbd,map:ashlar.map,roughness:.92}));
+  inset(rim,.17,material({vertexColors:false,color:0xa47c57,map:timber.map,roughness:.68}));
+  for(const side of [-1,1]){
+    const z=hall+side*3.4;
+    block(ashlar,-46.86,2.34,z,.107,4,2.8,1.13);
+    for(let j=0;j<=7;j++){
+      const post=j===0||j===7;
+      block(timber,-46.758,2.34,hall+side*(2+j*.4),post?.15:.055,4.18,post?.126:.036,1.41,true);
+    }
+    for(let i=1;i<10;i++)block(timber,-46.762,.34+i*.4,z,.06,.033,2.8,1.54);
+    for(let j=0;j<6;j++)block(timber,-46.87,2.34,hall+side*(5.14+.5*j),.102,4.08,.063,1.35,true);
+  }
+  block(bronze,-46.821,.15,hall,.29,.3,15.87);
+  for(const y of [.34,4.34])block(timber,-46.813,y,hall,.25,.134,15.87,1.26);
+}
 
 // Both buildings use the same joinery, limestone and lighting as the museum.
 // Their walls and the accessible paving share the garden's collision map.
@@ -10,19 +44,44 @@ export function buildWings(T,root,kit){
   const {block,barrier,ashlar,pale,timber,dark,bronze,lampLens,material,materials,textures,lamps}=kit;
   const {glass:window,views}=kit.envelope;
   const white=material({color:0xeee8d8,roughness:.86});
-  const copper=material({color:0xaa552a,roughness:.52});
+  const copper=material({color:0xa17140,roughness:.59});
   function sign(x,y,z,title,sub,w){
     const c=document.createElement("canvas");c.width=1024;c.height=256;
     const g=c.getContext("2d");
-    g.fillStyle="#142f2e";g.fillRect(0,0,1024,256);
-    g.fillStyle="#efb875";g.fillRect(38,31,6,194);
-    g.font='600 106px system-ui,sans-serif';g.fillStyle="#fff5df";g.textAlign="center";
-    g.fillText(title.split("").join(" "),525,138);
-    g.fillStyle="#efbc80";g.font="500 35px system-ui,sans-serif";g.fillText(sub,525,211);
+    // Dark horizontal grain, recessed brass line and an ivory inscription.
+    const stain=g.createLinearGradient(0,0,0,256);
+    stain.addColorStop(0,"#261b14");stain.addColorStop(.33,"#453428");stain.addColorStop(1,"#2c2119");
+    g.fillStyle=stain;g.fillRect(0,0,1024,256);
+    for(let j=0;j<256;j++){
+      g.strokeStyle=j%3?"#ffe6a911":"#0e0c0a44";
+      g.beginPath();g.moveTo(0,j);g.bezierCurveTo(367,j+5*Math.sin(j*.15),590,j-4,1024,j);g.stroke();
+    }
+    g.strokeStyle="#c7a16e";g.lineWidth=2;g.strokeRect(17,16,990,224);
+    g.font='600 106px "Songti TC","Noto Serif TC",serif';g.fillStyle="#fff2da";g.textAlign="center";
+    g.fillText(title.split("").join(" "),512,137);
+    g.fillStyle="#e3c398";g.font="500 36px Georgia,serif";g.fillText(sub,512,207);
+    block(timber,x-.071,y,z,.13,w*.25+.089,w+.089,.83);
     const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
     const m=new T.MeshBasicMaterial({map,toneMapped:false});materials.push(m);textures.push(map);
     const board=new T.Mesh(new T.PlaneGeometry(w,w*.25),m);board.position.set(x,y,z);
     board.rotation.y=Math.PI/2;root.add(board);return board;
+  }
+  function lantern(x,z){
+    block(lampLens,x,2.01,z,.214,1.36,.37);
+    for(const side of [-1,1]){
+      block(bronze,x,2.01+.699*side,z,.314,.058,.47);
+      block(timber,x+.117,2.01,z+.188*side,.056,1.38,.039,1.4,true);
+    }
+    for(const y of [1.67,2.01,2.35])block(timber,x+.119,y,z,.036,.031,.37,1.4);
+    lamps.push([x,z]);
+  }
+  // Timber overhangs share a dark folded edge, a recessed reveal and
+  // exposed rafter ends. No post projects into either entrance.
+  function eave(x,y,z,len,n){
+    block(bronze,x-.66,y,z,1.49,.141,len,.71);
+    block(timber,x-.73,y-.145,z,1.18,.15,len-.15,1.46);
+    block(bronze,x-.09,y-.118,z,.112,.18,len-.078,.7);
+    for(let i=0;i<n;i++)block(timber,x-.76,y-.254,z+((i+.5)/n-.5)*(len-.22),1.13,.093,.092,1.57);
   }
   function path(x,z,width,depth){
     const horizontal=width>depth,n=Math.ceil(Math.max(width,depth)/1.5);
@@ -127,24 +186,38 @@ export function buildWings(T,root,kit){
   for(let j=-12;j<=12;j++){
     block(bronze,-27.84,3.86,court+j*1.12,.12,7.72,.066);
     if(Math.abs(j)<4)continue;
-    for(const offset of [-.26,.26])block(timber,-27.56,4.22,court+j*1.12+offset,.55,7.43,.13,.92+.1*Math.sin(j),true);
+    for(const offset of [-.26,.26])block(timber,-27.59,5.98,court+j*1.12+offset,.42,3.91,.121,1.6+.16*Math.sin(j),true);
   }
   for(const side of [-1,1]){
     for(const y of [.56,3.92,7.81])
       block(bronze,-27.78,y,court+side*8.65,.2,.118,9.2,.64);
+    // The lower rail and four rows of glazing line up with the
+    // translucent screens seen from the courts. Keep the centre glazed.
+    const Z=court+side*8.66;
+    block(ashlar,-27.74,1.58,Z,.15,2.24,9.4,1.27);
+    for(let i=0;i<=22;i++)
+      block(timber,-27.63,2.14,Z+(i-11)*.42,.136,3.6,i%4?.036:.096,1.55,true);
+    for(let j=0;j<=4;j++)block(timber,-27.596,.46+j*.56,Z,.109,j%4?.041:.107,9.45,1.55);
+    block(bronze,-27.67,.23,Z,.33,.46,9.45,.81);
+    eave(-26.84,4.07,Z,9.62,19);
     block(ashlar,-27.59,3.97,court+side*13.86,1.37,8.14,.82);
     views.register(side<0?"N":"S",court+side*14.068,-50,-29,4.35,7.25);
     for(let i=0;i<21;i++)
       block(window,-49.5+i,5.8,court+side*14.06,.98,2.9,.12,i%7+.61);
     for(const y of [4.32,7.28])block(bronze,-39.5,y,court+side*14.13,21.13,.085,.27);
     for(let i=0;i<22;i++)block(bronze,-50+i,5.8,court+side*14.16,.08,2.94,.11);
-    block(timber,-27.2,1.89,court+side*3.09,1.65,3.9,1.63,.91,true);
+    block(timber,-27.2,1.89,court+side*3.09,1.65,3.9,1.63,1.53,true);
     barrier(-27.25,court+side*3.09,1.6,1.63);
-    block(lampLens,-26.35,1.87,court+side*2.64,.026,3.45,.056);
+    lantern(-26.28,court+side*3.09);
     block(bronze,-27.55,1.37,court+side*.23,.12,1.04,.048);
     block(white,-27.8,1.27,court+side*1.18,.016,.025,2.24);
   }
   block(bronze,-39.18,8.18,court,24.86,.32,29.42);
+  eave(-26.28,8.169,court,30.51,54);
+  for(const side of [-1,1]){
+    block(bronze,-39,8.163,court+side*14.85,25.52,.141,.81,.71);
+    block(timber,-39,8.024,court+side*14.46,25.13,.15,1.18,1.35);
+  }
   for(const side of [-1,1]){
     block(bronze,-39.18,8.41,court+side*14.47,24.47,.16,.074,.66);
     block(bronze,-39.18+side*12.2,8.41,court,.074,.16,28.90,.66);
@@ -160,21 +233,38 @@ export function buildWings(T,root,kit){
   sportsRoof(T,root,kit,court);
   block(timber,-26,3.95,court,4.3,.24,9.65);
   block(bronze,-25.96,4.26,court,4.48,.54,9.78);
-  for(let i=0;i<4;i++)block(lampLens,-24.65-i*.76,3.818,court,.047,.03,7.58);
-  const sports=sign(-23.71,4.25,court,"運動中心","S P O R T S   C E N T R E",4.55);
+  for(let i=0;i<2;i++)block(lampLens,-24.94-i*1.81,3.818,court,.05,.03,7.58);
+  eave(-23.58,4.14,court,10.11,21);
+  const sports=sign(-23.429,4.25,court,"運動中心","S P O R T S   C E N T R E",3.81);
   sports.name="sports-centre";
   path(-27.64,-7,.87,4.45);
-  for(let j=-3;j<=3;j++)block(copper,-25.05,-.001,court+j*.13,3.6,.014,.059);
+  for(const side of [-1,1])block(copper,-25.05,-.001,court+side*1.83,3.6,.014,.046);
 
   // Walk-in conservatory with a clear central aisle and a pitched glass roof.
   const hall=-36;
   conservatory(T,root,kit,hall);
-  block(pale,-36.55,-.091,hall,21.35,.18,16.08);
+  // Keep the flagstones level across the full aisle. The dark margins
+  // and narrow timber inlay guide visitors without a raised threshold.
+  for(let i=0;i<12;i++){
+    block(pale,-25.875-(i+.5)*21.35/12,-.091,hall,21.35/12,.18,3.58,
+      .91+.062*Math.cos(4.56*i),false,"x");
+  }
   for(const side of [-1,1]){
     const z=hall+8*side;
+    block(pale,-36.55,-.091,hall+side*5.045,21.35,.18,5.99,.79);
+    block(bronze,-36.55,-.091,hall+side*1.92,21.35,.18,.26);
+    block(timber,-36.55,-.012,hall+side*1.92,21.35,.034,.15,1.21);
     block(ashlar,-36.5,.256,z,21,.56,.24);
     barrier(-36.5,z,21,.2);
     barrier(-26,hall+side*4.8,.22,6.4);
+    const post=hall+side*1.789;
+    block(timber,-25.78,1.94,post,.48,3.92,.366,1.68,true);
+    barrier(-25.78,post,.48,.366);
+    lantern(-25.44,post);
+    const Z=hall+side*4.96;
+    block(ashlar,-25.909,.61,Z,.083,1.22,5.98,1.11);
+    block(timber,-25.865,1.234,Z,.18,.097,6.03,1.6);
+    for(let j=0;j<=15;j++)block(timber,-25.853,.62,Z+(.395*j-2.96),.05,1.26,.032,1.57,true);
     block(bronze,-26,2.37,hall+side*1.6,.19,4.86,.21);
     for(let j=1;j<4;j++)block(bronze,-26,2.34,hall+side*(1.6+j*1.6),.12,4.68,.085);
     for(let i=0;i<=10;i++){
@@ -184,21 +274,31 @@ export function buildWings(T,root,kit){
     for(let i=0;i<5;i++)block(bronze,-36.5,7.6-.75*i,hall+2*i*side,21.3,.093,.091);
     for(let i=0;i<4;i++){
       const z1=hall+side*(1+i*2);
-      block(bronze,-47,(7.6-.375*Math.abs(z1-hall))*.5,z1,.13,7.6-.375*Math.abs(z1-hall),.1);
+      const postTop=7.6-.375*Math.abs(z1-hall),sill=i===0?4.34:0;
+      block(bronze,-47,(postTop+sill)*.5,z1,.13,postTop-sill,.1);
     }
     for(const x of [-28,-34,-40,-46])block(timber,x,2.28,z-side*.15,.28,4.67,.23,1,true);
   }
-  barrier(-47,hall,.15,16);
+  moonWindow(T,root,kit,hall);
+  barrier(-46.88,hall,.4,16);
   block(bronze,-26,4.51,hall,.25,.41,16.55);
   block(bronze,-26,3.5,hall,.21,.13,3.49);
-  sign(-25.82,4.23,hall,"室內花園","G L A S S H O U S E",3.75);
+  eave(-24.989,4.02,hall,6.3,13);
+  sign(-24.838,4.13,hall,"室內花園","G L A S S H O U S E",2.72);
   const plots=[];
   for(const side of [-1,1])for(let i=0;i<3;i++){
     const x=-30-i*6.25,z=hall+side*3.83;
     plots.push([x,z,4.5,3.21]);barrier(x,z,4.5,3.21);
     for(const dx of [-1.83,1.83]){
-      block(bronze,x+dx,.34,z-side*1.78,.068,.73,.068);
-      block(lampLens,x+dx,.62,z-side*1.78,.11,.1,.11);
+      const Z=z-side*1.78,X=x+dx;
+      lamps.push([X,Z]);
+      barrier(X,Z,.24,.24,.63);
+      block(ashlar,X,.154,Z,.23,.31,.23,.72);
+      block(lampLens,X,.459,Z,.166,.266,.166);
+      for(const y of [.313,.605])block(timber,X,y,Z,.244,.04,.244,.92);
+      for(const u of [-.09,.09])for(const v of [-.09,.09])
+        block(bronze,X+u,.459,Z+v,.019,.268,.019);
+      block(bronze,X,.459,Z,.183,.012,.183);
     }
   }
   flowerBed(T,root,kit,plots);

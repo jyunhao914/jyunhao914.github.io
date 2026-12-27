@@ -62,12 +62,24 @@ side=2048
 # of the visible sky and illuminated paving. White means no extra light,
 # including uncharted surfaces and the placeholder used before loading.
 atlas=np.ones((side,side,3),np.float32)
-x=8;y=8;row=0
-for count,(w,h,uv,idx,o,u,v,n,porch) in enumerate(sorted(charts,key=lambda q:-q[1])):
-    if x+w+3>=side:
-        x=8;y+=row+4;row=0
-    if y+h+3>=side:raise ValueError("atlas overflow")
-    row=max(row,h)
+# The runtime samples level zero only, with bilinear filtering. One
+# duplicated edge texel on each side isolates adjacent charts. Check
+# capacity before tracing millions of rays, including the entrance gate.
+gap=1
+def pack():
+    x=8;y=8;row=0
+    for chart in sorted(charts,key=lambda q:-q[1]):
+        w,h=chart[:2]
+        if x+w+gap>=side:
+            x=8;y+=row+gap*2;row=0
+        if y+h+gap>=side:raise ValueError("atlas overflow")
+        row=max(row,h)
+        yield x,y,chart
+        x+=w+gap*2
+packed=list(pack())
+height=max(y+q[1] for _,y,q in packed)
+print('Atlas height',height,flush=True)
+for x,y,(w,h,uv,idx,o,u,v,n,porch) in packed:
     tangent=u.normalized();bitangent=n.cross(tangent)
     dirs=detailed if porch else coarse
     samples=len(dirs)
@@ -93,9 +105,8 @@ for count,(w,h,uv,idx,o,u,v,n,porch) in enumerate(sorted(charts,key=lambda q:-q[
                     apron+=.29+.71*min(1,max(0,(hit.z-8.55)/1.75))
             patch[j,i]=(max(.12,1-1.13*loss/samples),1-sky/samples,1-apron/samples)
             p=p+du
-    atlas[y-2:y+h+2,x-2:x+w+2]=np.pad(patch,((2,2),(2,2),(0,0)),mode='edge')
+    atlas[y-gap:y+h+gap,x-gap:x+w+gap]=np.pad(patch,((gap,gap),(gap,gap),(0,0)),mode='edge')
     uv[idx]=np.round((np.array([[x,y],[x+w-1,y],[x,y+h-1],[x+w-1,y+h-1]])+.5)*65535/side)
-    x+=w+4
 # Store non-colour data as bytes to avoid a display transform.
 import tempfile,json
 with tempfile.TemporaryDirectory() as td:
@@ -106,4 +117,4 @@ with tempfile.TemporaryDirectory() as td:
     subprocess.run(['cwebp','-quiet','-lossless','-m','6',str(ppm),'-o',str(Path(output)/'pavilion-ao.webp')],check=True)
 dictuv={key:base64.b64encode(uv.tobytes()).decode() for key,uv in surfaces.items() if uv.any()}
 (Path(output)/'pavilion-uv.json').write_text(json.dumps(dictuv,separators=(',',':')))
-print('Baked',len(dictuv),'receivers, atlas fill',y+row,flush=True)
+print('Baked',len(dictuv),'receivers, atlas fill',height,flush=True)

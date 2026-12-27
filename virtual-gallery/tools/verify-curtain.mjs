@@ -41,7 +41,9 @@ try{
       if(!window.baked){
         const outer=[];
         s.traverse(o=>{if(o.userData.pavilionBatch==="outer")outer.push(o);});
-        window.baked=outer.length===2&&outer.every(o=>o.geometry.attributes.uv1.array.some(x=>x!==0));
+        // Stone and oak remain separate. Gate posts have their own
+        // chart so a change to them cannot invalidate the museum fins.
+        window.baked=outer.length===3&&outer.every(o=>o.geometry.attributes.uv1.array.some(x=>x!==0));
       }
       window.measure=()=>{
         const ranges=[];
@@ -55,7 +57,7 @@ try{
         const receivers=[];
         s.traverse(o=>{
           if(o.userData.pavilionBatch==="outer")
-            receivers.push(o.geometry.attributes.uv1.array.some(x=>x!==0));
+            receivers.push([o.material.name,o.geometry.attributes.uv1.array.some(x=>x!==0)]);
         });
         return {ranges,receivers,gl:r.getContext().getError()};
       };
@@ -69,7 +71,9 @@ try{
   const first=await pose(),pixels=await page.evaluate(()=>measure());
   console.log(engine,first,pixels);
   assert.ok(first.z< -50&&first.glass);
-  assert.deepEqual(pixels.receivers,[true,true]);
+  assert.deepEqual(pixels.receivers.sort(),[
+    ["courtyard-limestone",true],["oiled-oak-fins",true],["south-gate-oak",true]
+  ]);
   assert.equal(pixels.gl,0);
   assert.ok(pixels.ranges.every(r=>r>26));
   for(const b of first.banks){

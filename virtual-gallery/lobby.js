@@ -2,32 +2,32 @@ import {finishQueue,previewClouds} from "./arrival-mips.js?v=fast167";
 import {walkingRhythm,floorSeconds,floorProgress,supportedHeight} from "./walking-rhythm.js?v=atrium162";
 import {parkFar} from "./highlands.js?v=sky161";
 import {contactLight} from "./contact-light.js?v=light138";
-import {mountainFloor,mountainTrail} from "./mountain-land.js?v=peak172";
-import {isGardenView,lookout,walkingViews} from "./garden-stops.js?v=path178";
+import {mountainFloor,mountainTrail} from "./mountain-land.js?v=zen179";
+import {isGardenView,lookout,walkingViews} from "./garden-stops.js?v=zen179";
 import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=walk156";
 import {vestibuleReflection} from "./vestibule-reflection.js?v=pace122";
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
-import {buildArcade} from "./exhibition-arcade.js?v=fast167";
-import {buildAuditorium} from "./auditorium.js?v=court154";
-import {connectWalk,below,lowerLevel} from "./lower-walk.js?v=atrium162";
-import {lowerStairs as descent} from "./lower-stairs.js?v=walk120";
+import {buildArcade} from "./exhibition-arcade.js?v=zen179";
+import {buildAuditorium} from "./auditorium.js?v=zen179";
+import {connectWalk,below,lowerLevel} from "./lower-walk.js?v=zen179";
+import {lowerStairs as descent} from "./lower-stairs.js?v=zen179";
 import {drawingRatio,motionBudget,atriumDust} from "./rendering.js?v=speed165";
-import {hangLobby} from "./lobby-art.js?v=room158";
-import {wallPoint} from "./lobby-walls.js?v=touch157";
-import {corridor} from "./lobby-corridor.js?v=touch157";
-import {stairs} from "./lobby-stairs.js?v=touch157";
+import {hangLobby} from "./lobby-art.js?v=zen179";
+import {wallPoint} from "./lobby-walls.js?v=zen179";
+import {corridor} from "./lobby-corridor.js?v=zen179";
+import {stairs} from "./lobby-stairs.js?v=zen179";
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=touch157";
 import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=entry175";
 import {buildingAcoustics} from "./building-acoustics.js?v=audio166";
 import {footsteps,wildlifeSound,leaveGarden,leaveRidge,ridgeCall} from "./soundscape.js?v=estate174";
-import { buildGroundsInStages } from "./museum-grounds.js?v=path178";
-import {gardenTour} from "./garden-tour.js?v=path178";
+import { buildGroundsInStages } from "./museum-grounds.js?v=zen179";
+import {gardenTour} from "./garden-tour.js?v=zen179";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=speed165";
-import { applyPavilionBake } from "./pavilion-bake.js?v=surface146";
-import { buildLobby } from "./lobby-interior.js?v=fast167";
-import {westWindow} from "./pavilion-envelope.js?v=sky161";
+import { applyPavilionBake } from "./pavilion-bake.js?v=zen179";
+import { buildLobby } from "./lobby-interior.js?v=zen179";
+import {westWindow} from "./pavilion-envelope.js?v=zen179";
 
 import {gardenLighting} from "./garden-lighting.js?v=touch157";
 import {museumPassage,passageGaze,receptionView,outsidePath} from "./entrance-walk.js?v=estate174";
@@ -178,7 +178,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     setPointerHighlight(null);
     canvas.style.cursor = "grab";
   }
-  let centre,centreUrl="./sports-centre.js?v=estate174";
+  let centre,centreUrl="./sports-centre.js?v=zen179";
   // The door opens on pointerup. Suppress the subsequent iOS tap on the
   // newly exposed sport button beneath the visitor's finger.
   canvas.addEventListener("touchend",event=>{
@@ -1080,7 +1080,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
       // across the sill, and the garden haze dissipates beneath the portico.
       // From above the treetops rain should still reveal the far ridge,
       // while heavier fog diffuses the entire valley.
-      scene.fog.density=eye.y>32 && eye.x< -50?clamp(outdoorFog*.24,.002,.006):tour?.air?clamp(outdoorFog*.34,.0028,.0094):
+      scene.fog.density=eye.y>32 && eye.x< -50?clamp(outdoorFog*.24,.002,.006):tour?.air?clamp(outdoorFog*.34,.0043,.0094):
         outdoorFog*(zone==="grounds"?T.MathUtils.smoothstep(Math.hypot(camera.position.z-mainDoor.z,camera.position.x),.15,5.2):0);
       interior.field.render(renderer,scene,interior.corridorDoor,
         !basement && eye.z> -13.1 && (zone==="lobby" || Math.abs(eye.x)<9 && eye.z<13));
@@ -1524,7 +1524,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
       solarTick=-1;
       interior.setDaylight(sample);
       grounds.setDaylight(sample);
-      outdoorFog=.0015+.032*(sample.mist||0)+.0035*(sample.cloud||0);
+      outdoorFog=.0036+.030*(sample.mist||0)+.0035*(sample.cloud||0);
       scene.fog.color.setHex(sample.sky);
       host.dataset.season=sample.season || "";
       host.dataset.weather=sample.weather || "";

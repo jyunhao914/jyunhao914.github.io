@@ -46,16 +46,18 @@ export function lobbyGranite(shader,doorZ,doorLeft){
     float fleck=smoothstep(.095,.202,grain);
     float quartz=smoothstep(.063,.150,bed.g*.41+grain*.59);
     float mica=smoothstep(.014,.065,grain);
-    vec3 body=bed*vec3(.176,.19,.206)+vec3(.024,.023,.022);
+    // Warm honed granite. Retain the individual mineral cuts under the
+    // skylight instead of letting the mirror dominate at eye level.
+    vec3 body=bed*vec3(.84,.79,.71)+vec3(.211,.190,.157);
     vec3 tone=mix(vec3(.93,.971,1.02),vec3(1.053,1.009,.958),ids.x);
-    body*=tone*(.85+.23*polish+.18*quartz)*(.64+.26*mica+1.2*grain);
+    body*=tone*(.89+.19*polish+.14*quartz)*(.795+.153*mica+.58*grain);
     diffuseColor.rgb=diffuse*(body+vec3(.026,.025,.023)*fleck);
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.022,.020,.018),joint);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.060,.051,.046),joint);
   `).replace("#include <roughnessmap_fragment>",`
     float cutRoughness=textureGrad(roughnessMap,cut,du,dv).g;
     float traffic=turnSlab?abs(paving.y-1.85):abs(paving.x-.19);
     float wear=(1.-smoothstep(.26,1.95,traffic))*.015;
-    float roughnessFactor=clamp(.178+.052*polish+.24*(cutRoughness-.53)+.016*quartz-.017*fleck-wear,.155,.28);
+    float roughnessFactor=clamp(.285+.063*polish+.25*(cutRoughness-.53)+.025*quartz-.031*fleck-wear,.247,.396);
     roughnessFactor=mix(roughnessFactor,.72,joint);
   `).replace("#include <normal_fragment_maps>",`
     vec2 width=.0025+.55*pixelSize;

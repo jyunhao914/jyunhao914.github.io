@@ -1,5 +1,5 @@
 import {wallBeam} from "./wall-optics.js?v=room158";
-import {endWallRuns} from "./gallery-passage.js?v=walk120";
+import {endWallRuns,passageWidth,passageHeight} from "./gallery-passage.js?v=walk120";
 
 // The perimeter light hides behind a thin return. All runs sit clear of the
 // picture rail, suspended track and works, even on a very long exhibition wall.
@@ -106,6 +106,136 @@ export function architecturalTrim(T,scene,w,l,h,study,aperture,passage){
   }
 }
 
+// Shallow ash joinery. The runners sit behind the hanging wire plane,
+// and terminate at the same jambs as the plaster. A long scroll gallery
+// gets more bays, never a new material or a draw call per piece of timber.
+export function roomJoinery(T,scene,{w,l,height:h,passage,study,vault,custom,openingWidth,bayPitch,bays},map){
+  const stock=[],halfTurn=Math.PI/2;
+  // Local X always follows the tree fibres. Tilt the stock around Z for
+  // uprights and for the ribs following the two parabolic vaults.
+  function rail(x,y,z,length,width,depth,shade=1,side=false,tilt=0){
+    if(length>.001)stock.push([x,y,z,length,width,depth,shade,side,tilt]);
+  }
+  const high=vault?3.77:h-(study?.16:.22);
+  const panel=study?.127:vault?.18:.31;
+  for(const sign of [-1,1])for(const side of [false,true]){
+    const end=(side?l:w)-.112,wall=side?w:l;
+    function run(at,y,inset,a,b,c,tone,tilt){
+      const face=sign*(wall-inset);
+      rail(side?face:at,y,side?at:face,a,b,c,tone,side,tilt);
+    }
+    // Low, flush skirt above the recessed path lights. A dark shadow
+    // joint separates the solid cap from the wider board beneath it.
+    function skirt(mid,len){
+      run(mid,.155,.069,len,.123,.017,.83);
+      run(mid,.222,.066,len,.012,.011,.27);
+      run(mid,.24,.076,len,.024,.033,1.12);
+    }
+    if(side)skirt(0,end*2);else endWallRuns(passage,sign,end,skirt);
+    if(custom){
+      run(0,h-.11,.074,end*2,.082,.026,.95);
+      continue;
+    }
+    // Ranma. A deeper central mullion divides each six-light panel.
+    const panels=Math.max(2,Math.round(2*end/1.82)),pitch=2*end/panels;
+    run(0,high,.075,end*2,.05,.027,1.14);
+    run(0,high-panel,.077,end*2,.042,.032,1.06);
+    run(0,high-panel-.031,.068,end*2,.015,.015,.48);
+    if(!study)run(0,high-.59*panel,.07,end*2,.011,.015,.75);
+    for(let i=0;i<panels;i++){
+      const a=-end+i*pitch;
+      if(i)run(a,high-panel/2,.075,panel-.046,.042,.025,1,halfTurn);
+      for(let j=1;j<6;j++)
+        run(a+j*pitch/6,high-panel/2,.073,panel-.046,.016,.014,.83,halfTurn);
+    }
+  }
+  for(const x of [-1,1])for(const z of [-1,1])
+    rail(x*(w-.086),high/2,z*(l-.086),high,.066,.066,.98,false,halfTurn);
+  if(passage){
+    const y=passageHeight,half=passageWidth/2,z=passage.side*(l-.095);
+    for(const dir of [-1,1])rail(passage.x+dir*(half+.048),y/2,z,y,.096,.076,.95,false,halfTurn);
+    rail(passage.x,y+.063,z,passageWidth+.33,.126,.084,1.12);
+  }
+  if(study){
+    // Timber shoji tracks and an open lattice across the small ventilator.
+    // Keep each large fixed pane unobstructed for a continuous garden view.
+    for(let i=0;i<bays;i++){
+      const z=-l+(i+.5)*bayPitch,edge=z-openingWidth/2,span=.35*openingWidth;
+      for(const y of [1.151,3.02])rail(-w+.092,y,z,openingWidth+.154,.076,.062,1.06,true);
+      for(const at of [edge-.033,edge+openingWidth+.033])
+        rail(-w+.083,2.085,at,1.794,.066,.044,1,true,halfTurn);
+      for(let k=0;k<5;k++)
+        rail(-w-.021,2.1,edge+.05+k*(span-.10)/4,1.682,.017,.027,1.1,true,halfTurn);
+      for(let k=0;k<6;k++)rail(-w-.036,1.26+k*.336,edge+span/2,span,.016,.021,.94,true);
+    }
+    for(let i=1;i<2*bays;i++)
+      rail(0,h-.086,-l+i*bayPitch/2,2*w-.49,.054,.068,.92);
+    for(const x of [-1,1])rail(x*w*.58,h-.082,0,2*l-.55,.041,.064,.91,true);
+  }else if(vault){
+    // Each bowed rib follows the actual lime vault and stops at its
+    // skylight reveal. No crossbar cuts the shaft of sunlight.
+    for(const c of [-3,3])for(const s of [-1,1]){
+      rail(c+s*.31,5.129,0,13.86,.087,.068,1.05,true);
+      const arch=r=>5.154-1.33*r*r/9;
+      for(const z of [-6.86,-3.25,.25,3.75,6.86]){
+        for(let j=0;j<12;j++){
+          const a=.34+j*.22,b=a+.22,dy=arch(b)-arch(a);
+          rail(c+s*(a+b)*.5,(arch(a)+arch(b))*.5,z,Math.hypot(.22,dy)+.002,.059,.082,
+            1,false,Math.atan2(s*dy,.22));
+        }
+      }
+    }
+    rail(0,3.845,0,13.86,.119,.128,1.2,true);
+    for(const y of [.367,3.595])rail(-5.76,y,-4.5,4.31,.091,.064,1.22,true);
+    for(const dir of [-1,1]){
+      const at=-4.5+dir*1.686;
+      for(let k=-2;k<=2;k++)rail(-5.972,1.98,at+k*.145,3.08,.024,.034,1.3,true,halfTurn);
+      for(let k=0;k<10;k++)rail(-5.994,.445+k*.34,at,.69,.022,.018,1.17,true);
+    }
+  }else if(!custom){
+    // Line the principal light troughs. Leave the skylight and access
+    // grilles clear, including when a long room changes the bay count.
+    for(const x of [-w*.55,0,w*.55])for(const side of [-1,1])
+      rail(x+side*.14,h-.113,0,2*l-.58,.114,.06,1.1,true);
+  }
+  const finish=new T.MeshStandardMaterial({map,roughness:.59});
+  finish.customProgramCacheKey=()=>"ash-joinery";
+  finish.onBeforeCompile=shader=>{
+    shader.vertexShader="varying vec3 ashJoint;\n"+shader.vertexShader.replace("#include <uv_vertex>",`
+      #include <uv_vertex>
+      vec3 scaleMetres=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+      vec3 localWood=position*scaleMetres;
+      vec2 offsetWood=fract(instanceMatrix[3].xz*.79+instanceMatrix[3].y*.41);
+      vMapUv=vec2(localWood.x*.49,(localWood.y+localWood.z)*1.14)+offsetWood;
+      ashJoint=vec3(localWood.x,.5*scaleMetres.x,(instanceMatrix*vec4(position,1.)).y);
+    `);
+    shader.fragmentShader="varying vec3 ashJoint;\n"+shader.fragmentShader.replace("#include <map_fragment>",`
+      #include <map_fragment>
+      float ashGrain=dot(sampledDiffuseColor.rgb,vec3(.26,.62,.12));
+      // End cuts and the narrow junction with the floor see less light.
+      float openWood=1.-.33*smoothstep(.15,.34,ashJoint.y)*(1.-smoothstep(0.,.046,ashJoint.y-abs(ashJoint.x)));
+      openWood*=.41+.59*smoothstep(.03,.41,ashJoint.z);
+      diffuseColor.rgb=vec3(.68,.476,.295)*clamp(.76+2.8*(ashGrain-.34),.37,1.20)*openWood;
+    `).replace("#include <lights_fragment_end>",`
+      #include <lights_fragment_end>
+      // Reflected light from the cream ceiling illuminates the underside.
+      reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.135,.122,.102);
+    `);
+  };
+  const mesh=new T.InstancedMesh(new T.BoxGeometry(),finish,stock.length);
+  mesh.name="exhibition-trim";
+  mesh.castShadow=true;
+  const matrix=new T.Matrix4(),rotation=new T.Euler(),tint=new T.Color(),scale=new T.Vector3();
+  for(const [i,[x,y,z,a,b,c,t,side,tilt]] of stock.entries()){
+    matrix.makeRotationFromEuler(rotation.set(0,side?-halfTurn:0,tilt));
+    matrix.scale(scale.set(a,b,c)).setPosition(x,y,z);
+    mesh.setMatrixAt(i,matrix);
+    mesh.setColorAt(i,tint.setScalar(t*(.96+.08*((i*.618)%1))));
+  }
+  mesh.computeBoundingSphere();
+  scene.add(mesh);
+}
+
 // Low-frequency bounce from the cove, light troughs and glazed roof. This is
 // evaluated only on architectural surfaces. Artwork colours and lights stay
 // independent of the surrounding plaster.
@@ -115,14 +245,14 @@ export function roomFinish({study,w,l,height,wall,ceiling,apertureX,halfPaneX,ha
     float inward=max(0.,min(edge.x,edge.y)-.065);
     float soffit=max(0.,${f(height-.06)}-roomPoint.y);
     float footing=max(0.,roomPoint.y-.08);
-    vec3 warmLED=vec3(1.,.792,.57);
+    vec3 warmLED=vec3(1.,.79,.56);
     ${wall?`
       float atCorner=max(0.,corner-.061);
       float contact=1.-.55*exp(-footing*23.)-.31*exp(-footing*3.25);
       float slotAO=1.-.81*exp(-soffit*9.5);
       float cornerAO=1.-.29*exp(-atCorner*8.1)-.24*exp(-atCorner*1.47);
       float valance=exp(-soffit*3.7)*smoothstep(.022,.138,soffit);
-      vec3 wallLight=warmLED*(valance*${study?"2.9":"3.4"}+.127*exp(-footing*1.7));
+      vec3 wallLight=warmLED*(valance*${study?"1.22":"1.35"}+.127*exp(-footing*1.7));
       // Grazing from a continuous emitter, integrated between its two ends.
       // The rolled return shields the recess. Relief shows up most clearly
       // just below it, fading as the throw goes up.
@@ -136,7 +266,7 @@ export function roomFinish({study,w,l,height,wall,ceiling,apertureX,halfPaneX,ha
         vec2 extent=ends*inversesqrt(ends*ends+dist2);
         float apertureCosine=max(0.,setback+drop*worldNormal.y);
         float wash=.5*(extent.x+extent.y)*drop*apertureCosine/(dist2*sqrt(dist2));
-        wallLight+=vec3(1.,.869,.723)*wash*.51*smoothstep(.066,.168,soffit);
+        wallLight+=vec3(1.,.869,.723)*wash*.18*smoothstep(.066,.168,soffit);
       }
       ${study?`
         if(worldNormal.x>.6){
@@ -153,7 +283,7 @@ export function roomFinish({study,w,l,height,wall,ceiling,apertureX,halfPaneX,ha
         }else{
           float rebate=max(0.,roomPoint.x+${f(w)});
           float paneBounce=exp(-rebate*.44)*exp(-abs(roomPoint.y-2.29)*.84);
-          wallLight+=windowRGB*skyLevel*(.033+.82*paneBounce);
+          wallLight+=windowRGB*skyLevel*(.033+1.52*paneBounce);
           reflectedLight.indirectDiffuse*=.76;
         }
       `:`
@@ -161,20 +291,29 @@ export function roomFinish({study,w,l,height,wall,ceiling,apertureX,halfPaneX,ha
         float span=abs(worldNormal.x)>.5?${f(l)}:${f(w)};
         float pitch=(2.*span-.8)/ceil((2.*span-.8)/2.46);
         float strip=mod(along+span-.4,pitch)-pitch*.5;
-        float cone=.19+.45*soffit;
+        float cone=.34+.62*soffit;
         float pool=exp(-1.36*strip*strip/(cone*cone))*smoothstep(.13,.9,soffit)/(1.+.29*soffit*soffit);
         // Adjacent optics overlap. Include their skirts to avoid a hard
         // vertical transition at the midpoint between neighbouring cones.
         float neighbor=abs(strip)-pitch;
         pool+=exp(-1.36*neighbor*neighbor/(cone*cone))*smoothstep(.13,.90,soffit)/(1.+.29*soffit*soffit);
-        wallLight+=vec3(1.,.893,.759)*(1.24*pool+.016);
+        wallLight+=vec3(1.,.893,.759)*(.59*pool+.016);
         vec2 skylight=vec2(${f(apertureX)}-roomPoint.x,clamp(roomPoint.z,-${f(halfPaneZ)},${f(halfPaneZ)})-roomPoint.z);
         vec3 skylightRay=vec3(skylight.x,soffit+.19,skylight.y);
         float skyProjection=max(0.,dot(worldNormal,normalize(skylightRay)));
-        wallLight+=windowRGB*skyLevel*(.047+skyProjection*1.44/(1.+.113*dot(skylightRay,skylightRay)));
+        wallLight+=windowRGB*skyLevel*(.047+skyProjection*2.03/(1.+.113*dot(skylightRay,skylightRay)));
       `}
+      // Wall washers leave a darker reveal at the base. Daylight reaches
+      // the upper wall first, while the last bounce comes off the floor.
+      float lower=exp(-footing*1.56);
+      float cornerFade=exp(-atCorner*.82);
+      reflectedLight.indirectDiffuse*=1.-.21*lower-.17*cornerFade;
+      wallLight+=vec3(.12,.082,.045)*lower*(1.-cornerFade);
+      float coveDistance=abs(soffit-${f(study?.16:.315)});
+      wallLight+=vec3(1.,.81,.57)*1.6*exp(-coveDistance*6.);
       reflectedLight.indirectDiffuse+=diffuseColor.rgb*wallLight;
-      float roomAO=(.37+.63*contact)*slotAO*cornerAO;
+      float woodJoint=min(abs(footing-.172),abs(soffit-${f(study?.248:.49)}));
+      float roomAO=(.37+.63*contact)*slotAO*cornerAO*(1.-.46*exp(-woodJoint*39.));
       reflectedLight.indirectDiffuse*=roomAO;
       reflectedLight.directDiffuse*=roomAO;
     `:ceiling?`
@@ -197,6 +336,9 @@ export function roomFinish({study,w,l,height,wall,ceiling,apertureX,halfPaneX,ha
         reflectedLight.indirectDiffuse*=1.-.61*min(1.,socketShade);
         ${study?`
         float shade=min(1.,dot(activeRail,exp(-sqrt(toRail*toRail+excess*excess)*10.7)));
+        float rafter=abs(mod(roomPoint.z+${f(l+bayPitch/4)},${f(bayPitch/2)})-${f(bayPitch/4)});
+        float batten=abs(abs(roomPoint.x)-${f(w*.58)});
+        reflectedLight.indirectDiffuse*=1.-.51*exp(-max(0.,min(rafter,batten)-.03)*31.);
         float bayCenter=mod(roomPoint.z+${f(l)},${f(bayPitch)})-${f(bayPitch/2)};
         float fromGlass=max(0.,roomPoint.x+${f(w)});
         float bounceMask=exp(-fromGlass*.91)*(1.-smoothstep(.5,1.82,abs(bayCenter))*.58);
@@ -249,7 +391,7 @@ export function mineralCoat(T,shader,wall,custom=false){
     // passes of the float, rather than tracing every pore in the substrate.
     float sweep=texture2D(map,coatTurn*undercoatUV*.26+vec2(.12,.07),2.25).r;
     float glaze=clamp(sweep-texture2D(map,coatTurn*undercoatUV*.26+vec2(.12,.07),6.).r,-.11,.11);
-    float grit=clamp(.86*sand+.68*lime+.49*strokes+.37*patina+.27*fleck+.52*glaze,-.17,.17);
+    float grit=clamp(.98*sand+.77*lime+.66*strokes+.44*patina+.32*fleck+.81*glaze,-.18,.18);
     diffuseColor.rgb=diffuse*(${wall?".808+grit":".76+.48*grit"});
   `;
   const relief=`
@@ -281,9 +423,9 @@ export function mineralCoat(T,shader,wall,custom=false){
       #include <aomap_fragment>
       float graze=1.-saturate(dot(normal,normalize(vViewPosition)));
       // Separate the cool plaster in shade from the warm pool of each track lamp.
-      reflectedLight.indirectDiffuse*=vec3(.66,.70,.765);
+      reflectedLight.indirectDiffuse*=vec3(.57,.655,.79);
       // Eggshell paint has a soft specular tail at grazing angles.
-      vec3 sheen=(reflectedLight.indirectDiffuse+reflectedLight.directDiffuse)*(.42*graze*graze);
+      vec3 sheen=(reflectedLight.indirectDiffuse+reflectedLight.directDiffuse)*(.27*graze*graze);
       reflectedLight.indirectSpecular+=sheen;
       reflectedLight.directSpecular*=.91;
     `);
@@ -301,18 +443,22 @@ export function archLight(wall){
       float fromBase=max(0.,galleryPoint.y-.083);
       float vaultAO=(1.-.46*exp(-toVault*5.9))*(1.-.45*exp(-toCorner*3.8))*
           (1.-.71*exp(-fromBase*18.));
-      float rim=throughGlass*exp(-toVault*.68);
+      float rim=exp(-abs(archAxis)*.84-toVault*.63);
       float apron=exp(-fromBase*1.65);
       vec3 toWest=vec3(-6.12,1.98,-4.5)-galleryPoint;
       float gardenLight=max(0.,dot(worldN,toWest))/pow(1.+dot(toWest,toWest)*.28,1.5);
       float wallGrazing=exp(-max(0.,toVault-.28)*1.08);
       reflectedLight.indirectDiffuse+=diffuseColor.rgb*(vec3(1.,.83,.63)*(.24+.119*apron+.31*wallGrazing)
-          +windowRGB*skyLevel*(.14+1.28*rim+.59*gardenLight));
+          +windowRGB*skyLevel*(.14+1.84*rim+1.31*gardenLight));
+      float woodJoint=min(abs(galleryPoint.y-.252),abs(galleryPoint.y-3.55));
+      vaultAO*=1.-.41*exp(-woodJoint*38.);
       reflectedLight.indirectDiffuse*=vaultAO;
       reflectedLight.directDiffuse*=vaultAO;
     `:`
       float vaultAO=(1.-.44*exp(-max(0.,edge.y-.062)*5.))*(1.-.33*exp(-max(0.,edge.x-.062)*4.));
-      reflectedLight.indirectDiffuse+=diffuseColor.rgb*(windowRGB*skyLevel*(.084+.87*throughGlass)
+      float rib=min(abs(abs(galleryPoint.z)-6.86),abs(mod(galleryPoint.z+1.5,3.5)-1.75));
+      vaultAO*=1.-.48*exp(-max(0.,rib-.038)*19.);
+      reflectedLight.indirectDiffuse+=diffuseColor.rgb*(windowRGB*skyLevel*(.091+1.22*throughGlass)
           +vec3(.083,.076,.068));
       reflectedLight.indirectDiffuse*=vaultAO;
     `}
@@ -358,7 +504,7 @@ export function satinFloor(shader,wood,main,fitted=true){
     // Flat sawn faces differ a little in colour, along-grain scattering
     // and pitch. Smooth the variation away below the projected board width.
     float tone=(lot.z-.5)*(1.-smoothstep(.025,.12,aa.x));
-    diffuseColor.rgb*=timber*(vec3(1.08,1.255,1.47)+tone*vec3(.13,.16,.21))*(1.-.68*joint);
+    diffuseColor.rgb*=timber*(vec3(.90,1.23,1.59)+tone*vec3(.28,.31,.39))*(1.-.68*joint);
   `;
   const marble=`
     vec2 slabSize=vec2(1.45,.91);
@@ -381,8 +527,8 @@ export function satinFloor(shader,wood,main,fitted=true){
     vec2 bevel=sign(f)*(1.-smoothstep(.00145-aa,.0045+aa,dist))*(1.-gap)*min(vec2(1.),.003/aa);
     float vein=dot(stone,vec3(.24,.56,.20))-.584;
     float fleck=polish.b-.5;
-    float shade=clamp(1.+1.53*vein+.16*(seed.x-.5)+.17*fleck,.67,1.45);
-    diffuseColor.rgb=vec3(.083,.084,.083)*shade*(1.-.74*joint);
+    float shade=clamp(1.+1.81*vein+.23*(seed.x-.5)+.17*fleck,.67,1.45);
+    diffuseColor.rgb=vec3(.071,.080,.092)*shade*(1.-.74*joint);
   `;
   const wear=`
     // Soft traces of buffing in the moving highlight, faded out as a

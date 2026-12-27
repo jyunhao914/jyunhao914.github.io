@@ -35,12 +35,12 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen,impact=()=>{}){
   const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
   function timber(light){
     return texture(light?624:512,1024,(ctx,w,h)=>{
-      ctx.fillStyle=light?"#b08859":"#452c20";ctx.fillRect(0,0,w,h);
+      ctx.fillStyle=light?"#b08859":"#684932";ctx.fillRect(0,0,w,h);
       const width=light?16:64;
       for(let i=0;i<w;i+=width){
         for(let j=-rand()*500;j<h;){
           const extent=light?213+rand()*488:348+rand()*223;
-          ctx.fillStyle="hsl("+(light?31+rand()*4:22)+" 48% "+((light?61:27)+9*rand())+"%)";
+          ctx.fillStyle="hsl("+(light?31+rand()*4:31)+" 37% "+((light?61:45)+9*rand())+"%)";
           ctx.fillRect(i+.3,j+.3,width-.6,extent-.6);
           for(let n=0;n<(light?66:105);n++){
             const x=i+rand()*width,y=j+rand()*extent,reach=min(j+extent,y+rand()*250);
@@ -124,7 +124,7 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen,impact=()=>{}){
     const W=.635,L=1.27,R=.03,rail=.123;
     const felt=texture(512,1024,(c,w,h)=>{
       const grad=c.createRadialGradient(260,463,55,260,463,646);
-      grad.addColorStop(0,"#19796f");grad.addColorStop(1,"#0a504c");
+      grad.addColorStop(0,"#376f62");grad.addColorStop(1,"#1b4e47");
       c.fillStyle=grad;c.fillRect(0,0,w,h);
       for(let j=0;j<55000;j++){
         c.fillStyle=j%2?"#99f1d017":"#0e201d1a";c.fillRect(w*rand(),h*rand(),1,2);
@@ -136,7 +136,7 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen,impact=()=>{}){
       c.fillStyle="#e7ead8";c.beginPath();c.arc(256,256,2,0,tau);c.fill();
     });
     wood.map.wrapS=wood.map.wrapT=T.RepeatWrapping;wood.map.repeat.set(2,2);
-    const skirt=mat(0x402013),rubber=mat(0x157668,.91),ivory=mat(0xf6eccb,.22);
+    const skirt=mat(0x402013),rubber=mat(0x265f51,.91),ivory=mat(0xf6eccb,.22);
     rubber.name=skirt.name="court-solid";
     const feltMat=mat(0xffffff,.96,0,felt);
     box(wood,0,-.805,0,12,.08,12);
@@ -148,24 +148,25 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen,impact=()=>{}){
       box(gold,0,-.103,s*(L+.121),2*(W+.084),.008,.004);
     }
     const weave=texture(192,192,(c,w,h)=>{
-      c.fillStyle="#212d30";c.fillRect(0,0,w,h);
-      c.strokeStyle="#856f5333";c.lineWidth=3;
-      for(let x=-96;x<=288;x+=48)for(let z=-96;z<=288;z+=48){
-        c.beginPath();c.moveTo(x,z-24);c.lineTo(x+24,z);c.lineTo(x,z+24);c.lineTo(x-24,z);c.closePath();c.stroke();
-        c.fillStyle="#98735930";c.fillRect(x-5,z-5,10,10);
+      // Alternating bundles of rush with a darker warp at the fold.
+      c.fillStyle="#918769";c.fillRect(0,0,w,h);
+      for(let y=0;y<h;y+=4){
+        c.fillStyle=y%8?"#eadca759":"#f6e9be45";
+        c.fillRect(0,y,w,2.3);
+        c.fillStyle="#483f2f60";
+        for(let x=y%8?0:12;x<w;x+=24)c.fillRect(x,y,2.7,3);
       }
       for(let j=0;j<7500;j++){
         c.fillStyle=j%2?"#f5dfcd17":"#14141850";c.fillRect(rand()*w,rand()*h,1,2);
       }
     });
     weave.wrapS=weave.wrapT=T.RepeatWrapping;weave.repeat.set(9,13);
-    const rug=mat(0xffffff,.94,0,weave),edge=mat(0x966d49);
+    const rug=mat(0xffffff,.94,0,weave),edge=mat(0x334138);
     box(rug,0,-.753,0,3.14,.018,4.65);
     for(const sign of [-1,1]){
-      for(const t of [0,.028]){
-        box(edge,sign*(1.50-t),-.743,0,.009,.001,4.49-t*2);
-        box(edge,0,-.743,sign*(2.245-t),3-t*2,.001,.009);
-      }
+      box(edge,sign*1.534,-.743,0,.071,.001,4.65);
+      box(edge,0,-.743,sign*2.289,3,.001,.071);
+      box(edge,sign*.767,-.743,0,.037,.001,4.507);
       for(const end of [-1,1]){
         cylinder(skirt,sign*.52,-.46,end*1.12,.091,.065,.59);
         cylinder(gold,sign*.52,-.707,end*1.12,.071,.071,.048);
@@ -174,7 +175,7 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen,impact=()=>{}){
     // Continuous walnut staves with a turned highlight at the outside edge,
     // the long grain of each piece meeting its neighbour at 45 degrees.
     const veneer=texture(1024,128,(c,w,h)=>{
-      c.fillStyle="#743c23";c.fillRect(0,0,w,h);
+      c.fillStyle="#7e5234";c.fillRect(0,0,w,h);
       for(let i=0;i<1250;i++){
         const y=rand()*145-8,x=rand()*1.4*w-.4*w,len=45+rand()*w*.7;
         c.strokeStyle=rand()<.53?"#ffbd8019":"#1c090628";c.lineWidth=.1+rand()*1.3;
@@ -513,7 +514,8 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen,impact=()=>{}){
     const maple=timber(true);maple.wrapT=T.RepeatWrapping;maple.repeat.y=6;
     const boards=mat(0xffffff,.237,0,maple),gutter=mat(0x464851,.32,.38);
     const ink=mat(0x41271f),red=glow(0xf7664b);
-    const deep=mat(0x122232),teal=mat(0x28495b),blue=glow(0x7de4e9);
+    const deep=mat(0x292a25),teal=mat(0x434a3d),rim=glow(0xf3d8ac);
+    const paper=glow(0xffffff);paper.name="court-washi";
     // Quarter-round troughs share their exact cross-section with the
     // rolling ball. For a given centre, support is the highest point of
     // the deck, trough or cap plus the corresponding chord of the sphere.
@@ -542,22 +544,22 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen,impact=()=>{}){
     box(dark,0,.28,-20.45,14,.81,.14);
     box(deep,0,1.62,-20.24,14,1.8,.13);
     box(amber,0,.77,-20.157,14,.028,.012);
-    box(blue,0,2.49,-20.157,14,.021,.012);
+    box(rim,0,2.49,-20.157,14,.021,.012);
     for(let i=-34;i<=34;i++)box(wood,i*.19,3.13,-20.4,.07,1.26,.21);
     // A continuous, matte graphic behind the numbered pinsetter hoods.
     const type=texture(3072,288,(c,w,h)=>{
       // Hand-layered ridge profiles across all nine panels, with a
       // different low-frequency horizon and fine canopy on each ridge.
       const fade=c.createLinearGradient(0,0,0,h);
-      fade.addColorStop(0,"#13242f");fade.addColorStop(.53,"#6d8b8d");fade.addColorStop(.86,"#42696a");fade.addColorStop(1,"#09212a");
+      fade.addColorStop(0,"#a59479");fade.addColorStop(.53,"#e0d2b6");fade.addColorStop(.86,"#98997f");fade.addColorStop(1,"#273431");
       c.fillStyle=fade;c.fillRect(0,0,w,h);
       const sunset=c.createRadialGradient(w*.45,84,0,w*.45,84,525);
       sunset.addColorStop(0,"#e4d5b994");sunset.addColorStop(1,"#cdcbba00");
       c.fillStyle=sunset;c.fillRect(0,0,w,h);
       for(let n=0;n<5;n++){
-        const ink=["#6d8684","#506f70","#395859","#233f43","#0c232a"][n];
+        const ink=["#a5a188","#828676","#676f61","#43544b","#21342d"][n];
         const layer=c.createLinearGradient(0,68+n*30,0,h);
-        layer.addColorStop(0,ink);layer.addColorStop(1,n===4?"#091721":"#8faaa5");
+        layer.addColorStop(0,ink);layer.addColorStop(1,n===4?"#1f2b25":"#cfccb4");
         c.fillStyle=layer;c.beginPath();c.moveTo(0,h);let crest=0;
         for(let x=0;x<=w;x++){
           crest=.94*crest+(rand()-.5)*3;
@@ -575,7 +577,7 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen,impact=()=>{}){
       c.font="500 86px system-ui";c.textAlign="center";c.textBaseline="middle";
       for(let i=0;i<9;i++){
         const x=(i+.5)*w/9;
-        c.fillStyle=i===4?"#102626dd":"#0d222bac";c.strokeStyle=i===4?"#f4c377":"#f5f0d888";
+        c.fillStyle=i===4?"#813821":"#213031c9";c.strokeStyle=i===4?"#f4c377":"#f5f0d888";
         c.lineWidth=2;c.beginPath();c.arc(x,144,67,0,tau);c.fill();c.stroke();
         c.fillStyle=i===4?"#ffdd9f":"#f5f0d8";c.fillText(i+1,x,140);
         c.fillStyle="#071116bb";c.fillRect(i*w/9-3,0,6,h);
@@ -641,9 +643,9 @@ export function lanesGame(T,kind,scene,camera,canvas,hud,listen,impact=()=>{}){
         const z=2-i*.606;
         box(wood,6.56*s,2.36,z,.065,2.085,.083);
         if(i%5===1){
-          box(steel,6.488*s,2.42,z,.122,.485,.169);
-          box(amber,6.48*s,2.176,z,.105,.027,.142);
-          box(amber,6.48*s,2.664,z,.105,.027,.142);
+          box(paper,6.46*s,2.36,z,.123,1.56,.41);
+          for(const side of [-1,1])box(wood,6.434*s,2.36,z+side*.219,.14,1.59,.031);
+          for(let j=-2;j<=2;j++)box(wood,6.434*s,2.36+.39*j,z,.14,.029,.41);
         }
       }
     }

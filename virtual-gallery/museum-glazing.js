@@ -20,7 +20,7 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,stone
   }
   const metal=finish({color:0x3b3931,metalness:.29,roughness:.47});
   const flashing=finish({color:0x545950,metalness:.36,roughness:.45});
-  const roof=finish({color:0x626961,roughness:.64,metalness:.21});
+  const roof=finish({color:0x454b4a,roughness:.70,metalness:.21});
   const lead=finish({color:0x61706b,roughness:.63,metalness:.28});
 
   // Distance in metres to each cut edge of the original panel. Interpolating
@@ -101,7 +101,8 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,stone
   // The return at each standing seam shades the adjacent zinc sheet. Work in
   // local metres, both on the skewed upper storey and on the porch roof.
   const cap=pavilionProfile(w);
-  const upperLeft=cap.left-.38,upperPitch=(cap.right-cap.left+.76)/36;
+  const overhang=1.26,folds=40;
+  const upperLeft=cap.left-overhang+.02,upperPitch=(cap.right-cap.left+2*overhang-.04)/folds;
   const porchHalf=5.595,porchPitch=porchHalf/10;
   const foldedFinish=roof.onBeforeCompile;
   roof.name="pavilion-standing-seam";
@@ -143,7 +144,7 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,stone
       float blocked=(1.-smoothstep(projected-filterWidth,projected+filterWidth,nearLine))*soft;
       if(!upper&&!porch){contact=0.;blocked=0.;}
       diffuseColor.rgb*=vec3(.89,.96,1.06)*(.76+.13*seed+.31*age+.075*runOff)*(1.-.31*contact-.22*wet);
-      roughnessFactor=mix(.41+.22*age+.064*seed,.235,wet);
+      roughnessFactor=mix(.55+.23*age+.067*seed,.235,wet);
     `).replace("#include <normal_fragment_maps>",`
       #include <normal_fragment_maps>
       // The slight bow in each pan redirects a strip of reflected sky as
@@ -379,24 +380,27 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,stone
   // Its black folded fascia and pale concrete blades stay distinct in silhouette.
   const pavilion=pavilionProfile(w), back=pavilion.depth;
   const {left:L,right:R,base:low,top,face}=pavilion;
-  const black=finish({color:0x202624,metalness:.36,roughness:.48});
-  const edge=finish({color:0x424946,metalness:.40,roughness:.44});
+  const black=finish({color:0x262a29,metalness:.36,roughness:.48});
+  const edge=finish({color:0x363c3c,metalness:.40,roughness:.44});
   folded(black);folded(edge);
   const soffit=finish({color:0x767566,roughness:.86});
   if(timberTexture)soffit.onBeforeCompile=shader=>{
     shader.uniforms.grain={value:timberTexture};
     shader.vertexShader="varying vec3 soffitPoint;\n"+shader.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nsoffitPoint=position;");
     shader.fragmentShader="varying vec3 soffitPoint;uniform sampler2D grain;\n"+shader.fragmentShader.replace("#include <color_fragment>",`#include <color_fragment>
+      vec3 axis=abs(inverseTransformDirection(normalize(vNormal),viewMatrix));
       vec2 deck=vec2(soffitPoint.x,soffitPoint.z-.34*soffitPoint.x);
+      if(axis.y<.5)deck=vec2(axis.x>.62?soffitPoint.z:soffitPoint.x,soffitPoint.y);
       float board=floor(deck.y/.205+.5);
       float shift=fract(sin(mod(board,23.)*8.81)*475.137);
-      vec2 wood=vec2(deck.x/3.1+shift,deck.y/.63+shift*2.1);
-      vec3 grainValue=texture2D(grain,wood).rgb;
+      vec2 cut=deck.yx*vec2(1.14,.35);
+      vec2 wood=cut+vec2(shift*2.1,shift);
+      vec3 grainValue=textureGrad(grain,wood,dFdx(cut),dFdy(cut)).rgb;
       float end=abs(fract(deck.x/3.1+shift+.5)-.5)*3.1;
       float joint=abs(fract(deck.y/.205+.5)-.5)*.205;
       float edge=min(joint,end),aa=max(.001,fwidth(deck.y));
       float relief=smoothstep(max(.0,.003-aa),.003+aa,edge);
-      diffuseColor.rgb=(vec3(.081,.052,.026)+grainValue*.41)*(.85+.28*shift)
+      diffuseColor.rgb=(vec3(.158,.118,.076)+grainValue*.65)*(.85+.28*shift)
         *(1.-.67*(1.-relief)*min(1.,.006/aa));`);
   };
   const inside=finish({color:0x685849,roughness:.78});
@@ -404,6 +408,14 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,stone
   function strip(mat,a,b,ruleA,ruleB) {
     mat.side=T.DoubleSide;
     polygon(piece(mat),[ruleA(a),ruleA(b),ruleB(b),ruleB(a)]);
+  }
+  // Solid rails follow the oblique glass line. The narrow reveals and
+  // end grain remain visible on a descending or side-on approach.
+  function rail(mat,left,right,front,rear,lower,upper) {
+    const point=(x,d,h)=>[x,h(x),face(x)+d];
+    for(const d of [front,rear])strip(mat,left,right,x=>point(x,d,lower),x=>point(x,d,upper));
+    for(const h of [lower,upper])strip(mat,left,right,x=>point(x,front,h),x=>point(x,rear,h));
+    for(const x of [left,right])strip(mat,front,rear,d=>point(x,d,lower),d=>point(x,d,upper));
   }
   // Porch deck above the original 3.938 m fascia. Its 1:72 fall terminates
   // in a recessed slot rather than at the leading edge over the visitor.
@@ -424,9 +436,18 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,stone
   block(black,0,3.943,3.544,11.18,.007,.097);
   block(edge,0,3.944,3.603,11.208,.035,.022);
   for(let i=-9;i<=9;i++)block(flashing,i*porchPitch,3.954,3.544,.014,.005,.105);
+  // A recessed hinoki frieze and extended storm cap return over the
+  // projecting stone blades. Leave the original entrance and lamps clear.
+  block(soffit,0,3.817,3.623,11.254,.129,.019);
+  block(black,0,3.935,3.687,11.54,.071,.20);
+  block(flashing,0,3.970,3.776,11.57,.018,.036);
+  for(const side of [-1,1]){
+    block(black,side*5.70,3.935,1.841,.14,.071,3.48);
+    block(soffit,side*5.637,3.821,1.876,.035,.137,3.47);
+  }
   const roofAt=(x,z)=>top(x)-.018*z;
   // Two thin roof folds overhang the curtain wall on three sides.
-  for(const [baseFn,thickness,projection,skin] of [[low,.32,.32,soffit],[roofAt,.12,.40,black]]){
+  for(const [baseFn,thickness,projection,skin] of [[low,.32,.68,soffit],[roofAt,.16,overhang,soffit]]){
     const left=L-projection,right=R+projection,rear=-back-projection,front=projection;
     const point=(x,z,dy=0)=>[x,baseFn(x,z)+dy,face(x)+z];
     strip(skin,left,right,x=>point(x,front),x=>point(x,rear));
@@ -434,7 +455,24 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,stone
     strip(high?roof:black,left,right,x=>point(x,front,thickness),x=>point(x,rear,thickness));
     if(high){
       // A continuous fall and folded seams follow the skewed plan of the lifted bar.
-      const folds=36;
+      // Short projected rafter ends and a double reveal under the edge.
+      // Cut every face in local roof coordinates so the skew is preserved.
+      for(const sign of [-1,1]){
+        const lip=sign>0?front:rear,heel=lip-sign*.26;
+        strip(black,left,right,x=>point(x,lip,-.043),x=>point(x,lip,0));
+        strip(black,left,right,x=>point(x,lip,-.043),x=>point(x,heel,-.043));
+        strip(soffit,left,right,x=>point(x,heel,-.141),x=>point(x,heel,-.043));
+        strip(soffit,left,right,x=>point(x,heel,-.141),x=>point(x,heel-sign*.134,-.141));
+        strip(soffit,left,right,x=>point(x,heel-sign*.134,-.141),x=>point(x,heel-sign*.134,0));
+        const end=heel-sign*.14,start=lip-sign*(projection-.075);
+        for(let i=1;i<folds;i++){
+          const x=upperLeft+i*upperPitch;
+          strip(soffit,x-.043,x+.043,u=>point(u,end,-.104),u=>point(u,start,-.104));
+          for(const dx of [-.043,.043])
+            strip(soffit,start,end,z=>point(x+dx,z,-.104),z=>point(x+dx,z,0));
+          strip(soffit,x-.043,x+.043,u=>point(u,start,-.104),u=>point(u,start,0));
+        }
+      }
       for(let i=0;i<=folds;i++){
         const x=left+.02+(right-left-.04)*i/folds;
         const lip=(u,v)=>[x+u,roofAt(x+u,v)+thickness+.043,face(x+u)+v];
@@ -446,6 +484,19 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,stone
     strip(edge,left,right,x=>point(x,front),x=>point(x,front,thickness));
     strip(black,left,right,x=>point(x,rear),x=>point(x,rear,thickness));
     for(const x of [left,right])polygon(piece(black),[point(x,rear),point(x,front),point(x,front,thickness),point(x,rear,thickness)]);
+  }
+  // The deep timber edge and thin zinc drip turn the full gallery.
+  // A shaded break separates the projecting sill from the upper glass.
+  for(const side of [-1,1]){
+    const lip=side>0?.68:-back-.68;
+    rail(soffit,L-.68,R+.68,lip+side*.012,lip-side*.017,()=>4.764,()=>4.929);
+    strip(flashing,L-.69,R+.69,x=>[x,5.019,face(x)+lip+side*.028],x=>[x,5.063,face(x)+lip+side*.028]);
+    strip(flashing,L-.69,R+.69,x=>[x,5.063,face(x)+lip+side*.028],x=>[x,5.063,face(x)+lip-side*.083]);
+  }
+  for(const x of [L,R]){
+    const side=x===L?-1:1;
+    block(soffit,x+side*.69,4.847,face(x+side*.69)-back/2,.022,.165,back+1.378);
+    block(soffit,x+side*(overhang-.26),top(x+side*(overhang-.26))-.078,face(x+side*(overhang-.26))-back/2,.11,.15,back+2*overhang-.54);
   }
   // The eastern return contains a structural core from grade to the roof.
   // It overlaps the occupied ground-floor wing and supports the rear of the gallery.
@@ -503,7 +554,7 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,stone
   }
   // Reveal the back of the gallery through the protective coating.
   strip(inside,L,R,x=>[x,low(x)+.32,face(x)-back+.09],x=>[x,top(x)-.06,face(x)-back+.09]);
-  const lantern=finish({color:0x685544,roughness:.84});
+  const lantern=finish({color:0xbead91,roughness:.89});
   lantern.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,daylight.uniforms);
     shader.vertexShader="varying vec3 pane;\n"+shader.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\npane=position;");
@@ -515,7 +566,11 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,stone
         float cove=exp(-95.*abs(fade-.96));
         float hem=exp(-48.*abs(fade-.029));
         float wash=.17*fade+bay*bay*throwLight+.96*cove+.28*hem;
-        diffuseColor.rgb*=.14+.35*fade;
+        // Translucent paper behind the timber fins. Keep vertical ribs
+        // reading as silhouettes near the sill, even in heavy cloud.
+        float edgeFall=smoothstep(.0,.14,fade)*(1.-smoothstep(.88,1.,fade));
+        diffuseColor.rgb*=.54+.40*fade;
+        totalEmissiveRadiance+=vec3(.22,.179,.114)*edgeFall*(1.+gardenNight);
         totalEmissiveRadiance+=vec3(1.,.64,.32)*(.024+.64*gardenNight)*wash;
 
       `);
@@ -523,6 +578,11 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,stone
   const bayWidth=(R-L)/13,from=L+bayWidth*4,to=L+bayWidth*10;
   for(const [a,b] of [[L,from],[to,R]])
     strip(lantern,a,b,x=>[x,low(x)+.31,face(x)-2.62],x=>[x,top(x),face(x)-2.62]);
+  for(const [a,b] of [[L,from],[to,R]]){
+    for(const [level,h] of [[5.19,.063],[5.83,.042],[5.95,.022]])
+      rail(soffit,a,b,.327,.274,()=>level,()=>level+h);
+    rail(black,a,b,.324,.267,x=>top(x)-.17,x=>top(x)-.094);
+  }
   lightGallery(T,group,{pavilion,daylight,stone,finish,block,strip,metal,black});
   for(let i=0;i<=13;i++){
     const x=L+(R-L)*i/13;
@@ -612,7 +672,7 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,stone
       }
       float incidence=clamp(abs(dot(n,eye)),0.,1.);
       float value=dot(exterior,vec3(.21,.72,.07));
-      float headShade=exp(-trim.w*5.4);
+      float headShade=exp(-trim.w*2.30);
       float footShade=exp(-trim.y*12.);
       float cloud=mix(.82,1.,gardenAmbient);
       vec3 coated=vec3(.006,.012,.014)+min(value,.82)*vec3(.026,.046,.050)
@@ -620,8 +680,8 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,stone
       coated*=.91+.06*sin(88.*pane)+.08*smoothstep(5.,7.6,world.y);
       coated*=1.-.44*headShade-.31*footShade;
       float windowBay=step(3.5,pane)*step(pane,9.5)*step(.82,faceNormal.z);
-      float alpha=mix(.81,.46,gardenNight)+.16*grazing-windowBay*(.30-.055*gardenNight)*(1.-grazing);
-      coated*=1.+windowBay*.33;
+      float alpha=mix(.59,.34,gardenNight)+.21*grazing-windowBay*(.255-.073*gardenNight)*(1.-grazing);
+      coated*=1.+windowBay*.14;
       float sunDisc=pow(clamp(dot(gardenRay,r),0.,1.),540.);
       coated+=gardenSun*gardenSunPower*sunDisc*(.29+.79*grazing)*(1.-.92*headShade);
       float trail=clamp(film.z,0.,1.);

@@ -112,17 +112,19 @@ export function groundCover(shader,woodland,depth,footing){
     vec3 leaves=texture2D(woodland,turn*patchUV).rgb;
     vec3 cut=texture2D(map,patchUV*.96).rgb;
     float grain=clamp(1.+5.8*(dot(cut,weights)-.106)+1.8*(dot(leaves,weights)-.204),.41,1.87);
-    float fertility=clamp(.54+.51*variation.x+.32*variation.y+.15*(grain-1.),0.,1.);
-    vec3 turf=mix(vec3(.126,.157,.048),vec3(.026,.092,.036),fertility);
+    // Keep broad patches of fresh and drying turf legible after fine
+    // blades have disappeared into the mip levels at glancing angles.
+    float fertility=smoothstep(.05,.94,.54+.58*variation.x+.41*variation.y+.12*(grain-1.));
+    vec3 turf=mix(vec3(.128,.146,.055),vec3(.024,.097,.048),fertility);
     vec3 leafTint=gardenLeaf/max(.02,dot(gardenLeaf,weights));
-    turf=mix(turf,dot(turf,weights)*leafTint,.28);
+    turf=mix(turf,dot(turf,weights)*leafTint,.21);
     float along=max(abs(bed.x)-20.,max(-bed.y-57.,bed.y-22.));
     float wild=smoothstep(-2.,9.,along+variation.x*6.+variation.y*3.);
     vec2 samplePos=bed+vec2(0.,19.);
     float mulch=texture2D(parkShadows,.5+samplePos/128.).r*(1.-smoothstep(55.,64.,max(abs(samplePos.x),abs(samplePos.y))));
     float floorMix=clamp(wild*.24+mulch*.78+.21*variation.y-.24*variation.x,0.,1.);
     turf*=mix(1.,.86+.13*variation.x,wild);
-    vec3 floorColor=leaves*vec3(.39,.52,.36)*mix(1.,.84,wild);
+    vec3 floorColor=leaves*mix(vec3(.47,.5,.33),vec3(.26,.56,.51),fertility)*mix(1.,.84,wild);
     turf=mix(turf*grain,floorColor,floorMix);
     // Widen the hummocks under crown cover on both forest banks.
     // Keep the soil variable at distance as the individual leaves resolve
@@ -395,7 +397,7 @@ function grassMaterial(T,atlas,daylight,parkShadows,canopy,reach,field){
         vec2 sun=base.xz+gardenRay.xz/max(.15,gardenRay.y)*6.8;
         float through=texture2D(leafLight,vec2(.067*sun.x+.031*sun.y+.39,.082*sun.y-.021*sun.x+.17)).r;
         plotShade=vec3(field.r,field.g*(1.-.30*through)*gardenSunPower,field.b);
-        vec3 green=mix(vec3(.033,.086,.034),vec3(.153,.182,.048),straw.w);
+        vec3 green=mix(vec3(.026,.091,.046),vec3(.142,.171,.062),straw.w);
         // Keep root thatch dark and let sun pick up thin blade tips.
         float sheen=.26*max(.0,dot(gardenRay.xz,axis))*gardenSunPower;
         green+=vec3(.073,.051,.015)*smoothstep(.83,.99,fract(straw.x*9.2))*blade;

@@ -58,15 +58,19 @@ function auditorium(canvas,screen){
       light(u,v,34*unit,10*unit,"#ffc88043");
     }
   }
-  // Pleated charcoal cloth absorbs stray light around the screen. Warm
-  // grazing light from the soffit falls away into the cold screen spill.
-  fill("#100f10",left,top,span,foot-top);
-  for(let u=left;u<w-left;){
-    const p=(9+rand()*9)*unit;
-    fill(ramp(u,0,u+p,0,"#111012","#292527","#342e2c","#262324","#171518","#0d0d10"),u,top,p+.25,foot-top);
-    u+=p;
+  // Cedar sound diffusers sit proud of a black wool backing. A slim
+  // wash from above catches only the fronts and the chamfer of each fin.
+  fill("#090b0a",left,top,span,foot-top);
+  const slots=Math.max(20,Math.round(span/(10*unit))),pitch=span/slots;
+  for(let j=0;j<slots;j++){
+    const u=left+j*pitch;
+    g.globalAlpha=.74+.25*rand();
+    fill(ramp(u,0,u+pitch*.8,0,"#241b14","#61442c","#5b432e","#4b3727","#251b13"),u,top,pitch*.79,foot-top);
+    fill("#ca9e6247",u+pitch*.15,top,pitch*.07,foot-top);
+    for(let k=0;k<6;k++)fill("#1c161244",u+pitch*(.22+rand()*.5),top+rand()*(foot-top)*.78,.65,(foot-top)*rand()*.22);
   }
-  fill(ramp(0,top,0,foot,"#160d048a","#06060956","#06050911","#07080a33","#080708d9"),left,top,span,foot-top);
+  g.globalAlpha=1;
+  fill(ramp(0,top,0,foot,"#00000015","#080b0ab4","#070907cb","#07090795","#040706da"),left,top,span,foot-top);
   for(const t of [.08,.30,.70,.92]){
     const u=left+span*t;
     light(u,top,sw*.156,h*.125,"#dc86443e");
@@ -106,6 +110,22 @@ function auditorium(canvas,screen){
       const reveal=Math.max(1,p*.055);
       fill("#080809",a,0,reveal,h);
       fill("#66523d",a+reveal,0,.8,h);
+      // Frosted paper behind a narrow, recessed screen. The horizontal
+      // rails converge towards the same vanishing point as the soffit.
+      const l=a+p*.185,r=b-p*.185;
+      const at=(u,f)=>ceiling(u)*(1-f)+floor(u)*f;
+      const panel=(lo,hi,color)=>{
+        g.beginPath();g.moveTo(l,at(l,lo));g.lineTo(r,at(r,lo));
+        g.lineTo(r,at(r,hi));g.lineTo(l,at(l,hi));g.closePath();
+        g.fillStyle=color;g.fill();
+      };
+      panel(.14,.86,"#160f0b");
+      panel(.15,.85,ramp(0,v,0,v+length,"#150e0c","#66503a","#ad8660","#735736","#1f1711"));
+      for(let j=1;j<10;j++)panel(.15+.07*j,.154+.07*j,"#201b14");
+      for(const t of [0,.33,.66,1]){
+        const pos=l+(r-l)*t;
+        line(pos,at(pos,.14),pos,at(pos,.86),"#19140f",Math.max(.65,p*.032));
+      }
       const lightY=v+length*.466,cap=Math.min(p*.31,14*unit),size=Math.min(length*.15,68*unit);
       for(const sign of [-1,1]){
         const z=lightY+sign*size*.51;
@@ -128,7 +148,7 @@ function auditorium(canvas,screen){
     fill(ramp(0,0,left,0,"#0b0b105c","#0c090900","#0a090b00","#040405b5"),0,0,left,h);
     g.restore();
   }
-  // A shallow felt-masked proscenium projects in front of the cloth.
+  // A shallow felt-masked proscenium projects in front of the cedar.
   const rim=Math.max(3,sw*.007),pad=x-rim;
   g.shadowBlur=19*d;g.shadowOffsetY=8*d;g.shadowColor="#000";
   fill("#060607",pad,y-rim,sw+2*rim,sh+2*rim);
@@ -164,8 +184,8 @@ function auditorium(canvas,screen){
         const u=anchor+side*seat*(i+.5),b=v+seat*(.063-.14*((u-c)/c)**2);
         const a=u-seat*.474,r=seat*.15;
         box("#080809",a-1,b,seat*.948+2,seat,r);
-        box(ramp(0,b,0,b+seat*.57,"#ab6d54","#6f362d","#35181a","#1d1114","#100d0f"),a,b,seat*.948,seat,r);
-        box(ramp(0,b,0,b+seat*.58,"#713a34","#512828","#351a20","#1a1013","#090809"),
+        box(ramp(0,b,0,b+seat*.57,"#8c917f","#475449","#222d28","#131a18","#090e0d"),a,b,seat*.948,seat,r);
+        box(ramp(0,b,0,b+seat*.58,"#526457","#334439","#23322b","#111b18","#090c0a"),
           a+seat*.04,b+seat*.048,seat*.868,seat,r*.79);
         box(ramp(a,0,a+seat*.95,0,"#050406bb","#11080a30","#1a111000","#10060836","#040305d1"),a,b,seat*.948,seat,r);
         light(u,b+seat*.02,seat*.37,seat*.036,"#ffc98d45");
