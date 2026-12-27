@@ -17,7 +17,7 @@ import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
 import {artworkDetails} from "./art-detail.js?v=transfer136";
 import {mountFields} from "./mount-fields.js?v=touch100";
 import {mobileControls} from "./mobile-controls.js?v=touch157";
-import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=menu170";
+import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=entry175";
 import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";

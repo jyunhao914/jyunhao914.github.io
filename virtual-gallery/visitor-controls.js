@@ -1,7 +1,7 @@
 import {directNavigation,heldSpeed,walkMetres} from "./direct-navigation.js?v=touch157";
 export {walkMetres};
 const storageKey="virtual-gallery.visitor-controls";
-const defaults={pace:2.5,turnSpeed:1,controlsDelay:3,dialSize:"small",layout:"dial",landmarks:true,welcomed:false,naturalWalk:true};
+const defaults={pace:2.5,turnSpeed:1,controlsDelay:3,dialSize:"small",layout:"dial",landmarks:true,naturalWalk:true};
 export const preferences={...defaults};
 function readPreferences(saved){
   const state={...defaults};
@@ -20,7 +20,7 @@ function readPreferences(saved){
   if(Number.isInteger(saved?.controlsDelay) && saved.controlsDelay>=0 && saved.controlsDelay<=3600 &&
      !(legacy && saved.controlsDelay===15))
     state.controlsDelay=saved.controlsDelay;
-  for(const name of ["welcomed","landmarks","naturalWalk"]) {
+  for(const name of ["landmarks","naturalWalk"]) {
     if(typeof saved?.[name]==="boolean")state[name]=saved[name];
   }
   return state;
@@ -114,7 +114,6 @@ export function visitorGuide(getView,startTour) {
     room:["走到作品面前","點作品靠近，點地板移動。"],
     catalogue:["從作品清單出發","選擇展覽，點「進入 3D 展廳」開始參觀。"]
   };
-  const hints={grounds:"拖曳環顧",lobby:"沿走廊左轉下樓",room:"點作品靠近",catalogue:"點選展覽"};
   let opener=null, refreshTimer, lastZone;
   function sync() {
     const {zone,controller,tourAvailable}=getView();
@@ -340,7 +339,6 @@ export function visitorGuide(getView,startTour) {
   };
   dialog.addEventListener("close",()=>{
     clearInterval(refreshTimer);
-    if(!preferences.welcomed){preferences.welcomed=true;save();}
     if(opener?.getClientRects().length)opener.focus({preventScroll:true});
     else {
       const {zone}=getView();
@@ -352,36 +350,5 @@ export function visitorGuide(getView,startTour) {
   });
   for(const button of document.querySelectorAll("[data-visitor-guide]"))
     button.onclick=()=>open(button,button.hasAttribute("data-adjust"));
-  // A single, non-interactive cue. No further prompts when changing scenes.
-  function welcome(){
-    if(preferences.welcomed)return;
-    const bar=byId("welcomeBar"), events=new AbortController();
-    let timeout;
-    function dismiss(){
-      clearTimeout(timeout);
-      events.abort();
-      bar.hidden=true;
-      preferences.welcomed=true;
-      save();
-    }
-    function ready(){
-      const {zone,controller}=getView();
-      if(document.hidden || (!controller && zone!=="catalogue"))return;
-      byId("welcomeHint").textContent=zone==="grounds" && byId("lobbyStage").hasAttribute("data-overview") ?
-        "拖曳環顧 · 點選地點前往" : hints[zone];
-      bar.hidden=false;
-      timeout=setTimeout(dismiss,2800);
-      document.removeEventListener("visibilitychange",ready);
-      for(const surface of ["stage","lobbyStage"])byId(surface).removeEventListener("viewerready",onReady);
-    }
-    // viewerready is fired synchronously by the scene before it is assigned.
-    function onReady(){queueMicrotask(()=>{if(!events.signal.aborted && bar.hidden)ready();});}
-    const options={signal:events.signal};
-    for(const surface of ["stage","lobbyStage"])byId(surface).addEventListener("viewerready",onReady,options);
-    document.addEventListener("visibilitychange",ready,options);
-    for(const event of ["pointerdown","wheel","keydown"])
-      document.addEventListener(event,dismiss,{...options,capture:true,passive:true});
-    ready();
-  }
-  return {welcome,showQuick};
+  return {showQuick};
 }

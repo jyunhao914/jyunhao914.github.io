@@ -5,8 +5,8 @@ import {experience} from "./experience.js?v=estate174";
 import {lobbyId} from "./lobby-walls.js?v=touch157";
 import {relatedSections,wing} from "./sections.js?v=studio85";
 import {lobbyMusic} from "./lobby-music.js?v=audio166";
-import {lobbyPage} from "./lobby-page.js?v=estate174";
-import {visitorGuide,preferences} from "./visitor-controls.js?v=menu170";
+import {lobbyPage} from "./lobby-page.js?v=entry175";
+import {visitorGuide,preferences} from "./visitor-controls.js?v=entry175";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=walk120";
 
 const $ = (id) => document.getElementById(id),
@@ -656,7 +656,7 @@ let collectionReady=false;
 const doors=[];
 let incomingDoor;
 function loadRoomRenderer(show) {
-  return show?.id==="cinema"?import("./cinema.js?v=flora117"):import("./gallery.js?v=estate174");
+  return show?.id==="cinema"?import("./cinema.js?v=flora117"):import("./gallery.js?v=entry175");
 }
 // Reuse a small public wall response only for its own directory revision.
 // A directory refresh creates new row objects, so stale arrivals cannot replace new shows.
@@ -1147,6 +1147,4 @@ visitorMenus({
   enter:openRoom, works:show=>go(visitUrl(show,null,"works")), guide, menu, music, privatePreview
 });
 applyRoute();
-const exteriorLink=!location.hash && (walkingViews.has(launchQuery.get("view"))||["air","ring","grove","fireflies","lookout"].includes(launchQuery.get("view"))||isGardenView(launchQuery.get("view")));
-if(!invitedUrl && !privatePreview && !launchQuery.has("studio-preview") && location.hash!=="#cinema" && !exteriorLink)guide.welcome();
 openCollection();

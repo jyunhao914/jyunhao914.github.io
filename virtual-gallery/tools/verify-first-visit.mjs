@@ -26,6 +26,7 @@ try{
   await page.goto(url,{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>document.querySelector("#lobbyStage:not(.garden-opening) canvas") &&
     !document.getElementById("lobbyMessage").getClientRects().length);
+  assert.equal(await page.locator("#welcomeBar, #welcomeHint, #visitorGuide[open]").count(),0);
   const readyMs=await page.evaluate(async()=>{
     const t=Math.round(performance.now());
     const T=await import(new URL("./vendor/three.module.js",location.href));

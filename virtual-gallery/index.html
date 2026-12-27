@@ -27,22 +27,22 @@
           plate.href="./materials/arrival-mips.webp?v=fast167";
           document.head.append(plate);
           import("./arrival-mips.js?v=fast167").then(m=>m.primeFinishes()).catch(()=>{});
-          modules.push("lobby.js?v=estate174","garden-tour.js?v=estate174","garden-landing.js?v=estate174",
+          modules.push("lobby.js?v=entry175","garden-tour.js?v=estate174","garden-landing.js?v=estate174",
             "garden-markers.js?v=estate174","museum-grounds.js?v=estate174","lobby-art.js?v=room158",
             "lobby-interior.js?v=fast167","garden-wildlife.js?v=estate174","garden-cat.js?v=fauna163",
             "grove.js?v=estate174","garden-courts.js?v=land159","garden-outcrops.js?v=land159",
             "ridge-life.js?v=flow168","ridge-herds.js?v=walk156","materials/outcrops.js?v=stone124");
-        }else modules.push("gallery.js?v=estate174","architecture.js?v=turn167",
+        }else modules.push("gallery.js?v=entry175","architecture.js?v=turn167",
           "gallery-vestibule.js?v=fast167","room-climate.js?v=estate119");
       }
       for(const file of modules){
         const link=document.createElement("link");
         link.rel="modulepreload";link.href="./"+file;document.head.append(link);
       }
-      if(entry && !sports)import("./lobby.js?v=estate174").catch(()=>{});
+      if(entry && !sports)import("./lobby.js?v=entry175").catch(()=>{});
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=air169" />
+  <link rel="stylesheet" href="style.css?v=entry175" />
   <link rel="stylesheet" href="museum.css?v=glow129">
   <link rel="stylesheet" href="typography.css?v=hall34">
   <link rel="stylesheet" href="lobby-music.css?v=stereo114">
@@ -304,7 +304,6 @@
     <button id="close">關閉展籤</button>
     <section id="content"></section>
   </dialog>
-  <div id="welcomeBar" hidden><span id="welcomeHint" role="status"></span></div>
   <dialog id="visitorGuide" aria-labelledby="guideHeading" aria-describedby="guideDirection">
     <h2 id="guideHeading">參觀操作指引</h2>
     <div class="guide-actions"><button type="button" id="guideDone" autofocus>返回參觀</button><button type="button" id="guideTour" disabled>全螢幕自動導覽</button></div>
@@ -495,5 +494,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=glow129"></script>
   <script type="module" src="environment-menu.js?v=menu170"></script>
-  <script type="module" src="app.js?v=estate174"></script>
+  <script type="module" src="app.js?v=entry175"></script>
 </html>

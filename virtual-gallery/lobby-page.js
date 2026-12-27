@@ -254,7 +254,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom,op
           stage.dispatchEvent(new Event("discardnavigation"));
         }
       }
-      const {loadLobby}=await import("./lobby.js?v=estate174");
+      const {loadLobby}=await import("./lobby.js?v=entry175");
       if(!active || version!==generation)return;
       const signs=()=>rooms.map(({title,room,show,sections})=>({title,room,showId:show.id,show,sections}));
       const initialRooms=rooms,initialState=directoryState,initialWorks=works;
@@ -297,7 +297,6 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom,op
       scene=ready;
       if(initialRooms!==rooms || initialState!==directoryState)scene.setDoors(signs(),directoryState);
       if(initialWorks!==works)scene.setWorks(works);
-      // Early input and the welcome cue both need a live controller.
       scene.acceptInput();
       const canvas=stage.querySelector("canvas");
       sceneEvents=new AbortController();

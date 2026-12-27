@@ -10,19 +10,14 @@ try{
   page.on("pageerror",e=>errors.push(e.message));
   const q=s=>page.locator(s);
   await page.goto(base+"?entry=lobby",{waitUntil:"domcontentloaded"});
-  await q("#welcomeBar #welcomeHint").waitFor();
+  await q("#lobbyDirectory:enabled").waitFor();
+  assert.equal(await q("#welcomeBar, #welcomeHint").count(),0);
   assert.equal(await q(".guide-steps, #visitorGuide #guideSettings").count(),0);
   assert.equal(await q("dialog[open]").count(),0);
-  // The welcome hint describes the on-foot corridor. Check the independent
-  // tap shortcut on the directory itself, where it is actually offered.
-  assert.equal(await q("#welcomeHint").innerText(),"沿走廊左轉下樓");
-  assert.equal(await q("#welcomeBar button, #lobbyGuide").count(),0);
   assert.equal(await q("#lobbyDirectoryPanel [data-visitor-guide]").count(),1);
-  assert.equal(await q("#welcomeBar").evaluate(el=>getComputedStyle(el).pointerEvents),"none");
   assert.deepEqual(await q(".museum-office a[href*='admin/']").allTextContents(),Array(3).fill("進入策展後臺"));
   await q("#lobbyStage .walk-stick").waitFor();
   await q("#lobbyDirectory").tap();
-  assert(await q("#welcomeBar").isHidden());
   const room=q('#hallList [data-show="calligraphy"]');
   await room.waitFor();
   assert.match(await room.innerText(),/書法/);
@@ -56,7 +51,7 @@ try{
   await q("#visitMenu [data-visitor-guide]").tap();
   await q("#visitorGuide[open] .guide-steps").waitFor();
   assert.equal(await q("#guideStep").innerText(),"走到作品面前");
-  assert(await q("#welcomeHint").isHidden() && await q("#guideSettings").isVisible());
+  assert(await q("#guideSettings").isVisible());
   await q("#guideDone").tap();
   // Delay the renderer to verify that a direct URL also shows feedback.
   await page.route("**/gallery.js?*",async route=>{
@@ -69,5 +64,5 @@ try{
   await q("#roomWait").waitFor({state:"hidden"});
   assert(await q("#visitorGuide").isHidden());
   assert.deepEqual(errors,[]);
-  console.log(engine,"PASS welcome, room feedback and direct visit");
+  console.log(engine,"PASS no entry prompt, manual guide, room feedback and direct visit");
 }finally{await browser.close()}

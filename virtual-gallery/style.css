@@ -756,16 +756,6 @@ header nav a[aria-current="page"] {box-shadow:inset 0 -2px #26445a;font-weight:6
 }
 #visitorGuide::backdrop {background:#11212676}
 #visitorGuide h2 {margin:0 0 1.1rem;font-weight:750;line-height:1.45}
-#welcomeBar {
-  position:fixed;z-index:18;left:50%;transform:translateX(-50%);top:calc(70px + env(safe-area-inset-top));
-  padding:6px 14px;color:#fffdf7;background:#112120bf;border-radius:18px;
-  line-height:1.45;font-weight:500;pointer-events:none;white-space:nowrap;
-}
-@media(min-width:900px) {#welcomeBar {top:18px}}
-@media(prefers-reduced-motion:no-preference) {
-  #welcomeBar:not([hidden]) {animation:entryCue 2.8s both}
-  @keyframes entryCue {0%,100% {opacity:0} 8%,78% {opacity:1}}
-}
 .guide-steps {margin:0}
 .guide-steps dt {font-weight:700;margin-top:.8rem}
 .guide-steps dd {margin:.2rem 0 0;line-height:1.55;color:#374b51}
@@ -1196,7 +1186,7 @@ body[data-nav-idle=asleep] :is(#quickControls>#directNavigation .step-controls,#
 /* Hide chrome within the active gallery only. Keep the touch exit in the
    fullscreen element, and never hide a modal or a load/error message. */
 .art-only :is(.museum-head,.lobby-head,.reading-hud,.garden-navigation,.walk-pad,.walk-stick,
-  #quickControls,#welcomeBar,#visitMenuShortcut,#tourBar,#lobbyEnterDoor,#museumMap,#nextStop,
+  #quickControls,#visitMenuShortcut,#tourBar,#lobbyEnterDoor,#museumMap,#nextStop,
   #lobbyMusicPanel,.tour-launch) {display:none!important}
 #showPanels {position:absolute;top:max(12px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));
   z-index:20;color:#fff;border:1px solid #fff5;background:#152321ce;border-radius:24px;
@@ -1440,7 +1430,6 @@ dialog.sport-house:has(.sport-directory[hidden]) {max-width:none;max-height:none
   }
   #lobbyStage[data-overview] .ridge-hint{bottom:calc(128px + env(safe-area-inset-bottom))}
   .garden-navigation .park-pins button{height:35px;font-size:13px}
-  body:has(#lobbyStage[data-overview]) #welcomeBar{top:calc(70px + env(safe-area-inset-top))}
 }
 @media(max-width:374px){
   #lobbyStage[data-tour=air] .garden-modes button{padding:0 4px;min-width:38px}
