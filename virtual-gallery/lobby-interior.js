@@ -1,20 +1,20 @@
 import {finishMap} from "./arrival-mips.js?v=retry185";
 import {skyRadius} from "./highlands.js?v=sky161";
-import {lobbyGranite,stripLighting,benchLight} from "./atrium-stone.js?v=hall180";
+import {lobbyGranite,stripLighting,benchLight} from "./atrium-stone.js?v=light187";
 import {roofLighting,lampGLSL} from "./roof-lantern.js?v=lantern143";
 import {lobbyLightField} from "./lobby-light-field.js?v=clear153";
 import {lowerStairs,buildLowerStairs} from "./lower-stairs.js?v=zen179";
-import {indoorPlan,planter} from "./interior-planting.js?v=atrium162";
+import {indoorPlan,planter} from "./interior-planting.js?v=light187";
 import {upperDisplays,installDisplays} from "./upper-displays.js?v=retry185";
 import {atriumLight,cutTravertine} from "./atrium-finish.js?v=glide123";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=retry185";
 import {buildSkylight} from "./lobby-skylight.js?v=retry185";
 import {mountPierLetters} from "./pier-lettering.js?v=light142";
 import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=hall180";
-import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=retry185";
-import {stairs,buildStairGallery} from "./lobby-stairs.js?v=retry185";
+import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=light187";
+import {stairs,buildStairGallery} from "./lobby-stairs.js?v=light187";
 import {floorContacts} from "./lobby-contact.js?v=glide123";
-import {westWindow} from "./pavilion-envelope.js?v=retry185";
+import {westWindow} from "./pavilion-envelope.js?v=light187";
 
 // Use the same solid envelope for a walking visitor and a planned route.
 function walkingPlan(w,d,obstacles){
@@ -295,8 +295,10 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
           "#include <tonemapping_fragment>",`
             vec2 groundUv=(clearanceUv.xy+vec2(lobbyPoint.x,-lobbyPoint.z))*clearanceUv.zw;
             float gapToWall=texture2D(wallClearance,groundUv).r;
-            float seal=.33+.67*smoothstep(0.,.11,gapToWall);
-            float contactShadow=.68+.32*smoothstep(0.,.80,gapToWall);
+            float seal=.32+.68*smoothstep(0.,.072,gapToWall);
+            // The shell already applies diffuse occlusion. Keep the
+            // skirting contact short so it does not erase the stone grain.
+            float contactShadow=.77+.23*smoothstep(0.,.44,gapToWall);
             gl_FragColor.rgb*=seal*contactShadow;
             #include <tonemapping_fragment>`);
         shader.fragmentShader=stripLighting+shader.fragmentShader;

@@ -355,7 +355,13 @@ export function roomFinish({study,w,l,height,wall,ceiling,apertureX,halfPaneX,ha
         float filterWidth=max(.002,fwidth(seam));
         float joint=(1.-smoothstep(0.,.002+filterWidth,seam))*min(.42,.0012/filterWidth);
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*(roofBounce+vec3(.15,.13,.109));
-        reflectedLight.indirectDiffuse*=1.-joint;
+        // The three pairs of ash trims terminate short of the end
+        // walls. Fade their occlusion round the ends and under the
+        // raised reveal of the glazed opening.
+        float toRun=min(abs(roomPoint.x),abs(abs(roomPoint.x)-${f(w*.55)}));
+        float toTrim=length(max(vec2(0.),vec2(abs(toRun-.14)-.03,abs(roomPoint.z)-${f(l-.29)})));
+        float soffitShade=.53*exp(-toTrim*13.5)+.37*exp(-edgeDistance*10.);
+        reflectedLight.indirectDiffuse*=(1.-joint)*(1.-min(.72,soffitShade));
       `}
     `:`
       float seamAO=.48+.52*smoothstep(.012,.24,inward);

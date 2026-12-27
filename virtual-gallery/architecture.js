@@ -3,10 +3,11 @@ import {studyAperture,studySection,wellOpening,courtVisibility} from "./west-ape
 import {roomGlass} from "./gallery-glass.js?v=light142";
 import {endWallRuns,passageHeight,passageWidth} from "./gallery-passage.js?v=walk120";
 import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=zen179";
-import {roomClimate} from "./room-climate.js?v=retry185";
-import {roomJoinery,aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=zen179";
-import {roomBounce} from "./gallery-bounce.js?v=lens149";
+import {roomClimate} from "./room-climate.js?v=light187";
+import {roomJoinery,aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=light187";
+import {roomBounce} from "./gallery-bounce.js?v=light187";
 import * as T from "./vendor/three.module.js";
+import {benchSupport} from "./space-scene.js?v=light187";
 
 // Small versions of the actual registered scans arrive together on a cold visit.
 const scanNames=["plaster-color.webp", "plaster-normal.webp", "wood-color.webp", "wood-normal.webp", "wood-rough.webp", "boards-color.webp", "boards-normal.webp", "boards-rough.webp", "stone-color.webp", "stone-normal.webp", "stone-rough.webp", "daylight.webp", "woodland.webp"];
@@ -271,8 +272,8 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
           {emissive:0xdeebf0,roughness:.36,metalness:.08});
         pane.name=theater ? "booth-diffusing-transom" : "gallery-rooflight";
         glazing.push(pane.material);
-        climate.glass(pane.material,true,theater || !!passage,x1-x0,z1-z0);
         const panes=Math.ceil((z1-z0)/1.6);
+        climate.glass(pane.material,true,theater || !!passage,x1-x0,z1-z0,roofGallery?panes:0);
         for(let i=1;i<panes;i++)
           box(scene,x1-x0,.043,.031,0x646460,apertureX,height+.068,z0+i*(z1-z0)/panes,{roughness:.52});
       }
@@ -295,7 +296,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     const layout={study,w,l,height,apertureX,halfPaneX,halfPaneZ,bayPitch,openingWidth};
     if(!theater && !sun)roomJoinery(T,scene,{...layout,bays:lightBays,passage,custom:!!design},
       wood.map||texture("mount/veneer/ash_veneer_Diffuse.webp",true));
-    const diffuseField=roomBounce(T,{...layout,apertureZ,
+    const diffuseField=roomBounce(T,{...layout,apertureZ,fitted,passage,
       skyOpening:!design||design.ceiling==="天窗",gain:fitted ? 1 : theater ? .29 : .53});
     if(diffuseField)textures.push(diffuseField.map);
     // A track only exists if something is hung on that wall. Keep its
@@ -378,7 +379,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
             float lampOffset=(${height.toFixed(3)}-roomPoint.y-.53)/1.22;
             float grazing=max(0.,-worldNormal.x)*exp(-lampOffset*lampOffset)*
               smoothstep(0.,1.2,edge.y);
-            reflectedLight.indirectDiffuse+=diffuseColor.rgb*(daylightTerm+windowRGB*skyLevel*windowBounce+
+            reflectedLight.indirectDiffuse+=diffuseColor.rgb*(daylightTerm+windowRGB*skyLevel*windowBounce*.78+
               vec3(1.,.87,.74)*grazing*.16);
             float vertical=1.-abs(worldNormal.y);
             float reveal=max(0.,${(height-.11).toFixed(4)}-roomPoint.y);
@@ -473,6 +474,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     scene.add(key);
     function updateDaylight(light) {
       updateEnvironment(light);
+      diffuseField.daylight(daylight.sunDir.value);
       sunroom?.update(light);
       if(design){
         daylight.sunLevel.value*=(sun || design.ceiling==="天窗")?design.daylight/100:0;
@@ -780,12 +782,14 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
   top.material.lightMapIntensity = top.material.userData.dayMap = 10;
   const bench=[top];
   for (const x of [-0.98, 0.98]) {
-    const leg=box(scene, 0.084, 0.395, 0.44, 0x777470, x, 0.1975, -1.2, {
-      metalness: 0.34,
-      roughness: 0.48,
+    const leg=new T.Mesh(benchSupport(.084,.44,.393),new T.MeshStandardMaterial({
+      vertexColors:true,metalness:.34,roughness:.39,
       // Reuse local skylight irradiance under the solid ash seat.
-      lightMap: illumination, lightMapIntensity: 2.3,
-    });
+      lightMap:illumination,lightMapIntensity:2.3,
+    }));
+    leg.position.set(x,0,-1.2);
+    leg.castShadow=leg.receiveShadow=true;
+    scene.add(leg);
     const foot=leg.geometry.attributes.position;
     const uv=new T.BufferAttribute(new Float32Array(2*foot.count),2);
     for(let i=0;i<foot.count;i++){
@@ -794,7 +798,6 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     leg.geometry.setAttribute("uv1",uv);
     leg.material.userData.dayMap=leg.material.lightMapIntensity;
     baked.push(leg.material);
-    leg.castShadow=true;
     bench.push(leg);
   }
   const c = document.createElement("canvas");

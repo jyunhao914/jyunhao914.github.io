@@ -1,7 +1,10 @@
-// Diffuse transfer in the unobstructed rectangular galleries. Solve only when
-// the room is built. The two light bases (lamps, daylight) vary independently
-// in the shader as the sky changes. Direct sun and track heads are separate.
-export function roomBounce(T,{w,l,height:h,study,apertureX,apertureZ=0,skyOpening=true,gain=1,halfPaneX,halfPaneZ,bayPitch,openingWidth}){
+import {studySection,wellSection} from "./west-aperture.js?v=court154";
+import {passageWidth,passageHeight} from "./gallery-passage.js?v=walk120";
+
+// Diffuse transfer in the unobstructed rectangular galleries. Solve lamp and
+// sky transfer at construction. Only the first diffuse return from direct
+// sunlight depends on the solar direction. The track heads are separate.
+export function roomBounce(T,{w,l,height:h,study,fitted,passage,apertureX,apertureZ=0,skyOpening=true,gain=1,halfPaneX,halfPaneZ,bayPitch,openingWidth}){
   const nx=Math.min(14,Math.ceil(2*w/1.24)),nz=Math.min(18,Math.ceil(2*l/1.24)),ny=Math.min(7,Math.ceil(h/.85));
   const width=Math.max(nx,nz),height=2*nz+4*ny;
   const bytes=new Uint8Array(width*height*8);
@@ -125,11 +128,77 @@ export function roomBounce(T,{w,l,height:h,study,apertureX,apertureZ=0,skyOpenin
     }
     map.needsUpdate=true;
   }
+  // Send equal-area samples through the clear opening and stop at the
+  // first interior plane. Store reflected irradiance, not a second image
+  // of the sun patch. The direct beam and local PCF shadows are separate.
+  const returned=new Float32Array(n*2);
+  const lastSun=new T.Vector3();
+  function daylight(dir){
+    if(!fitted || (!study && !skyOpening) || lastSun.distanceToSquared(dir)<1e-7)return;
+    lastSun.copy(dir);
+    returned.fill(0);
+    const {x:dx,y:dy,z:dz}=dir;
+    function project(x,y,z,flux){
+      const tx=dx?(x+Math.sign(dx)*w)/dx:Infinity,ty=y/dy,tz=dz?(z+Math.sign(dz)*l)/dz:Infinity;
+      const t=Math.min(tx,ty,tz);
+      if(t<=0)return;
+      const axis=t===ty?1:t===tx?0:2;
+      const sign=Math.sign(axis===1?dy:axis===0?dx:dz);
+      const hit=patch(x-t*dx,y-t*dy,z-t*dz,axis,sign,1);
+      if(axis===2 && passage?.side===-sign && hit.y<passageHeight && Math.abs(hit.x-passage.x)<passageWidth/2)return;
+      const ground=axis===1;
+      const incidence=Math.abs(axis===1?dy:axis===0?dx:dz);
+      const area=flux/Math.max(.04,incidence);
+      // Integrate over an equivalent finite disc for each patch. Broad
+      // receivers should not flare when a beam crosses a patch centre.
+      const albedo=ground?(study?.24:.10):.42;
+      for(let i=0;i<n;i++){
+        const cell=cells[i];
+        if(cell.axis===axis && cell.sign===sign)continue;
+        hit.area=area+.32*cell.area;
+        returned[2*i+(ground?0:1)]+=albedo*factor(cell,hit)*flux/hit.area;
+      }
+    }
+    if(study && dx<-.075 && dy>.035){
+      const {sill,head,frame,glass,bead,apron,lintel,liner}=studySection;
+      const span=openingWidth-2*(frame+bead);
+      const low=sill+apron+.042+bead,high=head-lintel-.042-bead;
+      const through=(glass+.06)/-dx;
+      const bays=Math.round(2*l/bayPitch);
+      const sampleArea=span*(high-low)/24;
+      for(let k=0;k<bays;k++)for(let j=0;j<4;j++)for(let i=0;i<6;i++){
+        const u=span*((i+.5)/6-.5),y=low+(j+.5)*(high-low)/4;
+        const z=-l+(k+.5)*bayPitch+u;
+        if(y-dy*through<sill+apron || Math.abs(u-dz*through)>openingWidth/2-liner)continue;
+        if(passage?.court){
+          const t=(wellSection.top-y)/dy;
+          if(glass-t*dx>wellSection.far || Math.abs(z+dz*t)>l-wellSection.end)continue;
+        }
+        project(-w,y-dy*through,z-dz*through,-dx*sampleArea*.84);
+      }
+    }else if(!study && dy>.055){
+      const rows=Math.max(4,Math.ceil(2*halfPaneZ/.38));
+      for(let j=0;j<rows;j++)for(let i=0;i<4;i++){
+        const x=apertureX+halfPaneX*((i+.5)*.5-1);
+        const z=apertureZ+halfPaneZ*(2*(j+.5)/rows-1);
+        const run=.30/dy;
+        if(Math.abs(x-dx*run-apertureX)>halfPaneX || Math.abs(z-dz*run-apertureZ)>halfPaneZ)continue;
+        project(x-dx*run,h-.20,z-dz*run,dy*halfPaneX*halfPaneZ/rows);
+      }
+    }
+    // The other two channels already store the lamp and sky solution.
+    for(let i=0;i<n;i++){
+      const k=4*cells[i].offset;
+      bytes[k+2]=Math.round(255*Math.min(1,Math.sqrt(returned[2*i])));
+      bytes[k+3]=Math.round(255*Math.min(1,Math.sqrt(returned[2*i+1])));
+    }
+    map.needsUpdate=true;
+  }
   map.name="gallery-diffuse-transfer";
   map.magFilter=map.minFilter=T.LinearFilter;
   map.needsUpdate=true;
   const f=x=>x.toFixed(4);
-  return {map,relight,install(shader){
+  return {map,relight,daylight,install(shader){
     shader.uniforms.diffuseTransfer={value:map};
     shader.fragmentShader="uniform sampler2D diffuseTransfer;\n"+shader.fragmentShader;
   },glsl:`
@@ -142,9 +211,14 @@ export function roomBounce(T,{w,l,height:h,study,apertureX,apertureZ=0,skyOpenin
         ? cellCoord.xy+vec2(0.,2.*atlasSpan.z+(worldNormal.z<0.?atlasSpan.y:0.))
         : cellCoord.zy+vec2(0.,2.*atlasSpan.z+(worldNormal.x<0.?3.:2.)*atlasSpan.y));
     vec2 tileUV=lookup/vec2(${f(width)},${f(height*2)});
-    vec2 roomIrradiance=texture2D(diffuseTransfer,tileUV).rg;
+    vec4 roomIrradiance=texture2D(diffuseTransfer,tileUV);
     vec3 pools=texture2D(diffuseTransfer,tileUV+vec2(0.,.5)).rgb;
     vec3 returnLight=roomIrradiance.x*vec3(.97,.88,.77)+roomIrradiance.y*skyLevel*mix(windowRGB,vec3(.82,.91,1.),.34);
+    ${fitted?`
+    vec2 scatter=roomIrradiance.ba*roomIrradiance.ba;
+    vec3 floorReflectance=${study?"vec3(1.44,.88,.51)":"vec3(.89,1.,1.12)"};
+    returnLight+=(scatter.x*floorReflectance+scatter.y*vec3(1.06,1.,.92))*sunLevel*sunRGB*${study?"4.25":"2.61"};
+    `:""}
     reflectedLight.indirectDiffuse+=diffuseColor.rgb*(returnLight+pools*pools)*${f(gain)};
   `};
 }

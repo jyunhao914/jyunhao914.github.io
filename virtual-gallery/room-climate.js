@@ -71,8 +71,8 @@ export function roomClimate(T,invalidate) {
       `);
     });
   }
-  function glass(material,roof,frosted=false,width=1,length=1) {
-    extend(material,roof ? (frosted ? "opal" : "roof") : "vertical",roof,shader=>{
+  function glass(material,roof,frosted=false,width=1,length=1,divisions=0) {
+    extend(material,divisions ? "sealed-roof-"+divisions : roof ? (frosted ? "opal" : "roof") : "vertical",roof,shader=>{
       shader.uniforms.paneSize={value:new T.Vector2(width,length)};
       const header="varying vec3 climatePoint; varying vec2 glassUV,glassSpan;\n";
       shader.vertexShader=header+"uniform vec2 paneSize;\n"+shader.vertexShader.replace("#include <project_vertex>",
@@ -98,6 +98,27 @@ export function roomClimate(T,invalidate) {
         bevel*=min(1.,.003/aaRim);
         ${!roof ? `
           diffuseColor.a=max(diffuseColor.a,.07+.9*fresnel);
+        ` : divisions ? `
+          // Opal laminated rooflight. The reveal limits the solid angle of
+          // the sky, and each supporting bar shades both edges of its seal.
+          float cellHeight=glassSpan.y/${divisions.toFixed(1)};
+          float bay=glassUV.y*${divisions.toFixed(1)};
+          float clearance=(.5-abs(fract(bay)-.5))*cellHeight;
+          float side=max(0.,setback.x-.016);
+          float land=max(0.,clearance-.016);
+          float cavity=(.60+.40*side*inversesqrt(side*side+.008))
+                      *(.58+.42*land*inversesqrt(land*land+.004));
+          float seal=1.-smoothstep(.004,.009+max(.0005,fwidth(clearance)),min(land,side));
+          vec3 skyView=museumSky(normalize(viewGlass+vec3(0.,.26,0.)));
+          vec3 throughGlass=mix(skyView,msBlue,.31)*vec3(.77,.93,1.);
+          float incidence=max(0.,dot(viewGlass,msSunDir));
+          vec3 scattered=msSunColor*pow(incidence,15.)*(1.-msAir.x)*(1.-msAir.z);
+          vec3 face=mix(throughGlass,totalEmissiveRadiance,.21)*(.73+.36*cosine)+.37*scattered;
+          vec3 underside=max(vec3(.02,.016,.013),outgoingLight-totalEmissiveRadiance);
+          outgoingLight=mix(face*cavity,underside,fresnel*.78);
+          outgoingLight=mix(outgoingLight,vec3(.017,.024,.025),seal*.84);
+          float gasket=abs(min(land,side)-.012);
+          outgoingLight+=vec3(.15,.20,.22)*(1.-smoothstep(.0,.003+fwidth(gasket),gasket));
         ` : frosted ? `
           // Scattering in the projection booth's opal transom admits a broad sky glow.
           vec3 softSky=(museumSky(normalize(vec3(.62,.84,.24)))+

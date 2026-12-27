@@ -87,7 +87,7 @@ export const washGLSL=`
 // attachment heights use the same model as the collision and hanging plans.
 export function buildStairGallery(T,root,corridor,{
   box,standard,stone,floorName,plasterMap,plasterNormal,stoneMap,stoneNormal,
-  jambFinish,lightLens,darkVeneer,oakMap,bronze,material,textures,period
+  jambFinish,lightLens,darkVeneer,bronze,material,textures,period
 }){
   const {centre,left,right,start,top,lowerWall,foyerLeft,foyerRight,
     rise,upperLeft,upperRight,upperBack,upperHead,count,tread,landing}=stairs;
@@ -97,7 +97,10 @@ export function buildStairGallery(T,root,corridor,{
   const plaster=standard({map:plasterMap,normalMap:plasterNormal,normalScale:new T.Vector2(0.64,0.64),color:0xc1baac,roughness:.86});
   const limestone=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.29,.29),color:0xafa695,roughness:.76});
   const treadStone=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.22,.22),color:0xa29986,roughness:.79});
-  const grip=standard({color:0xf3d9b1,map:oakMap,roughness:.62});
+  // Reuse the continuous walnut scan. The oak flooring has transverse
+  // joints which would interrupt the turned surface of a handrail.
+  const grip=standard({color:0xcbaa91,map:darkVeneer.map,normalMap:darkVeneer.normalMap,
+    normalScale:new T.Vector2(.24,.24),roughnessMap:darkVeneer.roughnessMap,roughness:.61});
   const trim=standard({color:0x936e4d,metalness:.68,roughness:.28});
   const led=standard({color:0xffdeae,emissive:0xffd299,emissiveIntensity:1.19});
   const diffuser=standard({color:0xd4c7b7,emissive:0xffecd0,emissiveIntensity:1.38,roughness:.84});
@@ -106,11 +109,7 @@ export function buildStairGallery(T,root,corridor,{
   for(const finish of [plaster,limestone,treadStone,trim,diffuser,grip]){
     finish.customProgramCacheKey=()=>"stair-bay-"+finish.uuid;
     finish.onBeforeCompile=shader=>{
-      if(finish===grip)shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`
-        vec3 grain=texture2D(map,vec2(vMapUv.y*.16,vMapUv.x*4.77)).rgb;
-        diffuseColor.rgb*=.19+.79*grain;
-      `);
-      else if(finish.map)mineralFinish(shader,finish===plaster?"plaster":finish===treadStone?"treads":"limestone","bayPos");
+      if(finish.map && finish!==grip)mineralFinish(shader,finish===plaster?"plaster":finish===treadStone?"treads":"limestone","bayPos");
       shader.vertexShader="varying vec3 bayPos;\n"+shader.vertexShader.replace("#include <begin_vertex>",
         "#include <begin_vertex>\nbayPos=(modelMatrix*vec4(position,1.)).xyz;");
       Object.assign(shader.uniforms,period.uniforms);
@@ -119,7 +118,19 @@ export function buildStairGallery(T,root,corridor,{
         vec3 bp=bayPos;
         vec3 N=inverseTransformDirection(normal,viewMatrix);
         vec3 ray=reflect(normalize(bp-cameraPosition),N);
-        ${finish===trim ? `
+        ${finish===grip ? `
+          // A narrow varnish reflection follows the overhead strips around
+          // the cylinder. The underside only receives bounced light.
+          float wall=sign(bp.x-${centre})*N.x;
+          float sky=smoothstep(${-mid},${-top},-bp.z);
+          float wrap=(.63+.48*N.y)*(1.-.58*smoothstep(.14,.96,wall));
+          vec3 light=vec3(1.,.83,.65)*1.32+lanternSky()*(.06+.47*sky);
+          float stripe=1.-smoothstep(.01,.29,abs(ray.x+.09*sign(bp.x-${centre})));
+          float gloss=(.036+.13*stripe)*smoothstep(-.19,.91,ray.y);
+          reflectedLight.directDiffuse*=.06;
+          reflectedLight.indirectDiffuse=light*diffuseColor.rgb*wrap;
+          reflectedLight.indirectSpecular+=light*gloss*(1.-.64*max(.0,wall));
+        ` : finish===trim ? `
           // Brass takes narrow ceiling highlights and a dark underside.
           float f=.28+.72*pow(1.-abs(dot(N,normalize(cameraPosition-bp))),3.);
           float wall=smoothstep(-.08,.36,ray.x*sign(bp.x-${centre}));
@@ -199,42 +210,57 @@ export function buildStairGallery(T,root,corridor,{
           float fixture=clamp(floor(along/${3*tread}),0.,3.);
           float dz=abs(along-fixture*${3*tread}-${1.5*tread});
           float drop=(high?${rise/2}:0.)+(fixture*3.+2.)*${step}+.21-bp.y;
-          float spread=.073+.73*max(0.,drop);
-          float cone=max(0.,dz-.047)/spread;
-          float light=exp(-1.56*cone*cone-2.7*abs(drop))*smoothstep(-.03,.12,drop);
-          float lightwell=exp(-.85*abs(${roof}-bp.y));
+          float spread=.058+.71*max(0.,drop)+.30*max(0.,edge);
+          float cone=max(0.,dz-.066)/spread;
+          float light=exp(-1.68*cone*cone-2.55*abs(drop)-2.8*abs(edge))*smoothstep(-.02,.09,drop);
+          // The enclosed stair receives daylight through the upper opening.
+          // Let the roof lantern fade into the constant linear ceiling wash.
+          float sky=smoothstep(${-mid},${-top},-bp.z);
+          float lightwell=exp(-.92*abs(${roof}-bp.y));
           float landing=exp(-.76*abs(bp.z - (${mid-landing/2})));
-          float skylight=smoothstep(.23,1.,run2);
-          float spill=smoothstep(-.04,.85,N.y+.18)*.26;
-          lit=.33+.29*smoothstep(.28,2.7,h)+1.21*lightwell+side*(2.76*light);
-          lit+=.125*landing+.56*skylight+spill;
-          // The side wall is raked by the linear lights over the stair.
-          float rake=1.+.66*clamp(N.y,-.26,.26);
+          float up=max(0.,N.y);
+          reflectedLight.directDiffuse*=.055;
+          reflectedLight.directSpecular*=.15;
+          reflectedLight.indirectDiffuse*=.27;
+          reflectedLight.indirectDiffuse+=diffuseColor.rgb*lanternSky()*sky*(.36+.32*up+.23*N.x);
+          warmth=vec3(1.,.87,.72);
+          lit=.60+.39*smoothstep(.28,2.7,h)+1.6*lightwell+.35*up+.12*landing+5.3*light;
           if(abs(N.x)>.8){
-            lit*=rake;
-            ao*=.53+.47*smoothstep(.0,.30,${roof}-bp.y);
-          }
-          warmth=mix(vec3(1.,.858,.666),vec3(.91,.966,1.),.34*landing+.72*skylight);
-          float wallDistance=min(abs(along),min(abs(along-1.7),abs(along-(high?${run-.08}:${run}))));
-          float foot=length(vec2(wallDistance,h-.869));
-          float railShadow=.50*exp(-12.*abs(h-.832));
-          float bracket=.57*exp(-21.*max(.0,foot-.032));
-          ao*=(.57+.43*smoothstep(.02,.31,h+edge))*(1.-max(railShadow,bracket)*side);
-          if(abs(N.x)>.8){
-            float distanceToStep=bp.y-ceil((run1+run2)*${count}.0-.001)*${step};
-            ao*=.61+.39*smoothstep(.0,.135,distanceToStep);
+            // Shadow only the wall behind the rail. Follow the two level
+            // returns, bracket centres and the flat section over the landing.
+            float post=min(abs(along),min(abs(along-1.7),abs(along-(high?${run-.08}:${run}))));
+            float fixing=length(max(vec2(.0),abs(vec2(post,h-.87))-vec2(.027,.042)));
+            float rail=.36*exp(-11.*abs(h-.857))+.18*exp(-25.*abs(h-.94));
+            float bracket=.67*exp(-37.*fixing);
+            // Blend contact around the next projecting edge so the shadow
+            // never jumps by a whole riser on a continuous wall.
+            float level=clamp(ceil(along/${tread}),.0,${count}.);
+            float lift=bp.y-(high?${rise/2}:0.)-level*${step};
+            float next=length(vec2(level*${tread}-along,max(.0,lift-${step})));
+            float clearance=level<${count}.?min(lift,next):lift;
+            ao*=.36+.64*smoothstep(.0,.25,clearance);
+            ao*=(1.-max(rail,bracket))*(.53+.47*smoothstep(.0,.30,${roof}-bp.y));
+            lit*=1.+.84*clamp(N.y,-.26,.26);
           }else if(N.z>.8){
-            float riser=fract(bp.y/${step});
-            ao*=.47+.53*smoothstep(.0,.38,riser);
-            lit+=.69*exp(-8.*abs(riser-.745));
+            // Recessed risers sit in shadow under the projecting nose. The
+            // exposed edge of the 36 mm tread is a separate stone surface.
+            ${finish===treadStone?"lit+=.34;":`
+            float riseY=fract((bp.y+.003)/${step})*${step}-.003;
+            float gap=${step-.036}-riseY;
+            ao*=.51+.49*smoothstep(.0,.058,riseY);
+            ao*=.47+.53*smoothstep(.0,.058,gap);
+            `}
+            ao*=1.-.42*side;
           }else if(N.y>.8){
-            float treadZ=bp.z<${mid-landing+.001}?${mid-landing}:${start};
-            float depth=fract((treadZ-bp.z)/${tread});
-            if(bp.z>${mid}||bp.z<${mid-landing}){
-              ao*=1.-.52*smoothstep(.72,1.,depth);
-              lit+=.18*exp(-depth*13.);
-            }
-            lit+=.10;
+            // Measure both edges of the actual slab. The last tread extends
+            // unbroken over the landing, right up to the next recessed toe.
+            float slab=clamp(floor(bp.y/${step}+.5),1.,${2*count}.);
+            float front=${start}-(slab-1.)*${tread}-step(${count+.5},slab)*${landing};
+            float depth=front-bp.z;
+            float back=${tread+.0255}+(slab==${count}.?${landing}:0.)-depth;
+            if(slab<${2*count}.)ao*=.32+.68*smoothstep(.002,.105,back);
+            ao*=.52+.48*smoothstep(.0,.25,edge);
+            lit+=.22*exp(-depth*90.);
           }
         }else{
           float h=bp.y;
@@ -322,13 +348,17 @@ export function buildStairGallery(T,root,corridor,{
     pts.unshift(new T.Vector3(x+side*.087,.97,start+.26));
     pts.push(new T.Vector3(x+side*.087,.97+rise,top));
     for(let i=1;i<pts.length;i++)path.add(new T.LineCurve3(pts[i-1],pts[i]));
-    const tube=new T.Mesh(new T.TubeGeometry(path,180,.025,12,false),grip);
+    const railGeometry=new T.TubeGeometry(path,180,.025,12,false);
+    const uv=railGeometry.attributes.uv,length=path.getLength();
+    // Map the grain along the entire sweep, including both wall returns.
+    for(let i=0;i<uv.count;i++)uv.setXY(i,.46+side*.25+uv.getY(i)*.127,uv.getX(i)*length/2.38);
+    const tube=new T.Mesh(railGeometry,grip);
     tube.name="gallery-handrail";root.add(tube);
     for(const z of [start, start-1.7, mid,mid-landing,mid-landing-1.7,top+.08]){
       const y=floorAt(z)+.97;
-      box(bronze,.022,.092,.022,x,y-.054,z);
-      box(bronze,.092,.024,.024,x+side*.044,y-.10,z);
-      box(bronze,.016,.085,.054,x+side*.08,y-.10,z);
+      box(trim,.022,.092,.022,x,y-.054,z);
+      box(trim,.092,.024,.024,x+side*.044,y-.10,z);
+      box(trim,.016,.085,.054,x+side*.08,y-.10,z);
     }
   }
   slab(stone,upperLeft,upperRight,top,upperBack,rise,.20,floorName);

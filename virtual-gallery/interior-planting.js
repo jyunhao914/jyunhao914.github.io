@@ -150,6 +150,10 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
     stitch(first,n);
   }
   const limbs=[];
+  // Wood hardens gradually from young tips to older limbs. Use the
+  // radius at the junction so two adjoining segments match in colour.
+  const green=new T.Color(0x718439),wood=new T.Color(0x897460);
+  const bark=radius=>green.clone().lerp(wood,tall?T.MathUtils.smoothstep(radius,.001,.006):0);
   function twig(a,b,r,tip){
     if(tall&&r>.0027&&a.y>=.39){
       const d=b.clone().sub(a);
@@ -160,24 +164,26 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
     }
     const along=b.clone().sub(a).normalize(),u=along.clone().cross(v(.92,0,.38)).normalize(),w=u.clone().cross(along);
     const start=p.length/3;
-    const bark=new T.Color(tip<.003?0x7a793c:0x846045);
-    for(const [center,radius] of [[a,r],[b,tip]])for(let i=0;i<=6;i++){
-      const angle=i*tau/6;
-      vert(center.clone().addScaledVector(u,radius*Math.cos(angle)).addScaledVector(w,radius*Math.sin(angle)),
-        bark.clone().multiplyScalar(.74+.47*random()),i/6,center.y);
+    const collar=bark(r);
+    for(const [center,radius,ink] of [[a,r,collar],[b,tip,bark(tip)]]){
+      for(let i=0;i<=6;i++){
+        const angle=i*tau/6;
+        vert(center.clone().addScaledVector(u,radius*Math.cos(angle)).addScaledVector(w,radius*Math.sin(angle)),
+          ink.clone().multiplyScalar(.74+.47*random()),i/6,center.y);
+      }
     }
     stitch(start,6);
     if(tip<=.002)for(let i=1;i<5;i++)idx.push(start+7,start+7+i,start+8+i);
     if(r>.004){
-      stalk(a.clone().addScaledVector(along,-r*.74),a.clone().addScaledVector(along,r*1.68),r*1.24,r*1.01,bark,0,6);
+      stalk(a.clone().addScaledVector(along,-r*.74),a.clone().addScaledVector(along,r*1.68),r*1.24,r*1.01,collar,0,6);
     }
   }
   const blades=[];
   function leaf(origin,a,length,width,lift,bend,ficus,age){
     const tilt=(random()-.5)*1.48,curl=(random()-.5)*width*2.24;
     const twist=(random()-.5)*1.62,phase=random()*tau,drop=.06+.22*random();
-    const colour=new T.Color(ficus?0x235433:0x20452e)
-      .lerp(new T.Color(ficus?0x88ad50:0x68a440),age*age*.64)
+    const colour=new T.Color(ficus?0x365935:0x284d2e)
+      .lerp(new T.Color(ficus?0x9eb35c:0x78a34c),age*age*.64)
       .multiplyScalar(.73+.51*random());
     const base=p.length,node=ficus?origin:null;
     if(ficus){
@@ -187,7 +193,7 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       const start=origin.clone().add(polar(a,stem,stem*lift));
       stalk(origin,start,.00148,.00093,new T.Color(0x73883c));
       origin=start;length-=stem;
-      width*=.888;
+      width*=.95;
     }
     const out=polar(a,length,0),axis=polar(a+Math.PI/2,1,0);
     // Use a curved cross-section for the long arching leaves. Their rolled
@@ -198,15 +204,15 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
     const first=p.length;
     const shoot=age>.68?T.MathUtils.smoothstep(age,.68,1):0;
     for(let j=0;j<=segments;j++){
-      const t=j/segments,s=Math.sin(Math.PI*Math.pow(t,ficus?.91:1.16));
+      const t=j/segments,s=Math.sin(Math.PI*Math.pow(t,ficus?.90:1.12));
       // A pinched drip tip and an unsymmetrical shoulder distinguish
       // the young folded leaves from the older drooping ones.
-      const tip=T.MathUtils.smoothstep(t,.82,.99);
-      const span=width*Math.pow(Math.max(.003,s),ficus?.63:.68)*(1+.14*(.5-t))*(1-.34*shoot)
-        *(1-tip*(ficus?.37:.24))*(1+.055*Math.sin(phase+7*t));
+      const tip=T.MathUtils.smoothstep(t,ficus?.69:.79,.99);
+      const span=width*Math.pow(Math.max(.003,s),ficus?.56:.68)*(1+.14*(.5-t))*(1-.34*shoot)
+        *(1-tip*(ficus?.68:.41))*(1+.045*Math.sin(phase+7*t));
       const centre=origin.clone().addScaledVector(out,t).addScaledVector(axis,curl*t*t);
       centre.y+=length*t*(lift-t*(bend+t*drop));
-      const roll=tilt+twist*t+.21*Math.sin(phase+t*6);
+      const roll=tilt+twist*t+.125*Math.sin(phase+t*6);
       const normal=out.clone().multiplyScalar((-lift+2*bend*t+3*drop*t*t)/length).add(up).normalize();
       const across=axis.clone().multiplyScalar(Math.cos(roll)).addScaledVector(normal,Math.sin(roll));
       normal.multiplyScalar(Math.cos(roll)).addScaledVector(axis,-Math.sin(roll));
@@ -216,9 +222,11 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
         const ripple=Math.sin(phase+1.3*d+13*t);
         const side=d*span*(1+.075*d*ripple);
         const point=centre.clone().addScaledVector(across,side);
-        const fold=.31*(1-2*t)+.127*ripple+.70*shoot;
-        const wave=margin*margin*span*(.103*Math.sin(phase+17*t+2*d)-.227*t
-          -.12+.092*Math.sin(phase+5*d))+.13*span*tip*margin*shoot;
+        // The blade rounds out as it unfolds. Keep the rolled edges
+        // close to the midrib near the tip, even on a downward arc.
+        const fold=.16*(1-2*t)+.058*ripple+.66*shoot;
+        const wave=margin*margin*span*(.046*Math.sin(phase+17*t+2*d)-.081*t
+          -.12+.057*Math.sin(phase+5*d))+.13*span*tip*margin*shoot;
         point.addScaledVector(normal,Math.abs(side)*fold+wave-(lip?.00137:0));
         const exposure=(lip?.68:1.092-.14*margin)*(.64+.44*t);
         vert(point,colour.clone().multiplyScalar(exposure),d,t,(ficus?2:3)+.82*age);
@@ -239,16 +247,21 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
     twig(base,crook,.018,.014);twig(crook,trunk,.014,.009);
     for(let j=0;j<6;j++){
       const b=a+j*2.4+.49*random();
-      const start=crook.clone().lerp(trunk,.11+.17*j),end=trunk.clone().add(polar(b,.15+random()*.146,.119*j+.16*random()));
-      const mid=start.clone().lerp(end,.56).add(polar(b+1.5,.065,.036));
+      // Older, low branches carry the weight of their leaves farther
+      // out from the trunk. Young tips grow back toward the ceiling.
+      const low=(1-j/5)**2,load=low*(.146+.064*Math.sin(b*3+wheel));
+      const start=crook.clone().lerp(trunk,.11+.17*j);
+      const end=trunk.clone().add(polar(b,.15+random()*.146,.119*j+.16*random()-load));
+      const mid=start.clone().lerp(end,.56).add(polar(b+1.5,.047+.026*Math.cos(b+wheel),.036+.18*load));
       twig(start,mid,.008,.005);twig(mid,end,.005,.002);
       for(let m=0;m<3;m++){
-        const angle=b+(m-1)*1.12+(random()-.5)*1.12,root=mid.clone().lerp(end,m*.49),tip=root.clone().add(polar(angle,.108,.045+random()*.103));
+        const angle=b+(m-1)*1.12+(random()-.5)*1.12,root=mid.clone().lerp(end,m*.49);
+        const tip=root.clone().add(polar(angle,.108,.045+random()*.103-.34*load*m));
         twig(root,tip,.0027,.0009);
         for(let n=0;n<4;n++){
           const age=.43*n/3+.57*random();
           leaf(root.clone().lerp(tip,n*.33),angle+(.68+random()*.55)*(n%2===0?1:-1),
-            .094+.064*random(),.025+random()*.013,.46+random()*.89+.23*age,.76+random()*.53,true,age);
+            .094+.064*random(),.025+random()*.013,.20+random()*.81+.32*age,.48+random()*.58,true,age);
         }
       }
     }
@@ -348,10 +361,12 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       }
       if(!young){
         const stalkTip=new T.Color(0xedd18c);
-        for(let j=0;j<=9;j++){
-          const t=[0,.056,.14,.26,.4,.54,.71,.85,.96,1][j];
-          const r=size*(j===0?.009:j===1?.038:j===9?.003:j===8?.029:.053-.014*t);
-          const centre=base.clone().addScaledVector(front,size*(.13*t+.077*t*t));
+        // Neck the spadix in to meet the stem inside the cupped base.
+        // Its lower florets must clear the reverse face of the spathe.
+        const profile=[[0,.005],[.056,.018],[.14,.038],[.26],[.4],[.54],[.71],[.85],[.96,.029],[1,.003]];
+        for(const [t,radius=.053-.014*t] of profile){
+          const r=size*radius;
+          const centre=base.clone().addScaledVector(front,size*(.13*t+.037*t*t+.043*Math.min(1,t/.13)));
           centre.y+=size*.5*t;
           const index=p.length/3;
           for(let k=0;k<=8;k++){
@@ -360,7 +375,7 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
             q.y-=r*Math.sin(a)*.42;
             vert(q,stalkTip.clone().multiplyScalar(.46+.56*t),k/8,t,5);
           }
-          if(j)stitch(index-9,8);
+          if(t>0)stitch(index-9,8);
         }
       }
     }
@@ -447,8 +462,8 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       // each row is the left-hand margin when viewed from the root).
       float underside=gl_FrontFacing?1.:0.;
       float edge=(1.-smoothstep(.009,.029+fwidth(u),u))*(1.-smoothstep(.052,.32,fwidth(u)));
-      float phase=(v-(.153+.074*age)*u+.044*u*u+step(0.,finishCoord.x)*.025)
-        *(50.+age*20.+broad*23.);
+      float phase=(v-(.131+.054*age)*u+.034*u*u+step(0.,finishCoord.x)*.025)
+        *(48.+age*17.+broad*28.);
       phase+=.48*sin(phase*.31+age*4.);
       float bias=cos(phase);
       float stria=sin((u-.063*t)*47.+3.*mottling)*fine;
@@ -457,14 +472,14 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       float rib=pow(max(0.,bias),14.)*(1.-smoothstep(.35,3.,fwidth(phase)));
       float margin=smoothstep(.87,1.,u);
       vec3 leaf=mix(vec3(1.),frond.rgb*1.32,frond.a*.72);
-      leaf*=.96+.11*edge+.31*rib+.18*mottling+.118*(fleck-.5)-.11*u+.023*stria;
-      leaf+=mix(.092*branches,.13*parallel,broad);
+      leaf*=.96+.11*edge+.23*rib+.25*(mottling-.4)+.125*(fleck-.5)-.11*u+.023*stria;
+      leaf+=mix(.091*branches,.081*parallel,broad);
       // Pale vascular tissue and a thinner, amber edge. A fresh shoot
       // retains a little bronze before the mature blade darkens.
       leaf+=vec3(.58,.47,.21)*(edge*(1.-.69*t)+margin*.25+smoothstep(.91,1.,t));
       leaf*=mix(vec3(1.),vec3(1.29,1.07,.89),underside);
       float young=smoothstep(.56,.82,age);
-      leaf*=mix(vec3(1.),vec3(1.36,.94,.76),young*t);
+      leaf*=mix(vec3(1.),vec3(1.44,.91,.72),young*t);
       diffuseColor.rgb*=mix(vec3(1.),leaf,blade);
       diffuseColor.rgb+=blade*vec3(.061,.068,.018)*edge*(1.-t);
       float furrow=finishCoord.x*6.283185*47.;
@@ -490,7 +505,7 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       float kernel=sin(6.283185*grain.x)*sin(6.283185*grain.y)*grainFade;
       float lobe=kernel*kernel;
       diffuseColor.rgb*=1.+pollen*(.31*lobe-.15*grainFade);
-      diffuseColor.rgb*=1.+flower*mix(.085*filament+.15*edge,.155*kernel,pollen);
+      diffuseColor.rgb*=1.+flower*mix(.055*filament+.15*edge+.075*(mottling-.5),.155*kernel,pollen);
       // Unglazed foot with an uneven slip boundary. Pool the oxides
       // under the rolled rim, and break the glaze at its rounded crest.
       float bare=1.-smoothstep(.068,.074,v+.012*mottling+.007*fleck);
@@ -519,7 +534,7 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       roughnessFactor=.79-ware*(.55-.43*bare-.12*oxide)-blade*(.45-.19*underside)+.12*(mottling-.5);
     `).replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
       // Millimetre-scale folds bend the ceiling highlight around the midrib.
-      float pleat=(.00021*broad+.000064)*(1.-smoothstep(.14,1.8,fwidth(phase)))
+      float pleat=(.000166*broad+.000082)*(1.-smoothstep(.14,1.8,fwidth(phase)))
            *smoothstep(.01,.14,u)*(1.-.66*margin)*(1.-1.65*underside);
       float height=blade*(.00028*edge+.000071*rib+.000021*parallel*broad+.000011*stria)*(1.-1.65*underside)
             +ware*(.000029*flute+.000019*wheel-.000084*oxide+.000059*streak)+earth*.0014*fleck+.0005*wood*barkNoise
@@ -563,11 +578,11 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       vertical*=.87-.49*(1.-smoothstep(.009,.064,abs(reflection.x-.07)));
       vertical*=smoothstep(.31,.8,dot(bounce,openSide))*smoothstep(-.74,-.1,reflection.y);
       float fresnel=pow(grazing,4.);
-      float dew=blade*(.83-.66*underside)*(.4+.6*wrap)*(.92+.08*bias);
+      float dew=blade*(1.-.75*underside)*(.58+.42*wrap)*(.94+.06*bias);
       float sheen=ware*(1.-.88*bare)*(1.-.56*oxide);
       reflectedLight.indirectSpecular+=vec3(.86,.94,1.)*level*incoming*(
-        dew*(.013+.084*crown+.073*pane+.082*strip+fresnel*.07)
-        +sheen*(.006+.042*crown+.105*pane+.16*strip+.129*vertical+fresnel*.042+.062*bevel)
+        dew*(.012+.093*crown+.128*pane+.109*strip+fresnel*.092)
+        +sheen*(.006+.051*crown+.157*pane+.19*strip+.182*vertical+fresnel*.063+.082*bevel)
         +flower*.025*crown);
       reflectedLight.directSpecular*=(.12+.21*blade+.32*ware)*incoming;
       reflectedLight.indirectSpecular*=.83;

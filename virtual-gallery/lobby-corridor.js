@@ -1,4 +1,4 @@
-import {stairs,mineralFinish,washGLSL} from "./lobby-stairs.js?v=retry185";
+import {stairs,mineralFinish,washGLSL} from "./lobby-stairs.js?v=light187";
 // Finished wall faces, door track and stone reveals in lobby coordinates.
 // Shared by the architecture, visitor routes and curatorial wall layout.
 const wallNorth=-9.90, exterior=wallNorth-.39;
@@ -80,7 +80,11 @@ function passageLighting({vestibuleWalls,passageStone,ceilingFinish,pull}){
           // The entry receives large, cool reflected light from the atrium.
           float entry=exp(-.62*max(0.,u));
           float bounce=exp(-5.2*abs(head-.09-p.y));
-          shine+=lamps+.18*bounce+.23*entry;
+          // The glass admits the lobby fill in the first bay. Beyond
+          // the first reveal the downlights provide the local illumination.
+          reflectedLight.directDiffuse*=.14+.56*entry;
+          reflectedLight.indirectDiffuse*=.38+.40*entry;
+          shine+=1.28*lamps+.24*bounce+.32*entry;
           warmth=mix(vec3(1.,.897,.752),vec3(.79,.89,1.),.72*entry);
           ao*=.47+.53*smoothstep(.0,.43,head-p.y);
           ao*=.72+.28*smoothstep(.01,.54,abs(p.z - (${firstTurn.z+.23})));
@@ -90,7 +94,16 @@ function passageLighting({vestibuleWalls,passageStone,ceilingFinish,pull}){
           float underside=.52+.48*smoothstep(-1.,-.2,N.y);
           ao*=underside*(.55+.45*smoothstep(.0,.59,head-p.y));
           ao*=.68+.32*smoothstep(.0,.24,flank+.36*side);
-          shine+=.65*exp(-1.52*abs(p.y-1.96)-.68*edge);
+          // The two recessed strips run up the left returns. Allow the
+          // light to wrap around the bevel, then die away across the face.
+          float inset=min(abs(p.x-${firstTurn.left})+abs(p.z-(${firstTurn.z}))*.47,
+                          abs(p.x-${secondTurn.left})+abs(p.z-(${secondTurn.z}))*.47);
+          float sconce=exp(-5.4*inset)*smoothstep(.03,.41,p.y)*smoothstep(.08,.66,head-p.y);
+          float overhead=exp(-.92*abs(p.y-2.14)-.76*edge);
+          reflectedLight.directDiffuse*=.15;
+          reflectedLight.indirectDiffuse*=.39;
+          shine+=.19+.92*overhead+.91*sconce;
+          warmth=mix(vec3(1.,.91,.80),vec3(1.,.76,.48),min(1.,spill+sconce));
         `:`
           float track=p.z>${firstTurn.z+.22} ? ${(doorLeft+doorRight)/2-.33} : (tail?3.82:${(doorLeft+doorRight)/2+.18});
           ao=.48+.52*smoothstep(.0,.42,min(flank,corner));
@@ -136,6 +149,10 @@ export function buildCorridorDoor(T,root,options){
       }
       box(pull,.007,doorHead-.09,.007,doorX+side*(leafWidth+.013),doorHead/2,doorZ-.109);
       box(pull,.006,doorHead-.10,.008,wall-side*.033,doorHead/2,doorZ-.109);
+    }
+    // A flush brass lip protects the exposed front edges of both returns.
+    for(const {left,right,head,z,depth} of [firstTurn,corridor.secondTurn]){
+      for(const x of [left,right])box(pull,.006,head-.016,.004,x,head/2,z+depth/2+.027);
     }
     for(const z of [doorZ+.048,doorZ-.041,doorZ-.148])
       box(pull,doorRight-doorLeft,.004,.009,doorX,.013,z);
