@@ -1,4 +1,4 @@
-import {district,lakeRadius} from "./garden-districts.js?v=herds133";
+import {district,lakeRadius} from "./garden-districts.js?v=estate174";
 import {waterExposure,waterResponse,waterView,waterOptics,waterCurrent,waterBed} from "./water-response.js?v=land159";
 // All dimensions in garden metres. The porch sill is local z=0.
 // The same cross sections cut the ground, position the stones and reeds,
@@ -54,6 +54,8 @@ export function lawnGeometry(T) {
     return result;
   };
   const xs=axis(-57,86,9,27),zs=axis(-115,40,-33,-21);
+  // Preserve the orchard grid and grade the east wing separately.
+  xs.splice(xs.indexOf(90),6,90,98,106,114,122,130,138,146,154,158,162,167,174,180,192);
   zs.splice(zs.indexOf(48),5,48,54,57,60,66,72,76,82,90,108);
   const g=new T.PlaneGeometry(1,1,xs.length-1,zs.length-1);
   const p=g.attributes.position,uv=g.attributes.uv;

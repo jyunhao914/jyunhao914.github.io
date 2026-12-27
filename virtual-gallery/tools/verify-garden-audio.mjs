@@ -20,8 +20,8 @@ try{
     <input id="quality"><input id="hand"><label><input id="rememberVisit"></label><button id="resumeVisit"></button>
     <div id="lobbyDirectory"></div><button id="closeMap"></button><div id="stage"></div>
     <script type="module">
-      import {experience} from "./experience.js?v=gate173";
-      import * as audio from "./soundscape.js?v=gate173";
+      import {experience} from "./experience.js?v=estate174";
+      import * as audio from "./soundscape.js?v=estate174";
       window.audio=audio;
       window.tracks=[];
       // Observe the gain and pan immediately downstream of each source.

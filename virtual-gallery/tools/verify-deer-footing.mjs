@@ -13,8 +13,8 @@ try{
   await page.goto(base+"deer-foot-test");
   const stats=await page.evaluate(async base=>{
     const T=await import(base+"vendor/three.module.js");
-    const {gardenDeer}=await import(base+"garden-deer.js?v=gate173");
-    const {pressureField,turfPressure}=await import(base+"living-lawn.js?v=gate173");
+    const {gardenDeer}=await import(base+"garden-deer.js?v=estate174");
+    const {pressureField,turfPressure}=await import(base+"living-lawn.js?v=estate174");
     const root=new T.Group(),eye=new T.Vector3(37,1,-7),textures=[];
     const ground=()=>0,mark=pressureField(T,root,textures);
     const step=gardenDeer(T,root,{ground,materials:[],textures});

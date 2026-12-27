@@ -3,7 +3,7 @@ import {walkingRhythm,floorSeconds,floorProgress,supportedHeight} from "./walkin
 import {parkFar} from "./highlands.js?v=sky161";
 import {contactLight} from "./contact-light.js?v=light138";
 import {mountainFloor,mountainTrail} from "./mountain-land.js?v=peak172";
-import {isGardenView,lookout,walkingViews} from "./garden-stops.js?v=gate173";
+import {isGardenView,lookout,walkingViews} from "./garden-stops.js?v=estate174";
 import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=walk156";
 import {vestibuleReflection} from "./vestibule-reflection.js?v=pace122";
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
@@ -21,16 +21,16 @@ import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=touch157";
 import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=menu170";
 import {buildingAcoustics} from "./building-acoustics.js?v=audio166";
-import {footsteps,wildlifeSound,leaveGarden,leaveRidge,ridgeCall} from "./soundscape.js?v=gate173";
-import { buildGroundsInStages } from "./museum-grounds.js?v=gate173";
-import {gardenTour} from "./garden-tour.js?v=gate173";
+import {footsteps,wildlifeSound,leaveGarden,leaveRidge,ridgeCall} from "./soundscape.js?v=estate174";
+import { buildGroundsInStages } from "./museum-grounds.js?v=estate174";
+import {gardenTour} from "./garden-tour.js?v=estate174";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=speed165";
 import { applyPavilionBake } from "./pavilion-bake.js?v=surface146";
 import { buildLobby } from "./lobby-interior.js?v=fast167";
 import {westWindow} from "./pavilion-envelope.js?v=sky161";
 
 import {gardenLighting} from "./garden-lighting.js?v=touch157";
-import {museumPassage,passageGaze,receptionView,outsidePath} from "./entrance-walk.js?v=gate173";
+import {museumPassage,passageGaze,receptionView,outsidePath} from "./entrance-walk.js?v=estate174";
 import {subscribeDaylight,localDaylight} from "./museum-daylight.js?v=daylight71";
 
 const eyeHeight = 1.60;
@@ -178,7 +178,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     setPointerHighlight(null);
     canvas.style.cursor = "grab";
   }
-  let centre,centreUrl="./sports-centre.js?v=gate173";
+  let centre,centreUrl="./sports-centre.js?v=estate174";
   // The door opens on pointerup. Suppress the subsequent iOS tap on the
   // newly exposed sport button beneath the visitor's finger.
   canvas.addEventListener("touchend",event=>{
@@ -222,7 +222,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     load();
   }
   let lensBlend=0,landingLens=0,dialTick=null;
-  function land({eye,target},keepBearing=false){
+  function land({eye,target,seat,id},keepBearing=false){
     if(keepBearing){
       const p=camera.position;
       const safe=(x,z)=>grounds.canWalk(x,z,clearRadius) && outsideAt({x,z});
@@ -257,8 +257,11 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     lensBlend=0;
     clearInput();cancelApproach();walkingEye=undefined;
     const [x,,z]=eye,depth=grounds.root.position.z;
-    camera.position.set(x,eyeHeight+grounds.heightAt(x,z+depth),z+depth);
-    camera.lookAt(target[0],target[1],target[2]+depth);camera.updateMatrixWorld();
+    if(seat)walkingEye=eyeHeight;
+    camera.position.set(x,(seat?eye[1]:eyeHeight)+grounds.heightAt(x,z+depth),z+depth);
+    // Leave the lower part of a portrait phone free for the putter.
+    const aim=id==="putting" && camera.aspect<1.15?-1:target[1];
+    camera.lookAt(target[0],aim,target[2]+depth);camera.updateMatrixWorld();
     syncZone();fitView();invalidate();
   }
   function setPaused(value) {
@@ -308,7 +311,8 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
       (1-T.MathUtils.smoothstep(Math.abs(camera.position.x),4.8,9)):0;
     const waterfall=zone==="grounds"?1-T.MathUtils.smoothstep(Math.hypot(camera.position.x+51.5,camera.position.z-mainDoor.z+71.7),4,13):0;
     const gate=zone==="grounds"?1-T.MathUtils.smoothstep(Math.hypot(camera.position.x+2.37,camera.position.z-mainDoor.z-32),7,15):0;
-    const normal=T.MathUtils.lerp(T.MathUtils.lerp(61,Math.max(wide,48+21*apron,48+32*waterfall,48+gate*16),blend),interiorWidth,inside);
+    const manor=zone==="grounds"?T.MathUtils.smoothstep(camera.position.x,74,86):0;
+    const normal=T.MathUtils.lerp(T.MathUtils.lerp(61,Math.max(wide,48+15*manor,48+21*apron,48+32*waterfall,48+gate*16),blend),interiorWidth,inside);
     const fov=lensBlend?T.MathUtils.lerp(normal,landingLens,T.MathUtils.smoothstep(lensBlend,0,1)):stereoBlend ? T.MathUtils.lerp(normal,interior.stereo.view.fov,stereoBlend) : normal;
     if(Math.abs(fov-camera.fov)>.005) { camera.fov=fov; camera.updateProjectionMatrix(); }
   }
@@ -1117,7 +1121,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
             acoustics??=buildingAcoustics(mainDoor,interior.partitions,grounds.shell);
             const entry=zone==="lobby"?acoustics.entrance(eye,grounds.opening,basement):null;
             wildlifeSound(eye,camera.rotation.y,daylight.uniforms.gardenNight.value,
-              grounds.wildlife.voices,chosenAnimal,acoustics,entry,grounds.carAt(eye));
+              grounds.wildlife.voices,chosenAnimal,acoustics,entry,grounds.carAt(eye),grounds.estate.scene?.show);
             path=acoustics.speakerPath(eye,grounds.opening,Boolean(entry));
           }
           if(path>0){

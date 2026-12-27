@@ -212,7 +212,11 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
         reflectedLight.indirectSpecular*=1.-.30*skyLoss;`);
     };
   }
-  root.traverse(o=>{
+  function register(group){
+    group.updateWorldMatrix(true,true);
+    group.traverse(registerMesh);
+  }
+  function registerMesh(o){
     if(o.name==="garden-reflecting-pool" || o.name==="garden-rill"){
       // Attenuate the light at the bed and the highlights, leaving the
       // reflected sky exposed. The water plane itself must not cast a shadow.
@@ -229,13 +233,14 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
     receive(o.material,leaf);
     // Both levels receive shade. Use the folded flower heads as a single
     // stable silhouette in the light maps, independent of camera distance.
-    if(o.name==="garden-flower-beds"||o===grass||o.geometry.isInstancedBufferGeometry||o.name==="brook-koi")return;
+    if(o.name==="garden-flower-beds"||o===grass||o.userData.movingPutt||o.geometry.isInstancedBufferGeometry||o.name==="brook-koi")return;
     const proxy=o.isInstancedMesh?o.clone(false):new T.Mesh(o.geometry,casterMaterial(o));
     if(o.isInstancedMesh)proxy.material=casterMaterial(o);
     proxy.matrixAutoUpdate=false;proxy.matrix.copy(o.matrixWorld);
     if(o.name==="garden-understory")beds.push(proxy);
     casters.add(proxy);
-  });
+  }
+  register(root);
   // Moving meshes share their source geometry. Exclude them from the static
   // sky bake and refresh joint transforms only when drawing the sun map.
   const movingGroups=[];
@@ -265,13 +270,14 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
   // Reuse the existing sun target over the forest when the visitor
   // changes viewpoints. The baked sky atlas stays fixed over the museum.
   const forest=new T.Vector3(0,6,root.position.z-80);
+  const estateFocus=new T.Vector3(118,2,root.position.z-17);
   let baked=false,last=-Infinity,previousCentre;
   function reset(){baked=false;last=-Infinity;}
   renderer.domElement.addEventListener("webglcontextrestored",reset);
   return {
-    receive,castMoving,
+    receive,castMoving,register,
     frame(position,now,still,north=false,canopyChanged=false){
-      const target=north?forest:centre;
+      const target=north?forest:position.x>78?estateFocus:centre;
       if(!root.visible||position.y<-.2)return false;
       const ray=gardenRay.value;
       // Cloud transmission changes radiance, not the position of blockers.
@@ -298,7 +304,7 @@ export function gardenOcclusion(T,renderer,root,daylight,grass){
         anchor.z-=10.5*bias;
         anchor.x-=.42*position.x*bias;
       }
-      if(elevation>16)anchor.lerp(target,.35);
+      if(elevation>16)anchor.lerp(target,target===estateFocus?.78:.35);
       const shifted=lastFocus.distanceToSquared(anchor)>1 || Math.abs(pitch.value*size-span)>.5;
       const refresh=sun&&(canopyChanged||shifted||previousCentre!==target||last===-Infinity||lastDirection.distanceToSquared(ray)>.000001||moving);
       // The reduction in canopy also exposes sky at the foot of the tree.

@@ -22,11 +22,15 @@ function clearSegment(a,b,canStand) {
   }
   return true;
 }
+import {manorRoute} from "./manor-plan.js?v=estate174";
 export function outsidePath(start,end,doorZ,canStand,trail=[]){
   if(clearSegment(start,end,canStand))return [end];
   // Connect the apron to both long walks, the four rounded corners and the
   // bridge approaches. Every shortcut still uses pedestrian clearance.
   const points=[start,end];
+  if(Math.max(start.x,end.x)>70){
+    for(const [x,z] of manorRoute)if(canStand(x,doorZ+z))points.push(point(x,doorZ+z));
+  }
   // The pedestrian opening connects the park to the long street frontage.
   if(Math.max(start.z,end.z)-doorZ>26){
     for(const z of [22.5,28.1,33.5,36.38])points.push(point(-2.37,doorZ+z));

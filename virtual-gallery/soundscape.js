@@ -291,6 +291,11 @@ function buildAudio(ctx){
       clarity+=clear*strength*strength;
     }
     for(const [x0,z0] of habitats)source(x0,1.4,z0,5.6);
+    if(eye.x>59){
+      source(90,2.7,6,5);
+      source(146,4,-32,5);
+      source(86,3,-24,6);
+    }
     const field=.14+.46*nearest;
     const bearing=.73*nearest*direction/Math.max(.001,power)+doorPan*.36;
     bed("day",field*Math.sqrt(1-night),bearing);
@@ -306,6 +311,11 @@ function buildAudio(ctx){
     source(-67,13,-67,16);
     source(-60,10,-67,10);
     source(-53,9.4,-61,6);
+    if(eye.x>95){
+      source(118,view.waterShow?2.4:.6,-8.25,view.waterShow?8:4.1);
+      source(143,.74,-23.82,3.1);
+      source(117.8,.8,-21.62,2.7);
+    }
     bed("brook",.66*nearest,direction/Math.max(.001,power),power?clarity/power:1);
 
     let closest=-1,range=Infinity;
@@ -390,8 +400,8 @@ export function leaveRidge(){
   // destination may already be playing birds, water or a local animal.
   if(audio?.callingRidge)audio.cancel(.06);
 }
-export function wildlifeSound(eye,yaw,night,actors,chosen=-1,building,entry,car){
-  view={eye,yaw,night:Math.min(1,Math.max(0,night)),actors,building,entry,car};
+export function wildlifeSound(eye,yaw,night,actors,chosen=-1,building,entry,car,waterShow=false){
+  view={eye,yaw,night:Math.min(1,Math.max(0,night)),actors,building,entry,car,waterShow};
   if(enabled && audio && !document.hidden)audio.listen(chosen);
 }
 export function wildlifeLevel(i){

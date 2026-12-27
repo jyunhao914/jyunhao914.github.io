@@ -1,3 +1,4 @@
+import {manorPlaces} from "./manor-plan.js?v=estate174";
 import {ridge,herd} from "./ridge-habitat.js?v=light138";
 // Landing points on the paths. The smaller wildlife also has a close
 // camera position independent of the visitor's normal eye height.
@@ -33,6 +34,7 @@ export const aerialViews=[
   {id:"roof",label:"二樓天窗",x:-.74,y:5.1,z:-43.3,angle:2.58,pitch:.68,radius:23},
   {id:"highlands",label:"山林與展館",x:0,y:7.75,z:-24,angle:.017,pitch:.106,radius:59.34},
   {id:"mountain",label:"後山全景",x:-64,y:28,z:-71,angle:1.23,pitch:.38,radius:98},
+  {id:"estate",label:"莊園鳥瞰",x:118,y:2,z:-17,angle:-.15,pitch:.68,radius:65},
   {id:"boulevard",label:"大門鳥瞰",x:-2.37,y:1.5,z:35.7,angle:.4,pitch:.42,radius:32},
   {id:"ridge",label:"史前山林",x:0,y:10.6,z:-84,angle:-.16,pitch:.4,radius:51},
   {id:"pavilions",label:"運動中心與溫室",x:-39,y:4,z:-22,angle:.8075,pitch:.393,radius:44.934},
@@ -58,7 +60,7 @@ export const gateViews=new Map([
   ["gate","園區大門",[-2.37,1.6,38.18],[-2.37,2.07,30.5]],
   ["street","門外街景",[1.35,1.6,36.96],[-13.5,1.56,46.4]]
 ].map(([id,label,eye,target])=>[id,{id,label,eye,target}]));
-export const walkingViews=new Map([...mountainViews,...gateViews]);
+export const walkingViews=new Map([...mountainViews,...gateViews,...manorPlaces]);
 export const reservePlaces=[
   ["ridge","恐龍區全景"],...[ridge,...herd].map(({id,label})=>[id,label]),["pteranodon","無齒翼龍"]
 ];

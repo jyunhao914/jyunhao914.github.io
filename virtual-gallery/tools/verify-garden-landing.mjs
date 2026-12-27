@@ -10,8 +10,8 @@ const hooks=registerHooks({load(url,context,next){
 const T=await import("../vendor/three.module.js");
 const {onPavement}=await import("../south-gate.js");
 const {landingAt}=await import("../garden-landing.js");
-const {openPark,lakeRadius}=await import("../garden-districts.js?v=herds133");
-const {ground,inStream}=await import("../perimeter-garden.js?v=gate173");
+const {openPark,lakeRadius}=await import("../garden-districts.js?v=estate174");
+const {ground,inStream}=await import("../perimeter-garden.js?v=estate174");
 hooks.deregister();
 
 const front=5.9,center={x:0,y:0};
@@ -50,6 +50,11 @@ for(const [x,z,id] of [[0,1,"lobby"],[0,-43,"lobby"],[-39,-7,"sports"],[-36,-36,
   const hit=tap(x,z,4);
   safe(hit);
   assert.equal(hit.destination,id);
+}
+for(const [x,z,id] of [[105,-39,"library"],[118,-39,"parlour"],[131,-39,"dining"],[143,-22,"onsen"]]){
+  const hit=tap(x,z,4.2);
+  safe(hit);
+  assert.equal(hit.id,id);
 }
 for(const [x,z] of [[-7.27,8.62],[11.05,8.85],[40,-2],[14,-27]]){
   const hit=tap(x,z,grounds.heightAt(x,z+front));

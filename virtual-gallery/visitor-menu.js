@@ -1,4 +1,5 @@
-import {gardenPlaces,reservePlaces} from "./garden-stops.js?v=gate173";
+import {manorPlaces} from "./manor-plan.js?v=estate174";
+import {gardenPlaces,reservePlaces} from "./garden-stops.js?v=estate174";
 
 const symbols={
   museum:"M2 9 12 3l10 6H2ZM5 12v6m5-6v6m4-6v6m5-6v6M3 21h18",
@@ -14,6 +15,7 @@ const symbols={
   arrow:"m9 6 6 6-6 6",
   eye:"M2 12Q12-3 22 12 12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
   speed:"M3 18a10 10 0 1 1 18 0ZM12 14l4-5M6 12h.1M12 7h.1",
+  manor:"M2 10l3-5h14l3 5H2ZM4 11v9h16v-9M10 20v-7h4v7M7 13v2m10-2v2",
   dial:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0M2 12h3m14 0h3M12 2v3m0 14v3",
   volume:"M3 9h4l5-4v14l-5-4H3ZM16 9q3 3 0 6m3-9q6 6 0 12",
   screen:"M2 4h20v13H2zM12 17v3m-4 0h8",
@@ -39,6 +41,7 @@ const floors=[["arcade","B1 地下展廊"],["lobby","1F 大廳"],["upper","2F �
 const sites=new Map([["grounds","戶外園區步行"],...floors,...gardenPlaces,...reservePlaces,["lookout","北側觀景台"]]);
 const groups=[
   ["園區導覽",["campus","gate","street","boulevard","arrival","ring","grounds","sports","forecourt","roof","pavilions","highlands"]],
+  ["晴嵐山莊",["estate",...manorPlaces.keys()]],
   ["後山",["summit","mountain","cloudsea","highway","falls","creek","trail"]],
   ["花園與步道",["glasshouse","flowers","orchard","cherry","cypress","plum","gold","stream","grove","fountain","karesansui","courtyard","westcourt"]],
   ["動物與昆蟲",["fireflies","tabby","silver","scops","deer","eagle","doves","dragonfly","butterfly","beetles"]]
@@ -47,6 +50,9 @@ const groups=[
 for(const [id] of gardenPlaces)if(!groups.some(([,ids])=>ids.includes(id)))groups[0][1].push(id);
 const aliases={
   lobby:"展場大廳 一樓 回大廳 入口",upper:"樓上 上樓 2樓 二樓",arcade:"地下室 地下一樓 地下展廳 下樓 走廊",
+  estate:"度假村 山莊 莊園 鳥瞰 庭園 別墅 地圖",manor:"莊園 入口 主宅 度假",
+  library:"圖書 館 閱讀",dining:"用餐 美食 宴席",onsen:"泡湯 溫泉 SPA",pool:"泳池 度假 游泳",
+  watercourt:"法式 庭院 噴泉 水舞表演",putting:"果嶺 推桿 打球 golf",roses:"玫瑰花園 步道",
   gate:"入園入口 正門 南門 校門 入口廣場",street:"車流 馬路 車水馬龍 大道 公車 街道 車道",boulevard:"鳥瞰 入口 馬路 車流 空拍",
   campus:"鳥瞰 空拍 俯瞰 地圖 空中",arrival:"首頁 微鳥瞰 初始視角 起點",grounds:"戶外 落地 步行",
   sports:"籃球 羽球 羽毛球 匹克球 桌球 乒乓球 撞球 保齡球 運動館 比賽 遊戲",
@@ -97,7 +103,7 @@ export function visitorMenus({directory,current,openPlace,enter,works,guide,menu
     const shortcuts=el("div","menu-jumps");
     const places=find(".menu-places");
     places.before(shortcuts);
-    const sectionNames=["總覽","後山","花園","動物"];
+    const sectionNames=["總覽","莊園","後山","花園","動物"];
     for(const [i,[group,ids]] of groups.entries()){
       const grid=el("div","menu-place-grid");
       for(const id of ids){
