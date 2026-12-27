@@ -35,9 +35,40 @@ export function primeFinishes(){
   return sheet;
 }
 
+// Hand compressed bytes to the decoder. Converting an already decoded
+// <img> to a bitmap can synchronously copy and flip a full scan on the
+// main thread, even when the eventual GPU upload is queued.
+async function scanPixels(blob,texture,signal){
+  if(typeof createImageBitmap==="function"){
+    try{
+      // ImageBitmap doesn't respect UNPACK_FLIP_Y_WEBGL. Read the final
+      // material setting here, after its caller set up the texture.
+      return await createImageBitmap(blob,{imageOrientation:texture.flipY?"flipY":"from-image",
+        premultiplyAlpha:"none",colorSpaceConversion:"none"});
+    }catch(error){
+      if(signal.aborted)throw error;
+    }
+  }
+  // Some WebKit versions can't decode this format with bitmap options.
+  // Reuse the same response and let WebGL orient the HTML image instead.
+  const url=URL.createObjectURL(blob),image=new Image();
+  const cancel=()=>image.removeAttribute("src");
+  signal.addEventListener("abort",cancel,{once:true});
+  try{
+    image.decoding="async";image.src=url;
+    await image.decode();
+    return image;
+  }finally{
+    signal.removeEventListener("abort",cancel);
+    URL.revokeObjectURL(url);
+  }
+}
+
 // Apply at most one large scan per animation frame. A burst of cached
 // responses must not force a synchronous upload of the entire estate.
 export function finishQueue(renderer){
+  const requests=new Map(),controller=new AbortController();
+  const {signal}=controller;
   let pending=[],frame=0,active=false,closed=false;
   function schedule(){
     if(active && !closed && pending.length && !frame)frame=requestAnimationFrame(flush);
@@ -58,14 +89,33 @@ export function finishQueue(renderer){
     schedule();
   }
   return {
-    add(texture,image,loaded){
+    async load(texture,url,loaded,failed){
+      if(closed)return;
+      // Concurrent uses of a surface can have different flip settings and
+      // lifetimes. Share only the transfer, not the resulting bitmaps.
+      if(!requests.has(url)){
+        const request=fetch(url,{priority:"low",signal}).then(response=>{
+          if(!response.ok)throw new Error("Material request failed ("+response.status+")");
+          return response.blob();
+        }).finally(()=>requests.delete(url));
+        requests.set(url,request);
+      }
+      let image;
+      try{
+        const blob=await requests.get(url);
+        if(closed)return;
+        image=await scanPixels(blob,texture,signal);
+      }catch(error){
+        if(!closed)failed?.(error);
+        return;
+      }
       if(closed){image.close?.();return;}
       pending.push({texture,image,loaded});
       schedule();
     },
     start(){active=true;schedule();},
     dispose(){
-      closed=true;cancelAnimationFrame(frame);
+      closed=true;cancelAnimationFrame(frame);controller.abort();
       for(const entry of pending)entry.image.close?.();
       pending.length=0;
     }
@@ -77,23 +127,7 @@ export function finishMap(T,loader,file,url,queue,loaded,failed){
   if(!mip || !queue)return loader.load(url,loaded,undefined,failed);
   const texture=new T.Texture(mip);
   texture.needsUpdate=true;
-  const image=new Image();
-  image.crossOrigin="anonymous";
-  image.decoding="async";
-  image.fetchPriority="low";
-  image.src=url;
-  image.decode().then(async()=>{
-    // flipY is set by the caller (e.g. the baked field is top-down).
-    // ImageBitmap needs the flip when decoding, not at WebGL upload.
-    let pixels=image;
-    if(typeof createImageBitmap==="function"){
-      try{
-        pixels=await createImageBitmap(image,{imageOrientation:texture.flipY?"flipY":"from-image",
-          premultiplyAlpha:"none",colorSpaceConversion:"none"});
-      }catch{} // Older WebKit: use the decoded HTML image.
-    }
-    queue.add(texture,pixels,loaded);
-  },error=>failed?.(error));
+  queue.load(texture,url,loaded,failed);
   return texture;
 }
 

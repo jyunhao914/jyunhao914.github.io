@@ -254,15 +254,27 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom,op
           stage.dispatchEvent(new Event("discardnavigation"));
         }
       }
-      const {loadLobby}=await import("./lobby.js?v=ground183");
+      const {loadLobby}=await import("./lobby.js?v=entry184").catch(error=>{
+        // Older browsers may ignore modulepreload and only report the
+        // missing module here. Keep the existing retry UI in source mode.
+        if(active && version===generation)window.dispatchEvent(new Event("visitorloaderror"));
+        throw error;
+      });
       if(!active || version!==generation)return;
       const signs=()=>rooms.map(({title,room,show,sections})=>({title,room,showId:show.id,show,sections}));
-      const initialRooms=rooms,initialState=directoryState,initialWorks=works;
+      let initialRooms=rooms,initialState=directoryState,initialWorks=works;
       const current=()=>active && version===generation;
       const ready=await loadLobby(stage,signs(),index=>{
         if(active && !panel.open && rooms[index])enterRoom(rooms[index]);
       },{
         preparedRoom,
+        // The catalogue can finish during one of the park construction
+        // steps. Use that result before creating the gallery corridor.
+        currentCatalogue(){
+          if(initialRooms===rooms && initialState===directoryState && initialWorks===works)return;
+          initialRooms=rooms;initialState=directoryState;initialWorks=works;
+          return {doors:signs(),directoryState,works,previewWork};
+        },
         onReady(){
           if(!active || version!==generation)return;
           message.hidden=true;

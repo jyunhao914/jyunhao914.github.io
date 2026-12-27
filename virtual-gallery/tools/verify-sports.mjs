@@ -42,7 +42,7 @@ try{
   assert.equal(await page.locator(".sport-rooms button").count(),6);
   assert.equal(await page.locator("#lobbyStage > canvas").count(),0);
   assert.equal(await page.evaluate(()=>performance.getEntriesByType("resource").some(e=>
-    /\/(museum-grounds|lobby)\.js[?]/.test(e.name))),false,"direct game must not fetch the park");
+    /\/(museum-grounds|lobby|visit-lobby\.min)\.js[?]/.test(e.name))),false,"direct game must not fetch the park");
   await shot("directory");
   for(const game of ["basketball","table","pickle","badminton","pool","bowling"]){
     await click('[data-game="'+game+'"]');

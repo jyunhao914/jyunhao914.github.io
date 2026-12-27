@@ -32,7 +32,7 @@ try{
       }
     };
   },base);
-  await page.goto(base+"#calligraphy",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?modules=source#calligraphy",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.stageView && !document.querySelector(".garden-opening"));
   assert(moduleURL,"the gallery must load its window module");
   const qa=await page.evaluate(async ({moduleURL,mobile})=>{

@@ -18,7 +18,7 @@ try{
       'window.sikaTest={T,root,deer,pawFloor,herd:root.getObjectByName("garden-deer").children};');
    await route.fulfill({response,body});
  });
- await page.goto(base+"?v=water155&entry=grounds",{waitUntil:'domcontentloaded'});
+ await page.goto(base+"?modules=source&v=water155&entry=grounds",{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.sikaTest?.herd.every(a=>a.getObjectByName("sika-head").userData.blenderSurface));
  const stats=await page.evaluate(()=>{
  const {T,root,deer,pawFloor,herd}=window.sikaTest;

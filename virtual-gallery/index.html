@@ -13,33 +13,52 @@
       const preview=params.has("studio-preview") || location.pathname.startsWith("/preview/");
       const entry=!preview && (!location.hash || location.hash==="#entrance");
       const sports=entry && params.get("view")==="sports" && params.get("entry")!=="lobby";
-      const modules=["lobby-walls.js?v=zen179","gallery-passage.js?v=walk120",
-        "lantern-finish.js?v=touch157","experience.js?v=sun181","direct-navigation.js?v=touch157",
-        "garden-stops.js?v=sun181","upper-displays.js?v=touch157","mount-spec.js?v=touch100",
-        "garden-lighting.js?v=touch157"];
-      if(sports)modules.push("sports-centre.js?v=sun181");
-      else if(location.hash==="#cinema")modules.push("cinema.js?v=zen179");
+      // Generated filenames only. Source mode also lets a local editor
+      // inspect the original modules without a build or a network service.
+      const visitFiles={
+        "app": "visit-app.min.js?v=64eac20bd4bc",
+        "lobby": "visit-lobby.min.js?v=9aabcffdce29",
+        "guide": "visit-guide.min.js?v=2df647975ccb",
+        "gallery": "visit-gallery.min.js?v=6d5ac7e9d4b9",
+        "display": "visit-display.min.js?v=9f0e21176218",
+        "shared": "visit-shared.min.js?v=58c38632fa52"
+      };
+      const source=preview || params.get("modules")==="source";
+      // Recover once if a packed module is missing during a Pages update.
+      // Preserve the requested destination. Never restart an active visit.
+      function recover(){
+        if(document.querySelector("#lobbyStage canvas, #stage canvas"))return;
+        const url=new URL(location.href);
+        url.searchParams.set("modules","source");
+        location.replace(url.href);
+      }
+      if(!source)window.addEventListener("visitorloaderror",recover,{once:true});
+      function preload(file,main=false){
+        const link=document.createElement("link");
+        link.rel="modulepreload";link.href="./"+file;
+        if(main)link.id="visitorEntry";
+        if(!source && file.startsWith("visit-"))
+          link.onerror=()=>window.dispatchEvent(new Event("visitorloaderror"));
+        document.head.append(link);
+      }
+      if(!source){
+        preload(visitFiles.app,true);
+        preload(visitFiles.shared);preload(visitFiles.guide);
+      }
+      if(sports)preload("sports-centre.js?v=sun181");
+      else if(location.hash==="#cinema")preload("cinema.js?v=zen179");
       else if(params.get("view")!=="works" && !["#works","#exhibits"].includes(location.hash)){
-        modules.push("vendor/three.core.js","vendor/three.module.js","mount-render.js?v=room158");
+        preload("vendor/three.core.js");preload("vendor/three.module.js");
+        if(!source)preload(visitFiles.display);
         if(entry){
           const plate=document.createElement("link");
           plate.rel="preload";plate.as="image";plate.crossOrigin="anonymous";
           plate.href="./materials/arrival-mips.webp?v=fast167";
           document.head.append(plate);
-          import("./arrival-mips.js?v=fast167").then(m=>m.primeFinishes()).catch(()=>{});
-          modules.push("lobby.js?v=ground183","garden-tour.js?v=ground183","garden-landing.js?v=ground183",
-            "garden-markers.js?v=sun181","museum-grounds.js?v=ground183","lobby-art.js?v=zen179",
-            "lobby-interior.js?v=hall180","garden-wildlife.js?v=ground183","garden-cat.js?v=fauna163",
-            "grove.js?v=ground183","garden-courts.js?v=park182","garden-outcrops.js?v=land159",
-            "ridge-life.js?v=flow168","ridge-herds.js?v=walk156","materials/outcrops.js?v=stone124");
-        }else modules.push("gallery.js?v=sun181","architecture.js?v=sun181",
-          "gallery-vestibule.js?v=zen179","room-climate.js?v=sun181");
+          import("./arrival-mips.js?v=entry184").then(m=>m.primeFinishes()).catch(()=>{});
+          preload(source?"lobby.js?v=entry184":visitFiles.lobby);
+        }else preload(source?"gallery.js?v=sun181":visitFiles.gallery);
       }
-      for(const file of modules){
-        const link=document.createElement("link");
-        link.rel="modulepreload";link.href="./"+file;document.head.append(link);
-      }
-      if(entry && !sports)import("./lobby.js?v=ground183").catch(()=>{});
     })();
   </script>
   <link rel="stylesheet" href="style.css?v=entry175" />
@@ -490,7 +509,11 @@
       captureEarlyNavigation(document.getElementById("lobbyStage"),document.getElementById("hallEntrance"));
     })();
   </script>
-  <script type="module" src="arrival-light.js?v=glow129"></script>
+  <script type="module" src="arrival-light.js?v=entry184"></script>
   <script type="module" src="environment-menu.js?v=menu170"></script>
-  <script type="module" src="app.js?v=ground183"></script>
+  <script type="module">
+    const main=document.getElementById("visitorEntry");
+    if(main)import(main.href).catch(()=>window.dispatchEvent(new Event("visitorloaderror")));
+    else import("./app.js?v=entry184");
+  </script>
 </html>

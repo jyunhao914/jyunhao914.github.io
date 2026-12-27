@@ -54,7 +54,7 @@ try{
   assert(await q("#guideSettings").isVisible());
   await q("#guideDone").tap();
   // Delay the renderer to verify that a direct URL also shows feedback.
-  await page.route("**/gallery.js?*",async route=>{
+  await page.route("**/visit-gallery.min.js?*",async route=>{
     await new Promise(resolve=>setTimeout(resolve,900));
     await route.continue();
   });

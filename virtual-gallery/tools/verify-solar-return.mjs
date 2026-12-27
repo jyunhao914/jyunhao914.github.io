@@ -45,7 +45,7 @@ try{
       };`);
     await route.fulfill({response,body});
   });
-  await p.goto(new URL("?entry=lobby",base).href,{waitUntil:"domcontentloaded"});
+  await p.goto(new URL("?modules=source&entry=lobby",base).href,{waitUntil:"domcontentloaded"});
   await p.waitForFunction(()=>window.inspectDay&&!document.querySelector(".garden-opening"));
   const {am,noon,pm,repeat,cloudy,night,restored,gl}=await p.evaluate(()=>window.inspectDay());
   assert.deepEqual(errors,[]);assert.equal(gl,0);

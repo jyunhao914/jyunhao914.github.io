@@ -680,7 +680,18 @@ function screenCrown({frame,crown,blades},compact){
       // Diffuse skylight cools exposed undersides in the shadow of the
       // crown. Direct sunlight is sampled separately by the moving sun.
       const sky=1/(1+1.8*density);
-      const tint=g===frame?.78+.22*sky:.56+.68*sky;
+      const tint=g===frame?.78+.22*sky:.52+.76*sky;
+      if(g===crown){
+        // The broad lobe at the top of each cluster leans toward the
+        // canopy opening, reducing the radial look of an ellipsoid.
+        const centre=Math.round(x)+stride*b+Math.round(z)*nx;
+        const vx=volume[centre-1]-volume[centre+1];
+        const vz=volume[centre-nx]-volume[centre+nx];
+        const weight=.55/(.6+Math.abs(vx)+Math.abs(vz));
+        const X=g.n[i]+vx*weight,Y=g.n[i+1],Z=g.n[i+2]+vz*weight;
+        const norm=1/Math.sqrt(X*X+Y*Y+Z*Z);
+        g.n[i]=X*norm;g.n[i+1]=Y*norm;g.n[i+2]=Z*norm;
+      }
       rgb[i]*=tint*(.86+.16*sky);
       rgb[i+1]*=tint;
       rgb[i+2]*=tint*(1.17-.24*sky);
@@ -779,7 +790,37 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
     const i=Math.min(rings.length-2,Math.floor(t));
     return rings[i][0].clone().lerp(rings[i+1][0],t-i);
   }
+  const flushBud=generator(548121);
+  const entryTrees=forecourt && !splitSpecimens;
   function spray(g,base,tip,width,roll,tile,coat,tone,center,flex,fine=false,random=rand,deciduous=tile>3){
+    // The overhead approach exposes both faces of the large forecourt
+    // fans. Put the leaves on shorter diverging shoots. Their shoulder
+    // joins the primary stem at the same point and wind weight in both
+    // the visible and the depth pass.
+    if(entryTrees && tile<3 && tip.distanceToSquared(base)>(compact?.38:.235)){
+      // Keep the established planting stream independent of these forks.
+      for(let i=0;i<(fine?11:8);i++)random();
+      const lead=tip.clone().sub(base),length=lead.length();
+      const wing=lead.clone().cross(up).normalize().applyAxisAngle(lead.clone().normalize(),roll*.79);
+      const neck=.30+.13*flushBud(),node=base.clone().lerp(tip,neck);
+      node.y+=length*(.012+.054*flushBud());
+      const bend=flex+(1-flex)*neck,span=Math.min(length,width);
+      const first=flushBud()<.5?-1:1;
+      for(const i of [first,-first]){
+        const start=i===first?base:node;
+        const lateral=start.clone().addScaledVector(wing,i*span*(.27+.19*flushBud()))
+          .addScaledVector(lead,.20+.36*flushBud());
+        lateral.y+=length*((i===first?.14:-.13)+.48*(flushBud()-.5));
+        flush(g,start,lateral,span*(.52+.24*flushBud()),roll+i*(.51+flushBud()),
+          (tile+(i<0?2:1))%3,coat,tone*(i===first?.97:.86),center,i===first?flex:bend,false,flushBud);
+      }
+      flush(g,base,node,span*.44,roll-.32,tile,coat,.78*tone,center,flex,false,flushBud,false,bend);
+      flush(g,node,tip,span*.76,roll+.19,tile,coat,tone,center,bend,false,flushBud);
+      return;
+    }
+    flush(g,base,tip,width,roll,tile,coat,tone,center,flex,fine,random,deciduous);
+  }
+  function flush(g,base,tip,width,roll,tile,coat,tone,center,flex,fine,random,deciduous=false,tipFlex=1){
     const start=g.idx.length;
     // Short shoots near the trunk carry smaller leaf pairs. Keep the width
     // proportional so the leaflet pattern never smears sideways.
@@ -800,18 +841,25 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       const f=row/rows,mid=row>0 && row<rows;
       const p=base.clone().lerp(tip,f).addScaledVector(side,width*i*(mid?.56:.45));
       if(i)p.addScaledVector(arch,(.44+f*.75)*(1.+.36*curl*i));
-      p.addScaledVector(side,curl*width*f*f*.083);
+      if(tipFlex===1)p.addScaledVector(side,curl*width*f*f*.083);
       if(mid)p.y+=width*(tile>3?.045:.085);
-      if(tile<=3)p.y+=width*(twist*i*f-f*f*(tile===3?.24:.13));
+      if(tile<=3 && tipFlex===1)p.y+=width*(twist*i*f-f*f*(tile===3?.24:.13));
       if(tile>3){
         p.y-=width*f*f*(.18+twist*.5);
         p.y+=i*width*twist*f;
+      }
+      if(entryTrees && tile<3 && i){
+        // Older leaves spread horizontally in the middle of each flush.
+        // The exposed tip folds back on itself towards the midrib.
+        p.addScaledVector(axis,width*(.16-.31*f+.09*curl*i));
+        p.addScaledVector(arch,-.56*(1.-f)+.43*i*curl);
+        p.y+=width*(.21*curl*i-.08);
       }
       const normal=p.clone().sub(center).multiplyScalar(.5);
       normal.addScaledVector(axis,.28).addScaledVector(side,i*.53);
       normal.y+=.37+(mid?.31:0)+twist*i;normal.normalize();
       const brightness=(.51+.65*f)*(.88+random()*.22)*(tile<=3?1.+curl*.16:1.);
-      vertex(g,p,coat,tone*brightness,flex+(1-flex)*f);
+      vertex(g,p,coat,tone*brightness,flex+(tipFlex-flex)*f);
       g.n.push(normal.x,normal.y,normal.z);
       g.uv.push((left+.5+i*(flip?-.498:.498))/3,(bottom+.003+f*.994)*.5);
       if(i>-1 && row){
@@ -900,6 +948,13 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       // Distinguish the cooler older leaves from the yellow-green
       // translucent tips even on a single twig, independently of the sun.
       const leaf=coat.clone();
+      if(entryTrees){
+        // The two-sided tissue shader supplies transmission. Limit
+        // albedo on the youngest leaves, which already face the sun.
+        leaf.multiplyScalar(.51+.23*variant);
+        leaf.r*=.76+.15*t;
+        leaf.b*=1.31;
+      }
       if(maple&&coat.r>coat.g){
         const tip=variant*.56+t*.44;
         leaf.lerp(new T.Color(tip>.67?0xd96123:0x6f1c27),.49);

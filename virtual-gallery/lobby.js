@@ -1,4 +1,4 @@
-import {finishQueue,previewClouds} from "./arrival-mips.js?v=fast167";
+import {finishQueue,previewClouds} from "./arrival-mips.js?v=entry184";
 import {walkingRhythm,floorSeconds,floorProgress,supportedHeight} from "./walking-rhythm.js?v=atrium162";
 import {parkFar} from "./highlands.js?v=sky161";
 import {contactLight} from "./contact-light.js?v=light138";
@@ -22,11 +22,11 @@ import { mobileControls } from "./mobile-controls.js?v=touch157";
 import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=entry175";
 import {buildingAcoustics} from "./building-acoustics.js?v=audio166";
 import {footsteps,wildlifeSound,leaveGarden,leaveRidge,ridgeCall} from "./soundscape.js?v=sun181";
-import { buildGroundsInStages } from "./museum-grounds.js?v=ground183";
+import { buildGroundsInStages } from "./museum-grounds.js?v=entry184";
 import {gardenTour} from "./garden-tour.js?v=ground183";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=speed165";
 import { applyPavilionBake } from "./pavilion-bake.js?v=park182";
-import { buildLobby } from "./lobby-interior.js?v=hall180";
+import { buildLobby } from "./lobby-interior.js?v=entry184";
 import {westWindow} from "./pavilion-envelope.js?v=hall180";
 
 import {gardenLighting} from "./garden-lighting.js?v=touch157";
@@ -556,6 +556,12 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     artwork?.dispose();
     interior.field.refresh();
     artwork=works.length ? hangLobby(scene,renderer,works,invalidate,options.resolveSource) : null;
+    // A slow catalogue can arrive during the first orbit. Link new mounts
+    // together instead of waiting for every material inside the next draw.
+    if(artwork && prepared && zone==="grounds"){
+      const exhibition=scene.children.find(o=>o.name==="lobby-exhibition");
+      if(exhibition)prepareView(exhibition);
+    }
     invalidate();
   }
   function viewRoute(end,waypoints=interior.lobbyRoute(camera.position,end)){
@@ -778,20 +784,65 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     artwork.detail(entry);
     invalidate();return true;
   }
-  // Submit shaders in batches before the driver needs individual uniforms.
-  // The two variants here are the screen and linear offscreen views. Keep
-  // the latter out of the visible framebuffer, including on context reuse.
-  function prepareView(subject=scene){
-    if(!renderer.extensions.has("KHR_parallel_shader_compile"))return;
+  // Compile the visible and reflected variants separately. The initial
+  // front orbit sees the glazing, not the polished floor inside. Warm the
+  // rear garden for that second mirror in small batches after first paint.
+  let prepared=false;
+  const floorQueue=[];
+  function linearPrograms(subject){
     const target=new T.WebGLRenderTarget(1,1),previous=renderer.getRenderTarget();
     try{
-      renderer.compile(subject,camera,scene);
       renderer.setRenderTarget(target);
       renderer.compile(subject,camera,scene);
     }finally{
       renderer.setRenderTarget(previous);
       target.dispose();
     }
+  }
+  function prepareView(subject=scene){
+    if(!renderer.extensions.has("KHR_parallel_shader_compile"))return;
+    if(subject!==scene){
+      renderer.compile(subject,camera,scene);
+      linearPrograms(subject);
+      return;
+    }
+    const {x,z}=camera.position;
+    const front=zone==="grounds" && tour?.air && Math.abs(x)<10 && z>20;
+    const screen=new T.Group(),reflection=new T.Group(),sphere=new T.Sphere();
+    if(front)scene.updateMatrixWorld();
+    for(const child of scene.children){
+      // The temporary corridor goes away when the directory arrives.
+      // Never delete programs still being linked for this placeholder.
+      if(child===arcade.group && options.directoryState==="loading")continue;
+      child.traverse(o=>{
+        if(!o.material || !o.geometry)return;
+        if(o.parent===interior.signGroup && options.directoryState==="loading")return;
+        // These are short-lived draw lists. Keep the live scene parents.
+        screen.children.push(o);
+        if(front && child===grounds.root && o.frustumCulled){
+          const g=o.boundingSphere===undefined?o.geometry:o;
+          if(!g.boundingSphere)g.computeBoundingSphere();
+          sphere.copy(g.boundingSphere).applyMatrix4(o.matrixWorld);
+          const {x,z}=sphere.center,r=sphere.radius;
+          // Allow for the sloping upper glass and the west return.
+          if(z+r<=2 && z-.34*x+Math.hypot(1,.34)*r<=4 && (Math.abs(x)-r>=10 || z+r<=-6)){
+            floorQueue.push(o);
+            return;
+          }
+        }
+        reflection.children.push(o);
+      });
+    }
+    renderer.compile(screen,camera,scene);
+    linearPrograms(reflection);
+    prepared=true;
+  }
+  function primeFloor(){
+    const batch=new T.Group();
+    // If the visitor lands straight away, batch the remainder before the
+    // first reflected frame rather than blocking in each separate draw.
+    batch.children=floorQueue.splice(0,tour?.air?24:floorQueue.length);
+    linearPrograms(batch);
   }
   // An indoor arrival can face away from the glass. Stage one texture at a
   // time while idle so the first glance outside doesn't upload the park at once.
@@ -900,6 +951,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     // A nonzero frame ID suppresses duplicate requests from input applied in this tick.
     if (disposed || paused || document.hidden) { frame = 0; return; }
     const elapsed = Math.max(0, (now-last)/1000), dt = Math.min(.09,elapsed);
+    if(shown && floorQueue.length)primeFloor();
     if(lensBlend){
       lensBlend=Math.max(0,lensBlend-elapsed/.32);dirty=true;
     }
@@ -1485,6 +1537,15 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
       panorama:interior.panorama,invalidate,daylight,sharedTexture:interior.sharedTexture,finishesQueue,
       onAllocate:partial=>{grounds=partial;}});
     yield;
+    // Take a fresh snapshot at the final task boundary. Otherwise a
+    // directory delivered mid-build replaces a provisional corridor
+    // while the GPU is still linking its materials.
+    const catalogue=options.currentCatalogue?.();
+    if(catalogue){
+      doors=catalogue.doors;
+      options={...options,directoryState:catalogue.directoryState,works:catalogue.works,previewWork:catalogue.previewWork};
+      interior.mountDirectory(doors,options.directoryState);
+    }
     releaseBake=applyPavilionBake(T,scene,invalidate);
     floorTargets=[interior.reflectionFloor,...grounds.floors];
     stairSigns=["stairs-up","stairs-down","lower-down","lower-up","lower-upper","lower-return","lower-foyer"]

@@ -23,7 +23,7 @@ try{
       }`;
     await route.fulfill({response,body});
   });
-  await page.goto(base+"?v=stride152&entry=grounds",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?modules=source&v=stride152&entry=grounds",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.terrainTest&&!document.querySelector(".garden-opening"));
   const results=await page.evaluate(()=>{
     const {T,origin,options,buildAnimals}=window.terrainTest;

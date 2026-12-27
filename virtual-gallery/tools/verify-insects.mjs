@@ -14,7 +14,7 @@ try{
       .replace("return function frame(","return window.ic.frame=function frame(");
     await r.fulfill({response,body});
   });
-  await p.goto(base+"?entry=grounds",{waitUntil:"domcontentloaded"});
+  await p.goto(base+"?modules=source&entry=grounds",{waitUntil:"domcontentloaded"});
   await p.waitForFunction(()=>window.ic?.frame);
   const stats=await p.evaluate(()=>{
     const {entries,root,T,frame}=window.ic;

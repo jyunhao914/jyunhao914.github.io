@@ -81,7 +81,7 @@ try{
   });
   const read=()=>page.evaluate(()=>window.trace);
   async function open(route){
-    await page.goto(base+(route.startsWith("#")?"?v=step152b"+route:route+"&v=step152b"),{waitUntil:"domcontentloaded"});
+    await page.goto(base+(route.startsWith("#")?"?modules=source&v=step152b"+route:route+"&modules=source&v=step152b"),{waitUntil:"domcontentloaded"});
     await page.waitForFunction(()=>window.trace?.frames>=4&&!document.querySelector(".garden-opening"));
     await page.waitForTimeout(450);
   }

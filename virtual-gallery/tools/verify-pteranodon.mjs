@@ -15,7 +15,7 @@ try{
     const body=(await response.text()).replace("let time=0,last,held=false;","$&window.flightTest={T,habitat,land,flights,update,soar};");
     await route.fulfill({response,body});
   });
-  await page.goto(base+"?entry=grounds&view=ridge",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?modules=source&entry=grounds&view=ridge",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.flightTest&&!document.querySelector(".garden-opening"));
   await page.selectOption(".garden-focus",{label:"無齒翼龍"});
   const stats=await page.evaluate(()=>{

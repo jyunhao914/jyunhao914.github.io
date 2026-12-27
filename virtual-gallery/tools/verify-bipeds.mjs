@@ -19,7 +19,7 @@ try{
       "$&window.sample={T,land,habitat,garden,update,surface};").replace("update(still?0:dt,time);","");
     await route.fulfill({response,body});
   });
-  await page.goto(base+"?entry=grounds&view=ridge",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?modules=source&entry=grounds&view=ridge",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.sample&&!document.querySelector(".garden-opening"));
   const stats=await page.evaluate(()=>{
     const {T,land,habitat,garden,update,surface}=window.sample;

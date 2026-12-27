@@ -1,4 +1,4 @@
-import {finishMap} from "./arrival-mips.js?v=fast167";
+import {finishMap} from "./arrival-mips.js?v=entry184";
 import {skyRadius} from "./highlands.js?v=sky161";
 import {lobbyGranite,stripLighting,benchLight} from "./atrium-stone.js?v=hall180";
 import {roofLighting,lampGLSL} from "./roof-lantern.js?v=lantern143";
@@ -1201,7 +1201,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     bounce.intensity=.46*sample.ambientPower;
   }
   root.updateMatrixWorld(true);
-  return {field,partitions,frontOpening,stereo,sculptures,corridorDoor,signHits,mountDirectory,highlightSign,setDaylight,reflectionFloor,floorMaterial:stone,panorama,garden,sharedTexture,constrainLobbyStep:walk.constrainLobbyStep,lobbyRoute:walk.lobbyRoute,dispose(){
+  return {field,partitions,frontOpening,stereo,sculptures,corridorDoor,signGroup,signHits,mountDirectory,highlightSign,setDaylight,reflectionFloor,floorMaterial:stone,panorama,garden,sharedTexture,constrainLobbyStep:walk.constrainLobbyStep,lobbyRoute:walk.lobbyRoute,dispose(){
     disposed=true;finishes.clear();field.dispose();clearDirectory();root.removeFromParent();
     root.traverse(node=>node.geometry?.dispose());
     materials.forEach(mat=>mat.dispose());textures.forEach(tex=>{tex.dispose();tex.image?.close?.();});
