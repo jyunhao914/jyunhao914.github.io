@@ -207,6 +207,11 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
     el("lobbyGrounds").disabled=true;
     message.dataset.loading="";
     const search=new URLSearchParams(location.search);
+    // A plain visitor URL opens above the forecourt. Walking links, previews,
+    // specific destinations and guided visits keep their own entry positions.
+    const arrival=startZone==="grounds" && !location.hash && !pendingEntry &&
+      !["entry","view","tour","studio-preview"].some(k=>search.has(k)) &&
+      !location.pathname.startsWith("/preview/");
     message.textContent=startZone==="lobby"?"大廳載入中…":search.get("view")==="sports"?"運動中心載入中…":"戶外園區載入中…";
     message.hidden=false;
     el("lobbyHint").hidden=true;
@@ -235,7 +240,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
           stage.dispatchEvent(new Event("discardnavigation"));
         }
       }
-      const {loadLobby}=await import("./lobby.js?v=flow168");
+      const {loadLobby}=await import("./lobby.js?v=air169");
       if(!active || version!==generation)return;
       const signs=()=>rooms.map(({title,room,show,sections})=>({title,room,showId:show.id,show,sections}));
       const initialRooms=rooms,initialState=directoryState,initialWorks=works;
@@ -251,7 +256,9 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
         },
         lightPreview:startZone==="grounds" && ["grove","fireflies"].includes(search.get("view")) &&
           ["night","dusk"].includes(search.get("light")) ? search.get("light") : null,
-        startZone,gardenView:search.get("view"),fromRoom:{id:search.get("fromShow"),room:search.get("fromRoom")},
+        startZone,gardenView:arrival?"arrival":search.get("view"),
+        onFoot:()=>{if(current())recordZone("grounds",true);},
+        fromRoom:{id:search.get("fromShow"),room:search.get("fromRoom")},
         enterArcade:door=>{
           if(!active || panel.open || crossing)return;
           const entry=rooms.find(r=>r.show.id===door.showId);

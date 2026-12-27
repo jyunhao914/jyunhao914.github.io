@@ -1,0 +1,62 @@
+// Anchors use metres relative to the entrance. Only project a handful of
+// points, never raycast the full canopy for pointer motion.
+const places=[
+  ["lobby","進入大廳",0,2.65,.52],
+  ["sports","運動中心",-32,7,-7],
+  ["glasshouse","室內花園",-35,6,-36],
+  ["fountain","噴泉池畔",-7.26,1.32,9],
+  ["karesansui","枯山水",6,.68,8.3],
+  ["cherry","櫻花步道",28,3,6],
+  ["stream","溪橋茶亭",19,2.2,-26],
+  ["flowers","戶外花園",36,1,-24],
+  ["orchard","果園",68,2,-8],
+  ["courtyard","北側庭院",-3,1,-55],
+  ["ridge","史前山林",0,14,-84],
+  ["cypress","落羽松水池",39,1.5,-4.2],
+  ["plum","梅花園",36,1.8,-33],
+  ["gold","黃花風鈴木",32,3,-46]
+];
+export function gardenMarkers(T,ui,camera,front,listen,visit){
+  const layer=document.createElement("nav");
+  layer.className="park-pins";layer.setAttribute("aria-label","點選地點前往");
+  const pins=places.map(([id,name,x,y,z])=>{
+    const button=document.createElement("button");
+    button.type="button";button.dataset.place=id;
+    button.textContent=name;
+    button.setAttribute("aria-label",id==="lobby"?name:"前往"+name);
+    listen(button,"click",()=>visit(id));
+    layer.append(button);
+    return {id,button,anchor:new T.Vector3(x,y,z+front),width:name.length*15+27};
+  });
+  ui.append(layer);layer.hidden=true;
+  const last=new T.Matrix4(),vp=new T.Matrix4(),ndc=new T.Vector3();
+  let previous,oldWidth,oldHeight;
+  function update(view,moving){
+    // The dino and roof views are for close inspection, not wayfinding.
+    if(view==="ridge"||view==="roof"){layer.hidden=true;return;}
+    layer.classList.toggle("in-motion",moving);
+    const h=ui.clientHeight,width=ui.clientWidth;
+    camera.updateMatrixWorld();
+    vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    if(!layer.hidden && previous===view && width===oldWidth && h===oldHeight && vp.equals(last))return;
+    layer.hidden=false;previous=view;oldWidth=width;oldHeight=h;last.copy(vp);
+    const busy=[],narrow=width<600,short=h<480;
+    const max=narrow||short?3:view==="arrival"?4:7;
+    const close=(view==="arrival"||view==="forecourt") && camera.position.z>front+5;
+    const rear=camera.position.z<front-5;
+    for(const p of pins){
+      ndc.copy(p.anchor).applyMatrix4(vp);
+      const x=(ndc.x+1)*width/2,y=(1-ndc.y)*h/2;
+      const span=p.width/2+(narrow?4:9);
+      const nearby=["karesansui","fountain","lobby"].includes(p.id);
+      const show=busy.length<max && ndc.z>0 && ndc.z<1 && x>=span && x<=width-span &&
+        y>(short?104:124) && y<h-(width<=640?128:short?69:86) && (!close || nearby) && !(rear && nearby) &&
+        !busy.some(b=>Math.abs(b.x-x)<b.span+span && Math.abs(b.y-y)<63);
+      p.button.hidden=!show;
+      if(!show)continue;
+      p.button.style.transform="translate3d("+Math.round(x)+"px,"+Math.round(y)+"px,0) translate(-50%,-100%)";
+      busy.push({x,y,span});
+    }
+  }
+  return {update,hide(){layer.hidden=true;}};
+}

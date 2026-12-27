@@ -1,11 +1,16 @@
+import {landingAt} from "./garden-landing.js?v=air169";
+import {gardenMarkers} from "./garden-markers.js?v=air169";
 import {gardenStops} from "./garden-stops.js?v=sky161";
 // The ground camera follows the centreline of the perimeter promenade.
 // Air and ground tours are deliberately separate from the gallery's walking rig.
-export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate,reset,locked,reduced,call,blocked,land,play,tapPath,sensitivity,resumeLook}){
+export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate,reset,locked,reduced,call,blocked,land,onFoot,visitLobby,play,tapPath,sensitivity,resumeLook}){
   const {clamp,lerp,degToRad}=T.MathUtils;
   const ui=document.createElement("div");
   ui.className="garden-navigation";
   const glyphs={
+    pins:"M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0 M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+    down:"M12 3v13m-5-5 5 5 5-5M4 20h16",
+    back:"M9 4 3 10l6 6M4 10h11a6 6 0 0 1 0 12h-4",
     basket:"M3 10h18l-2 10H5L3 10zm4 0 4-6m6 6-4-6M9 14v2m6-2v2",
     ring:"M20 7a9 6 0 1 0 1 8M20 3v5h-5M12 9v6M9 12h6",
     air:"M2 10l10-6 10 6-10 6zM3 15l9 5 9-5",
@@ -16,10 +21,10 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   const svg=name=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+glyphs[name]+'"/></svg>';
   const button=(id,label,text="")=>'<button type="button" data-garden="'+id+'" title="'+label+'" aria-label="'+label+'">'+svg(id)+text+'</button>';
   ui.innerHTML='<div class="garden-modes" role="group" aria-label="園區視角">'+
-    button("ring","環館導覽","環館")+button("air","鳥瞰園區","鳥瞰")+'</div>'+
-    '<div class="garden-transport" role="group" aria-label="環景控制" hidden>'+
+    button("air","鳥瞰園區","鳥瞰")+button("ring","環館導覽","環館")+button("pins","顯示地標","地標")+'</div>'+
+    '<section class="garden-actions"><div class="garden-transport" role="group" aria-label="環景控制" hidden>'+
     button("prev","上一個視角")+button("pause","暫停環繞")+button("next","下一個視角")+
-    button("far","拉遠")+button("near","拉近")+button("exit","結束導覽","返回")+'</div>';
+    button("far","拉遠")+button("near","拉近")+button("exit","結束導覽","返回")+'</div></section>';
   // Orbit the same landmarks used by the walking path, in garden coordinates.
   const views=[
     {id:"campus",label:"全園",x:-.7,y:1.95,z:-20.6,angle:.69,pitch:.72},
@@ -28,12 +33,18 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     {id:"roof",label:"二樓天窗",x:-.74,y:5.1,z:-43.3,angle:2.58,pitch:.68,radius:23},
     {id:"highlands",label:"山林與展館",x:0,y:7.75,z:-24,angle:.017,pitch:.106,radius:59.34},
     {id:"ridge",label:"史前山林",x:0,y:10.6,z:-84,angle:-.16,pitch:.4,radius:51},
-    {id:"pavilions",label:"運動中心與溫室",x:-39,y:4,z:-22,angle:.8075,pitch:.393,radius:44.934}
+    {id:"pavilions",label:"運動中心與溫室",x:-39,y:4,z:-22,angle:.8075,pitch:.393,radius:44.934},
+    {id:"arrival",label:"前庭上空",x:0,y:3.8,z:3.5,angle:-.105,pitch:.211,radius:28}
   ];
   const focus=document.createElement("select");
   focus.setAttribute("aria-label","鳥瞰位置");
   focus.className="garden-focus";focus.hidden=true;
-  for(const view of views)focus.add(new Option(view.label));
+  const group=label=>{
+    const g=document.createElement("optgroup");g.label=label;focus.append(g);return g;
+  };
+  const aerial=group("鳥瞰視角");
+  for(const view of views)aerial.append(new Option(view.label));
+  let area=group("園區景點");
   for(const [id,label,eye,look] of gardenStops){
     // Orbit the bird's breast, wherever the host tree was planted.
     const perch=id==="scops" && grounds.root.getObjectByName("領角鴞");
@@ -44,7 +55,8 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     const name=({tabby:"garden-tabby-ginger",silver:"garden-tabby-silver",eagle:"garden-eagle",butterfly:"butterfly",dragonfly:"dragonfly"})[id];
     const subject=name && grounds.root.getObjectByName(name);
     views.push({id,label,eye,target,subject,tabby,x,y,z,radius:range,pitch:Math.asin(v.y/range),angle:Math.atan2(v.x,v.z)});
-    focus.add(new Option(label));
+    if(id==="tabby")area=group("生態觀察");
+    area.append(new Option(label));
   }
   const crops=grounds.root.getObjectByName("garden-orchard").children;
   let cropIndex=0;
@@ -62,7 +74,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   }
   const reserve=grounds.prehistoric;
   const species=document.createElement("optgroup");
-  species.label="觀察動物";
+  species.label="史前山林";
   focus.append(species);
   // Members of a species share a menu entry. A direct tap follows the one hit.
   for(const animal of reserve.animals){
@@ -70,9 +82,9 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     views.push({id:animal.id,animal,angle:animal.angle,pitch:animal.pitch});
     species.append(new Option(animal.label));
   }
-  ui.querySelector(".garden-modes").append(focus);
+  ui.querySelector(".garden-modes").prepend(focus);
   const go=document.createElement("button");
-  go.type="button";go.className="garden-go";go.hidden=true;ui.append(go);
+  go.type="button";go.className="garden-go";go.hidden=true;ui.querySelector(".garden-actions").append(go);
   const sports=document.createElement("button");
   sports.type="button";sports.className="garden-sports";sports.textContent="運動中心";
   ui.querySelector(".garden-modes").append(sports);
@@ -94,7 +106,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
       const z=pet.z-grounds.root.position.z;
       stop(false);
       land({eye:[pet.x+dx,1.6,z+dz],target:[pet.x,pet.y+.21,z]});
-      dissolve();return;
+      onFoot?.();dissolve();return;
     }
     message("附近沒有落腳處，等牠走到步道再試");
   }
@@ -115,16 +127,42 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
       const [[id,p]]=touches;
       if(!p.pinched)resumeLook(id,p.x,p.y);
     }
-    stop(false,false);
+    stop(false,false);onFoot?.();
     return true;
   }
-  listen(go,"click",()=>{
+  const frontPath={eye:[-.65,1.6,13.2],target:[0,2.45,0]};
+  const stepOut=id=>views.find(v=>v.id===id);
+  const footStops={arrival:frontPath,campus:frontPath,forecourt:frontPath,highlands:frontPath,
+    roof:stepOut("courtyard"),stream:{eye:[18,1.6,-24],target:[19.1,1.3,-28]},pavilions:stepOut("sports"),
+    ridge:{eye:[0,1.6,-57.8],target:[0,9,-84]}};
+  function arrive(site){
+    if(locked())return;
+    if(!site){message("請點選園區內的步道或地標");return;}
+    if(site.destination==="sports"){setAuto(false);play();return;}
+    stop(false,false);
+    if(site.destination==="lobby")visitLobby();
+    else {land(site);onFoot?.();}
+    dissolve();
+  }
+  function descend(){
     const view=views[focus.selectedIndex];
-    if(!view.eye||locked())return;
+    if(!mode || locked())return;
+    // After circling the building, step out on the side currently in view.
+    if(["arrival","campus","highlands"].includes(view.id)){
+      if(Math.cos(angle)<-.72)return arrive(footStops.roof);
+      if(Math.abs(Math.sin(angle))>.76){
+        const side=Math.sign(Math.sin(angle));
+        const z=view.id==="arrival"?5:-18;
+        return arrive({eye:[side*18,1.6,z],target:[0,2,z-4]});
+      }
+    }
+    if(footStops[view.id])return arrive(footStops[view.id]);
+    if(!view.eye || view.id==="eagle")return;
     if(view.id==="sports"){play();return;}
     if(view.tabby)return joinCat(view);
     walk();
-  });
+  }
+  listen(go,"click",descend);
   const hint=document.createElement("output");
   hint.className="ridge-hint";hint.hidden=true;ui.append(hint);
   let hintTimer;
@@ -137,6 +175,13 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   host.append(ui);
   const key=name=>ui.querySelector('[data-garden="'+name+'"]');
   const transport=ui.querySelector(".garden-transport");
+  function visitPlace(id){
+    if(id==="lobby" || id==="sports")return arrive({destination:id});
+    if(id==="ridge")return choose(id);
+    const site=footStops[id]??stepOut(id);
+    if(site?.eye)arrive(site);
+  }
+  const pins=gardenMarkers(T,ui,camera,front,listen,visitPlace);
   const points=[[0,17.5],[9,17.5],[15,17.5],[17.2,16.7],[18,14.5],[18,8],[18,-2],[18,-15],
     [18,-27],[18,-40],[18,-49],[18,-52],[17.2,-54.2],[15,-55],[8,-55],[0,-55],[-9,-55],
     [-15,-55],[-17.2,-54.2],[-18,-52],[-18,-45],[-18,-33],[-18,-22],[-18,-10],[-18,0],
@@ -148,6 +193,17 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   const origin={pos:new T.Vector3(),rot:new T.Quaternion()};
   const touches=new Map();
   let mode="",auto=false,angle=0,pitch=0,zoom=1,dist=0,pinch=0,overlook=null;
+  let markers=true,lastOverlook,firstFlight=false;
+  const flightKeys=new Set();
+  const flightDirections={
+    ArrowLeft:[1,0],ArrowRight:[-1,0],ArrowUp:[0,1],ArrowDown:[0,-1],
+    KeyA:[1,0],KeyD:[-1,0],KeyW:[0,1],KeyS:[0,-1]
+  };
+  function release(code){
+    if(code)flightKeys.delete(code);
+    else flightKeys.clear();
+  }
+  const overview=()=>mode==="air" && Boolean(footStops[views[focus.selectedIndex]?.id]);
   const mod=n=>(n%1+1)%1;
   function setAuto(value){
     auto=value;
@@ -161,19 +217,45 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     const air=mode==="air";
     if(mode)host.dataset.tour=mode;
     else delete host.dataset.tour;
-    key("air").setAttribute("aria-pressed",String(air));
+    const high=overview();
+    host.toggleAttribute("data-overview",high);
+    const campus=air && views[focus.selectedIndex].id==="campus";
+    const label=air?(campus?"前庭":"全園"):"鳥瞰";
+    key("air").lastChild.textContent=label;
+    key("air").title=air?(campus?"回到前庭上空":"鳥瞰全園"):"鳥瞰園區";
+    key("air").setAttribute("aria-label",key("air").title);
+    key("pins").hidden=!high || ["ridge","roof"].includes(views[focus.selectedIndex].id);
+    key("pins").setAttribute("aria-pressed",String(markers));
+    key("pins").title=markers?"隱藏地標":"顯示地標";
+    key("pins").setAttribute("aria-label",key("pins").title);
+    if(!high||!markers)pins.hide();
+    key("ring").hidden=air;
+    key("prev").title=air?"向左環繞":"上一站";
+    key("next").title=air?"向右環繞":"下一站";
+    for(const k of ["prev","next"])key(k).setAttribute("aria-label",key(k).title);
     key("ring").setAttribute("aria-pressed",String(mode==="ring"));
     key("near").hidden=key("far").hidden=!air;
     sports.hidden=!!mode;
-    go.hidden=!air||!views[focus.selectedIndex].eye||views[focus.selectedIndex].id==="eagle";
+    go.hidden=!high && (!air || !views[focus.selectedIndex].eye || views[focus.selectedIndex].id==="eagle");
+    if(high)go.innerHTML=svg("down")+"落地步行";
     host.toggleAttribute("data-walkable",walkable());
     focus.hidden=!air;transport.hidden=!mode;
-    key("exit").setAttribute("aria-label",air?"回到地面":"結束環館導覽");
+    key("exit").hidden=firstFlight && high;
+    const back=air?"回原位":"結束環館";
+    key("exit").title=back;key("exit").setAttribute("aria-label",back);
+    key("exit").innerHTML=svg(air?"back":"exit")+back;
     canvas.focus({preventScroll:true});invalidate();
   }
   function place(dt=0){
     if(mode==="air"){
       const view=overlook??views[focus.selectedIndex];
+      if(flightKeys.size && dt){
+        if(locked())flightKeys.clear();
+        for(const code of flightKeys){
+          const [x,y]=flightDirections[code];
+          adjust(x*dt*.8,y*dt*.55);
+        }
+      }
       if(auto)angle+=dt*(view.radius ? .095 : .115);
       // Fit the oblique rectangular footprint inside both axes, including
       // the near corners. A portrait screen needs a longer diagonal view.
@@ -194,11 +276,14 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
       // Allow room for the tail and forward motion in portrait as well.
       // Check both axes against the full spread through a bank, including
       // the outer primary on the camera side of a turn.
-      const framing=view.id==="eagle"?Math.max(1.35,1.44/aspect)/tan:
+      const entry=view.id==="arrival";
+      const framing=entry ? view.radius*clamp(.92/aspect,1,1.35) : view.id==="eagle"?Math.max(1.35,1.44/aspect)/tan:
         view.tabby?Math.max(.41,.65/aspect)/tan:view.subject ? view.radius*(view.id==="dragonfly"?.31:.46) : view.eye ? view.radius : animal ? Math.max(animal.length/(1.35*aspect), (animal.height||3)/1.06)/tan :
         view.radius ? view.radius*clamp(1/aspect,1,1.53) :
         Math.max(33/aspect,23+9*Math.sin(pitch))/tan+11;
-      const minDistance=view.tabby?Math.max(.70,.62*framing):view.subject?view.radius*.24:view.eye?view.radius*.52:animal?animal.length*.65:Math.max(view.radius?13:32,(13-view.y)/Math.sin(pitch));
+      // The front approach is open. Gain height smoothly before an orbit
+      // would cross the trees or the roof at either side of the forecourt.
+      const minDistance=entry?15:view.tabby?Math.max(.70,.62*framing):view.subject?view.radius*.24:view.eye?view.radius*.52:animal?animal.length*.65:Math.max(view.radius?13:32,(13-view.y)/Math.sin(pitch));
       const radius=clamp(framing*zoom,minDistance,176);
       if(animal){
         animal.root.getWorldPosition(aim);
@@ -219,6 +304,10 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
         }
       }else aim.set(view.x,view.y,front+view.z);
       camera.position.set(sin*Math.cos(pitch),Math.sin(pitch),cos*Math.cos(pitch)).multiplyScalar(radius).add(aim);
+      if(entry){
+        const shelter=T.MathUtils.smoothstep(1-cos,.012,.19);
+        camera.position.y=Math.max(camera.position.y,6.8+8.5*shelter);
+      }
       if(court||west){
         if(court)camera.position.z=Math.min(front-50.65,camera.position.z);
         else camera.position.x=Math.min(-14.37,camera.position.x);
@@ -240,6 +329,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
         camera.position.y=Math.max(ground+.27,camera.position.y);
       }else if(view.eye)camera.position.y=Math.max(.26,camera.position.y);
       camera.lookAt(aim);
+      if(overview() && markers)pins.update(view.id,auto||touches.size>0);
     }else if(mode==="ring"){
       if(auto)dist=mod(dist+dt*3.15/length);
       path.getPointAt(dist,pos);
@@ -274,11 +364,12 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   }
   function stop(fade=true,restore=true){
     if(!mode)return;
+    if(overview())lastOverlook={id:views[focus.selectedIndex].id,angle,pitch,zoom,overlook};
     if(mode==="air" && restore){
       camera.position.copy(origin.pos);camera.quaternion.copy(origin.rot);
       if(fade)dissolve();
     }
-    touches.clear();mode="";auto=false;canvas.style.cursor="grab";
+    touches.clear();flightKeys.clear();mode="";auto=false;canvas.style.cursor="grab";
     message("");sync();
   }
   function start(next,preset){
@@ -286,11 +377,17 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     if(mode===next){stop();return;}
     if(mode)stop(false);
     reset();
+    firstFlight=preset==="arrival";
     mode=next;
     origin.pos.copy(camera.position);origin.rot.copy(camera.quaternion);
     if(mode==="air"){
       focus.selectedIndex=preset?Math.max(0,views.findIndex(view=>view.id===preset)):0;
       selectView();
+      if(!preset && lastOverlook){
+        focus.selectedIndex=views.findIndex(v=>v.id===lastOverlook.id);
+        selectView();
+        ({angle,pitch,zoom,overlook}=lastOverlook);
+      }
       // A shared sightline over the pavilion. Selecting the fountain
       // in the menu still opens the original closer view of the water.
       if(preset==="forecourt"){
@@ -305,11 +402,15 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
         if(delta<nearest){dist=i/120;nearest=delta;}
       }
     }
-    setAuto(next==="ring" && !reduced.matches);sync();place();dissolve();
+    setAuto(next==="ring" && !reduced.matches);sync();place();
+    if(preset!=="arrival")dissolve();
   }
   function adjust(dx,dy){
     if(auto)setAuto(false);
-    angle-=dx;pitch=clamp(pitch+dy,views[focus.selectedIndex].eye ? -.32 : views[focus.selectedIndex].animal ? .08 : overlook ? .25 : views[focus.selectedIndex].id==="highlands" ? .095 : .29,1.54);
+    const view=views[focus.selectedIndex];
+    const low=view.eye ? -.32 : view.animal ? .08 : view.id==="arrival" ? .12 :
+      overlook ? .25 : view.id==="highlands" ? .095 : .29;
+    angle-=dx;pitch=clamp(pitch+dy,low,1.54);
     invalidate();
   }
   function magnify(scale){
@@ -328,10 +429,17 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
       dissolve();invalidate();
     }
   }
+  function choose(id){
+    if(mode!=="air" || locked())return;
+    flightKeys.clear();
+    const index=views.findIndex(view=>view.id===id);
+    if(index<0)return;
+    focus.selectedIndex=index;
+    setAuto(false);selectView();sync();place();dissolve();
+  }
   listen(focus,"change",()=>{
     if(mode!=="air" || locked())return;
-    selectView();place();dissolve();invalidate();
-    canvas.focus({preventScroll:true});
+    choose(views[focus.selectedIndex].id);
   });
   function selectView(){
     overlook=null;
@@ -352,7 +460,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     views[index].animal=animal;
     if(mode!=="air")start("air",animal.id);
     else if(focus.selectedIndex!==index){
-      focus.selectedIndex=index;selectView();place();dissolve();
+      focus.selectedIndex=index;selectView();sync();place();dissolve();
     }
     if(auto)setAuto(false);
     reserve.react(animal);
@@ -425,26 +533,36 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     }
     return reserve.pick(camera,{x,y},rect.height,blocked);
   }
-  const actions={ring:()=>start("ring"),air:()=>start("air"),prev:()=>jump(-1),next:()=>jump(1),
-    pause:()=>setAuto(!auto),near:()=>magnify(.82),far:()=>magnify(1/.82),exit:()=>stop()};
+  function leaveTour(){stop();onFoot?.();}
+  const actions={ring:()=>start("ring"),air:()=>mode==="air" ? choose(views[focus.selectedIndex].id==="campus"?"arrival":"campus") : start("air"),
+    pins:()=>{markers=!markers;sync();},prev:()=>jump(-1),next:()=>jump(1),
+    pause:()=>setAuto(!auto),near:()=>magnify(.82),far:()=>magnify(1/.82),exit:leaveTour};
   for(const [name,fn] of Object.entries(actions))listen(key(name),"click",()=>{if(!locked()){fn();canvas.focus({preventScroll:true});}});
   const separation=()=>{
     const [a,b]=touches.values();
     return a&&b?Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)):0;
   };
-  listen(canvas,"pointerdown",e=>{
+  // A drag or pinch can begin over text. Capture on the same canvas so
+  // crossing a label never turns an orbit into an accidental landing.
+  function press(e,place){
     if(mode!=="air" || locked() || e.button!==0)return;
+    if(place)e.preventDefault();
     canvas.setPointerCapture(e.pointerId);
     // Capture the subject at press time so a passing wing can still be tapped.
-    touches.set(e.pointerId,{x:e.clientX,y:e.clientY,travel:0,subject:subjectAt(e)});
+    touches.set(e.pointerId,{x:e.clientX,y:e.clientY,travel:0,place,subject:place?null:subjectAt(e)});
     if(touches.size>1)for(const p of touches.values()){p.subject=null;p.pinched=true;}
     pinch=separation();canvas.style.cursor="grabbing";
+  }
+  listen(canvas,"pointerdown",e=>press(e));
+  listen(ui,"pointerdown",e=>{
+    const place=e.target.closest("[data-place]")?.dataset.place;
+    if(place)press(e,place);
   });
   listen(canvas,"pointermove",e=>{
     const p=touches.get(e.pointerId);
     if(mode!=="air"||locked())return;
     if(!p){
-      if(e.pointerType==="mouse" && !touches.size)canvas.style.cursor=subjectAt(e)?"pointer":"grab";
+      if(e.pointerType==="mouse" && !touches.size)canvas.style.cursor=(!overview()||views[focus.selectedIndex].id==="ridge") && subjectAt(e)?"pointer":"grab";
       return;
     }
     const dx=e.clientX-p.x,dy=e.clientY-p.y;
@@ -461,9 +579,16 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     const p=touches.get(e.pointerId);
     if(!touches.delete(e.pointerId)||touches.size)return;
     canvas.style.cursor="grab";
-    if(name==="pointerup" && !p.subject && !p.pinched && p.travel<6 && walkable()
-       && Math.hypot(e.clientX-p.x,e.clientY-p.y)<6)tapPath(e);
-    if(name==="pointerup" && p.subject && Math.hypot(e.clientX-p.x,e.clientY-p.y)<8){
+    invalidate();
+    if(locked()||name!=="pointerup"||p.pinched||p.travel>=6||Math.hypot(e.clientX-p.x,e.clientY-p.y)>=6)return;
+    if(p.place)return visitPlace(p.place);
+    if(!p.subject && overview()){
+      const rect=canvas.getBoundingClientRect();
+      const ndc={x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height};
+      return arrive(landingAt(T,camera,ndc,grounds,front));
+    }
+    if(!p.subject && walkable())return tapPath(e);
+    if(p.subject){
       if(p.subject.cat)return joinCat(p.subject.cat);
       if(p.subject.sports){play();return;}
       if(p.subject.fruit){gather(p.subject.fruit);return;}
@@ -481,11 +606,15 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
       return true;
     }
     if(!mode)return false;
-    if(e.code==="Escape"){stop();return true;}
+    if(e.code==="Escape"){leaveTour();return true;}
     if(e.code==="Space"){if(!e.repeat)setAuto(!auto);return true;}
     if(mode!=="air")return false;
     if(views[focus.selectedIndex].id==="orchard" && ["ArrowLeft","ArrowRight"].includes(e.code)){
       if(!e.repeat)jump(e.code==="ArrowLeft"?-1:1);
+      return true;
+    }
+    if(e.code==="Enter" && overview()){
+      if(!e.repeat)descend();
       return true;
     }
     if(e.code==="Enter" && views[focus.selectedIndex].id==="sports"){
@@ -496,19 +625,23 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
       if(!e.repeat)observe(views[focus.selectedIndex].animal);
       return true;
     }
+    const direction=flightDirections[e.code];
+    if(direction){
+      if(!e.repeat){
+        flightKeys.add(e.code);
+        adjust(direction[0]*.04,direction[1]*.03);
+      }
+      return true;
+    }
     switch(e.code){
-      case "KeyA":case "ArrowLeft":adjust(.068,0);break;
-      case "KeyD":case "ArrowRight":adjust(-.068,0);break;
-      case "ArrowUp":case "KeyW":adjust(0,.05);break;
-      case "ArrowDown":case "KeyS":adjust(0,-.05);break;
       case "PageUp":case "KeyE":case "Equal":magnify(.925);break;
       case "PageDown":case "KeyQ":case "Minus":magnify(1.08);break;
       default:return false;
     }
     return true;
   }
-  return {start,stop,walk,walkable,place,keydown,observe,gather,refreshHarvest,get air(){return mode==="air";},get active(){return Boolean(mode);},
+  return {start,stop,walk,walkable,place,adjust,keydown,release,observe,gather,refreshHarvest,get air(){return mode==="air";},get active(){return Boolean(mode);},
     get focusId(){return mode==="air"?views[focus.selectedIndex]?.id??"":mode||null;},
     get onRidge(){const view=views[focus.selectedIndex];return mode==="air" && (view.id==="ridge"||!!view.animal);},
-    get running(){return auto;},dispose(){clearTimeout(dismiss);clearTimeout(wake);clearTimeout(hintTimer);delete host.dataset.tour;host.removeAttribute("data-walkable");ui.remove();}};
+    get running(){return auto||flightKeys.size>0;},dispose(){clearTimeout(dismiss);clearTimeout(wake);clearTimeout(hintTimer);delete host.dataset.tour;host.removeAttribute("data-walkable");host.removeAttribute("data-overview");ui.remove();}};
 }

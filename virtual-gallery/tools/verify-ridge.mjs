@@ -73,7 +73,7 @@ try{
   await page.goto(base+"?entry=grounds&view=ridge&v=fauna163",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.ridgeFrame?.visible && !document.querySelector(".garden-opening"));
   assert.equal(await page.inputValue(".garden-focus"),"史前山林");
-  const options=await page.locator(".garden-focus optgroup option").allTextContents();
+  const options=await page.locator(".garden-focus optgroup[label=史前山林] option").allTextContents();
   assert.deepEqual(options.sort(),species.map(a=>a[0]).sort());
   assert.deepEqual(requests,[]);
   await tap(species[0]);

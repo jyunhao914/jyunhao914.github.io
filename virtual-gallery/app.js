@@ -4,8 +4,8 @@ import {experience} from "./experience.js?v=flow168";
 import {lobbyId} from "./lobby-walls.js?v=touch157";
 import {relatedSections,wing} from "./sections.js?v=studio85";
 import {lobbyMusic} from "./lobby-music.js?v=audio166";
-import {lobbyPage} from "./lobby-page.js?v=flow168";
-import {visitorGuide,preferences} from "./visitor-controls.js?v=touch157";
+import {lobbyPage} from "./lobby-page.js?v=air169";
+import {visitorGuide,preferences} from "./visitor-controls.js?v=air169";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=walk120";
 
 const $ = (id) => document.getElementById(id),
@@ -648,7 +648,7 @@ let collectionReady=false;
 const doors=[];
 let incomingDoor;
 function loadRoomRenderer(show) {
-  return show?.id==="cinema"?import("./cinema.js?v=flora117"):import("./gallery.js?v=flow168");
+  return show?.id==="cinema"?import("./cinema.js?v=flora117"):import("./gallery.js?v=air169");
 }
 // Reuse a small public wall response only for its own directory revision.
 // A directory refresh creates new row objects, so stale arrivals cannot replace new shows.
@@ -679,11 +679,14 @@ const lobby=lobbyPage(door=>{
   }
   incomingDoor=door;
   openRoom(door.show,door.room);
-},prepareRooms,zone=>{
+},prepareRooms,(zone,replace=false)=>{
   if(privatePreview)return;
   // Record an actual crossing without rebuilding the scene under the moving visitor.
   const url=entranceUrl(zone==="lobby");
-  if(url.href!==location.href)history.pushState(null,"",url);
+  if(url.href!==location.href){
+    if(replace)history.replaceState(null,"",url);
+    else history.pushState(null,"",url);
+  }
   lastRoute=location.href;
 },music,preparedRoom);
 function showEntrance() {
@@ -862,8 +865,7 @@ function arcadeUrl(door){
 }
 function entranceUrl(inside){
   const url=visitUrl();
-  if(inside)url.searchParams.set("entry","lobby");
-  else url.searchParams.delete("entry");
+  url.searchParams.set("entry",inside?"lobby":"grounds");
   return url;
 }
 $("entranceLink").href=entranceUrl(false);

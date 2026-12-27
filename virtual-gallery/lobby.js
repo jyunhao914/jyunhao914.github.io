@@ -18,11 +18,11 @@ import {stairs} from "./lobby-stairs.js?v=touch157";
 import * as T from "./vendor/three.module.js";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=touch157";
-import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=touch157";
+import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=air169";
 import {buildingAcoustics} from "./building-acoustics.js?v=audio166";
 import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=flow168";
 import { buildGroundsInStages } from "./museum-grounds.js?v=flow168";
-import {gardenTour} from "./garden-tour.js?v=sky161";
+import {gardenTour} from "./garden-tour.js?v=air169";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=speed165";
 import { applyPavilionBake } from "./pavilion-bake.js?v=surface146";
 import { buildLobby } from "./lobby-interior.js?v=fast167";
@@ -168,6 +168,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     }
   }
   function clearInput() {
+    tour?.release();
     keys.clear();
     space = false;
     stick?.release();
@@ -1156,6 +1157,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     } else if (!e.repeat && e.code === "KeyR") { e.preventDefault(); home(); }
   }
   function keyup(e) {
+    tour?.release(e.code);
     if (e.code === "Space") { space = false; return; }
     const key = keys.get(e.code);
     if (!key) return;
@@ -1522,7 +1524,8 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
       interior.corridorDoor.hit.layers.disableAll();
       editView=options.editor({host,canvas,camera,artwork,listen,invalidate,interior,architecture:scene.getObjectByName('lobby-interior')});
     }else{
-      tour=gardenTour(T,{land,
+      tour=gardenTour(T,{land,onFoot:options.onFoot,
+        visitLobby:()=>{restoreDaylight?.();resetView(false);},
         resumeLook:(id,x,y)=>{drag={id,x,y,startX:x,startY:y,moved:true,action:null};},
         sensitivity:()=>preferences.turnSpeed,
         tapPath:e=>{
@@ -1539,7 +1542,10 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
       }, () => space ? "轉動視角" : preferences.pace);
       earlyInput = input=>{
         if (input.type === "entrylook") {
-          if (Number.isFinite(input.dx) && Number.isFinite(input.dy)) turn(-input.dx * .0034*preferences.turnSpeed, -input.dy * .00306*preferences.turnSpeed);
+          if (Number.isFinite(input.dx) && Number.isFinite(input.dy)){
+            if(tour.air)tour.adjust(input.dx*.0034*preferences.turnSpeed,input.dy*.00306*preferences.turnSpeed);
+            else turn(-input.dx*.0034*preferences.turnSpeed,-input.dy*.00306*preferences.turnSpeed);
+          }
         } else if (input.type === "keydown" || input.type === "keyup") {
           const event = {code:input.code, target:canvas, preventDefault(){}};
           if (input.type === "keydown") keydown(event);
@@ -1582,7 +1588,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     if(!options.editor){
       resetView(options.startZone!=="lobby",options.gardenView);
       if(zone==="grounds" && ["air","ring"].includes(options.gardenView))tour.start(options.gardenView);
-      if(zone==="grounds" && isGardenView(options.gardenView))tour.start("air",options.gardenView);
+      if(zone==="grounds" && (options.gardenView==="arrival" || isGardenView(options.gardenView)))tour.start("air",options.gardenView);
       if(options.startZone==="lobby" && options.gardenView==="upper")upperGallery();
       if(options.startZone==="lobby" && options.gardenView==="arcade"){
         landInArcade(options.fromRoom);

@@ -354,7 +354,8 @@ export function visitorGuide(getView,startTour) {
     function ready(){
       const {zone,controller}=getView();
       if(document.hidden || (!controller && zone!=="catalogue"))return;
-      byId("welcomeHint").textContent=hints[zone];
+      byId("welcomeHint").textContent=zone==="grounds" && byId("lobbyStage").hasAttribute("data-overview") ?
+        "拖曳環顧 · 點選地點前往" : hints[zone];
       bar.hidden=false;
       timeout=setTimeout(dismiss,2800);
       document.removeEventListener("visibilitychange",ready);

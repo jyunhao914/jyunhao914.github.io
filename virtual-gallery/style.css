@@ -1138,7 +1138,8 @@ body[data-nav-idle=asleep] :is(#quickControls>#directNavigation .step-controls,#
 
 /* Exterior camera controls stay clear of the museum entrance and walking dial. */
 .garden-navigation {position:absolute;inset:0;z-index:5;pointer-events:none}
-.garden-navigation > div {
+.garden-actions {display:contents}
+.garden-navigation :is(.garden-modes,.garden-transport) {
   position:absolute;display:flex;align-items:center;gap:1px;padding:2px;
   color:#fffaf1;background:#172420d9;border:1px solid #fff4d957;border-radius:32px;
   box-shadow:0 3px 14px #11202c24;backdrop-filter:blur(10px);pointer-events:auto
@@ -1190,7 +1191,7 @@ body[data-nav-idle=asleep] :is(#quickControls>#directNavigation .step-controls,#
   .garden-modes button {padding:0 8px;gap:4px}
   #hallEntrance[data-zone=grounds] .lobby-head {padding-right:max(8px,env(safe-area-inset-right))}
 }
-@media(max-width:345px){.garden-modes svg {display:none}}
+@media(max-width:345px){.garden-modes button:not([data-garden=pins]) svg {display:none}}
 
 /* Hide chrome within the active gallery only. Keep the touch exit in the
    fullscreen element, and never hide a modal or a load/error message. */
@@ -1372,4 +1373,79 @@ dialog.sport-house:has(.sport-directory[hidden]) {max-width:none;max-height:none
   #quickPanel #walkHint {display:none}
   #quickPanel #speedFields label[for=turnSpeed] {margin-top:10px}
   #quickPanel {right:max(6px,env(safe-area-inset-right));bottom:max(4px,env(safe-area-inset-bottom));max-height:calc(100% - 8px - env(safe-area-inset-bottom) - env(safe-area-inset-top))}
+}
+
+/* Aerial arrival: pick a place at the top, fly or land at the bottom. */
+.garden-navigation .garden-modes {
+  padding:3px;gap:2px;align-items:center;
+}
+.garden-modes .garden-focus {
+  position:static;min-width:0;max-width:11em;padding:0 10px;
+  text-overflow:ellipsis;font-weight:600;
+}
+#lobbyStage[data-tour=air] .garden-modes .garden-focus{
+  background-color:#ffffff15;border:none;
+}
+.garden-navigation [data-garden=pins] {padding:0 11px}
+#lobbyStage[data-overview] .garden-go{
+  padding:0 20px;min-height:48px;
+  border:1px solid #fff7e693;background:#ffe9bf;color:#192d27;
+  box-shadow:0 2px 14px #10231e38;
+}
+#lobbyStage[data-overview] .garden-go:hover{background:#fff5dd}
+#lobbyStage[data-overview] .garden-actions{
+  display:flex;gap:10px;align-items:center;width:max-content;
+  position:absolute;bottom:max(21px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+}
+#lobbyStage[data-overview] :is(.garden-go,.garden-transport){
+  position:static;transform:none;
+}
+.garden-navigation .garden-transport button:active,
+.garden-navigation .garden-modes button:active{background:#ffffff3d}
+.garden-transport [data-garden=far]::before,.garden-transport [data-garden=exit]::before{
+  content:"";position:absolute;left:-1px;height:20px;width:1px;background:#fff4d941;
+}
+.garden-transport :is([data-garden=far],[data-garden=exit]){position:relative}
+.garden-navigation .park-pins{position:absolute;inset:0;pointer-events:none}
+.park-pins.in-motion{opacity:.42;transition:opacity .2s;visibility:visible}
+.garden-navigation .park-pins button{
+  position:absolute;top:0;left:0;pointer-events:auto;padding:0 12px;margin:0;
+  min-height:32px;height:32px;border-radius:20px;border:1px solid #ffffff78;
+  font-size:14px;line-height:1;font-weight:600;letter-spacing:.03em;
+  box-shadow:0 1px 7px #0b170d42;background:#142925d4;color:#fffdf4;
+  translate:0 -19px;transition:background .16s;touch-action:none;user-select:none;
+}
+.garden-navigation .park-pins button::before{
+  position:absolute;content:"";left:50%;bottom:-20px;height:19px;width:1px;
+  background:#fffaedeb;box-shadow:0 0 3px #13211a77;
+}
+.garden-navigation .park-pins button::after{
+  position:absolute;content:"";left:50%;bottom:-23px;width:7px;height:7px;
+  transform:translateX(-50%);background:#fff9e9;border-radius:50%;
+  box-shadow:0 0 0 4px #fffae95c,0 1px 6px #14221aa6;
+}
+.garden-navigation .park-pins button:is(:hover,:focus-visible){background:#fff0ce;color:#182b24}
+.garden-navigation .park-pins button:active,.garden-navigation .garden-go:active{filter:brightness(.86)}
+@media(max-width:640px){
+  #lobbyStage[data-tour=air] .garden-modes {left:max(env(safe-area-inset-left),9px);top:max(10px,env(safe-area-inset-top))}
+  #lobbyStage[data-tour=air] .garden-focus {max-width:min(29vw,140px);padding-inline:6px;font-size:14px}
+  #lobbyStage[data-tour=air] .garden-modes button{min-width:41px;padding:0 8px}
+  #lobbyStage[data-tour=air] .garden-modes [data-garden=pins]{font-size:0!important;gap:0;padding:0}
+  #lobbyStage[data-tour=air] [data-garden=air] svg{display:none}
+  #lobbyStage[data-overview] .garden-actions{
+    flex-direction:column-reverse;bottom:calc(12px + env(safe-area-inset-bottom));
+  }
+  #lobbyStage[data-overview] .garden-go{
+    min-height:44px;
+  }
+  #lobbyStage[data-overview] .ridge-hint{bottom:calc(128px + env(safe-area-inset-bottom))}
+  .garden-navigation .park-pins button{height:35px;font-size:13px}
+  body:has(#lobbyStage[data-overview]) #welcomeBar{top:calc(70px + env(safe-area-inset-top))}
+}
+@media(max-width:374px){
+  #lobbyStage[data-tour=air] .garden-modes button{padding:0 4px;min-width:38px}
+  #hallEntrance:has(#lobbyStage[data-tour=air]) .lobby-directory-label{display:none}
+  #hallEntrance:has(#lobbyStage[data-tour=air]) .lobby-tools button{padding:0;width:44px}
+  #lobbyStage[data-tour=air] .garden-focus{max-width:105px}
+  #lobbyStage[data-tour=air] .garden-transport button[data-garden=exit]{font-size:0;gap:0;padding:0}
 }

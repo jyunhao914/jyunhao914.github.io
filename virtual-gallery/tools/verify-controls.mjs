@@ -135,7 +135,7 @@ try{
   else await page.mouse.wheel(0,-10);
   await get(bar).waitFor();
   assert.equal(await opacity(),1);
-  await page.goto(base+"?v=glide123",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=grounds&v=glide123",{waitUntil:"domcontentloaded"});
   await get(bar).waitFor();
   assert.equal(await get("#lobbyDirectory").getAttribute("aria-label"),"選單");
   await settings("#lobbyDirectory");

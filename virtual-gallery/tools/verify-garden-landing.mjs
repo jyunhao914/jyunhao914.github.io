@@ -1,0 +1,65 @@
+// Run with Node 22.15+ from virtual-gallery. Test the actual perspective
+// projection, terrain and water boundaries without a browser or downloads.
+import assert from "node:assert/strict";
+import {registerHooks} from "node:module";
+const hooks=registerHooks({load(url,context,next){
+  if(url.startsWith("file:") && new URL(url).pathname.endsWith(".js"))
+    return next(url,{...context,format:"module"});
+  return next(url,context);
+}});
+const T=await import("../vendor/three.module.js");
+const {landingAt}=await import("../garden-landing.js");
+const {openPark,lakeRadius}=await import("../garden-districts.js?v=herds133");
+const {ground,inStream}=await import("../perimeter-garden.js?v=land159");
+hooks.deregister();
+
+const front=5.9,center={x:0,y:0};
+const shell=[{x:0,z:-8,width:12,depth:15,height:5},
+  {x:-1,z:-43,width:21,depth:12,height:8}];
+const barriers=[...shell,{x:-7.27,z:8.62,width:3.66,depth:10.67},{x:11.05,z:8.85,width:.52,depth:.52}];
+const grounds={shell,heightAt:(x,wz)=>Math.max(0,ground(x,wz-front)),canWalk(x,wz,r){
+  const z=wz-front;
+  return openPark(x,z) && !inStream(x,z,r) && lakeRadius(x,z)>1.07+r*.16 &&
+    !barriers.some(b=>Math.abs(x-b.x)<b.width/2+r && Math.abs(z-b.z)<b.depth/2+r);
+}};
+const camera=new T.PerspectiveCamera(56,1,.06,3240);
+function tap(x,z,y=0){
+  camera.position.set(x+.2,32,z+front+5);
+  camera.lookAt(x,y,z+front);
+  return landingAt(T,camera,center,grounds,front);
+}
+function safe(hit){
+  assert(hit && grounds.canWalk(hit.eye[0],hit.eye[2]+front,.16));
+  assert.equal(hit.eye[1],1.6);
+  assert(hit.target.every(Number.isFinite));
+}
+for(const aspect of [.48,1.8]){
+  camera.aspect=aspect;
+  camera.updateProjectionMatrix();
+  camera.position.set(1,15,front+29);
+  camera.lookAt(0,1,front+4);
+  camera.updateMatrixWorld();
+  const ndc=new T.Vector3(2,0,front+10).project(camera);
+  const hit=landingAt(T,camera,ndc,grounds,front);
+  safe(hit);
+  assert(Math.hypot(hit.eye[0]-2,hit.eye[2]-10)<.01,"wrong coordinate frame");
+  assert.equal(hit.destination,undefined);
+}
+for(const [x,z,id] of [[0,1,"lobby"],[0,-43,"lobby"],[-39,-7,"sports"],[-36,-36,"glasshouse"]]){
+  const hit=tap(x,z,4);
+  safe(hit);
+  assert.equal(hit.destination,id);
+}
+for(const [x,z] of [[-7.27,8.62],[11.05,8.85],[40,-2],[14,-27]]){
+  const hit=tap(x,z,grounds.heightAt(x,z+front));
+  safe(hit);
+  assert(Math.hypot(x-hit.eye[0],z-hit.eye[2])<6.5,"landing should stay nearby");
+}
+assert(Math.abs(tap(18,-27).eye[0]-18)<.01,"footbridge remains accessible");
+assert.equal(tap(100,20),null);
+camera.position.set(0,14,front+20);
+camera.lookAt(0,22,front);
+assert.equal(landingAt(T,camera,center,grounds,front),null);
+camera.lookAt(0,0,front+10);
+assert.equal(landingAt(T,camera,center,{...grounds,canWalk:()=>false},front),null);
+console.log("PASS aerial landings on paths, bridge, pond banks, trees and three buildings, including sky and park limits");
