@@ -3,36 +3,36 @@ import {mountainPark,mountainHeight,mountainFloor} from "./mountain-land.js?v=ze
 import {mountainFalls} from "./mountain-falls.js?v=zen179";
 import {mountainRoad} from "./mountain-road.js?v=peak172";
 import {mountainClouds} from "./mountain-clouds.js?v=peak172";
-import {lookout} from "./garden-stops.js?v=zen179";
+import {lookout} from "./garden-stops.js?v=sun181";
 import {finishMap} from "./arrival-mips.js?v=fast167";
 import {rakeCourt} from "./raked-court.js?v=land159";
 import {facadeStone} from "./facade-stone.js?v=hall180";
 import {gardenSightlines} from "./garden-sightlines.js?v=sight151";
 import {pathFoundation} from "./path-foundation.js?v=court154";
 import {mountMuseumName} from "./pier-lettering.js?v=light142";
-import {gardenOrchard} from "./garden-orchard.js?v=meadow177";
+import {gardenOrchard} from "./garden-orchard.js?v=sun181";
 import {gardenFlock} from "./garden-flock.js?v=path178";
-import {gardenDeer} from "./garden-deer.js?v=zen179";
+import {gardenDeer} from "./garden-deer.js?v=sun181";
 import {gardenInsects} from "./garden-insects.js?v=water155";
-import {blossomTrees} from "./garden-blossom.js?v=zen179";
+import {blossomTrees} from "./garden-blossom.js?v=sun181";
 import {southGate,onPavement} from "./south-gate.js?v=hall180";
 import {boulevard} from "./boulevard.js?v=gate173";
-import {openPark,lakeRadius} from "./garden-districts.js?v=estate174";
-import {buildWings} from "./garden-wings.js?v=hall180";
+import {openPark,lakeRadius} from "./garden-districts.js?v=sun181";
+import {buildWings} from "./garden-wings.js?v=sun181";
 import {ridgeLife,ridgeShade} from "./ridge-life.js?v=flow168";
-import {gardenWildlife} from "./garden-wildlife.js?v=zen179";
+import {gardenWildlife} from "./garden-wildlife.js?v=sun181";
 import {waterResponse} from "./water-response.js?v=land159";
-import {gardenOcclusion} from "./garden-occlusion.js?v=meadow177";
+import {gardenOcclusion} from "./garden-occlusion.js?v=sun181";
 import {buildEnvelope} from "./pavilion-envelope.js?v=hall180";
 import {gardenCourts} from "./garden-courts.js?v=land159";
 import {runningWater} from "./water-features.js?v=land159";
-import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=path178";
-import {buildGrove,woodlandYear} from "./grove.js?v=zen179";
-import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=zen179";
-import {buildSculptures} from "./sculpture-garden.js?v=path178";
+import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=sun181";
+import {buildGrove,woodlandYear} from "./grove.js?v=sun181";
+import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=sun181";
+import {buildSculptures} from "./sculpture-garden.js?v=sun181";
 import {gardenDoors} from "./entrance-doors.js?v=fold150";
-import {parkTrees,parkBirds} from "./park-life.js?v=zen179";
-import {plantBanks} from "./forecourt.js?v=path178";
+import {parkTrees,parkBirds} from "./park-life.js?v=sun181";
+import {plantBanks} from "./forecourt.js?v=sun181";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=touch157";
 import {waterMaterial,waterMirror} from "./museum-water.js?v=sky161";
@@ -866,31 +866,6 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
   }
   yield;
   floors.push(sidewalk);
-  const estateRoot=new T.Group();
-  estateRoot.name="estate";
-  root.add(estateRoot);
-  // Keep the estate out of the initial network and shader workload. The
-  // orchard gives a walking visitor time to load it before the boundary.
-  const manorBounds=new T.Box3(new T.Vector3(74,-1,d-56),new T.Vector3(166,18,d+14));
-  let manor,status="idle";
-  async function loadManor(){
-    if(status==="ready" || status==="loading" || disposed)return;
-    status="loading";
-    try{
-      const {buildManor}=await import("./manor.js?v=hall180");
-      if(disposed)return;
-      manor=buildManor(T,estateRoot,{daylight,materials,textures,stone:limestone,grain,
-        lawn:lawn.map,surroundings,invalidate,parkShadows});
-      floors.push(manor.walk);
-      lightField?.register(estateRoot);
-      status="ready";
-    }catch(error){
-      status="error";
-      console.warn("莊園載入失敗",error);
-    }
-    if(!disposed)invalidate();
-  }
-  const estate={get state(){return status;},load:loadManor,get scene(){return manor;}};
   // The opening view faces away from the avenue. Avoid building cars
   // and shop interiors until the visitor can actually see the street.
   // One long bounding box straddles both side planes even when the
@@ -929,7 +904,6 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     night:daylight.uniforms.gardenNight,ambient:daylight.uniforms.gardenAmbient});
   function canWalk(x,worldZ,radius=.16) {
     const z=worldZ-d;
-    if(x>78 && z<=11 && z>=-50)return Boolean(manor && x<=155.5-radius && z>=-49+radius && z<=10-radius && manor.clear(x,z,radius));
     if(mountainFloor(x,z,radius)!==null)return true;
     if(mountainFloor(x,z,-.08)!==null && x< -20)return false;
     if(z<apron.north+.12+radius || !(z>=26?onPavement(x,z,radius):openPark(x,z)) || inStream(x,z,radius) ||
@@ -950,7 +924,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     if(z>0 && Math.abs(x-pathCenter(z))<pathWidth(z)*.5)return 0;
     return Math.max(0,ground(x,z));
   }
-  return {root,shell,estate,carAt,prehistoric,harvest:orchard.harvest,get opening(){return entrance.opening;},sports,northSign,hits:[hit,northSign,...wildlife.hits,...sports],wildlife,floors,canWalk,heightAt,precipitation,birds,reflection,frame(position,now,reduced,frustum,north,visitorYaw,onFoot,chosenAnimal,focusId,ridgeVisible=true){
+  return {root,shell,carAt,prehistoric,harvest:orchard.harvest,get opening(){return entrance.opening;},sports,northSign,hits:[hit,northSign,...wildlife.hits,...sports],wildlife,floors,canWalk,heightAt,precipitation,birds,reflection,frame(position,now,reduced,frustum,north,visitorYaw,onFoot,chosenAnimal,focusId,ridgeVisible=true){
     const delta=Math.min(120,Math.max(0,(now-(wetTime??now))/1000));wetTime=now;
     const dry=targetMoisture<moisture.value;
     moisture.value+=(targetMoisture-moisture.value)*(1-Math.exp(-delta/(dry?52:3.2)));
@@ -958,12 +932,6 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     moveMeadow(position,now,reduced);
     let flowering=false;
     const shedding=root.visible && forest.frame(now,reduced);
-    const inSight=root.visible && (!frustum || frustum.intersectsBox(manorBounds));
-    if(status==="idle" && root.visible &&
-       (position.x>42 || focusId==="estate" || focusId==="campus" && inSight))loadManor();
-    const manorVisible=!!manor && inSight;
-    estateRoot.visible=manorVisible;
-    const lively=manorVisible && manor.frame(position,now,reduced,frustum);
     const streetVisible=root.visible && (!frustum || streetBounds.some(b=>frustum.intersectsBox(b)));
     avenue.visible=streetVisible;
     if(root.visible){
@@ -989,7 +957,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     wildlife.frame(position,now,reduced,visitorYaw,onFoot,chosenAnimal);
     const onRidge=prehistoric.frame(now,reduced,frustum,ridgeVisible);
     const relit=lightField?.frame(position,now,reduced,north,flowering||shedding,visitorYaw);
-    return entrance.frame(position,d,now,reduced) || moving || lively || relit || onRidge || flowering || shedding || (streetVisible && street && !reduced) || (!reduced && position.x< -39 && position.z-d< -49);
+    return entrance.frame(position,d,now,reduced) || moving || relit || onRidge || flowering || shedding || (streetVisible && street && !reduced) || (!reduced && position.x< -39 && position.z-d< -49);
   },setDaylight(sample){
     shadows.update(sample.direction);
     targetMoisture=Math.min(1,(sample.rain||0)*1.23);

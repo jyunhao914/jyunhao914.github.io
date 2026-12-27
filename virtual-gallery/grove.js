@@ -2,9 +2,9 @@ import {mountainHeight,mountainFloor} from "./mountain-land.js?v=zen179";
 import {buildHighlands,weatherOverTerrain} from "./highlands.js?v=sky161";
 import {leafBlades} from "./leaf-blades.js?v=court154";
 import {paintFlora} from "./flora-atlas.js?v=clear153";
-import {district} from "./garden-districts.js?v=estate174";
+import {district} from "./garden-districts.js?v=sun181";
 import {inClearing,verge,ridge} from "./ridge-habitat.js?v=light138";
-import {treeSway} from "./garden-occlusion.js?v=meadow177";
+import {treeSway} from "./garden-occlusion.js?v=sun181";
 // Build a small linear-colour atlas from individual twigs, leaf pairs and their
 // midribs. Each spray has open forks and a broken outline, even in its mipmaps.
 function generator(seed){
@@ -690,10 +690,10 @@ function screenCrown({frame,crown,blades},compact){
 
 // Build continuous tapered stems, anchored twigs and rolled sprays in local
 // metres. A tree's crown and all its limbs agree on each joint's wind weight.
-export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=false,{splitSpecimens=false,materialRoot=root}={}){
+export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=false,{splitSpecimens=false}={}){
   const V=T.Vector3,up=new V(0,1,0),east=new V(1,0,0),tau=2*Math.PI,rand=generator(forecourt?329:5021);
   const grain=generator(9371);
-  const {bark,leaves,individual}=treeMaterials(T,materialRoot,materials,daylight,parkShadows);
+  const {bark,leaves,individual}=treeMaterials(T,root,materials,daylight,parkShadows);
   const bank=()=>({p:[],n:[],uv:[],rgb:[],bend:[],idx:[]});
   const sections=new Map();
   // Cull the five smaller, widely separated crowns independently.
@@ -1591,7 +1591,7 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
 // Keep the lower valley open below the lip of the falls. This applies to
 // the local tree builder as well as the distant canopy on the old terrain.
 function avenueClearing(x,z){
-  return x>76 && x<161 && z> -55 && z<14 || z>25 && z<60 && Math.abs(x)<108 || z>53 && z<73 && Math.abs(x)<32 ||
+  return z>25 && z<60 && Math.abs(x)<108 || z>53 && z<73 && Math.abs(x)<32 ||
     z>18 && z<27 && Math.abs(x+2.37)<6.8;
 }
 
@@ -1858,11 +1858,8 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
       }
     }
   }
-  // The former orchard edge now crosses the putting green. Carry its
-  // windbreak out to the same cleared edge as the foothill forest.
-  const eastEdge=161;
   for(let i=0;i<40;i++){
-    const x=i<22?eastEdge+3+rand()*4:24+rand()*56,z=i<22?10-i*2.78:11.5+rand()*2.4;
+    const x=i<22?84+rand()*4:24+rand()*56,z=i<22?10-i*2.78:11.5+rand()*2.4;
     plant(x,soil(x,z),z,5+rand()*5,2+rand()*2.2,"oak",30);
   }
   // The east district footprint includes a wide transition to the outer
@@ -1889,7 +1886,7 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
     plant(x,y-.042,z,h,r,kind,depth);
     if(h>2.4)trees.push({x,z,radius:r,height:y+h});
   }
-  for(const [x0,z0,dx,dz,extent] of [[27,-49,1,0,67],[eastEdge,-49,0,1,62],[83,10,-1,0,55]]){
+  for(const [x0,z0,dx,dz,extent] of [[27,-49,1,0,67],[81,-49,0,1,62],[83,10,-1,0,55]]){
     const tree=(u,v,h,r,species,level)=>fringe(x0+dx*u+dz*v,z0+dz*u-dx*v,h,r,species,level);
     for(let band=0;band<3;band++){
       const count=Math.ceil(extent/(band===0?3.39:4.18));
@@ -2000,12 +1997,11 @@ function foothills(T,root,materials,textures,daylight,ground,soil,invalidate,pla
   }
   function forestFloor(x,z,d){
     const north=Math.hypot(Math.max(0,Math.abs(x)-38),Math.max(0,-z-104,z+61));
-    const east=Math.hypot(Math.max(0,x-163,18-x),Math.max(0,z-13,-z-52));
+    const east=Math.hypot(Math.max(0,x-85,18-x),Math.max(0,z-13,-z-52));
     const west=Math.hypot(Math.max(0,-x-56,x+18),Math.max(0,z-13,-z-51));
     const reach=Math.min(north,east,west,d-19);
     // Keep the coarse outer triangles below both sidewalks even near
     // the tunnel portals where the normal foothills begin to rise.
-    if(x>69 && x<172 && z> -65 && z<25)return ground(x,z)-4;
     if(z>=20 && z<=82 && Math.abs(x)<113)return ground(x,z)-4;
     const low=ground(x,z)-3.9;
     const rise=smooth(reach,0,34),back=smooth(reach,18,144);
@@ -2300,7 +2296,7 @@ function watershed(T,root,materials,textures,daylight,terrain,start,rand,mobile,
         const band=Math.min(
           Math.max(Math.abs(x)-36,z-30,-114-z),
           Math.max(-x-55,x+28,z-13,-z-52),
-          Math.max(x-161,24-x,z-14,-z-53));
+          Math.max(x-83,24-x,z-14,-z-53));
         if(band<.4)continue;
         const edge=1.8*Math.sin(.33*x+.25*z)+1.35*Math.sin(.57*z-.37*x);
         verge=T.MathUtils.smoothstep(band+edge,0,15);

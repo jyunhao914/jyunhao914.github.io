@@ -26,8 +26,8 @@ export function roomClimate(T,invalidate) {
       adapt(shader);
     };
   }
-  function landscape(material) {
-    extend(material,"woodland",true,shader=>{
+  function landscape(material,openTop=false) {
+    extend(material,openTop?"open-garden":"woodland",true,shader=>{
       shader.vertexShader="varying vec3 gardenPosition;\n"+shader.vertexShader.replace("#include <project_vertex>",
         "#include <project_vertex>\ngardenPosition=(modelMatrix*vec4(transformed,1.)).xyz;");
       shader.fragmentShader="varying vec3 gardenPosition;\n"+shader.fragmentShader;
@@ -66,6 +66,7 @@ export function roomClimate(T,invalidate) {
           float snow=(1.-smoothstep(.024,.094,length(fract(flakes)-center)))*step(.37,weatherSeed(flakeId+8.));
           scenery=mix(scenery,diffuse*vec3(.88,.91,.94),min(.56,drop*.23*weatherCover.y+snow*.55*weatherCover.z));
         }
+        ${openTop?"scenery=mix(scenery,museumSky(viewRay),smoothstep(.78,.99,vMapUv.y));":""}
         diffuseColor.rgb=scenery;
       `);
     });

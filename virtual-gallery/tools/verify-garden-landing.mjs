@@ -12,7 +12,14 @@ const {onPavement}=await import("../south-gate.js");
 const {landingAt}=await import("../garden-landing.js");
 const {openPark,lakeRadius}=await import("../garden-districts.js?v=estate174");
 const {ground,inStream}=await import("../perimeter-garden.js?v=estate174");
+const {gardenPlaces,walkingViews,isGardenView}=await import("../garden-stops.js");
 hooks.deregister();
+
+// The museum grounds end at the old orchard windbreak. No hot spot,
+// menu item or bird's-eye landing should lead into the former extension.
+assert(openPark(80,-27) && !openPark(82,-27));
+assert(!isGardenView("estate") && !walkingViews.has("manor"));
+assert(!gardenPlaces.some(([id])=>["estate","manor","putting","spa","pool"].includes(id)));
 
 const front=5.9,center={x:0,y:0};
 const shell=[{x:0,z:-8,width:12,depth:15,height:5},
@@ -51,11 +58,6 @@ for(const [x,z,id] of [[0,1,"lobby"],[0,-43,"lobby"],[-39,-7,"sports"],[-36,-36,
   safe(hit);
   assert.equal(hit.destination,id);
 }
-for(const [x,z,id] of [[105,-39,"library"],[118,-39,"parlour"],[131,-39,"dining"],[143,-22,"onsen"]]){
-  const hit=tap(x,z,4.2);
-  safe(hit);
-  assert.equal(hit.id,id);
-}
 for(const [x,z] of [[-7.27,8.62],[11.05,8.85],[40,-2],[14,-27]]){
   const hit=tap(x,z,grounds.heightAt(x,z+front));
   safe(hit);
@@ -72,6 +74,7 @@ for(const x of [-50,2,72]){
   assert(street.target[2]>39 && !onPavement(x,40));
 }
 assert.equal(tap(100,20),null);
+assert.equal(tap(118,-23),null);
 camera.position.set(0,14,front+20);
 camera.lookAt(0,22,front);
 assert.equal(landingAt(T,camera,center,grounds,front),null);

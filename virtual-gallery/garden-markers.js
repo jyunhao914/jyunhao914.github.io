@@ -2,7 +2,6 @@
 // points, never raycast the full canopy for pointer motion.
 const places=[
   ["lobby","進入大廳",0,2.65,.52],
-  ["estate","晴嵐山莊",81,3,5],
   ["gate","園區大門",-2.37,4.34,31],
   ["street","門外街景",1.6,.5,38.2],
   ["sports","運動中心",-32,7,-7],
@@ -22,15 +21,10 @@ const places=[
   ["plum","梅花園",36,1.8,-33],
   ["gold","黃花風鈴木",32,3,-46]
 ];
-const estate=[
-  ["parlour","迎賓客廳",118,7.6,-38],["watercourt","水舞花園",118,1,-12],
-  ["pool","映山泳池",145,1,-3],["putting","高爾夫果嶺",91,1,-6],
-  ["onsen","松風湯屋",143,4.8,-22],["roses","玫瑰花廊",93,3.6,6]
-];
 export function gardenMarkers(T,ui,camera,front,listen,visit){
   const layer=document.createElement("nav");
   layer.className="park-pins";layer.setAttribute("aria-label","點選地點前往");
-  const pins=[...places,...estate].map(([id,name,x,y,z])=>{
+  const pins=places.map(([id,name,x,y,z])=>{
     const button=document.createElement("button");
     button.type="button";button.dataset.place=id;
     button.textContent=name;
@@ -43,7 +37,6 @@ export function gardenMarkers(T,ui,camera,front,listen,visit){
   const last=new T.Matrix4(),vp=new T.Matrix4(),ndc=new T.Vector3();
   // Preserve the gate pin if two markers coincide on a small screen.
   const streetPins=["gate","street","lobby"].map(id=>pins.find(p=>p.id===id));
-  const estatePins=pins.slice(places.length),parkPins=pins.slice(0,places.length);
   let previous,oldWidth,oldHeight;
   function update(view,moving){
     // The dino and roof views are for close inspection, not wayfinding.
@@ -53,13 +46,13 @@ export function gardenMarkers(T,ui,camera,front,listen,visit){
     camera.updateMatrixWorld();
     vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     if(!layer.hidden && previous===view && width===oldWidth && h===oldHeight && vp.equals(last))return;
-    if(previous!==view)for(const pin of pins)pin.button.hidden=true;
     layer.hidden=false;previous=view;oldWidth=width;oldHeight=h;last.copy(vp);
     const busy=[],narrow=width<600,short=h<480;
     const max=narrow||short?3:view==="arrival"?4:7;
     const close=(view==="arrival"||view==="forecourt") && camera.position.z>front+5;
     const rear=camera.position.z<front-5;
-    for(const p of view==="boulevard"?streetPins:view==="estate"?estatePins:parkPins){
+    if(view==="boulevard")for(const pin of pins)pin.button.hidden=true;
+    for(const p of view==="boulevard"?streetPins:pins){
       if(view==="mountain" && !["summit","falls","creek"].includes(p.id)){p.button.hidden=true;continue;}
       ndc.copy(p.anchor).applyMatrix4(vp);
       const x=(ndc.x+1)*width/2,y=(1-ndc.y)*h/2;

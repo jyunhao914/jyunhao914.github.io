@@ -499,7 +499,7 @@ function mountedPreview(host,a,allow3D=false){
       }
       toggle.disabled=true;
       try{
-        const {gallery}=await import("../gallery.js?v=zen179");
+        const {gallery}=await import("../gallery.js?v=sun181");
         if(!host.isConnected)return;
         const stage=document.createElement("div");
         stage.id="stage";host.prepend(stage);
@@ -1514,7 +1514,7 @@ function layout(keepScene=false) {
   if(!isLobby){
     $('[data-act="space"]').disabled=!a;
     action("space",async()=>{
-      const {editSpace}=await import("./design-editor.js?v=studio112");
+      const {editSpace}=await import("./design-editor.js?v=sun181");
       if(show()===s && a)editSpace(s,works.filter(w=>w.room===a.room),a,()=>{changed();render();});
     });
   }
@@ -1549,7 +1549,7 @@ function layout(keepScene=false) {
       if(mode==="3D"){
         surface.innerHTML='<div id="stage"><span class="stage-loading">正在開啟大廳…</span></div>';
         const t=token;
-        import("./lobby-editor.js?v=hall180").then(({gallery})=>{
+        import("./lobby-editor.js?v=sun181").then(({gallery})=>{
           if(t===token)viewer=gallery($("#stage"),[],null,null,null,{room:lobbyWall});
         }).catch(e=>{if(t===token){error(e);mode="2D";render();}});
       }else{
@@ -1622,7 +1622,7 @@ function layout(keepScene=false) {
         showDeskRulers();
       };
       let t = token;
-      import(isLobby?"./lobby-editor.js?v=hall180":"../gallery.js?v=zen179")
+      import(isLobby?"./lobby-editor.js?v=sun181":"../gallery.js?v=sun181")
         .then(({ gallery }) => {
           if (t !== token) return;
           viewer = gallery(
@@ -1639,7 +1639,7 @@ function layout(keepScene=false) {
               aid=o.id;
               const current=membersFor(s).filter(w=>isLobby || w.room===o.room);
               const size=sizeFor(current);
-              if(!isLobby && (size.width!==dimensions.width || size.depth!==dimensions.depth ||
+              if(!isLobby && (current[0]?.space?.sunroom || size.width!==dimensions.width || size.depth!==dimensions.depth ||
                   size.height!==dimensions.height || size.theme!==dimensions.theme)){
                 render();return;
               }

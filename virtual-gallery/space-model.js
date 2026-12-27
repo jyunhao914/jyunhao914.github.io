@@ -6,11 +6,14 @@ export const presets = {
   "深色典藏展廳":["#373638","石材","石材","格柵",3250,68,72,88],
   "歐式古典畫廊":["#77594b","木飾面","木地板","格柵",3050,95,46,77],
   "攝影藝術展廳":["#797a79","灰泥","地磚","軌道",5200,98,32,65],
-  "沉浸式影像展廳":["#262731","灰泥","地磚","平頂",4300,38,20,24]
+  "沉浸式影像展廳":["#262731","灰泥","地磚","平頂",4300,38,20,24],
+  "日光花房":["#d5cbb9","灰泥","木地板","天窗",3900,106,48,58]
 };
 export function scheme(name){
   const [tint,wall,floor,ceiling,kelvin,ambient,reflection,wash]=presets[name];
-  return {tint,wall,floor,ceiling,kelvin,ambient,reflection,wash,rough:wall==="灰泥"?86:64,period:1.4,daylight:ceiling==="天窗"?100:40};
+  const style={tint,wall,floor,ceiling,kelvin,ambient,reflection,wash,rough:wall==="灰泥"?86:64,period:1.4,daylight:ceiling==="天窗"?100:40};
+  if(name==="日光花房")return {...style,sunroom:true,daylight:115};
+  return style;
 }
 export const objects={"隔牆":[3,.16,2.8],"獨立展牆":[2.4,.24,2.45],"轉角牆":[2,.16,2.5],"弧形牆":[3,.16,2.45],
   "長椅":[1.9,.55,.44],"玻璃展櫃":[1.4,.68,1.1],"圍欄":[1.9,.28,.78],"指引牌":[.68,.27,1.38]};

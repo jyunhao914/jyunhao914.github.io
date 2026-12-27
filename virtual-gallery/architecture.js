@@ -1,8 +1,9 @@
+import {buildSunroom,sunroomLight} from "./sunroom.js?v=sun181";
 import {studyAperture,studySection,wellOpening,courtVisibility} from "./west-aperture.js?v=court154";
 import {roomGlass} from "./gallery-glass.js?v=light142";
 import {endWallRuns,passageHeight,passageWidth} from "./gallery-passage.js?v=walk120";
 import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=zen179";
-import {roomClimate} from "./room-climate.js?v=estate119";
+import {roomClimate} from "./room-climate.js?v=sun181";
 import {roomJoinery,aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=zen179";
 import {roomBounce} from "./gallery-bounce.js?v=lens149";
 import * as T from "./vendor/three.module.js";
@@ -27,7 +28,7 @@ function loadScanPreview(){
 
 // The atlas contains diffuse interreflection from the garden window and roof apertures.
 // UV sets are independent: scanned textures tile in metres, irradiance spans the whole room.
-export function architecture(scene, box, renderer, theme = "", halfWidth = 6, halfDepth = 7, roomHeight, invalidate, design, passage) {
+export function architecture(scene, box, renderer, theme = "", halfWidth = 6, halfDepth = 7, roomHeight, invalidate, design, passage, sun) {
   // The door interrupts the wall. Use distance to the nearest actual jamb
   // for the slab contact, not distance to an imaginary skirting across it.
   function openThreshold(point,depth){
@@ -223,16 +224,23 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     const floorSkin=main?{
       map:texture("vein-cut-color.webp",true),normalMap:texture("vein-cut-surface.webp")
     }:surface(study || design?.floor==="木地板" ? "boards" : "stone", 1, 1);
-    const floor = facing(box(scene, w*2, .14, l*2, study ? 0xbcbab6 : theater ? 0x7e8083 : roofGallery ? 0x9fb7d5 : 0xb9b6b0, 0, -.07, 0,
+    const floor = facing(box(scene, w*2, .14, l*2, sun && design.floor==="木地板" ? 0xeab989 : study ? 0xbcbab6 : theater ? 0x7e8083 : roofGallery ? 0x9fb7d5 : 0xb9b6b0, 0, -.07, 0,
       {...floorSkin, roughness: design? .89-design.reflection*.005 : study ? .54 : .56,
-        normalScale: new T.Vector2(.15,.15)}), study ? 1.96 : roofGallery ? 4.2 : 1.5);
+        normalScale: new T.Vector2(.15,.15)}), sun ? 2.27 : study ? 1.96 : roofGallery ? 4.2 : 1.5);
     const lightBays=Math.max(1,Math.round(l*2/2.95));
     const bayPitch=l*2/lightBays;
     const openingWidth=Math.min(2.30,bayPitch-.32);
-    const walls = [
-      ...(study ? [] : [box(scene, .12, height, l*2, tones[2], -w, height/2, 0, plaster)]),
-      box(scene, .12, height, l*2, tones[3], w, height/2, 0, plaster),
-    ];
+    const walls=[];
+    for(const side of [-1,1]){
+      if(study && side===-1)continue;
+      const panel=(y0,y1,z0,z1)=>walls.push(box(scene,.12,y1-y0,z1-z0,tones[side<0?2:3],
+        side*w,(y0+y1)/2,(z0+z1)/2,plaster));
+      if(sun?.span && side===sun.side){
+        const a=sun.z-sun.span/2,b=sun.z+sun.span/2;
+        panel(0,height,-l,a);panel(0,height,b,l);
+        panel(0,.102,a,b);panel(sun.head,height,a,b);
+      }else panel(0,height,-l,l);
+    }
     endWalls(w,l,height,(side,x,y,z,width,h)=>{
       walls.push(box(scene,width,h,.12,tones[side>0?1:0],x,y,z,plaster));
     });
@@ -242,30 +250,32 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     }
     const ceilings=[];
     const roof = (x0,x1,z0,z1) => {
-      ceilings.push(facing(box(scene,x1-x0,.12,z1-z0,study ? 0xaca99f : theater ? 0x494b50 : main ? 0xaca799 : 0x87847d,
+      ceilings.push(facing(box(scene,x1-x0,.12,z1-z0,sun ? 0xfff8e9 : study ? 0xaca99f : theater ? 0x494b50 : main ? 0xaca799 : 0x87847d,
         (x0+x1)/2,height,(z0+z1)/2,plaster),1.08));
     };
     // The projection room borrows diffuse light through a small frosted rear transom.
     // The main and long-scroll galleries have a recessed rooflight between the lighting tracks.
-    const apertureX=theater ? -w*.68 : -w*.28;
-    const apertureZ=theater ? l*.64 : 0;
-    const halfPaneX=theater ? .23 : Math.min(.62,.09*w);
-    const halfPaneZ=theater ? Math.min(.82,l*.19) : Math.min(7,l*.67);
+    const apertureX=sun ? sun.roofX : theater ? -w*.68 : -w*.28;
+    const apertureZ=sun ? sun.roofZ : theater ? l*.64 : 0;
+    const halfPaneX=sun ? sun.roofWidth/2 : theater ? .23 : Math.min(.62,.09*w);
+    const halfPaneZ=sun ? sun.roofDepth/2 : theater ? Math.min(.82,l*.19) : Math.min(7,l*.67);
     if(study || (design && design.ceiling!=="天窗")) roof(-w,w,-l,l);
     else {
       const x0=apertureX-halfPaneX,x1=apertureX+halfPaneX;
       const z0=apertureZ-halfPaneZ,z1=apertureZ+halfPaneZ;
       roof(-w,x0,-l,l);roof(x1,w,-l,l);roof(x0,x1,-l,z0);roof(x0,x1,z1,l);
-      for(const x of [x0,x1])box(scene,.044,.20,z1-z0+.042,0x524e47,x,height+.04,apertureZ,{roughness:.57});
-      for(const z of [z0,z1])box(scene,x1-x0,.20,.044,0x524e47,apertureX,height+.04,z,{roughness:.57});
-      const pane=box(scene,x1-x0,.02,z1-z0,0xc4cdce,apertureX,height+.12,apertureZ,
-        {emissive:0xdeebf0,roughness:.36,metalness:.08});
-      pane.name=theater ? "booth-diffusing-transom" : "gallery-rooflight";
-      glazing.push(pane.material);
-      climate.glass(pane.material,true,theater || !!passage,x1-x0,z1-z0);
-      const panes=Math.ceil((z1-z0)/1.6);
-      for(let i=1;i<panes;i++)
-        box(scene,x1-x0,.043,.031,0x646460,apertureX,height+.068,z0+i*(z1-z0)/panes,{roughness:.52});
+      if(!sun){
+        for(const x of [x0,x1])box(scene,.044,.20,z1-z0+.042,0x524e47,x,height+.04,apertureZ,{roughness:.57});
+        for(const z of [z0,z1])box(scene,x1-x0,.20,.044,0x524e47,apertureX,height+.04,z,{roughness:.57});
+        const pane=box(scene,x1-x0,.02,z1-z0,0xc4cdce,apertureX,height+.12,apertureZ,
+          {emissive:0xdeebf0,roughness:.36,metalness:.08});
+        pane.name=theater ? "booth-diffusing-transom" : "gallery-rooflight";
+        glazing.push(pane.material);
+        climate.glass(pane.material,true,theater || !!passage,x1-x0,z1-z0);
+        const panes=Math.ceil((z1-z0)/1.6);
+        for(let i=1;i<panes;i++)
+          box(scene,x1-x0,.043,.031,0x646460,apertureX,height+.068,z0+i*(z1-z0)/panes,{roughness:.52});
+      }
     }
     // A recessed dark skirting gives the floor a consistent junction with the
     // walls while leaving the artwork planes and circulation clear.
@@ -283,7 +293,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     if(fitted)architecturalTrim(T,scene,w,l,height,study,{x:apertureX,z:apertureZ,a:halfPaneX,b:halfPaneZ},passage);
     const aisle=design?null:aisleLights(T,scene,w,l,study,theater);
     const layout={study,w,l,height,apertureX,halfPaneX,halfPaneZ,bayPitch,openingWidth};
-    if(!theater)roomJoinery(T,scene,{...layout,bays:lightBays,passage,custom:!!design},
+    if(!theater && !sun)roomJoinery(T,scene,{...layout,bays:lightBays,passage,custom:!!design},
       wood.map||texture("mount/veneer/ash_veneer_Diffuse.webp",true));
     const diffuseField=roomBounce(T,{...layout,apertureZ,
       skyOpening:!design||design.ceiling==="天窗",gain:fitted ? 1 : theater ? .29 : .53});
@@ -299,8 +309,8 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
         trackEnd.value.setComponent(wall,hi);
       }
     }
-    const leafMask=study && !passage?.court ? texture("canopy-light.webp") : null;
-    const aperture=study ? studyAperture(layout,passage?.court) : theater ? "" : `
+    const leafMask=sun || (study && !passage?.court) ? texture("canopy-light.webp") : null;
+    const aperture=sun ? sunroomLight(sun) : study ? studyAperture(layout,passage?.court) : theater ? "" : `
       vec2 roofHit=roomPoint.xz+sunDir.xz*(${(height+.10).toFixed(3)}-roomPoint.y)/max(.09,sunDir.y);
       vec2 localPane=roofHit-vec2(${apertureX.toFixed(3)},${apertureZ.toFixed(3)});
       vec2 inside=vec2(${halfPaneX.toFixed(3)},${halfPaneZ.toFixed(3)})-abs(localPane);
@@ -327,6 +337,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     `;
     const illuminate=mountLight(aperture,{trackStart,trackEnd,
       ...(leafMask?{studyLeafMask:{value:leafMask}}:{})});
+    const sunroom=sun && buildSunroom(T,scene,sun,texture,climate,outside,illuminate);
     // Broad reflected window light and occlusion at perpendicular surface joins.
     for (const mesh of [floor, ...ceilings, ...walls]) {
       const horizontal=mesh===floor || ceilings.includes(mesh);
@@ -446,7 +457,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
         box(scene,.047,.038,l*2-.4,0x242328,side*(w-.054),.154,0,skirting);
         box(scene,.023,.012,l*2-.46,0x947b63,side*(w-.071),.154,0,aisleLight);
       }
-    } else if(design && (design.ceiling==="軌道" || design.ceiling==="天窗")){
+    } else if(design && (design.ceiling==="軌道" || (!sun && design.ceiling==="天窗"))){
       for (const x of [-w*.55,0,w*.55]){
         box(scene,.32,.048,l*2-.44,0x393632,x,height-.080,0,skirting);
         for(let z=-l+lampPitch/2;z<l;z+=lampPitch)
@@ -462,8 +473,9 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     scene.add(key);
     function updateDaylight(light) {
       updateEnvironment(light);
+      sunroom?.update(light);
       if(design){
-        daylight.sunLevel.value*=design.ceiling==="天窗"?design.daylight/100:0;
+        daylight.sunLevel.value*=(sun || design.ceiling==="天窗")?design.daylight/100:0;
         daylight.skyLevel.value*=design.daylight/100;
       }
       key.color.setHex(light.ambient).lerp(new T.Color(0xffeed9),theater ? .90 : .69);
@@ -478,7 +490,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       plane:-w-.206,halfLength:l,pitch:bayPitch,openingWidth,
       tint:daylight.windowRGB,level:daylight.skyLevel
     } : null;
-    return {solarRay:daylight.sunDir, illuminate,receivers:[floor,...walls].map(m=>m.material),vestibule,floor, height, wood, textures, westWindow, updateTracks, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(arrivals), ready: Promise.all(loads)};
+    return {loungeMeshes:sunroom?.solids,solarRay:daylight.sunDir, illuminate,receivers:[floor,...walls,...(sunroom?.rug?[sunroom.rug]:[])].map(m=>m.material),vestibule,floor, height, wood, textures, westWindow, updateTracks, updateDaylight, animateClimate:climate.animate, dispose:climate.dispose, previewReady: Promise.all(arrivals), ready: Promise.all(loads)};
   }
   const illumination = texture("daylight.webp");
   illumination.channel = 1;

@@ -1,4 +1,4 @@
-import {treeSway} from "./garden-occlusion.js?v=meadow177";
+import {treeSway} from "./garden-occlusion.js?v=sun181";
 
 // Use the actual two triangles of lawnGeometry. The analytical channel
 // falls much faster than the mesh at some corners of the bank, especially

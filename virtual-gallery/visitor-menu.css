@@ -153,7 +153,7 @@
 .visitor-menu #directoryTitle{margin-right:auto}
 #visitMenu.visitor-menu .menu-current label:has(#visitShows){font-size:.95rem!important}
 .visitor-menu .menu-jumps{
-  display:grid;grid-template-columns:repeat(5,1fr);gap:5px;
+  display:grid;grid-template-columns:repeat(4,1fr);gap:5px;
   position:sticky;top:0;background:#132827;z-index:1;padding:9px 0;border-bottom:1px solid var(--line)
 }
 :is(#lobbyDirectoryPanel,#visitMenu) .menu-jumps button{
@@ -216,68 +216,4 @@
 @media(max-width:600px){
   .garden-navigation .mountain-bar:not([hidden]){left:max(8px,env(safe-area-inset-left));top:calc(max(12px,env(safe-area-inset-top)) + 56px)}
   .garden-navigation .mountain-bar button{padding:0 clamp(5px,2vw,11px);font-size:clamp(14px,4vw,16px)!important}
-}
-
-/* The eastern wing uses the same control rail as the mountain and gate.
-   Only the compact actions for the current room remain over the scene. */
-.manor-guide {
-  position:absolute;left:max(16px,env(safe-area-inset-left));top:calc(max(16px,env(safe-area-inset-top)) + 59px);
-  color:#fff6e1;--ink:#142622f5;--edge:#fbdfad66;--accent:#ffdda2;
-  max-width:calc(100% - 28px);font-size:16px;line-height:1.4;
-}
-.manor-guide>:not([hidden]){
-  pointer-events:auto;border-radius:20px;background:var(--ink);border:1px solid var(--edge);
-  box-shadow:0 5px 24px #09191833;
-}
-.manor-guide :is(.manor-shortcuts,.manor-nearby,.manor-row):not([hidden]){display:flex;align-items:center}
-.manor-guide .manor-shortcuts{border-radius:26px;width:max-content;max-width:100%;padding:2px}
-.manor-guide .manor-notice{padding:10px 18px}
-.manor-guide button{font-size:15px!important;min-height:41px;padding:0 12px;gap:6px;white-space:nowrap;color:#fff7e4}
-.manor-guide button:is([data-manor=map],[data-manor=estate],[data-manor=gate]){color:var(--accent)}
-.manor-guide [data-manor=map]{border-right:1px solid var(--edge);border-radius:20px 0 0 20px}
-.manor-guide :is(.manor-map,.manor-putt){margin-top:9px;padding:6px 12px 10px;width:min(388px,calc(100vw - 26px));box-sizing:border-box;overflow-y:auto;max-height:calc(100dvh - 148px);overscroll-behavior:contain}
-.manor-guide .manor-row{justify-content:space-between;padding:0 3px}
-.manor-guide .manor-row strong{margin-right:auto;letter-spacing:.1em}
-.manor-guide .manor-row span{font-size:14px;color:var(--accent)}
-.manor-guide .manor-plan{position:relative;aspect-ratio:1.28;border-radius:12px;overflow:hidden;isolation:isolate}
-.manor-plan svg{position:absolute;inset:0;width:100%;height:100%;stroke:none}
-.manor-guide .manor-plan button{
-  position:absolute;transform:translate(-50%,-50%);background:#17342df2;border-radius:11px;
-  padding:0 7px;min-height:37px;font-size:14px!important;box-shadow:0 2px 4px #0e34283d;border:1px solid #fff2bd72;
-}
-.manor-guide .manor-plan button:hover,.manor-guide [data-manor=putt]:hover{background:#fff4da;color:#112f29}
-.manor-plan i{position:absolute;transform:translate(-50%,-50%);border-radius:50%;background:#ffd17d;border:2px solid white;box-shadow:0 0 0 3px #22433588;width:10px;height:10px;pointer-events:none}
-.manor-guide .manor-putt{width:min(323px,calc(100vw - 22px))}
-.manor-guide .manor-putt label{display:grid;grid-template-columns:2.6em 1fr 4em;align-items:center;gap:6px;min-height:43px}
-.manor-putt input{accent-color:var(--accent);margin:0;min-width:0;width:100%;height:40px;touch-action:none}
-.manor-putt output{font-size:14px;text-align:right;font-variant-numeric:tabular-nums}
-.manor-guide [data-manor=putt]{background:var(--accent);color:#152e27;width:100%;border-radius:12px}
-@media(max-width:600px){
-  .manor-guide{left:max(8px,env(safe-area-inset-left));top:calc(max(12px,env(safe-area-inset-top)) + 56px);max-width:calc(100% - 16px)}
-  .manor-guide button{padding:0 clamp(7px,2.2vw,12px);font-size:14px!important}
-  .manor-guide .manor-plan button{padding:0 5px}
-}
-@media(max-height:490px){
-  .manor-guide :is(.manor-map,.manor-putt){position:fixed;top:0;right:10px;max-height:calc(100dvh - 20px)}
-}
-
-@media(max-width:365px){
-  :is(#lobbyDirectoryPanel,#visitMenu).visitor-menu .menu-shortcuts button{white-space:normal;text-wrap:balance}
-}
-@media(max-aspect-ratio:23/20){
-  .manor-guide .manor-putt:not([hidden]){
-    position:fixed;bottom:max(10px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
-    width:min(440px,calc(100vw - 20px));padding:4px 10px 9px;
-    display:grid;grid-template-columns:1fr 86px;column-gap:8px;
-  }
-  .manor-guide .manor-putt .manor-row{grid-column:1/-1}
-  .manor-guide .manor-putt label{grid-template-columns:2em minmax(0,1fr) 3.4em}
-  .manor-guide [data-manor=putt]{grid-area:2 / 2 / span 2;align-self:stretch}
-  body:has(.manor-putt:not([hidden])) #quickControls>#directNavigation .step-controls,
-  #hallEntrance:has(.manor-putt:not([hidden])) :is(.walk-pad,.manor-shortcuts){display:none}
-}
-@media(max-height:490px) and (min-aspect-ratio:23/20){
-  .manor-guide .manor-putt{width:clamp(209px,34vw,290px)}
-  .manor-guide .manor-putt label{grid-template-columns:2em minmax(0,1fr) 3.4em}
-  .manor-guide .manor-putt .manor-row strong{letter-spacing:0;font-size:14px}
 }

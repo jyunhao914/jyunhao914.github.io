@@ -1,4 +1,5 @@
-import {presets,scheme,objects,plan,spaceWarnings,validateSpaces} from "../space-model.js?v=museum98";
+import {sunroomPlan} from "../sunroom-plan.js?v=sun181";
+import {presets,scheme,objects,plan,spaceWarnings,validateSpaces} from "../space-model.js?v=sun181";
 import {roomSize} from "../room-size.js?v=touch100";
 import {preview} from "./art-preview.js?v=studio112";
 
@@ -11,8 +12,20 @@ export function editSpace(show,works,art,apply){
   let changed=false,pointKind="印章",newKind="隔牆";
   const guides=new Map();
   const templateKey="museum.room.styles.v1";
+  const builtins=Object.keys(presets);
+  const customLabel=s=>"自訂 · "+s.name;
   let styles=[];
-  try{styles=JSON.parse(localStorage.getItem(templateKey)||"[]");}catch{}
+  try{
+    styles=JSON.parse(localStorage.getItem(templateKey)||"[]").filter(s=>s?.name && Array.isArray(s.value?.items));
+  }catch{}
+  function currentStyle(){
+    if(!show.spaces?.[room])return "";
+    const saved=styles.find(s=>JSON.stringify(s.value)===JSON.stringify(design));
+    if(saved)return customLabel(saved);
+    if(design.sunroom===true)return "日光花房";
+    return builtins.find(name=>Object.entries(scheme(name)).every(([key,value])=>value===design[key]))||"";
+  }
+  let styleName=currentStyle();
   const dialog=document.createElement("dialog");
   dialog.className="space-editor";dialog.setAttribute("aria-label","空間設計");
   dialog.innerHTML='<header><strong>空間設計</strong><span></span><button type="button">取消</button></header><nav></nav>'+
@@ -35,6 +48,38 @@ export function editSpace(show,works,art,apply){
     return s;
   }
   function row(){const r=el("div",form);r.className="space-row";return r;}
+  function stylePicker(){
+    const picker=select(form,"套用風格",["選擇範本",...builtins,...styles.map(customLabel)],styleName,(name,i)=>{
+      if(!i)return;
+      if(Object.hasOwn(presets,name)){
+        // A finish preset leaves the room, entrance and curator's fixtures in place.
+        delete design.sunroom;
+        delete design.lounge;
+        Object.assign(design,scheme(name));
+      }else{
+        // Saved templates are whole rooms. Older templates omit the sunroom fields.
+        design=structuredClone(styles[i-builtins.length-1].value);
+      }
+      styleName=name;changed=true;render();
+      form.querySelector("select").focus({preventScroll:true});
+      // On a phone the floor plan sits above the form. Bring the lounge
+      // switch into view along with the example when choosing this preset.
+      form.querySelector(".sunroom-preview")?.scrollIntoView({block:"nearest"});
+    });
+    picker.options[0].disabled=true;
+    if(design.sunroom!==true)return;
+    const card=el("div",form);
+    card.className="sunroom-preview";
+    const image=el("img",card);
+    image.alt="日光花房風格示意";
+    image.onerror=()=>image.remove();
+    image.src=new URL("../materials/sunroom-preview.webp?v=sun181",import.meta.url).href;
+    const options=el("div",card);
+    options.className="sunroom-options";
+    el("small",options,"格窗天光與樹影落在暖木地板上。");
+    field(options,design,"lounge","藤編休憩區","checkbox");
+    el("small",options,"空間足夠時自動配置，保留通道與觀賞距離。");
+  }
   function field(r,obj,key,label,type,min,max,step=.1){
     const f=el("label",r,label),input=el(type==="textarea"?"textarea":"input",f);
     if(type!=="textarea")input.type=type;
@@ -61,9 +106,11 @@ export function editSpace(show,works,art,apply){
   function draw(){
     if(tab===4)return;
     const canvas=drawing.firstChild,dim=size();
-    const locate=plan(canvas,dim,works,design.items,selected||active,design.entry,null,tab===3?guide().view:null);
+    const sun=design.sunroom && sunroomPlan(works.map(a=>({...a,guide:guides.get(a.id)||a.guide})),dim,design);
+    const items=sun?.lounge?[...design.items,sun.lounge.fixture]:design.items;
+    const locate=plan(canvas,dim,works,items,selected||active,design.entry,null,tab===3?guide().view:null);
     get("section p").textContent="實際 "+[2*dim.width,2*dim.depth,dim.height].map(n=>+n.toFixed(2)).join(" × ")+" m　"+
-      (tab===2?"點圖移動選取的設施":tab===3?"點圖設定此作觀賞點":"綠點為入口，點圖可移動");
+      (tab===2?"點圖移動選取的設施":tab===3?"點圖設定此作觀賞點":"綠點為入口，點圖可移動")+(sun && design.lounge!==false && !sun.lounge?"。已讓出走道與作品視線，略過休憩區。":"");
     canvas.onclick=e=>{
       const p=locate(e);
       if(Math.abs(p.x)>=dim.width-.35||Math.abs(p.z)>=dim.depth-.35)return;
@@ -82,9 +129,7 @@ export function editSpace(show,works,art,apply){
       canvas.setAttribute("aria-label","展間平面圖");
     }
     if(tab===0){
-      select(form,"套用風格",["選擇範本",...Object.keys(presets),...styles.map(s=>"自訂 · "+s.name)],"", (n,i)=>{
-        if(!i)return;Object.assign(design,i<=7?scheme(n):structuredClone(styles[i-8].value));changed=true;render();
-      });
+      stylePicker();
       const r=row();
       num(r,design,"width","寬度 m",4,300);num(r,design,"depth","長度 m",4,300);num(r,design,"height","淨高 m",2.8,24);
       el("small",form,"尺寸會自動放大以容納已掛作品。範本保留現有作品。");
@@ -96,9 +141,9 @@ export function editSpace(show,works,art,apply){
       button(form,"儲存空間範本到此裝置",()=>{
         const name=prompt("範本名稱")?.trim();if(!name)return;
         const next=[{name,value:structuredClone(design)},...styles.filter(s=>s.name!==name)].slice(0,30);
-        try{localStorage.setItem(templateKey,JSON.stringify(next));styles=next;render();note.textContent="已儲存 "+name;}catch{note.textContent="此裝置無法儲存範本";}
+        try{localStorage.setItem(templateKey,JSON.stringify(next));styles=next;styleName=customLabel(next[0]);render();note.textContent="已儲存 "+name;}catch{note.textContent="此裝置無法儲存範本";}
       });
-      button(form,"恢復展廳原貌",()=>{design=defaults();changed="reset";render();});
+      button(form,"恢復展廳原貌",()=>{design=defaults();styleName="";changed="reset";render();});
     }else if(tab===1){
       for(const [key,label,values] of [["wall","展牆",["灰泥","木飾面","石材"]],["floor","地坪",["石材","地磚","木地板"]],["ceiling","天花",["平頂","格柵","軌道","天窗"]]]){
         select(form,label,values,design[key],v=>{design[key]=v;changed=true;});

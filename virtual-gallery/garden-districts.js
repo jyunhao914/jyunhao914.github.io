@@ -2,13 +2,13 @@
 // Coordinates here and in the planting plans are relative to the museum sill.
 const smooth=x=>(x=Math.max(0,Math.min(1,x)),x*x*(3-2*x));
 export function district(x,z){
-  const east=Math.min(x-18,(179-x)*.23,(25-z)*.29,(z+59)*.38);
+  const east=Math.min(x-18,(101-x)*.23,(25-z)*.29,(z+59)*.38);
   const west=Math.min(-18-x,(69+x)*.29,(22-z)*.38,z+54);
   return smooth(Math.max(east,west)/4);
 }
 export function openPark(x,z){
   return Math.abs(x)<=26 && z>=-63 && z<=27 ||
-    (x>26 && x<=155.5 || x< -26 && x>=-54) && z>=-49 && z<=10;
+    (x>26 && x<=81 || x< -26 && x>=-54) && z>=-49 && z<=10;
 }
 export function lakeRadius(x,z){
   const X=(x-40)/7.52,Z=(z+2)/4.37;

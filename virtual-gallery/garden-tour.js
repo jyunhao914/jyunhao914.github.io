@@ -1,9 +1,7 @@
 import {mountainFloor,mountainHeight} from "./mountain-land.js?v=zen179";
-import {manorPlaces,manorStops} from "./manor-plan.js?v=estate174";
-import {manorGuide} from "./manor-guide.js?v=estate174";
-import {landingAt} from "./garden-landing.js?v=hall180";
-import {gardenMarkers} from "./garden-markers.js?v=estate174";
-import {aerialViews,gardenStops,inReserve,lookout,mountainViews,gateViews,walkingViews} from "./garden-stops.js?v=zen179";
+import {landingAt} from "./garden-landing.js?v=sun181";
+import {gardenMarkers} from "./garden-markers.js?v=sun181";
+import {aerialViews,gardenStops,inReserve,lookout,mountainViews,gateViews,walkingViews} from "./garden-stops.js?v=sun181";
 // The ground camera follows the centreline of the perimeter promenade.
 // Air and ground tours are deliberately separate from the gallery's walking rig.
 export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate,reset,locked,reduced,call,blocked,land,enterPark,onFoot,onView,leaveRidge,visitLobby,play,tapPath,sensitivity,resumeLook}){
@@ -77,8 +75,6 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     go.textContent=userData.label+"　·　從這裡散步";
   }
   const reserve=grounds.prehistoric;
-  const manorOptions=group("晴嵐山莊");
-  for(const {id,label} of manorStops)option(manorOptions,id,label);
   const mountainOptions=group("後山");
   for(const [id,{label}] of mountainViews)option(mountainOptions,id,label);
   option(group("獨立展區"),"ridge","恐龍區");
@@ -114,18 +110,8 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   ui.append(mountainBar);
   const names={gate:"回大門",street:"看車流",boulevard:"大門鳥瞰",enter:"走進園區",summit:"俯瞰園區",cloudsea:"雲海群峰",highway:"山谷公路",falls:"看瀑布",creek:"溪畔",trail:"下山",top:"登頂"};
   const sections={entry:["enter","street","boulevard"],street:["gate","boulevard"],top:["summit","cloudsea","highway","falls"],path:["top","falls","creek","trail"],start:["top","falls","creek"]};
-  const estateGuide=manorGuide(ui,grounds.estate,listen,id=>{
-    if(locked())return;
-    if(typeof id==="object")return arrive(id);
-    if(id==="estate"){start("air",id);onView?.(id);}
-    else arrive(walkingViews.get(id));
-  });
   let section;
   function setNearbyStops(x,z,walking){
-    const estate=estateGuide.update(x,z,camera.position.y,walking,mode==="air"&&views[activeIndex].id==="estate");
-    if(estate){
-      section="estate";mountainBar.hidden=true;sports.hidden=true;return;
-    }
     const next=!walking?"":z>=25.5?
       (Math.abs(x+2.37)<5.9 && (z<33 || Math.cos(camera.rotation.y)>0)?"entry":"street"):x< -77 && z>=-85.3 && z< -74?"top":
       x< -20 && z< -45 && mountainFloor(x,z)>.25?"path":
@@ -207,7 +193,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   }
   const frontPath={eye:[-.65,1.6,13.2],target:[0,2.45,0]};
   const stepOut=id=>views.find(v=>v.id===id);
-  const footStops={estate:manorPlaces.get("manor"),boulevard:gateViews.get("gate"),arrival:frontPath,campus:frontPath,forecourt:frontPath,highlands:frontPath,
+  const footStops={boulevard:gateViews.get("gate"),arrival:frontPath,campus:frontPath,forecourt:frontPath,highlands:frontPath,
     roof:stepOut("courtyard"),stream:{eye:[18,1.6,-24],target:[19.1,1.3,-28]},pavilions:stepOut("sports"),
     mountain:mountainViews.get("summit"),ridge:lookout};
   function arrive(site){
@@ -254,7 +240,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   function visitPlace(id){
     if(id==="lobby" || id==="sports")return arrive({destination:id});
     if(walkingViews.has(id))return arrive(walkingViews.get(id));
-    if(id==="ridge" || id==="estate")return choose(id);
+    if(id==="ridge")return choose(id);
     const site=footStops[id]??stepOut(id);
     if(site?.eye)arrive(site);
   }
@@ -320,7 +306,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     key("near").hidden=key("far").hidden=!air;
     sports.hidden=!!mode || !!section;
     go.hidden=!high && (!air || !views[activeIndex].eye || views[activeIndex].id==="eagle");
-    if(high)go.innerHTML=svg("down")+(dinosaur?"到北側觀景台":view.id==="estate"?"漫步莊園":view.id==="boulevard"?"到園區大門":view.id==="mountain"?"登上觀景台":"落地步行");
+    if(high)go.innerHTML=svg("down")+(dinosaur?"到北側觀景台":view.id==="boulevard"?"到園區大門":view.id==="mountain"?"登上觀景台":"落地步行");
     host.toggleAttribute("data-walkable",walkable());
     focus.hidden=!air;transport.hidden=!mode;
     key("exit").hidden=firstFlight && high;
@@ -370,7 +356,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
       const stopRadius=groupWidth ? Math.max(view.radius*(deer?1:1.1),Math.min(11.2,groupWidth/(2*tan*aspect))) : view.radius;
       // Keep portrait visitors above the street instead of pulling the
       // camera over the bookshop roof, which hides the nearer lanes.
-      const framing=view.id==="estate"?view.radius*clamp(.71/aspect,1,1.34):view.id==="boulevard"?view.radius:view.id==="mountain"?view.radius*clamp(.53/aspect,1,1.24):entry ? view.radius*clamp(.92/aspect,1,1.082) : view.id==="eagle"?Math.max(1.35,1.44/aspect)/tan:
+      const framing=view.id==="boulevard"?view.radius:view.id==="mountain"?view.radius*clamp(.53/aspect,1,1.24):entry ? view.radius*clamp(.92/aspect,1,1.082) : view.id==="eagle"?Math.max(1.35,1.44/aspect)/tan:
         view.tabby?Math.max(.41,.65/aspect)/tan:view.subject ? view.radius*(view.id==="dragonfly"?.31:.46) : view.eye ? stopRadius : animal ? Math.max(animal.length/(1.35*aspect), (animal.height||3)/1.06)/tan :
         view.radius ? view.radius*clamp(1/aspect,1,1.53) :
         Math.max(33/aspect,23+9*Math.sin(pitch))/tan+11;
@@ -411,7 +397,6 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
       }
       if(overview()){
         const x=camera.position.x,z=camera.position.z-front;
-        if(view.id==="estate")camera.position.y=Math.max(camera.position.y,14.5);
         if(z>56)camera.position.y=Math.max(camera.position.y,12);
         if(z>26 && z<35 && Math.abs(x)<12)camera.position.y=Math.max(camera.position.y,6.5);
         const floor=mountainFloor(x,z,-2.5);
@@ -547,7 +532,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
     flightKeys.clear();
     const index=views.findIndex(view=>view.id===id);
     if(index<0)return;
-    const updateRoute=id==="estate"||views[activeIndex].id==="estate"||id==="boulevard"||views[activeIndex].id==="boulevard"||inReserve(views[activeIndex].id)||inReserve(id)||id==="mountain"||views[activeIndex].id==="mountain";
+    const updateRoute=id==="boulevard"||views[activeIndex].id==="boulevard"||inReserve(views[activeIndex].id)||inReserve(id)||id==="mountain"||views[activeIndex].id==="mountain";
     activeIndex=index;
     if(updateRoute)onView?.(id);
     setAuto(false);selectView();sync();place();dissolve();
@@ -595,7 +580,7 @@ export function gardenTour(T,{host,canvas,camera,front,grounds,listen,invalidate
   picked.className="harvest-picked";picked.hidden=true;
   ui.append(tray,picked);
   let dismiss,wake;
-  const inOrchard=()=>mode==="air"?views[activeIndex].id==="orchard":!mode && camera.position.x<78 && harvest.nearby(camera);
+  const inOrchard=()=>mode==="air"?views[activeIndex].id==="orchard":!mode && harvest.nearby(camera);
   function refreshHarvest(){
     if(!inOrchard()){
       if(!tray.hidden)tray.hidden=picked.hidden=true;

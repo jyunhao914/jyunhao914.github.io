@@ -1,11 +1,11 @@
-import {visitorMenus} from "./visitor-menu.js?v=zen179";
-import {isGardenView,walkingViews} from "./garden-stops.js?v=zen179";
+import {visitorMenus} from "./visitor-menu.js?v=sun181";
+import {isGardenView,walkingViews} from "./garden-stops.js?v=sun181";
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
-import {experience} from "./experience.js?v=estate174";
+import {experience} from "./experience.js?v=sun181";
 import {lobbyId} from "./lobby-walls.js?v=zen179";
 import {relatedSections,wing} from "./sections.js?v=studio85";
 import {lobbyMusic} from "./lobby-music.js?v=audio166";
-import {lobbyPage} from "./lobby-page.js?v=hall180";
+import {lobbyPage} from "./lobby-page.js?v=sun181";
 import {visitorGuide,preferences} from "./visitor-controls.js?v=entry175";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=walk120";
 
@@ -656,7 +656,7 @@ let collectionReady=false;
 const doors=[];
 let incomingDoor;
 function loadRoomRenderer(show) {
-  return show?.id==="cinema"?import("./cinema.js?v=zen179"):import("./gallery.js?v=zen179");
+  return show?.id==="cinema"?import("./cinema.js?v=zen179"):import("./gallery.js?v=sun181");
 }
 // Reuse a small public wall response only for its own directory revision.
 // A directory refresh creates new row objects, so stale arrivals cannot replace new shows.
@@ -692,7 +692,7 @@ const lobby=lobbyPage(door=>{
   // Record an actual crossing without rebuilding the scene under the moving visitor.
   const url=entranceUrl(zone==="lobby");
   const light=new URLSearchParams(location.search).get("light");
-  if(light && (view==="mountain" || view==="estate" || view==="boulevard" || walkingViews.has(view)))url.searchParams.set("light",light);
+  if(light && (view==="mountain" || view==="boulevard" || walkingViews.has(view)))url.searchParams.set("light",light);
   if(view)url.searchParams.set("view",view);
   if(url.href!==location.href){
     if(replace)history.replaceState(null,"",url);

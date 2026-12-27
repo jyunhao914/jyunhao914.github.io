@@ -1,4 +1,4 @@
-import {turfPressure} from "./living-lawn.js?v=zen179";
+import {turfPressure} from "./living-lawn.js?v=sun181";
 import {animalFinish} from "./fauna-finish.js?v=fibre153b";
 // Sika deer. Metres, +X from tail to nose, +Y toward the withers.
 const {sin,cos,PI,max,min,hypot,atan2,abs,sqrt}=Math,tau=2*PI;

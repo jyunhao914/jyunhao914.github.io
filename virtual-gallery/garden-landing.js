@@ -1,7 +1,6 @@
-import {manorPlaces} from "./manor-plan.js?v=estate174";
-import {gateViews} from "./garden-stops.js?v=zen179";
+import {gateViews} from "./garden-stops.js?v=sun181";
 import {axis,portal} from "./south-gate.js?v=hall180";
-import {openPark} from "./garden-districts.js?v=estate174";
+import {openPark} from "./garden-districts.js?v=sun181";
 import {pavilionProfile} from "./museum-glazing.js?v=hall180";
 
 // The walk controller accepts garden-local z but tests collisions in world z.
@@ -40,10 +39,6 @@ function buildingAt(T,ray,shell){
     const x=axis+side*5.33;
     test("gate",x-2.31,x+2.31,0,4,portal-1.65,portal+1.65);
   }
-  // Roof taps in the manor lead to the open side of the nearest room.
-  for(const [id,x] of [["library",105.5],["parlour",118],["dining",130.5]])
-    test(id,x-6.25,x+6.25,3.9,7.8,-48,-30);
-  test("onsen",136,151,2.75,5.4,-26,-18);
   test("sports",-51.1,-27.7,0,8.32,-21,7);
   test("sports",-28,-23.7,3.8,4.55,-11.9,-2.1);
   test("glasshouse",-47,-26,0,4.6,-44,-28);
@@ -76,7 +71,6 @@ export function landingAt(T,camera,ndc,grounds,front){
   origin.z-=front;
   if(direction.y>=-.001 || origin.y<=0)return null;
   const destination=buildingAt(T,ray.ray,grounds.shell??[]);
-  if(manorPlaces.has(destination))return manorPlaces.get(destination);
   if(destination==="gate"){
     const gate=gateViews.get("gate"),[x,,z]=gate.eye;
     return grounds.canWalk(x,z+front,.24)?gate:null;

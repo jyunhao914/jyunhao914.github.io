@@ -1,3 +1,4 @@
+import {sunroomPlan} from "./sunroom-plan.js?v=sun181";
 import {walkingRhythm,floorSeconds,floorProgress} from "./walking-rhythm.js?v=atrium162";
 import {galleryMirror} from "./gallery-glass.js?v=light142";
 import {contactLight} from "./contact-light.js?v=light138";
@@ -6,7 +7,7 @@ import {galleryLighting} from "./gallery-lighting.js?v=studio145";
 import {galleryPassage,passageLength,passageWidth,passageHeight} from "./gallery-passage.js?v=walk120";
 import {drawingRatio,motionBudget} from "./rendering.js?v=speed165";
 import {roomPlanting} from "./interior-planting.js?v=atrium162";
-import {footsteps} from "./soundscape.js?v=estate174";
+import {footsteps} from "./soundscape.js?v=sun181";
 import {circulation} from "./space-model.js?v=museum98";
 import {furnishing} from "./space-scene.js?v=museum98";
 import {rollSurface,artworkSource,paperFinish} from "./art-surface.js?v=estate119";
@@ -22,7 +23,7 @@ import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
 import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=room158";
-import { architecture } from "./architecture.js?v=zen179";
+import { architecture } from "./architecture.js?v=sun181";
 import { createFloorReflection } from "./lobby-floor-reflection.js?v=speed165";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
@@ -103,10 +104,11 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   cam.rotation.order = "YXZ";
   const station=new T.Vector3(0,1.65,2), entranceLook=new T.Vector3(0,1.65,-5);
   let queueProbe, lastAtmosphere;
+  const sun=sunroomPlan(works,size,design);
   const building = architecture(scene, box, renderer, theme, halfWidth, halfDepth, roomHeight,()=>{
     invalidateReflection();
     queueProbe?.();
-  },design,passage);
+  },design,passage,sun);
   const gate=building.vestibule;
   if(gate)signal.addEventListener("abort",gate.dispose,{once:true});
   const jamb=passageWidth/2-.28,sill=passageLength-.21;
@@ -124,7 +126,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     queueMicrotask(()=>{if(!disposed)connection.exit();});
   }
   const foliage=[];
-  const fixtures=design?.items||roomPlanting(T,scene,works,size,design,foliage,passage);
+  const fixtures=sun?.lounge ? [...design.items,sun.lounge.fixture] : design?.items||roomPlanting(T,scene,works,size,design,foliage,passage);
   furnishing(scene,box,design,roomHeight,halfWidth,halfDepth);
   // The built-in bench also belongs to the route graph when the room has
   // custom partitions. Its padded bounds match the keyboard walking limits.
@@ -133,6 +135,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   const obstacles=scene.children.filter(o=>o.name.startsWith("fixture-"))
     .flatMap(group=>group.children.filter(m=>m.isMesh && m.position.y>.005));
   obstacles.push(...foliage);
+  if(building.loungeMeshes)obstacles.push(...building.loungeMeshes);
   if(gate)obstacles.push(...gate.barriers);
   if(building.bench)obstacles.push(...building.bench);
   function visibleHit(objects,caster=ray){
@@ -2238,7 +2241,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       });
       textures.forEach((t) => t.dispose());
       scene.traverse((o) => {
-        if(o.name==="study-slot-returns" || o.name==="exhibition-trim")o.dispose();
+        if(o.name==="study-slot-returns" || o.name==="exhibition-trim" || (sun && o.isInstancedMesh))o.dispose();
         o.geometry?.dispose();
         o.material?.dispose();
       });

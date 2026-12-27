@@ -4,7 +4,7 @@ dialog.space-editor{width:min(960px,96vw);max-width:none;max-height:94dvh;paddin
 .space-editor :is(header,footer,nav){position:static;display:flex;align-items:center;gap:10px;padding:12px 18px;background:white;border-bottom:1px solid #d7dfdc}
 .space-editor header span{margin-right:auto;font-size:.94rem;color:#506e70}
 .space-editor header strong{font-size:1.18rem}
-.space-editor nav{overflow:auto;flex-shrink:0;gap:6px;padding-block:6px}
+.space-editor nav{overflow:auto;flex-wrap:nowrap;flex-shrink:0;gap:6px;padding-block:6px}
 .space-editor :is(button,select,input,textarea){margin:0;min-height:38px;font-size:14px;max-width:100%;border:1px solid #b8c7c5;background:white;color:#163b40;padding:7px 10px;border-radius:7px}
 .space-editor button{white-space:nowrap;cursor:pointer}
 .space-editor button:is([aria-pressed=true],.primary){background:#163c40;color:white}
@@ -21,6 +21,13 @@ dialog.space-editor{width:min(960px,96vw);max-width:none;max-height:94dvh;paddin
 .space-editor input:not([type=checkbox]),.space-editor select{width:100%;min-width:0}
 .space-editor input[type=checkbox]{min-height:auto}
 .space-editor :is(small,p){font-size:14px;line-height:1.6;color:#416163;margin:.5em 0}
+.space-editor .sunroom-preview{flex:none;border:1px solid #d2dbd0;border-radius:10px;overflow:hidden;background:#f1f4ed}
+.sunroom-preview img{display:block;width:100%;aspect-ratio:2.15/1;object-fit:cover;background:#dfdfd4}
+.space-editor .sunroom-options{padding:10px 13px 12px;display:grid}
+.space-editor .sunroom-options small{margin:0;line-height:1.45}
+.space-editor .sunroom-options label{display:flex;align-items:center;justify-content:space-between;min-height:44px;gap:10px;font-size:15px;font-weight:600;color:#183f38;cursor:pointer;touch-action:manipulation}
+.space-editor .sunroom-options input[type=checkbox]{width:20px;height:20px;padding:0;accent-color:#235b50;cursor:pointer}
+.sunroom-options label:focus-within{outline:2px solid #387063;outline-offset:2px;border-radius:4px}
 .space-editor footer{border-top:1px solid #ced9d4}
 .space-editor output{flex:1;font-size:.88rem;color:#8b4320}
 #wall-preview .surface-tools{flex-wrap:wrap;height:auto}
@@ -32,6 +39,17 @@ dialog.space-editor{width:min(960px,96vw);max-width:none;max-height:94dvh;paddin
 .space-drawing .space-art{max-height:29dvh}
 .space-editor :is(header,nav,footer){padding:7px}
 .space-editor :is(input,select,textarea){font-size:16px}
+}
+@media(pointer:coarse){
+  dialog.space-editor :is(button,select){min-height:44px}
+}
+@media(max-height:490px){
+  .space-editor .space-grid{min-height:0}
+  .space-editor :is(header,nav,footer){flex:none;padding:5px 10px}
+  .space-editor .sunroom-preview{display:flex;align-items:center}
+  .sunroom-preview img{flex:none;width:43%;max-height:26dvh}
+  .space-editor .sunroom-options{padding:5px 10px}
+  .space-editor .sunroom-options small:first-child{display:none}
 }
 dialog.space-editor :is(header,footer,nav){width:100%;margin:0;box-sizing:border-box}
 dialog.space-editor label{grid-template-columns:minmax(0,1fr)}
