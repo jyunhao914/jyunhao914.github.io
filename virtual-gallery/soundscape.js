@@ -153,6 +153,58 @@ function buildAudio(ctx){
     slot.track?.mix(level,bearing,clear);
   }
 
+  // Use the existing noise buffer for a low motor band and the broader
+  // hiss of tyres. Only an observed moving car gets a voice. A handover
+  // lets the departing sound fade on its own side of the street.
+  let passing,lastCar;
+  function stopCar(time=.09){
+    if(passing){
+      passing.amp.gain.setTargetAtTime(0,ctx.currentTime,time);
+      passing.src.stop(ctx.currentTime+6*time);
+    }
+    passing=lastCar=null;
+  }
+  function street(car,eye,z,pan,path){
+    if(!car || !volume || z<=26)return stopCar();
+    const dx=car.x-eye.x,dz=car.z-eye.z,r=Math.hypot(dx,car.y-eye.y,dz);
+    if(!(r<21))return stopCar();
+    const t=ctx.currentTime,dt=lastCar?t-lastCar.t:Infinity;
+    if(dt<.05)return;
+    // The nearest point may be a reused vector. Save coordinates, not
+    // its reference. Lane changes or large jumps are not acceleration.
+    const vx=lastCar?(car.x-lastCar.x)/dt:0;
+    if(!lastCar || dt>.5 || Math.abs(car.z-lastCar.z)>.3 || Math.abs(vx)>18 || Math.abs(vx)<.1){
+      stopCar();
+      lastCar={x:car.x,z:car.z,t};
+      return;
+    }
+    lastCar={x:car.x,z:car.z,t};
+    const speed=Math.min(1.4,Math.abs(vx)/9);
+    const shift=343/(343+vx*dx/Math.max(1,r));
+    const clear=path(car.x,car.y,car.z-entranceZ);
+    const reach=Math.min(1,(z-26)/8,(21-r)/6);
+    const level=.29*Math.sqrt(speed)*clear*reach*reach*(3-2*reach)/(1+(r/5.3)**2);
+    if(!passing){
+      if(level<.001)return;
+      const src=ctx.createBufferSource(),amp=gain(0),stereo=ctx.createStereoPanner();
+      const motor=filter("bandpass",110,1.25),tyres=filter("bandpass",820,.71),hiss=gain(.29);
+      src.buffer=noise;src.loop=true;
+      src.connect(motor).connect(amp);
+      src.connect(tyres).connect(hiss).connect(amp);
+      amp.connect(stereo).connect(outdoor);
+      stereo.pan.value=pan(dx,dz);
+      src.onended=()=>{for(const node of [src,motor,tyres,hiss,amp,stereo])node.disconnect();};
+      src.start(t,Math.random()*noise.duration);
+      passing={src,amp,stereo,motor,tyres};
+    }
+    const {src,amp,stereo,motor,tyres}=passing;
+    src.playbackRate.setTargetAtTime(shift,t,.09);
+    motor.frequency.setTargetAtTime((67+46*speed)*shift,t,.13);
+    tyres.frequency.setTargetAtTime((480+540*speed)*shift*(.4+.6*clear)/(1+r*.04),t,.11);
+    amp.gain.setTargetAtTime(level,t,.085);
+    stereo.pan.setTargetAtTime(pan(dx,dz),t,.075);
+  }
+
   // Sample the original recording, before distance/volume changes, so
   // the animal's pose follows syllables even when heard across the brook.
   let voice,lastMix=-1;
@@ -221,6 +273,7 @@ function buildAudio(ctx){
     const pan=(dx,dz)=>.91*(dx*rightX+dz*rightZ)/Math.hypot(dx,dz,1.1);
     const z=eye.z-entranceZ;
     const path=(sx,sy,sz)=>building?.transmission(eye.x,eye.y,z,sx,sy,sz,entry)??1;
+    street(entry?null:view.car,eye,z,pan,path);
     const doorPan=entry?pan(-eye.x,entry.depth)*(entry.enclosure??0):0;
     const bearingAtEar=(direct,clear)=>entry ? direct*clear+doorPan*(1-clear) : direct;
     let nearest=0,power=0,direction=0,clarity=0;
@@ -273,6 +326,7 @@ function buildAudio(ctx){
   }
   function quiet(time){
     lastMix=-1;nearby=-1;transmission=null;
+    stopCar(time??.014);
     cancel(time);
     for(const bed of loops.values())bed.track?.stop(time);
     loops.clear();
@@ -336,8 +390,8 @@ export function leaveRidge(){
   // destination may already be playing birds, water or a local animal.
   if(audio?.callingRidge)audio.cancel(.06);
 }
-export function wildlifeSound(eye,yaw,night,actors,chosen=-1,building,entry){
-  view={eye,yaw,night:Math.min(1,Math.max(0,night)),actors,building,entry};
+export function wildlifeSound(eye,yaw,night,actors,chosen=-1,building,entry,car){
+  view={eye,yaw,night:Math.min(1,Math.max(0,night)),actors,building,entry,car};
   if(enabled && audio && !document.hidden)audio.listen(chosen);
 }
 export function wildlifeLevel(i){
@@ -385,6 +439,7 @@ function groundMaterial(x,z){
   if((Math.abs(x-18)<1.21 && Math.abs(z+27)<3.61) ||
      (Math.abs(x-22.39)<2.42 && Math.abs(z+20.71)<1.64))return "wood";
   const ease=x=>{const v=Math.min(1,Math.max(0,x));return v*v*(3-2*v);};
+  if((z>=34 && z<=39 && Math.abs(x)<76) || (z>=27 && z<34 && Math.abs(x+2.37)<6))return "stone";
   if(z>=0 && z<33 && Math.abs(x-.28+2.65*ease((z-1)/13))<2.43-1.115*ease((z-1)/7))return "stone";
   const dx=Math.max(0,Math.abs(x)-15),dz=Math.max(0,z-14.5,-52-z);
   return Math.abs(Math.hypot(dx,dz)-3)<1.28?"stone":"grass";

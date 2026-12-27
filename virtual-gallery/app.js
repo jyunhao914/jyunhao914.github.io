@@ -1,11 +1,11 @@
-import {visitorMenus} from "./visitor-menu.js?v=peak172";
-import {isGardenView,mountainViews} from "./garden-stops.js?v=peak172";
+import {visitorMenus} from "./visitor-menu.js?v=gate173";
+import {isGardenView,walkingViews} from "./garden-stops.js?v=gate173";
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
-import {experience} from "./experience.js?v=peak172";
+import {experience} from "./experience.js?v=gate173";
 import {lobbyId} from "./lobby-walls.js?v=touch157";
 import {relatedSections,wing} from "./sections.js?v=studio85";
 import {lobbyMusic} from "./lobby-music.js?v=audio166";
-import {lobbyPage} from "./lobby-page.js?v=peak172";
+import {lobbyPage} from "./lobby-page.js?v=gate173";
 import {visitorGuide,preferences} from "./visitor-controls.js?v=menu170";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=walk120";
 
@@ -656,7 +656,7 @@ let collectionReady=false;
 const doors=[];
 let incomingDoor;
 function loadRoomRenderer(show) {
-  return show?.id==="cinema"?import("./cinema.js?v=flora117"):import("./gallery.js?v=peak172");
+  return show?.id==="cinema"?import("./cinema.js?v=flora117"):import("./gallery.js?v=gate173");
 }
 // Reuse a small public wall response only for its own directory revision.
 // A directory refresh creates new row objects, so stale arrivals cannot replace new shows.
@@ -692,7 +692,7 @@ const lobby=lobbyPage(door=>{
   // Record an actual crossing without rebuilding the scene under the moving visitor.
   const url=entranceUrl(zone==="lobby");
   const light=new URLSearchParams(location.search).get("light");
-  if(light && (view==="mountain" || mountainViews.has(view)))url.searchParams.set("light",light);
+  if(light && (view==="mountain" || view==="boulevard" || walkingViews.has(view)))url.searchParams.set("light",light);
   if(view)url.searchParams.set("view",view);
   if(url.href!==location.href){
     if(replace)history.replaceState(null,"",url);
@@ -886,7 +886,7 @@ function entranceUrl(inside){
 function openPlace(id){
   if(privatePreview)return;
   const inside=["lobby","upper","arcade"].includes(id);
-  if(!inside && !isGardenView(id) && !mountainViews.has(id) && !["grounds","air","ring","grove","fireflies","lookout"].includes(id))return;
+  if(!inside && !isGardenView(id) && !walkingViews.has(id) && !["grounds","air","ring","grove","fireflies","lookout"].includes(id))return;
   const url=entranceUrl(inside);
   if(id!=="grounds" && id!=="lobby")url.searchParams.set("view",id);
   const light=new URLSearchParams(location.search).get("light");
@@ -1147,6 +1147,6 @@ visitorMenus({
   enter:openRoom, works:show=>go(visitUrl(show,null,"works")), guide, menu, music, privatePreview
 });
 applyRoute();
-const exteriorLink=!location.hash && (mountainViews.has(launchQuery.get("view"))||["air","ring","grove","fireflies","lookout"].includes(launchQuery.get("view"))||isGardenView(launchQuery.get("view")));
+const exteriorLink=!location.hash && (walkingViews.has(launchQuery.get("view"))||["air","ring","grove","fireflies","lookout"].includes(launchQuery.get("view"))||isGardenView(launchQuery.get("view")));
 if(!invitedUrl && !privatePreview && !launchQuery.has("studio-preview") && location.hash!=="#cinema" && !exteriorLink)guide.welcome();
 openCollection();

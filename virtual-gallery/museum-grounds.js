@@ -2,7 +2,7 @@ import {mountainPark,mountainHeight,mountainFloor} from "./mountain-land.js?v=pe
 import {mountainFalls} from "./mountain-falls.js?v=peak172";
 import {mountainRoad} from "./mountain-road.js?v=peak172";
 import {mountainClouds} from "./mountain-clouds.js?v=peak172";
-import {lookout} from "./garden-stops.js?v=peak172";
+import {lookout} from "./garden-stops.js?v=gate173";
 import {finishMap} from "./arrival-mips.js?v=fast167";
 import {rakeCourt} from "./raked-court.js?v=land159";
 import {facadeStone} from "./facade-stone.js?v=clear153";
@@ -11,25 +11,27 @@ import {pathFoundation} from "./path-foundation.js?v=court154";
 import {mountMuseumName} from "./pier-lettering.js?v=light142";
 import {gardenOrchard} from "./garden-orchard.js?v=sky161";
 import {gardenFlock} from "./garden-flock.js?v=fast167";
-import {gardenDeer} from "./garden-deer.js?v=fast167";
+import {gardenDeer} from "./garden-deer.js?v=gate173";
 import {gardenInsects} from "./garden-insects.js?v=water155";
 import {blossomTrees} from "./garden-blossom.js?v=sky161";
+import {southGate,onPavement} from "./south-gate.js?v=gate173";
+import {boulevard} from "./boulevard.js?v=gate173";
 import {openPark,lakeRadius} from "./garden-districts.js?v=herds133";
 import {buildWings} from "./garden-wings.js?v=sky161";
 import {ridgeLife,ridgeShade} from "./ridge-life.js?v=flow168";
-import {gardenWildlife} from "./garden-wildlife.js?v=peak172";
+import {gardenWildlife} from "./garden-wildlife.js?v=gate173";
 import {waterResponse} from "./water-response.js?v=land159";
 import {gardenOcclusion} from "./garden-occlusion.js?v=sky161";
 import {buildEnvelope} from "./pavilion-envelope.js?v=sky161";
 import {gardenCourts} from "./garden-courts.js?v=land159";
 import {runningWater} from "./water-features.js?v=land159";
-import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=land159";
-import {buildGrove,woodlandYear} from "./grove.js?v=peak172";
-import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=fauna163";
-import {buildSculptures} from "./sculpture-garden.js?v=sky161";
+import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=gate173";
+import {buildGrove,woodlandYear} from "./grove.js?v=gate173";
+import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=gate173";
+import {buildSculptures} from "./sculpture-garden.js?v=gate173";
 import {gardenDoors} from "./entrance-doors.js?v=fold150";
-import {parkTrees,parkBirds} from "./park-life.js?v=peak172";
-import {plantBanks} from "./forecourt.js?v=sky161";
+import {parkTrees,parkBirds} from "./park-life.js?v=gate173";
+import {plantBanks} from "./forecourt.js?v=gate173";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=touch157";
 import {waterMaterial,waterMirror} from "./museum-water.js?v=sky161";
@@ -553,9 +555,13 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
   }
   for(let z=.008,row=0;z<32;row++){
     const depth=[1.34,1.76,1.47,1.56][row%4],split=[.62,.38,.74,.47][row%4];
-    underpin(z,z+depth);
-    flagstone(z,z+depth-.004,0,split-.0007,.97+.035*rand());
-    flagstone(z,z+depth-.004,split+.0007,1,.97+.035*rand());
+    const left=.97+.035*rand(),right=.97+.035*rand();
+    if(z<27){
+      const edge=Math.min(27,z+depth);
+      underpin(z,edge);
+      flagstone(z,edge-.004,0,split-.0007,left);
+      flagstone(z,edge-.004,split+.0007,1,right);
+    }
     z+=depth;
   }
   const bar=pavilionProfile(w),barriers=bollardFootprints;
@@ -731,6 +737,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
   yield;
   const blossoms=blossomTrees(T,root,kit);
   const beds=plantBanks(T,root,materials,daylight,ground,trees,parkShadows,textures,barriers);
+  const sidewalk=southGate(T,root,{...kit,block,lamps,ashlar,bronze,concrete,pale,timber,fascia,lampLens});
   const northSign=northLookout(T,root,{block,barrier,timber,bronze,ashlar,textures,materials});
   const shadows=gardenShade(T,barriers,trees,lamps,beds);
   parkShadows.value=shadows.tex;textures.push(shadows.tex);
@@ -817,6 +824,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     }
   }
   function pawFloor(x,z){
+    if(z>=26)return 0;
     const trail=mountainFloor(x,z);
     if(trail!==null)return trail;
     if(lookout.contains(x,z))return terrace.position.y;
@@ -835,6 +843,34 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     return height;
   }
   yield;
+  floors.push(sidewalk);
+  // The opening view faces away from the avenue. Avoid building cars
+  // and shop interiors until the visitor can actually see the street.
+  // One long bounding box straddles both side planes even when the
+  // street is entirely behind the aerial camera. Cull it in short spans.
+  const streetBounds=Array.from({length:16},(_,i)=>new T.Box3(
+    new T.Vector3((i-8)*14,-.5,d+34),new T.Vector3((i-7)*14,12,d+74)));
+  const avenue=new T.Group();
+  avenue.name="south-avenue";
+  root.add(avenue);
+  let street,loadingStreet=false,roadBuilt=false;
+  async function loadStreet(){
+    loadingStreet=true;
+    try{
+      const [{boulevardTraffic},{avenueFrontage}]=await Promise.all([
+        import("./boulevard-traffic.js?v=gate173"),import("./avenue-frontage.js?v=gate173")
+      ]);
+      if(disposed)return;
+      const env={daylight,materials,textures,stone:limestone,grain,surroundings};
+      street={traffic:boulevardTraffic(T,avenue,env),frontage:avenueFrontage(T,root,env)};
+      invalidate();
+    }catch(error){console.warn("街景載入失敗",error);}
+  }
+  function carAt(eye){
+    if(!street || eye.z<d+17 || eye.y>5)return;
+    const car=street.traffic.closest(eye.x,eye.z-d);
+    if(car)return {x:car.x,y:car.y,z:car.z+d};
+  }
   const mountainKit={materials,textures,daylight,height:mountainHeight};
   const mountain=mountainPark(T,root,{daylight,materials,floors,stone:limestone,grain});
   const road=mountainRoad(T,root,mountainKit),clouds=mountainClouds(T,root,mountainKit);
@@ -848,7 +884,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     const z=worldZ-d;
     if(mountainFloor(x,z,radius)!==null)return true;
     if(mountainFloor(x,z,-.08)!==null && x< -20)return false;
-    if(z<apron.north+.12+radius || !openPark(x,z) || inStream(x,z,radius) ||
+    if(z<apron.north+.12+radius || !(z>=26?onPavement(x,z,radius):openPark(x,z)) || inStream(x,z,radius) ||
       (x>28 && lakeRadius(x,z)<1.07+radius*.16 && !(x<33.88 && Math.abs(z+2)<1.5)))return false;
     return !barriers.some(box=>{
       const dx=Math.max(0,Math.abs(x-box.x)-box.width*.5);
@@ -866,7 +902,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     if(z>0 && Math.abs(x-pathCenter(z))<pathWidth(z)*.5)return 0;
     return Math.max(0,ground(x,z));
   }
-  return {root,shell,prehistoric,harvest:orchard.harvest,get opening(){return entrance.opening;},sports,northSign,hits:[hit,northSign,...wildlife.hits,...sports],wildlife,floors,canWalk,heightAt,precipitation,birds,reflection,frame(position,now,reduced,frustum,north,visitorYaw,onFoot,chosenAnimal,focusId,ridgeVisible=true){
+  return {root,shell,carAt,prehistoric,harvest:orchard.harvest,get opening(){return entrance.opening;},sports,northSign,hits:[hit,northSign,...wildlife.hits,...sports],wildlife,floors,canWalk,heightAt,precipitation,birds,reflection,frame(position,now,reduced,frustum,north,visitorYaw,onFoot,chosenAnimal,focusId,ridgeVisible=true){
     const delta=Math.min(120,Math.max(0,(now-(wetTime??now))/1000));wetTime=now;
     const dry=targetMoisture<moisture.value;
     moisture.value+=(targetMoisture-moisture.value)*(1-Math.exp(-delta/(dry?52:3.2)));
@@ -874,7 +910,17 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     moveMeadow(position,now,reduced);
     let flowering=false;
     const shedding=root.visible && forest.frame(now,reduced);
+    const streetVisible=root.visible && (!frustum || streetBounds.some(b=>frustum.intersectsBox(b)));
+    avenue.visible=streetVisible;
     if(root.visible){
+      const nearStreet=onFoot && position.z>d+23;
+      if(streetVisible && !roadBuilt){
+        boulevard(T,avenue,{daylight,materials,textures,stone:limestone,grain});
+        roadBuilt=true;
+      }
+      if((streetVisible || nearStreet) && !loadingStreet)loadStreet();
+      if(streetVisible)street?.frontage(position,now,reduced,frustum);
+      if(streetVisible || nearStreet)street?.traffic(position,now,reduced);
       const nearMountain=mountain(position);
       if(!falls && nearMountain)falls=mountainFalls(T,root,mountainKit);
       falls?.(position,now,reduced);
@@ -889,7 +935,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     wildlife.frame(position,now,reduced,visitorYaw,onFoot,chosenAnimal);
     const onRidge=prehistoric.frame(now,reduced,frustum,ridgeVisible);
     const relit=lightField?.frame(position,now,reduced,north,flowering||shedding);
-    return entrance.frame(position,d,now,reduced) || moving || relit || onRidge || flowering || shedding || (!reduced && position.x< -39 && position.z-d< -49);
+    return entrance.frame(position,d,now,reduced) || moving || relit || onRidge || flowering || shedding || (streetVisible && street && !reduced) || (!reduced && position.x< -39 && position.z-d< -49);
   },setDaylight(sample){
     shadows.update(sample.direction);
     targetMoisture=Math.min(1,(sample.rain||0)*1.23);

@@ -8,9 +8,10 @@ const hooks=registerHooks({load(url,context,next){
   return next(url,context);
 }});
 const T=await import("../vendor/three.module.js");
+const {onPavement}=await import("../south-gate.js");
 const {landingAt}=await import("../garden-landing.js");
 const {openPark,lakeRadius}=await import("../garden-districts.js?v=herds133");
-const {ground,inStream}=await import("../perimeter-garden.js?v=land159");
+const {ground,inStream}=await import("../perimeter-garden.js?v=gate173");
 hooks.deregister();
 
 const front=5.9,center={x:0,y:0};
@@ -19,7 +20,7 @@ const shell=[{x:0,z:-8,width:12,depth:15,height:5},
 const barriers=[...shell,{x:-7.27,z:8.62,width:3.66,depth:10.67},{x:11.05,z:8.85,width:.52,depth:.52}];
 const grounds={shell,heightAt:(x,wz)=>Math.max(0,ground(x,wz-front)),canWalk(x,wz,r){
   const z=wz-front;
-  return openPark(x,z) && !inStream(x,z,r) && lakeRadius(x,z)>1.07+r*.16 &&
+  return (z>=26?onPavement(x,z,r):openPark(x,z)) && !inStream(x,z,r) && lakeRadius(x,z)>1.07+r*.16 &&
     !barriers.some(b=>Math.abs(x-b.x)<b.width/2+r && Math.abs(z-b.z)<b.depth/2+r);
 }};
 const camera=new T.PerspectiveCamera(56,1,.06,3240);
@@ -56,10 +57,19 @@ for(const [x,z] of [[-7.27,8.62],[11.05,8.85],[40,-2],[14,-27]]){
   assert(Math.hypot(x-hit.eye[0],z-hit.eye[2])<6.5,"landing should stay nearby");
 }
 assert(Math.abs(tap(18,-27).eye[0]-18)<.01,"footbridge remains accessible");
+const gate=tap(-2.37,30.5,4.5);
+safe(gate);
+assert.equal(gate.id,"gate");
+for(const x of [-50,2,72]){
+  const street=tap(x,45);
+  safe(street);
+  assert(street.eye[2]>34 && street.eye[2]<39 && Math.abs(street.eye[0]-x)<.01);
+  assert(street.target[2]>39 && !onPavement(x,40));
+}
 assert.equal(tap(100,20),null);
 camera.position.set(0,14,front+20);
 camera.lookAt(0,22,front);
 assert.equal(landingAt(T,camera,center,grounds,front),null);
 camera.lookAt(0,0,front+10);
 assert.equal(landingAt(T,camera,center,{...grounds,canWalk:()=>false},front),null);
-console.log("PASS aerial landings on paths, bridge, pond banks, trees and three buildings, including sky and park limits");
+console.log("PASS aerial landings on paths, bridge, pond banks, trees, buildings, gate and roadside, including sky and park limits");

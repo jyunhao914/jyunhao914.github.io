@@ -35,7 +35,13 @@ export function ground(x,z){
   const w=district(x,z);
   const pond=x>29 && x<51 && z> -10 && z<5 ?
     .48*smooth((1.15-lakeRadius(x,z))/.33):0;
-  return slope(x,z,height+(-.06-height)*w-pond);
+  const natural=slope(x,z,height+(-.06-height)*w-pond);
+  // Cut a shallow, level corridor through the southern forest. Keep the
+  // road below the pavement and feather the cut beyond the shop gardens.
+  if(z<20 || z>90 || Math.abs(x)>122)return natural;
+  const street=smooth((z-20)/8)*smooth((90-z)/15)*smooth((122-Math.abs(x))/14);
+  const level=-.12-.3*smooth((z-34)/4)*smooth((59-z)/4);
+  return natural+street*(level-natural);
 }
 
 // The near lawn is regular enough for walking, with tighter spacing at
@@ -48,6 +54,7 @@ export function lawnGeometry(T) {
     return result;
   };
   const xs=axis(-57,86,9,27),zs=axis(-115,40,-33,-21);
+  zs.splice(zs.indexOf(48),5,48,54,57,60,66,72,76,82,90,108);
   const g=new T.PlaneGeometry(1,1,xs.length-1,zs.length-1);
   const p=g.attributes.position,uv=g.attributes.uv;
   for(let i=0;i<p.count;i++){

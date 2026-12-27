@@ -2,6 +2,8 @@
 // points, never raycast the full canopy for pointer motion.
 const places=[
   ["lobby","進入大廳",0,2.65,.52],
+  ["gate","園區大門",-2.37,4.34,31],
+  ["street","門外街景",1.6,.5,38.2],
   ["sports","運動中心",-32,7,-7],
   ["glasshouse","室內花園",-35,6,-36],
   ["fountain","噴泉池畔",-7.26,1.32,9],
@@ -33,6 +35,8 @@ export function gardenMarkers(T,ui,camera,front,listen,visit){
   });
   ui.append(layer);layer.hidden=true;
   const last=new T.Matrix4(),vp=new T.Matrix4(),ndc=new T.Vector3();
+  // Preserve the gate pin if two markers coincide on a small screen.
+  const streetPins=["gate","street","lobby"].map(id=>pins.find(p=>p.id===id));
   let previous,oldWidth,oldHeight;
   function update(view,moving){
     // The dino and roof views are for close inspection, not wayfinding.
@@ -47,7 +51,8 @@ export function gardenMarkers(T,ui,camera,front,listen,visit){
     const max=narrow||short?3:view==="arrival"?4:7;
     const close=(view==="arrival"||view==="forecourt") && camera.position.z>front+5;
     const rear=camera.position.z<front-5;
-    for(const p of pins){
+    if(view==="boulevard")for(const pin of pins)pin.button.hidden=true;
+    for(const p of view==="boulevard"?streetPins:pins){
       if(view==="mountain" && !["summit","falls","creek"].includes(p.id)){p.button.hidden=true;continue;}
       ndc.copy(p.anchor).applyMatrix4(vp);
       const x=(ndc.x+1)*width/2,y=(1-ndc.y)*h/2;

@@ -33,6 +33,7 @@ export const aerialViews=[
   {id:"roof",label:"二樓天窗",x:-.74,y:5.1,z:-43.3,angle:2.58,pitch:.68,radius:23},
   {id:"highlands",label:"山林與展館",x:0,y:7.75,z:-24,angle:.017,pitch:.106,radius:59.34},
   {id:"mountain",label:"後山全景",x:-64,y:28,z:-71,angle:1.23,pitch:.38,radius:98},
+  {id:"boulevard",label:"大門鳥瞰",x:-2.37,y:1.5,z:35.7,angle:.4,pitch:.42,radius:32},
   {id:"ridge",label:"史前山林",x:0,y:10.6,z:-84,angle:-.16,pitch:.4,radius:51},
   {id:"pavilions",label:"運動中心與溫室",x:-39,y:4,z:-22,angle:.8075,pitch:.393,radius:44.934},
   {id:"arrival",label:"前庭上空",x:0,y:3.8,z:3.5,angle:-.105,pitch:.211,radius:28}
@@ -53,6 +54,11 @@ export const mountainViews=new Map([
   ["creek","山澗溪流",[-50.65,1.6,-63],[-54,9.4,-62]],
   ["trail","後山登山口",[-19,1.6,-46.7],[-48,3,-46.7]]
 ].map(([id,label,eye,target])=>[id,{id,label,eye,target}]));
+export const gateViews=new Map([
+  ["gate","園區大門",[-2.37,1.6,38.18],[-2.37,2.07,30.5]],
+  ["street","門外街景",[1.35,1.6,36.96],[-13.5,1.56,46.4]]
+].map(([id,label,eye,target])=>[id,{id,label,eye,target}]));
+export const walkingViews=new Map([...mountainViews,...gateViews]);
 export const reservePlaces=[
   ["ridge","恐龍區全景"],...[ridge,...herd].map(({id,label})=>[id,label]),["pteranodon","無齒翼龍"]
 ];
@@ -64,4 +70,4 @@ const observations=[
 ];
 const viewpoints=new Set(observations.map(([id])=>id));
 export const isGardenView=id=>viewpoints.has(id)||inReserve(id);
-export const gardenPlaces=[...observations,...Array.from(mountainViews,([id,{label}])=>[id,label]),["grove","林間步道"],["fireflies","溪畔賞螢"],["ring","環館導覽"]];
+export const gardenPlaces=[...observations,...Array.from(walkingViews,([id,{label}])=>[id,label]),["grove","林間步道"],["fireflies","溪畔賞螢"],["ring","環館導覽"]];

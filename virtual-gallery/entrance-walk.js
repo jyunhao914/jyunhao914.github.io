@@ -27,6 +27,11 @@ export function outsidePath(start,end,doorZ,canStand,trail=[]){
   // Connect the apron to both long walks, the four rounded corners and the
   // bridge approaches. Every shortcut still uses pedestrian clearance.
   const points=[start,end];
+  // The pedestrian opening connects the park to the long street frontage.
+  if(Math.max(start.z,end.z)-doorZ>26){
+    for(const z of [22.5,28.1,33.5,36.38])points.push(point(-2.37,doorZ+z));
+    for(const side of [-1,1])for(const x of [14,16,41,43,68,70])points.push(point(side*x,doorZ+36.4));
+  }
   // Pass through the flat landings so the automatic walk cannot cut
   // across the ravine on a diagonal between two flights.
   for(const [x,,z] of trail)if(canStand(x,doorZ+z))points.push(point(x,doorZ+z));

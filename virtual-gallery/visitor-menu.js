@@ -1,4 +1,4 @@
-import {gardenPlaces,reservePlaces} from "./garden-stops.js?v=peak172";
+import {gardenPlaces,reservePlaces} from "./garden-stops.js?v=gate173";
 
 const symbols={
   museum:"M2 9 12 3l10 6H2ZM5 12v6m5-6v6m4-6v6m5-6v6M3 21h18",
@@ -38,7 +38,7 @@ function button(label,run,symbol){
 const floors=[["arcade","B1 地下展廊"],["lobby","1F 大廳"],["upper","2F 二樓展區"]];
 const sites=new Map([["grounds","戶外園區步行"],...floors,...gardenPlaces,...reservePlaces,["lookout","北側觀景台"]]);
 const groups=[
-  ["園區導覽",["campus","arrival","ring","grounds","sports","forecourt","roof","pavilions","highlands"]],
+  ["園區導覽",["campus","gate","street","boulevard","arrival","ring","grounds","sports","forecourt","roof","pavilions","highlands"]],
   ["後山",["summit","mountain","cloudsea","highway","falls","creek","trail"]],
   ["花園與步道",["glasshouse","flowers","orchard","cherry","cypress","plum","gold","stream","grove","fountain","karesansui","courtyard","westcourt"]],
   ["動物與昆蟲",["fireflies","tabby","silver","scops","deer","eagle","doves","dragonfly","butterfly","beetles"]]
@@ -47,6 +47,7 @@ const groups=[
 for(const [id] of gardenPlaces)if(!groups.some(([,ids])=>ids.includes(id)))groups[0][1].push(id);
 const aliases={
   lobby:"展場大廳 一樓 回大廳 入口",upper:"樓上 上樓 2樓 二樓",arcade:"地下室 地下一樓 地下展廳 下樓 走廊",
+  gate:"入園入口 正門 南門 校門 入口廣場",street:"車流 馬路 車水馬龍 大道 公車 街道 車道",boulevard:"鳥瞰 入口 馬路 車流 空拍",
   campus:"鳥瞰 空拍 俯瞰 地圖 空中",arrival:"首頁 微鳥瞰 初始視角 起點",grounds:"戶外 落地 步行",
   sports:"籃球 羽球 羽毛球 匹克球 桌球 乒乓球 撞球 保齡球 運動館 比賽 遊戲",
   glasshouse:"溫室 植物",orchard:"水果 採摘 蘋果 香蕉 葡萄 草莓 柳丁 鳳梨 椰子 酪梨 番茄 蕃茄 西瓜",

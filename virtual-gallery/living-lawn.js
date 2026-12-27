@@ -1,4 +1,4 @@
-import {forestEdge} from "./forest-edge.js?v=leaf160";
+import {forestEdge} from "./forest-edge.js?v=gate173";
 import {vergeFlowers} from "./flora-understory.js?v=sky161";
 import {paintFlora} from "./flora-atlas.js?v=clear153";
 import {districtPath,lakeRadius} from "./garden-districts.js?v=herds133";
@@ -588,6 +588,7 @@ export function meadow(T,root,{trees,beds,materials,textures,daylight,parkShadow
     const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
     for(let a=0;a<rows;a++)for(let b=0;b<rows;b++){
       const x=minX+(a+rand())/density,z=minZ+(b+rand())/density;
+      if(z>33.75 && z<58.2 || z>=25.5 && Math.abs(x+2.37)<6.1 || z>=58 && z<72 && Math.abs(x)<31)continue;
       // Keep blades out of the beds and the three cross aisles.
       if(Math.abs(z+24.5)<3.52 && x>32.17 && x<48.91)continue;
       if(districtPath(x,z) || x>30 && lakeRadius(x,z)<1.06)continue;

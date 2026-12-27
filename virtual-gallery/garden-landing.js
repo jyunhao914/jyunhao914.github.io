@@ -1,3 +1,5 @@
+import {gateViews} from "./garden-stops.js?v=gate173";
+import {axis,portal} from "./south-gate.js?v=gate173";
 import {openPark} from "./garden-districts.js?v=herds133";
 import {pavilionProfile} from "./museum-glazing.js?v=fast167";
 
@@ -32,6 +34,11 @@ function buildingAt(T,ray,shell){
     const x=gallery.left+i*bay,z=gallery.face(x+bay*.5);
     test("lobby",x,x+bay,gallery.base(),gallery.top(x+bay*.5),z-gallery.depth,z);
   }
+  test("gate",axis-7.8,axis+7.8,3.99,4.55,portal-2.2,portal+2.2);
+  for(const side of [-1,1]){
+    const x=axis+side*5.33;
+    test("gate",x-2.31,x+2.31,0,4,portal-1.65,portal+1.65);
+  }
   test("sports",-51.1,-27.7,0,8.32,-21,7);
   test("sports",-28,-23.7,3.8,4.55,-11.9,-2.1);
   test("glasshouse",-47,-26,0,4.6,-44,-28);
@@ -64,6 +71,10 @@ export function landingAt(T,camera,ndc,grounds,front){
   origin.z-=front;
   if(direction.y>=-.001 || origin.y<=0)return null;
   const destination=buildingAt(T,ray.ray,grounds.shell??[]);
+  if(destination==="gate"){
+    const gate=gateViews.get("gate"),[x,,z]=gate.eye;
+    return grounds.canWalk(x,z+front,.24)?gate:null;
+  }
   let x,z,dx,dz;
   if(destination){
     [x,z,dx,dz]=arrivals[destination];
@@ -74,7 +85,14 @@ export function landingAt(T,camera,ndc,grounds,front){
     let y=0;
     for(let i=0;i<5;i++){
       ray.ray.at((y-origin.y)/direction.y,point);
-      if(!openPark(point.x,point.z))return null;
+      // A street tap leaves the visitor on the museum side, looking
+      // along the nearest lane, even if the vehicle has already moved.
+      if(point.z>=38.5 && point.z<=53.4 && Math.abs(point.x)<76){
+        const x=T.MathUtils.clamp(point.x,-75,75);
+        if(!grounds.canWalk(x,front+36.8,.24))return null;
+        return {eye:[x,1.6,36.8],target:[x+(x< -53?9:-9),1.5,46.2]};
+      }
+      if(!openPark(point.x,point.z) && !(point.z>27 && point.z<39 && Math.abs(point.x)<77))return null;
       const h=grounds.heightAt(point.x,point.z+front);
       if(Math.abs(y-h)<.002)break;
       y=h;

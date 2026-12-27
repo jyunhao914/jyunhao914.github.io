@@ -207,7 +207,8 @@ export function forestEdge(T,root,{materials,daylight,lightField,trees,beds,barr
   // The open woodland lies beyond the loop walk, on the north and south
   // banks. Leave the low animal runs and the museum's main approach open.
   function clear(x,z,r){
-    if(Math.abs(x)+r>23||z+r>40)return false;
+    if(Math.abs(x)+r>23 || z+r>33.88)return false;
+    if(z+r>26.95 && Math.abs(x+2.37)<6.1+r)return false;
     if(z-r<19.12 && (z+r> -56.63 || z-r< -64.82))return false;
     if(z>0 && Math.abs(x-pathCenter(z))<pathWidth(z)*.5+r+.28)return false;
     if(barriers.some(b=>Math.abs(x-b.x)<b.width*.5+r && Math.abs(z-b.z)<b.depth*.5+r))return false;

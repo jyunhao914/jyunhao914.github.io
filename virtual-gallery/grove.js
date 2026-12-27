@@ -1575,6 +1575,11 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
 
 // Keep the lower valley open below the lip of the falls. This applies to
 // the local tree builder as well as the distant canopy on the old terrain.
+function avenueClearing(x,z){
+  return z>25 && z<60 && Math.abs(x)<108 || z>53 && z<73 && Math.abs(x)<32 ||
+    z>18 && z<27 && Math.abs(x+2.37)<6.8;
+}
+
 function inRavine(x,z){
   return x< -43 && x> -79 && z< -51 && z> -79 || mountainFloor(x,z,-3.25)!==null;
 }
@@ -1586,7 +1591,7 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
   paintFlora(shared.get(root).leaves.map,"bough",invalidate,3);
   const occupied=[];
   // Reserve the gaps behind the adult for the wider track of its calf.
-  const reserved=(x,z)=>inRavine(x,z)||district(x,z)>0||inClearing(x,z)||(Math.abs(x)<17 && z< -81 && z> -100);
+  const reserved=(x,z)=>avenueClearing(x,z)||inRavine(x,z)||district(x,z)>0||inClearing(x,z)||(Math.abs(x)<17 && z< -81 && z> -100);
   // Keep the Japanese maples separate from the outer tree belt so that
   // the existing woodland's seeded planting scheme stays intact.
   const garden=treeBuilder(T,root,materials,daylight,parkShadows,true,{splitSpecimens:true});
@@ -1622,6 +1627,25 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
       if(Math.abs(x)<27 && z>=-64 && z<28)barrier(x,z,height*.056,height*.056);
       plant(x,ground(x,z),z,height,radius,cedar?"cedar":"oak",d);
     }
+  }
+  // A staggered line of shade trees reinforces the avenue. The gate,
+  // bus stop and the two shop entrances retain their clear views.
+  const avenue=generator(7768);
+  for(const side of [-1,1]){
+    for(let i=0;i<13;i++){
+      const x=side*(10+i*6.65+avenue()*1.37),z=28.2-avenue()*2.7;
+      const h=6.5+avenue()*3.77;
+      plant(x,ground(x,z),z,h,h*(.29+.12*avenue()),i%5===2?"cedar":"oak",i<3?5:19);
+      trees.push({x,z,height:h,radius:h*.34});
+      if(Math.abs(x)<27)barrier(x,z,.64,.64);
+    }
+    for(let i=0;i<10;i++){
+      const x=side*(33+i*5.91+avenue()*2.4),z=59.1+avenue()*3.12,h=6.4+avenue()*4.22;
+      plant(x,ground(x,z),z,h,h*.37,avenue()<.6?"oak":"cedar",19);
+    }
+  }
+  for(const [x,z,h] of [[-4.1,60,8.6],[6.9,62,7.1],[-.2,67,10.6],[-6.2,69,7.5],[6.5,71,8.7]]){
+    plant(x,ground(x,z),z,h,h*.39,"oak",12);
   }
   // Lower the forest edge in groups between mature trees, out past the
   // walkable verge. The long sightlines between the drifts remain open.
@@ -1948,6 +1972,9 @@ function foothills(T,root,materials,textures,daylight,ground,soil,invalidate,pla
     const east=Math.hypot(Math.max(0,x-85,18-x),Math.max(0,z-13,-z-52));
     const west=Math.hypot(Math.max(0,-x-56,x+18),Math.max(0,z-13,-z-51));
     const reach=Math.min(north,east,west,d-19);
+    // Keep the coarse outer triangles below both sidewalks even near
+    // the tunnel portals where the normal foothills begin to rise.
+    if(z>=20 && z<=82 && Math.abs(x)<113)return ground(x,z)-4;
     const low=ground(x,z)-3.9;
     const rise=smooth(reach,0,34),back=smooth(reach,18,144);
     // Long, dissected ridges. High-frequency variation stays below the
@@ -2015,7 +2042,7 @@ function foothills(T,root,materials,textures,daylight,ground,soil,invalidate,pla
       u.fromArray(positions,3*faces[k+1]);v.fromArray(positions,3*faces[k+2]);
       base.lerp(u.lerp(v,rand()),Math.sqrt(rand()));
       const {x,z}=base;
-      if(inRavine(x,z) || district(x,z)>0 || z< -58 && z> -108 && Math.abs(x)<41 || inClearing(x,z))continue;
+      if(avenueClearing(x,z) || inRavine(x,z) || district(x,z)>0 || z< -58 && z> -108 && Math.abs(x)<41 || inClearing(x,z))continue;
       const moisture=.5+.5*terrain(x,z,19);
       if(moisture<.24 && rand()<.53)continue;
       base.y=Math.max(soil(x,z),base.y)-.39;
@@ -2235,7 +2262,7 @@ function watershed(T,root,materials,textures,daylight,terrain,start,rand,mobile,
       const {x,z}=v;
       // Do not seed the visitor's walks or the wetland. The rolling lawn
       // and the TIN overlap. Plant on whichever surface reaches daylight.
-      if(inRavine(x,z))continue;
+      if(avenueClearing(x,z) || inRavine(x,z))continue;
       let verge=1;
       if(near){
         const band=Math.min(

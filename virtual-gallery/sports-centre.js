@@ -1,4 +1,4 @@
-import {courtAudio} from "./sports-acoustics.js?v=peak172";
+import {courtAudio} from "./sports-acoustics.js?v=gate173";
 import {sportsLight} from "./sports-light.js?v=speed165";
 // The directory is usable even when a single room is slow or unavailable.
 function room(src,entry){
