@@ -57,6 +57,24 @@ export function gardenInsects(T,root,{materials,textures,ground}){
   finish(shell,false);
   finish(carapace,true);
   const velvet=material(new T.MeshStandardMaterial({vertexColors:true,roughness:.78}));
+  // Use signed leaf coordinates for a folded midrib and ascending
+  // lateral veins. Integrate their contrast away below a pixel.
+  velvet.onBeforeCompile=s=>{
+    s.vertexShader="attribute vec2 lamina;varying vec2 venation;\n"+s.vertexShader.replace(
+      "#include <begin_vertex>","#include <begin_vertex>\nvenation=lamina;");
+    s.fragmentShader="varying vec2 venation;\n"+s.fragmentShader.replace("#include <color_fragment>",`
+      #include <color_fragment>
+      float u=abs(venation.x),v=venation.y;
+      float pixel=max(.001,fwidth(venation.x));
+      float rib=1.-smoothstep(.014,.055+pixel,u);
+      float vein=9.*v-u*(.72+.45*v)+.064*sin(v*32.)+.08*venation.x;
+      float veinWidth=max(.001,fwidth(vein));
+      float network=1.-smoothstep(.018,.049+veinWidth,abs(fract(vein+.5)-.5));
+      float pigment=.57*rib*(1.-v)*min(1.,.086/pixel)+
+        .31*network*(1.-u*u)*min(1.,.075/veinWidth);
+      diffuseColor.rgb*=1.+step(.0001,v)*pigment*vec3(1.46,.91,.62);
+    `);
+  };
   function mesh(parent,g,m){
     const o=new T.Mesh(g,m);
     o.raycast=()=>{};
@@ -466,19 +484,43 @@ export function gardenInsects(T,root,{materials,textures,ground}){
 
   // Flower and reed tips are in the same local coordinates as the feet.
   // The tip is the origin. A slender stem continues down to its actual bed.
-  function roost(dragon,height){
+  function roost(dragon,height,byStone){
     const p=surface(),leaf=0x60863a;
     const stem=[[-49,-height-55,26,5.5],[-57,-height*.61,-6,4.71],[-19,-height*.31,-22,3.26],
       [6,-height*.116,-10,2.87],[1,-17,0,2.15],[0,-5,0,1.19]];
+    // One of the two nectar stems passed through the seventh tread.
+    // Root it in the strip of soil west of the tread, arching back to
+    // the same flower head. All perches and landing paths stay fixed.
+    if(byStone){
+      stem[0][0]=-116;stem[0][2]=-256;
+      stem[1][0]=-94;stem[1][2]=-194;
+      stem[2][0]=-41;stem[2][2]=-76;
+    }
     p.tube(stem,leaf,10);
+    const coordinates=[];
     function blade(x,y,z,d,r,length,width,tone,curve){
-      const c=cos(d),s=sin(d);
+      const c=cos(d),s=sin(d),green=new T.Color(tone);
+      const pale=new T.Color(0xb6ba62),fan=sin(d*3.1);
       p.rings(15,8,(i,w,h)=>{
         const t=i/15,f=sin(PI*t),b=width*pow(f,.61)*w;
         const u=t*length,petal=length<60;
-        const flute=petal?1.43*w*w+.42*sin(w*19)+.44*cos(10*t):-.13*abs(b);
-        const v=curve*sin(PI*t)-r*t+f*(h*.48+flute);
-        return [x+c*u-s*b,y+v,z+s*u+c*b,.64+.39*t+.12*h+.11*w+.07*sin(w*14)];
+        if(petal){
+          const flute=1.43*w*w+.42*sin(w*19)+.44*cos(10*t);
+          const v=curve*f-r*t+f*(h*.48+flute);
+          return [x+c*u-s*b,y+v,z+s*u+c*b,.64+.39*t+.12*h+.11*w+.07*sin(w*14)];
+        }
+        coordinates.push(Math.round(w*32767),Math.round(t*32767));
+        // A fluted leaf twists axially and eases out of the stalk.
+        // Alternate small teeth down each margin instead of serrating
+        // the primary vein. Keep the existing ring and vertex counts.
+        const rim=pow(abs(w),6),rib=abs(w)<.01;
+        const edge=1+rim*(.041*sin(i*3.33+d)+.048*fan);
+        const lateral=b*edge*(.83+.32*t)+width*fan*.54*t*f;
+        const roll=fan*(t-.19)*.72;
+        const v=curve*(.94+.26*fan)*f-r*t+f*(h*.51+.84*rim-.21*abs(b))+roll*b;
+        const tint=green.clone().lerp(pale,(rib?.17:.033)+.091*t+.04*rim);
+        return [x+c*u-s*lateral,y+v,z+s*u+c*lateral,
+          .46+.33*t+.31*f+.12*h+.17*w+.047*cos(i*2.7-w),tint];
       },tone);
     }
     for(let j=0;j<6;j++){
@@ -514,7 +556,13 @@ export function gardenInsects(T,root,{materials,textures,ground}){
         p.oval(r*cos(d),-.42-.66*pow(r/14,3),r*sin(d),1.09,1.15,1.11,i%3?0xf9b744:0x88451f,6);
       }
     }
-    return p.geometry();
+    const g=p.geometry();
+    // Leaf UVs take the place of the unused four-byte eye attribute.
+    const bladeData=new Int16Array(g.attributes.position.count*2);
+    bladeData.set(coordinates,stem.length*10*2);
+    g.deleteAttribute("ommatidia");
+    g.setAttribute("lamina",new T.BufferAttribute(bladeData,2,true));
+    return g;
   }
   // Clamp the last joints against the real seed scales and anthers.
   // The top is shared across each species. Six casts at creation replace
@@ -567,7 +615,7 @@ export function gardenInsects(T,root,{materials,textures,ground}){
     const base=y-(dragon?.11:.179);
     let plant;
     if(stop){
-      plant=mesh(group,roost(dragon,1000*(base-ground(x,z))),velvet);
+      plant=mesh(group,roost(dragon,1000*(base-ground(x,z)),i===1),velvet);
       plant.name=dragon?"reed-perch":"nectar-flower";
       plant.rotation.y=yaw;
       plant.scale.setScalar(.001);

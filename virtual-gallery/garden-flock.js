@@ -42,7 +42,7 @@ function birdShape(T,kind){
     change[OPEN].push(v[0]-x,v[1]-y-.036*flightPitch,v[2]-z+.049*flightPitch);
     // Feet stay flat through the launch crouch and extend before the wings
     // fold. Bend the toes back with the legs only while aloft.
-    change[TUCK].push(0,(.063-.24*z)*pad,-.084*pad);
+    change[TUCK].push(-.37*(x-side*.020)*pad,(.063-.42*z)*pad,(-.084-.47*z)*pad);
     const span=wingSide?max(0,abs(v[0])-.04):0;
     const wrist=max(span-.121,0);
     change[STROKE].push(0,span,-.054*span);
@@ -65,10 +65,16 @@ function birdShape(T,kind){
     change[BLINK].push(eye?-side*.002:0,eye?((raptor?.133:.204)-y)*.93:0,0);
     change[LOOK].push((z-(raptor?.097:.053))*reach,0,-x*reach);
     change[REACH].push(0,0,reach*.023);
+    const curl=pad?(1-smoothstep(y,.006,.014))*smoothstep(abs(z-.003),.004,.039):0;
+    const hock=pad?smoothstep(y,.018,.037)*(1-smoothstep(y,.041,.057)):0;
     for(const s of [-1,1]){
       const w=side===s?pad:0,k=PADS+(s===1?3:0);
       change[k].push(w,0,0);
-      change[k+1].push(0,w,0);
+      // As the shank lifts, break contact at the heel first. Curl
+      // distal toes down and slightly inwards through midswing, and
+      // flex the intertarsal joint with the foot rather than stretching
+      // a straight ankle from thigh to claw.
+      change[k+1].push(-14*(x-s*.020)*curl*w,w*(1-.49*curl),w*(-.34*hock-.17*curl));
       change[k+2].push(0,0,w);
       // Two coefficients per foot keep the toes oriented in world
       // space during a pivot while the hip turns above the planted leg.
@@ -107,7 +113,10 @@ function birdShape(T,kind){
     profile.splice(6,6,[.134,.008,.056,.107],[.145,.021,.050,.087],
       [.155,.039,.045,.067],[.165,.051,.041,.053],
       [.175,.061,.038,.045],[.183,.067,.036,.042]);
-    profile[15]=[.221,.071,.027,.029];
+    profile[12]=[.191,.070,.035,.040];
+    profile[13]=[.201,.073,.034,.039];
+    profile[14]=[.211,.073,.032,.036];
+    profile[15]=[.221,.071,.028,.029];
     profile[16]=[.229,.070,.018,.018];
     profile[17]=[.232,.069,.001,.001];
   }
@@ -127,9 +136,11 @@ function birdShape(T,kind){
       const bib=smoothstep(j,7.6,8.4)*(1-smoothstep(j,13.1,13.9))*smoothstep(front,.47+.11*cos(j),.78);
       const mask=smoothstep(j,11.6+.88*(1-front),12.9+.68*(1-front))*(1-smoothstep(j,13.9,14.8))*smoothstep(front,-.56,.25);
       // The cheek spot follows the cheek surface, as the head turns.
-      const spot=hypot((y-.190)/.0068,(z+d*front-.059)/.0091);
-      tint.lerp(ink.set(0x261e1c),max(mask,bib,1-smoothstep(spot,.52,1.47)));
-      tint.lerp(ink.set(0x94623c),(1-smoothstep(j,7,10))*smoothstep(-front,.09,.78));
+      const spot=hypot((y-.188)/.0095,(z+d*front-.059)/.0122);
+      tint.lerp(ink.set(0x261e1c),max(mask,bib,1-smoothstep(spot,.68,1.31)));
+      tint.lerp(ink.set(0x865237),(1-smoothstep(j,7,10))*smoothstep(-front,.09,.78));
+      // Soft ochre flank in the shade of the folded wing.
+      tint.lerp(ink.set(0xa98055),smoothstep(j,1.,3.7)*(1-smoothstep(j,6.,9.3))*smoothstep(-front,-.71,.34)*.76);
     }else if(j>6&&j<13)tint.lerp(ink.set(0x49556a),smoothstep(-front,.22,.94));
     // Carry the rump up towards the tail. Project the lower breast
     // forward on a continuous curve, keeping the throat slightly hollow.
@@ -137,7 +148,8 @@ function birdShape(T,kind){
     const crop=smoothstep(front,0,1)*(1-smoothstep(j,5,9));
     const x=(w+dist)*u,h=y+.028*rump+dist*.35*min(0,(j-4)*.34);
     const depth=z+(d+dist)*front+.003*rump+.006*crop;
-    const ambient=.71+.29*smoothstep(h,.049,.113);
+    const ambient=(.61+.39*smoothstep(h,.049,.113))*
+      (1-.26*smoothstep(-depth,-.047,.008)*(1-smoothstep(h,.089,.116)));
     return vertex(x,h,depth,tint,j>7&&j<12?"neck":"body",ambient*shade,undefined,
       barbs||[Math.acos(front)*6.45+.33*sin(36*y),y*93-.24*depth*93,-1]);
   }
@@ -235,7 +247,7 @@ function birdShape(T,kind){
   // The lower lid sits in the orbital skin. The iris, limbus and
   // bulging cornea share a shallow dome tilted towards the bill.
   function eye(s){
-    const n=24;
+    const n=raptor?24:20;
     const iris=raptor?0xa06628:brown?0x63422b:0xc47729;
     const rings=[
       [.0100,-.0026,brown?0x513321:0x454954],[.0081,.0002,brown?0x78543e:0x6d615c],
@@ -245,9 +257,9 @@ function birdShape(T,kind){
       [brown?.004:.0033,.00246,0x090808],[.0018,.00272,0x08090b],[.00005,.00281,0x08090b]
     ];
     for(const [j,[r,d,c]] of rings.entries())for(let i=0;i<n;i++){
-      const a=tau*i/n,z=cos(a)*r,y=sin(a)*r*(j<5?.87:.96);
+      const a=tau*i/n,z=cos(a)*r,y=sin(a)*r*(j<5?.88:.96);
       const lid=j<5,shade=(lid?.88:.99)+.12*sin(39*a+j*.34);
-      const k=vertex(s*((raptor?.0294:.0307)+.919*d-.36*z-.1*y),.204+y+.1*d,.086+.932*z+.36*d,
+      const k=vertex(s*((raptor?.0294:brown?.0317:.0307)+.919*d-.36*z-.1*y),.204+y+.1*d,.086+.932*z+.36*d,
         c,lid?"face":"eye",shade,undefined,lid?undefined:[z*160,y*160,-3]);
       if(j)ring(k,i,n);
     }
@@ -256,8 +268,8 @@ function birdShape(T,kind){
   // edges darken, the upper bill turns down slightly at the point.
   function bill(){
     const sections=brown?[
-      [.096,.193,.013,.012,.010],[.108,.193,.0126,.0116,.0096],
-      [.116,.1925,.0108,.0102,.0081],[.126,.1915,.008,.007,.006],
+      [.096,.193,.013,.012,.010],[.108,.193,.0137,.0129,.0115],
+      [.116,.1925,.0118,.011,.0095],[.126,.1915,.008,.007,.006],
       [.138,.189,.0037,.0037,.0026],[.145,.187,.00014,.00031,.00017]
     ]:[
       [.094,.193,.012,.010,.009],[.107,.193,.0112,.009,.0085],
@@ -270,7 +282,7 @@ function birdShape(T,kind){
       for(const [j,[z,y,w,h,l]] of sections.entries())for(let i=0;i<n;i++){
         const a=tau*i/n,t=sin(a),edge=abs(t)<.05;
         const dy=upper?max(-.00021,t*h):min(.00018,t*l);
-        const base=brown?(upper?0x413932:0x8b6b52):(upper?0x45414a:0x494149);
+        const base=brown?(upper?0x413932:0x725541):(upper?0x45414a:0x494149);
         const shade=(edge?.52:.96)*(1+.12*cos(a*4));
         const k=vertex(w*cos(a)*(upper?1:.96),y+dy,z,edge?0x171415:base,"face",shade);
         if(j)ring(k,i,n);
@@ -435,41 +447,64 @@ function birdShape(T,kind){
       continue;
     }
     leg(s);
+    // A continuous scapular saddle turns over the shoulder and tucks
+    // into the flank. The same surface covers the radius when open.
+    for(let j=0;j<=9;j++){
+      const t=j/9;
+      const arc=sin(PI*t),bulge=1-(1-t)**9;
+      for(let k=0;k<=16;k++){
+        const u=k/16,drape=sin(PI*u),slope=cos(PI*u);
+        const x=.004+(.035+.036*bulge-.021*t**5)*drape**.81;
+        const y=.116+(.044-.012*t)*slope+.004*arc-.002*u;
+        const z=.022+.053*drape-t*(.071+.026*drape)-.004*arc*cos(4.5*u);
+        const open=[s*(.018+t*(.146-.082*u)),.131+.023*arc+.013*drape,
+          .072-.113*u+.019*t*(.55-u)];
+        const tint=brown?(u<.41?0x65402b:0x855133):0x8b94a4;
+        const id=vertex(s*x,y,z,tint,"wing",.91+.095*arc+.14*slope+.046*sin(k*4.7),open,
+          [u*13-.94*t+.21*arc,t*4.8-.78*slope,-5]);
+        if(k&&j)indices.push(id-18,id-17,id-1,id-1,id-17,id);
+      }
+    }
     // Long primary tips, secondaries, then three overlapping tracts
     // of coverts. Seat the roots inside the shoulder. The thumb side
     // narrows first, giving each folded vane a slightly asymmetric tip.
     const counts=[12,11,10,9,8];
+    const tipSamples=[0,.24,.51,.73,.823,.889,.94,.978,1];
+    const shortSamples=[0,.48,.77,.91,1];
     for(const [row,count] of counts.entries()){
       for(let i=0;i<count;i++){
         const u=i/(count-1),seed=13.91*i+8.31*row;
-        const extent=[1,.789,.594,.445,.33][row]*(1+.045*sin(seed));
+        const short=row>=4;
+        const extent=[1,.787,.59,.426,.305][row]*(1+(short?.087:.046)*sin(seed));
         const span=.323*(1-.723*u**1.53-.066*(1-u)**15);
         const tipZ=.092-.222*(1-(1-u)**2.3)+.014*u**6;
         let last;
-        for(const q of [0,.24,.51,.73,.823,.889,.94,.978,1]){
+        for(const q of (short?shortSamples:tipSamples)){
           const v=extent*q,curve=sin(PI*q);
-          const cap=smoothstep(q,row?.68:.847,1);
-          const width=Math.sqrt(max(.004,1-cap*cap));
-          const band=q>.765&&q<.98&&row>0&&row<3;
-          const shade=(1+.077*sin(seed)+.045*cos(i*9))*(q>.98?.92:1);
+          const cap=smoothstep(q,short?.57:row?.72:.81,1);
+          const width=Math.sqrt(max(.001,1-cap*cap));
+          const shade=(1+.083*sin(seed)+.065*cos(i*9))*(q>.98?.91:1)*(short?.93+.21*sin(seed*.68):1);
           let col;
           if(brown)col=(
-            row===0?0x47312b:row===1?0x73503a:
-            q>.94&&row<4?0xe8cfa7:band?0x412923:i%3===0?0x975f36:0xbd8551);
+            row===0?0x352a24:row===1?0x453126:
+            q>.89&&row<4?0xf2dfc2:row<4?0x35251e:i%3===0?0x60331f:0x8b4d2b);
           else col=row===0&&v>.43?0x353c4b:row===1&&v>.69?0x485163:
-            band?0x242938:q>.97&&row===2?0x737c90:0x959eae;
+            short?0x8891a3:0x959eae;
           const pair=[];
           for(const side of [-1,1]){
-            const m=u+side*.7*width/(count-1)+.022*sin(seed)*curve;
+            // The shoulder wraps round the crop as the wing closes.
+            // Stagger short coverts in arcs, blending their roots into
+            // the mantle rather than ending every row on a hard plane.
+            const m=u+side*.73*width/(count-1)+.017*sin(seed)*curve;
             const camber=sin(PI*m),arc=.51-m;
-            // Use a common convex folded surface at equal distances
-            // from the joint. Each shorter set sits on top of the last.
-            const sweep=sin(PI*v);
-            const x=.043+.020*camber-.038*v*v-.041*(1-v)**16+.0024*row+
-              .00026*i+.004*sweep+.00028*side*width;
-            const y=.118+arc*(.077-.043*v)-.025*v*v+.016*v*v*m*m+
-              .006*sweep-.0016*side*width+.0008*row+.00058*sin(seed)*curve;
-            const z=.068-.115*arc*arc-v*(.254-.097*m*m-.027*(1-u)**9)+.0018*side*width;
+            const sweep=sin(PI*v),drape=min(1,row*.26);
+            const layer=.00196*row+.00021*i;
+            const x=.039+.024*camber-.034*v*v-.038*(1-v)**21+layer+
+              .006*sweep+.00096*curve+.00034*side*width;
+            const y=.113+arc*(.069-.04*v)-.022*v*v+.019*v*v*m*m-.008*(1-smoothstep(m,-.08,.15))+
+              .009*sweep-.0016*side*width+.00085*row+.0011*sin(seed)*curve+
+              .003*camber*drape-.0035*curve*camber*drape;
+            const z=.069-.134*arc*arc-v*(.259-.072*m*m-.023*(1-u)**9)+.0018*side*width;
             const sep=.026*width*side;
             const open=[s*(.031+v*span-sep*u),.136+.022*curve+.004*row-.013*u+.0013*i,
               .059+v*(tipZ-.059)-sep*(1-u*.69)+.009*curve];
@@ -538,7 +573,7 @@ function featherFinish(T,material,raptor,coat){
       s.uniforms.checks={value:coat?.[2]??-1};
       s.vertexShader="uniform vec3 backColor,barColor;\nuniform float checks;\n"+s.vertexShader.replace(
         "#include <color_vertex>",`#include <color_vertex>
-        if(checks>=0. && (vane.z>.5 || vane.z==-1. || vane.z==-2. || vane.z==-6.)){
+        if(checks>=0. && (vane.z>.5 || vane.z==-5. || vane.z==-1. || vane.z==-2. || vane.z==-6.)){
           float grey=dot(vColor.rgb,vec3(.23,.65,.12));
           float light=clamp((grey-.024)*2.37,0.,1.);
           if(vane.z>19.5){
@@ -550,7 +585,7 @@ function featherFinish(T,material,raptor,coat){
           gorget*=1.-smoothstep(.03,.41,barColor.r);
         }`);
     }
-    s.fragmentShader="varying vec3 pennon;\nvarying float gorget;\n"+s.fragmentShader.replace(
+    s.fragmentShader=(raptor?"":"uniform float checks;uniform vec3 barColor;\n")+"varying vec3 pennon;\nvarying float gorget;\n"+s.fragmentShader.replace(
       "#include <normal_fragment_maps>",`#include <normal_fragment_maps>
        #ifdef USE_BUMPMAP
          float barb=texture2D(bumpMap,vBumpMapUv).r;
@@ -568,6 +603,7 @@ function featherFinish(T,material,raptor,coat){
        }else if(pennon.z< -4.5){
          // Lesser covert rows lie across a convex leading edge. Offset
          // each row and taper its dark seam to a narrow rounded tip.
+         #ifdef RAPTOR_FLIGHT
          float u=pennon.x+.094*sin(pennon.x*3.19);
          float v=pennon.y+.15*sin(u*1.43)+.056*sin(u*5.41);
          float row=floor(v),cell=u+.45*row;
@@ -578,6 +614,28 @@ function featherFinish(T,material,raptor,coat){
          float flute=1.-smoothstep(.01,.15,x);
          float grain=sin(48.*v+19.*x+id*4.71);
          diffuseColor.rgb*=1.+scale*(.55*(id-.5)-.37*rim+.18*flute+.09*grain+.32*(.47-fract(v)));
+         #else
+         // Distinguish the overlapping tips of the previous row from
+         // the narrower shafts below it. The flecks on the outer webs
+         // lean with the feather, not with the world or the viewer.
+         float u=pennon.x+.13*sin(pennon.x*3.17+.77*pennon.y);
+         float v=pennon.y+.15*sin(pennon.x*1.47)+.078*cos(pennon.x*3.2);
+         float row=floor(v),column=u+.414*(row-1.);
+         float tip=fract(v)-.52*(1.-pow(abs(2.*fract(column)-1.),2.));
+         float top=1.-step(.0,tip);
+         float cell=column+.414*(1.-top),x=abs(2.*fract(cell)-1.);
+         float id=fract(sin(dot(vec2(floor(cell),row-top),vec2(11.8,5.33)))*3874.61);
+         float web=fract(v)+top;
+         float lip=1.-smoothstep(.005,.11,abs(tip));
+         float strokes=sin(78.*web-23.*x+id*7.1+.39*sin(u*41.));
+         float shaft=1.-smoothstep(.016,.083,x);
+         float flank=smoothstep(.47,1.,x);
+         float chequer=1.-smoothstep(.06,.67,x+.47*web);
+         float shade=.88+.13*web+.33*(id-.5)-.14*lip+.16*shaft+.082*strokes;
+         float chestnut=1.-step(0.,checks);
+         diffuseColor.rgb*=1.+scale*(shade-1.-.39*chequer*(chestnut+max(0.,checks)*.71));
+         diffuseColor.rgb+=vec3(.28,.142,.061)*scale*chestnut*flank*(.28+.83*id);
+         #endif
        }else if(pennon.z< -3.5){
          float scute=fract(pennon.x-.32*pennon.y*pennon.y);
          diffuseColor.rgb*=1.+scale*(.23*smoothstep(.57,.88,scute)-.21*(1.-smoothstep(0.,.19,scute)));
@@ -606,13 +664,34 @@ function featherFinish(T,material,raptor,coat){
          float rim=smoothstep(.65,.98,across);
          float overlap=smoothstep(.91,.99,along);
          float buff=step(110.,pennon.z);
+         float row=floor((pennon.z-110.*buff-.5)/19.);
+         #ifndef RAPTOR_FLIGHT
+         // The slate bars wrap over the rounded distal ends. Drawing
+         // the bar on the vane prevents jagged wedges at its tip.
+         float crossBar=step(.5,row)*(1.-step(2.5,row))*(1.-buff);
+         float cover=along+.045*across*across;
+         float mark=smoothstep(.747,.819,cover)*(1.-smoothstep(.96,1.015,along));
+         diffuseColor.rgb=mix(diffuseColor.rgb,barColor*.72,crossBar*mark*.95);
+         #endif
+         float lacing=smoothstep(.40,.91,across);
+         float edging=smoothstep(.76,.98,along);
+         // Dark vane interior with warm chestnut margins. Fine pale
+         // outer webs form two ivory wing bars on the tree sparrow.
+         float russet=max(lacing,.62*edging);
+         float down=step(3.5,row);
+         float fringe=step(1.5,row)*(1.-down);
+         float midriff=smoothstep(.15,.81,along)*(1.-smoothstep(.88,1.,along));
          float marks=.066*sin(6.283*filament)+.053*sin(13.9*filament+.4);
          diffuseColor.rgb*=1.+detail*(.59*shaft-.23*rim+.22*overlap-.07*across)+fine*marks;
-         diffuseColor.rgb+=vec3(.46,.28,.154)*buff*detail*(rim*.53+overlap*.26);
+         diffuseColor.rgb+=vec3(.32,.159,.061)*buff*detail*
+           (.81*russet+.11*shaft+.22*fringe*edging);
+         diffuseColor.rgb*=1.-.21*detail*midriff*(1.-lacing)*down;
+         diffuseColor.rgb*=1.-.28*detail*(1.-smoothstep(.46,.95,along));
+         diffuseColor.rgb+=vec3(.16,.15,.14)*(1.-buff)*detail*russet*(.035+.102*down);
        }
        float sheen=abs(dot(normal,normalize(vViewPosition)));
-       float lustre=gorget*(.76+.24*sin(13.1*along+2.3*pennon.x)*scale);
-       diffuseColor.rgb+=lustre*mix(vec3(.066,.008,.069),vec3(.006,.082,.067),smoothstep(.28,.89,sheen));`).replace("#include <opaque_fragment>",`
+       float lustre=gorget*(.91+.19*sin(13.1*along+2.3*pennon.x+1.42*sin(pennon.x*12.4))*scale);
+       diffuseColor.rgb+=lustre*mix(vec3(.091,.006,.086),vec3(.003,.099,.068),smoothstep(.25,.81,sheen));`).replace("#include <opaque_fragment>",`
        if(abs(pennon.z+3.)<.43){
          vec3 gaze=reflect(-normalize(vViewPosition),normal);
          float sky=1.;
@@ -1113,12 +1192,28 @@ export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight
 // The directional shadow map covers the whole museum. Add soft contact
 // at centimetre scale under resting feet, with a single shared draw.
 function contactShadows(T,parent,materials,textures){
-  const N=32,data=new Uint8Array(N*N*4);
+  // Two masks in a shared atlas. The foot has three forward toes and
+  // a shorter rear one, drawn to the same scale as the leg mesh. Keep
+  // a broader, lower-frequency occlusion lobe beneath the breast.
+  const N=48,data=new Uint8Array(2*N*N*4);
+  const spread=[[-.015,.025],[0,.037],[.015,.025],[0,-.022]];
   for(let y=0;y<N;y++)for(let x=0;x<N;x++){
-    const radius=((x+.5)/16-1)**2+((y+.5)/16-1)**2;
-    data.set([255,255,255,255*max(0,1-radius)**3],4*(y*N+x));
+    const u=(x+.5)*2/N-1,v=(y+.5)*2/N-1;
+    const r=u*u+v*v,base=4*(y*2*N+x);
+    data.set([255,255,255,255*max(0,1-r)**3],base);
+    // Row zero lies along +Z. Toe roots start 3 mm forward of the
+    // ankle, 4 mm behind the centre of the foot contact patch.
+    const dx=u*.028,dz=.004-v*.046;
+    let distance=1;
+    for(const [a,b] of spread){
+      const t=max(0,min(1,(dx*a+dz*b)/(a*a+b*b)));
+      distance=min(distance,(dx-t*a)**2+(dz-t*b)**2);
+    }
+    const toes=Math.exp(-distance/.000025);
+    const soft=max(0,1-r);
+    data.set([255,255,255,255*min(1,toes*.92+.51*soft*soft)],base+4*N);
   }
-  const map=new T.DataTexture(data,N,N);
+  const map=new T.DataTexture(data,2*N,N);
   map.magFilter=map.minFilter=T.LinearFilter;map.needsUpdate=true;textures.push(map);
   const g=new T.BufferGeometry(),mat=new T.MeshBasicMaterial({
     // UV row zero lies along +Z. The triangles face up towards the
@@ -1136,7 +1231,8 @@ function contactShadows(T,parent,materials,textures){
     for(let i=0;i<3;i++){
       const k=total;
       idx.push(k,k+1,k+2,k+2,k+1,k+3);
-      uv.push(0,0,1,0,0,1,1,1);
+      const u=i?.5:0;
+      uv.push(u,0,u+.5,0,u,1,u+.5,1);
       total+=4;
     }
     return (p,yaw,y,size,w)=>{
@@ -1145,15 +1241,15 @@ function contactShadows(T,parent,materials,textures){
       for(let j=0;j<3;j++){
         const k=PADS+(j-1)*3;
         const h=max(0,p.y-y)+(j?(w[k+1]+w[TUCK]*.063)*size:0);
-        const opacity=(j?.78:.42)*(1-T.MathUtils.smoothstep(h,0,(j?.026:.16)*size));
+        const opacity=(j?.90:.50)*(1-T.MathUtils.smoothstep(h,0,(j?.026:.16)*size));
         const twist=TOES+(j-1)*2,sd=j?w[twist]:0,cd=j?1+w[twist+1]:1;
-        const cast=j?1+h*16:1+h*3;
+        const cast=j?1+h*12:1+h*3;
         for(let i=0;i<4;i++){
           const id=first+j*4+i;
           // Follow each toe spread during turns, and soften the shadow
           // as its foot lifts. The body lobe follows the centre of mass.
           const du=(i%2?1:-1)*(j?.028:.138)*cast;
-          const dv=(i<2?1:-1)*(j?.046:.171)*cast+(j?.007:-.012);
+          const dv=(i<2?1:-1)*(j?.046:.198)*cast+(j?.007:.014*w[PECK]-.006);
           const x=((j?(j===1?-.02:.02)+w[k]:.008*w[LOAD])+cd*du+sd*dv)*size;
           const z=((j?w[k+2]:0)+cd*dv-sd*du)*size;
           points.setXYZ(id,p.x+x*c+z*s,y+.00055,p.z+z*c-x*s);

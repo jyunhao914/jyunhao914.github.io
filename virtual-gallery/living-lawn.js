@@ -200,7 +200,10 @@ export function groundCover(shader,woodland,depth,footing){
     turf+=vec3(.03,.035,.01)*tips*meadow;
     vec2 lean=mix((bent.gb-.5)*turn,tufted.gb-.5,mixBlade);
     vec2 turfSlope=relief*(1.17*close)+lean*(.88*meadow);
-    turf*=clamp(.68+1.14*macro+2.19*fibre+.13*variation.y,.50,1.48);
+    // The mat under the upstanding blades is optically deeper
+    // than the mown verge. Match the far field as leaf detail fades.
+    float cover=close*(1.-worn)*(1.-mulch);
+    turf*=clamp(.69+1.06*macro+1.72*fibre+.13*variation.y,.50,1.44)*(1.-.21*cover);
     vec3 gravelly=vec3(.103,.073,.035)*(.72+.21*grain+.61*(film-.38));
     turf=mix(turf,gravelly,.65*worn)*(1.-.39*worn);
     turfSlope*=1.-.73*worn;
@@ -568,18 +571,29 @@ function nearTurf(T,daylight,lightField,phone,materials,field){
   let seed=7589;
   function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;}
   const n=phone?10:16;
+  // Tillers share the same crown. A rolled young leaf stands between
+  // two older blades splayed outwards. Use the existing five vertices
+  // to twist each midrib so the leaf catches light even in profile.
+  let baseX,baseZ,angle;
   for(let i=0;i<n;i++){
-    const a=rand()*6.283,dx=Math.cos(a),dz=Math.sin(a);
-    const length=.41+rand()*.48,reach=.24+.55*rand(),arc=.1+.33*rand();
-    const rx=(rand()-.5)*1.86,rz=(rand()-.5)*1.86;
-    const half=.021+.021*rand(),tint=rand();
-    const first=pos.length/3;
-    for(const t of [0,.54,1]){
-      const bend=reach*t*(.42+.58*t);
+    const order=i%3;
+    if(!order){
+      angle=rand()*Math.PI*2;
+      baseX=(rand()-.5)*1.34;baseZ=(rand()-.5)*1.34;
+    }
+    const a=angle+order*2.4+.48*rand(),dx=Math.cos(a),dz=Math.sin(a);
+    const length=.64+rand()*.51,reach=.23+.19*order+.19*rand(),arc=.033+.058*order+.10*rand();
+    const rx=baseX+dx*.065,rz=baseZ+dz*.065;
+    const half=.022+.024*rand(),tint=.34*order+.32*rand();
+    const twist=.52*(rand()-.5),first=pos.length/3;
+    for(const t of [0,.55,1]){
+      const bend=reach*t*(.43+.57*t);
       const h=t*length*(1-arc*t*t);
+      const side=twist*t*t;
+      const wx=Math.cos(a+t*1.17),wz=Math.sin(a+t*1.17);
       for(const edge of (t===1?[0]:[-1,1])){
-        const w=edge*half*(1-.33*t);
-        pos.push(rx+dx*bend-dz*w,h,rz+dz*bend+dx*w);
+        const w=edge*half*(1-.12*t);
+        pos.push(rx+dx*bend-dz*side-wz*w,h,rz+dz*bend+dx*side+wx*w);
         attrs.push(t,edge,dx,dz,tint);
       }
     }
@@ -629,16 +643,18 @@ function nearTurf(T,daylight,lightField,phone,materials,field){
       transformed.xz+=dir*pressure*t*clump.w*fade*.26;
       transformed.y=mix(transformed.y,clump.y-.003,.96*pressure);
       transformed.y+=soilHeight(transformed.xz,clump.y)-clump.y;
-      vec3 green=mix(vec3(.032,.082,.029),vec3(.133,.178,.046),age);
+      vec3 green=mix(vec3(.038,.115,.044),vec3(.154,.225,.061),age);
       green=mix(green,vec3(.34,.231,.095),smoothstep(.76,.99,age)*t*t);
       green*=mix(vec3(1.),gardenLeaf/max(.02,dot(gardenLeaf,vec3(.21,.72,.07))),.22);
       vec3 eye=normalize(cameraPosition-centre);
       float back=pow(max(0.,dot(eye,-gardenRay)),3.);
       float light=max(0.,dot(gardenRay,normalize(vec3(dir.x,.2+.8*t,dir.y))));
       float rim=.45+.55*dot(dir,gardenRay.xz);
-      float overlap=mix(.48,1.20,t)*(.80+.31*tone);
+      float overlap=mix(.41,1.57,t)*(.74+.45*tone);
       ribbon=vec4(blade.y,t,age,clamp(.16+.38*light+back*rim,.0,1.));
-      vec3 sun=gardenSun*gardenSunPower*(.66+.73*light+back*rim*t*1.3);
+      // Light passes through the thinner tip. It tends towards
+      // yellow-green when backlit, while the crowded base stays cool.
+      vec3 sun=gardenSun*gardenSunPower*(.60+.95*light+vec3(1.22,1.,.56)*back*rim*t*1.62);
       vec3 sky=gardenWindow*gardenAmbient*vec3(.75,.81,.84);
       vColor.rgb=mix(green,vec3(.62,.65,.62),gardenWeather.z*.74)*
         (sky+sun+vec3(.074,.105,.146)*gardenNight)*overlap*(1.-.57*load.y)*(1.+.08*blade.y);
@@ -653,7 +669,7 @@ function nearTurf(T,daylight,lightField,phone,materials,field){
       float dry=smoothstep(.64,.88,ribbon.z)*smoothstep(.68,1.,ribbon.y);
       diffuseColor.rgb*=mix(vec3(1.),vec3(1.51,1.19,.92),dry);
       diffuseColor.rgb*=1.+detail*(.12*smoothstep(-.12,.13,ribbon.x)-.08+
-        (.34*crease+.52*edge)*ribbon.w);
+        (.27*crease+.36*edge)*ribbon.w);
     `);
   };
   // Sample the same dynamic park shadow as the tree sprays, per vertex.
@@ -786,7 +802,7 @@ function cloverDrifts(T,root,materials,field,daylight,lightField,phone){
 }
 
 
-export function meadow(T,root,{trees,beds,materials,textures,daylight,parkShadows,canopy,pathCenter,pathWidth,barriers,turf,slabs,lightField,invalidate}){
+export function meadow(T,root,{trees,beds,materials,textures,daylight,parkShadows,canopy,pathCenter,pathWidth,pathBorder,barriers,turf,slabs,lightField,invalidate}){
   const phone=matchMedia("(pointer:coarse)").matches;
   const size=phone?5:6,reach=size*2,density=phone?8:11,rows=size*density;
   tintSward(turf);
@@ -841,7 +857,9 @@ export function meadow(T,root,{trees,beds,materials,textures,daylight,parkShadow
       if(z>33.75 && z<58.2 || z>=25.5 && Math.abs(x+2.37)<6.1 || z>=58 && z<72 && Math.abs(x)<31)continue;
       if(feedingGround(x,z) || districtPath(x,z) || x>30 && lakeRadius(x,z)<1.06)continue;
       const curve=Math.hypot(Math.max(0,Math.abs(x)-15),Math.max(0,z-14.5,-52-z));
-      const border=Math.min(Math.abs(curve-3)-1.29,z>0?Math.abs(x-pathCenter(z))-pathWidth(z)*.5:100);
+      const shoulder=z>0 && z<=27 && Math.abs(x)<5 ?
+        pathBorder?.(x,z)??Math.abs(x-pathCenter(z))-pathWidth(z)*.5:Infinity;
+      const border=Math.min(Math.abs(curve-3)-1.29,shoulder);
       // Keep turf off the entrance apron, including its edge lights.
       if(z>=-.08 && z<3.78 && Math.abs(x)<5.12)continue;
       if(Math.abs(Math.abs(x)-20)<.70 && (Math.abs(z+46)<1.8 || Math.abs(z+16)<1.8 || Math.abs(z-8)<1.8))continue;
@@ -859,7 +877,11 @@ export function meadow(T,root,{trees,beds,materials,textures,daylight,parkShadow
       const cut=T.MathUtils.smoothstep(border,0,.74);
       const fringe=1-T.MathUtils.smoothstep(lip,1.03,1.17);
       const height=(.067+.023*clumps+.048*forest+.025*fringe)*(.73+rand()*.67)*(.64+.36*cut);
-      const length=Math.min(height*(1.-.82*wear(x,z)),.018+gap*.43);
+      // Grass at the stone lip escapes the mower. Keep every
+      // crown on the soil; only flexible tips can overhang the drain.
+      const margin=1-T.MathUtils.smoothstep(border,.08,.27);
+      const tuft=height+margin*(.013+.047*clumps);
+      const length=Math.min(tuft*(1.-.82*wear(x,z)),.018+gap*.43,border);
       const type=rand()<.037?1:2+Math.floor(rand()*2);
       clump.setXYZW(count,x,h,z,length);
       straw.setXYZW(count,rand()*Math.PI*2,Math.floor(rand()*4)*4+(rand()<.3?0:type),

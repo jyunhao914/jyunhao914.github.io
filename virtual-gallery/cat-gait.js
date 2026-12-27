@@ -95,7 +95,7 @@ export function catGait(root){
   }
   function release(f,height,settle=false){
     f.fromX=f.x;f.fromY=f.y;f.fromZ=f.z;f.fromYaw=f.heading;
-    f.planted=false;f.swing=0;f.height=height;f.settle=settle;
+    f.committed=false;f.planted=false;f.swing=0;f.height=height;f.settle=settle;
   }
   // On a descending step the toes sometimes clear the last few mm of the
   // lip just as the gait reaches the nominal end of swing. Hold the actual
@@ -228,26 +228,36 @@ export function catGait(root){
         // the other supporting paws back to a neutral stance.
         const du=(f.settle ? dt/.17 : max(cycles/(1-duty),dt/.32))*(other.due?2:1+.18*gait.trot+.55*pivot);
         f.swing=min(1,f.swing+du/subdivisions);
-        const u=f.swing,smooth=ease(u);
+        // Give the toes time to clear the ground before reaching forward.
+        // End the reach above the ground, before taking weight.
+        const u=f.swing,smooth=ease((u-.064)/.872);
         const lift=sin(PI*u)**2;
         // Lead the moving shoulder during swing. As the sole approaches
         // contact the lead decays at walking speed, braking before landing.
-        const lead=u*(1-u)*min(speed*.32,(1-duty)*stride);
+        const lead=u*(1-u)*(du>0?path/du:0);
         const reach=f.settle?0:(min(.138,.5*duty*stride)*(1-.45*pivot)+lead*(1-pivot))*ease(speed/.19);
-        // In a pivot the chest keeps turning while the next paw moves.
-        // Plant slightly into that turn, including at zero forward speed.
-        const anticipate=dt>0 ? .083*pivot*turn/dt : 0;
-        const az=angle(a+max(-.32,min(.32,headingVelocity*reach*.65+anticipate))-f.fromYaw);
-        // A corner consumes some of the stride in yaw. Project the lead
-        // along the new direction without sweeping across the stance leg.
-        const padX=hx+max(-.022,min(.022,lateral*reach)),padZ=hz+ahead*reach;
-        const targetYaw=f.fromYaw+az;
-        const cc=cos(targetYaw),ss=sin(targetYaw);
-        let goalX=x+padX*cc+padZ*ss,goalZ=z-padX*ss+padZ*cc;
-        const margin=sidestep(goalX-other.x,goalZ-other.z,c,s,f.side);
-        goalX+=margin*c;goalZ-=margin*s;
-        const shorten=f.fore?0:toeRoom(goalX,goalZ,c,s);
-        purchase(f,goalX-s*shorten,goalZ-c*shorten,targetYaw,floor);
+        // Fix the foothold during the descent. In particular, a forepaw
+        // leaving at this point must not pull the hind toes forward as
+        // toeRoom opens up. A final substep can pass the end of swing.
+        if(!f.committed){
+          // In a pivot the chest keeps turning while the next paw moves.
+          // Plant slightly into that turn, including at zero forward speed.
+          const anticipate=dt>0 ? .083*pivot*turn/dt : 0;
+          const az=angle(a+max(-.32,min(.32,headingVelocity*reach*.65+anticipate))-f.fromYaw);
+          // A corner consumes some of the stride in yaw. Project the lead
+          // along the new direction without sweeping across the stance leg.
+          const padX=hx+max(-.022,min(.022,lateral*reach)),padZ=hz+ahead*reach;
+          const targetYaw=f.fromYaw+az;
+          const cc=cos(targetYaw),ss=sin(targetYaw);
+          let goalX=x+padX*cc+padZ*ss,goalZ=z-padX*ss+padZ*cc;
+          const margin=sidestep(goalX-other.x,goalZ-other.z,c,s,f.side);
+          goalX+=margin*c;goalZ-=margin*s;
+          const shorten=f.fore?0:toeRoom(goalX,goalZ,c,s);
+          purchase(f,goalX-s*shorten,goalZ-c*shorten,targetYaw,floor);
+          f.targetYaw=targetYaw;
+          f.committed=u>=.83;
+        }
+        const targetYaw=f.targetYaw,az=targetYaw-f.fromYaw;
         const targetX=f.goalX,targetZ=f.goalZ;
         if(u===1){
           const lastY=f.y;
@@ -263,7 +273,7 @@ export function catGait(root){
           // The shoulder continues to advance while this leg is in the
           // air. Gauge the expected landing up front so a stone entering
           // the final few centimetres cannot kick the leg up at touchdown.
-          const horizon=du>0&&path>0&&!f.settle?
+          const horizon=!f.committed&&du>0&&path>0&&!f.settle?
             max(0,(1-u)*path/du-lead)*(1-pivot)/path:0;
           if(horizon>0){
             const next=sole(targetX+horizon*dx,targetZ+horizon*dz,targetYaw,floor);

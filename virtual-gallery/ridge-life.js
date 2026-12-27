@@ -1,6 +1,6 @@
-import {ridgeWetland} from "./ridge-wetland.js?v=clear153";
+import {ridgeWetland} from "./ridge-wetland.js?v=feet188";
 import {dinoRelief} from "./dino-relief.js?v=court154";
-import {ridgeHerds} from "./ridge-herds.js?v=walk156";
+import {ridgeHerds} from "./ridge-herds.js?v=feet188";
 import {makePteranodon,wingLight,roost,soar} from "./pteranodon.js?v=sight151";
 import {ridge} from "./ridge-habitat.js?v=light138";
 
@@ -66,7 +66,8 @@ export function ridgeLife(T,garden,materials,daylight,lightField,surface,texture
     lightField?.receive(material);
   }
   const tracks=land.find(a=>a.tracks).tracks;
-  const {shade}=ridgeWetland(T,garden,daylight,lightField,materials,textures,surface,tracks);
+  const giants=land.filter(a=>a.pads);
+  const {shade}=ridgeWetland(T,garden,daylight,lightField,materials,textures,surface,tracks,giants);
   const animals=land.concat(flights);
   for(const a of animals){
     a.targets=a.id===ridge.id?[[0,4.4,2.5]]:a.flying?[[0,0,.6]]:[[0,a.height*.54/a.scale,a.height*.35/a.scale]];

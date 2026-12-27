@@ -38,14 +38,20 @@ export function pathFoundation(batch,centre,width){
       if(j>0&&j<sides-1)idx.push(first+1,i+1,next+1);
     }
   }
-  return function section(z0,z1){
+  // Keep the planting line on the built edge of the drain. The
+  // smooth setting-out curve can differ by several cm at the bends.
+  const rows=[],lip=.099;
+  function section(z0,z1){
     const at=(z,side)=>centre(z)+side*width(z)*.5;
+    const row={z0,z1};
+    rows.push(row);
     // Mortar continues through the four millimetre joints. The outside
     // edge is set back under the nosing so no vertical faces coincide.
     quad([[at(z0,-1),-.047,z0],[at(z1,-1),-.047,z1],
           [at(z1,1),-.047,z1],[at(z0,1),-.047,z0]],0,1,0,.52);
     for(const side of [-1,1]){
       const a=at(z0,side),b=at(z1,side),slope=(b-a)/(z1-z0),inv=side/Math.hypot(1,slope);
+      row[side]={edge:a+side*lip,slope,inv};
       const point=(offset,y,t)=>[a+(b-a)*t+side*offset,y,z0+(z1-z0)*t];
       function strip(offset,y,end,top,nx,ny){
         const points=[point(offset,y,0),point(offset,y,1),point(end,top,1),point(end,top,0)];
@@ -58,8 +64,8 @@ export function pathFoundation(batch,centre,width){
       strip(.086,-.065,.086,-.058,-1,0);
       strip(.086,-.058,.088,-.056,-Math.SQRT1_2,Math.SQRT1_2);
       strip(.088,-.056,.096,-.056,0,1);
-      strip(.096,-.056,.099,-.059,Math.SQRT1_2,Math.SQRT1_2);
-      strip(.099,-.059,.099,-.18,1,0);
+      strip(.096,-.056,lip,-.059,Math.SQRT1_2,Math.SQRT1_2);
+      strip(lip,-.059,lip,-.18,1,0);
       if(z1<3.65||z0>24)continue;
       for(let row=0;row<2;row++){
         for(let z=z0+rand()*.035;z<z1;){
@@ -72,5 +78,14 @@ export function pathFoundation(batch,centre,width){
         }
       }
     }
+  }
+  section.border=(x,z)=>{
+    for(const row of rows){
+      if(z<row.z0 || z>row.z1)continue;
+      const l=row[-1],r=row[1],t=z-row.z0;
+      return Math.max((x-l.edge-t*l.slope)*l.inv,(x-r.edge-t*r.slope)*r.inv);
+    }
+    return Infinity;
   };
+  return section;
 }

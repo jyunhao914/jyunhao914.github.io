@@ -156,11 +156,32 @@ export function makeBrachiosaurus(T,materials){
       [-2.29,.39,.918,.551,.48],[-2.22,.18,.919,.599,.522],[-2.19,-.02,.921,.598,.517],
       [-2.18,-.05,.92,0,0]
     ];
+    // Pleats gather at the loaded wrist. Keep the original ring and
+    // vertex order so that the baked occlusion remains on the same skin.
+    const pleat=(y,u)=>ease((1.03-y)*2)*ease((y-.12)*5)*
+      cos(27*y+1.29*u+.46*sin(13*y+3*u+sign));
     limbs.surface(rows.map(([x,y,z,r,w])=>[x+stride*ease(1-y/4),y,z*sign,r,w]),34,20,
-      (x,y,z,u)=>hide(x,y,z,.23*u).multiplyScalar((.64+.38*ease(y/2.4))*(.66+.34*ease(abs(z)))),
-      6,(s,v,x,y)=>1+.019*cos(s*12+.9*v)+.027*cos(s*6.5)*ease(1.5-y),-PI/2,sections);
+      (x,y,z,u)=>{
+        const grime=ease((.34-y+.062*sin(7*x+z*9)+.036*cos(17*z))*4);
+        return hide(x,y,z,.23*u).lerp(olive,.44*grime)
+          .multiplyScalar((.61+.41*ease(y/2.4))*(.66+.34*ease(abs(z)))*
+            (1+.25*pleat(y,u)-.41*grime));
+      },6,(s,v,x,y)=>1+.019*cos(s*12+.9*v)+.027*cos(s*6.5)*ease(1.5-y)
+        +.041*pleat(y,v)+.055*ease((.37-y)*4)*ease(y*12),-PI/2,sections);
+    // Three tapered keratin claws fan out of the hind pad. Their tips
+    // belong to the sole solve, including on a slope or a tight turn.
     if(!fore)for(let i=0;i<3;i++){
-      limbs.oval(-1.652+stride-.067*abs(i-1),.126,sign*(.85+(i-1)*.226),.13,.114,.112,0x625443,8);
+      const toe=i-1,size=1-.12*toe;
+      const base=-1.81+stride-.052*abs(toe);
+      const profile=[];
+      for(let j=0;j<=8;j++){
+        const k=j/8;
+        const r=Math.sqrt(k*(1-k))*2*(1.36-.86*k);
+        profile.push([base+.36*k*size,.17-.092*k*k,sign*(.84+.218*toe+.128*k*k),
+          .123*r,.116*r]);
+      }
+      limbs.surface(profile,8,8,(x,y,z,u,s)=>colour(0x47392e)
+        .lerp(buff,.55*ease(s*3.1+.21*u)).multiplyScalar(.64+.36*ease(y*6)),1,null,0);
     }
 
     const leg=limbs.mesh("brachiosaurus-leg-"+feet.length,root);
@@ -302,14 +323,20 @@ export function makeBrachiosaurus(T,materials){
     const row=spine[i],dx=x-row.x,dy=y-row.y;
     const bend=p=>[p.x+p.c*dx-p.s*dy-x,p.y+p.s*dx+p.c*dy-y,0];
     const neck=ease((row.y-5.2)/9.05),rise=y-5.2;
-    const tail=ease((-x-3)/10.1),length=max(0,-x-3.15);
+    const tail=ease((-x-3)/10.1),length=max(0,-row.x-2.84);
+    // Sweep the tail in an arc about the hips. Rotate its cross sections
+    // with the spine so the outer edge retains its thickness in a turn.
+    // Half and full bends share the two existing morph channels.
+    const sweep=radius=>{
+      const a=length/radius,r=radius-z;
+      return [length-r*sin(a),0,r*(1-cos(a))];
+    };
     const ribs=ease((2.7-abs(x-.1))/2.24)*ease((6.1-y)/1.8);
     return [
       [.104*rise*neck,-.104*(x-3)*neck,0],
       [0,0,1.18*neck],
       [0,.17*tail,(1.02+.38*sin(.64*x))*tail],
-      [0,0,.045*length**2],
-      [.00135*length**3,0,0],
+      sweep(8.2),sweep(4.10),
       [0,(y-4.4)*ribs*.021,z*ribs*.032],
       bend(mid[i]),bend(low[i]),
       [.13*tail**2,.36*tail**3,1.23*tail**3],
@@ -337,7 +364,7 @@ export function makeBrachiosaurus(T,materials){
     const along=(f.upper-f.lower+d*d)/(2*d);
     // Soften the final few degrees of extension to avoid a knee snap.
     const reach=f.upper-along*along;
-    const across=f.bend*Math.sqrt(reach>.016?reach:.016/(2-reach/.016));
+    const across=f.bend*Math.sqrt(reach>.08?reach:.08/(2-reach/.08));
     w[3]=(along*dx-across*dy)/d-f.kneeX;
     w[4]=(along*dy+across*dx)/d-f.kneeY;
     w[5]=w[2]*along/d;
@@ -387,12 +414,20 @@ export function makeBrachiosaurus(T,materials){
       weight[1]=motion.neckAim;
     }
     weight[2]=sin(t*.56+.31*sin(.43*t))-.46*sway;
-    motion.tailBend??=curve;
-    motion.tailBend+=(curve-motion.tailBend)*(1-Math.exp(-(motion.dt??1)*2.5));
-    weight[3]=motion.tailBend;
-    weight[4]=weight[3]*weight[3];
+    // Anticipate the calf approaching from the inside of the bend.
+    // The tail follows the sweep of the hips instead of cutting through
+    // the follower. Keep the small travelling wave clear of its shoulder.
+    const space=motion.tailSpace??0;
+    const tailTarget=.14*curve*(1-space)+space;
+    motion.tailBend??=tailTarget;
+    motion.tailBend+=(tailTarget-motion.tailBend)*(1-Math.exp(-(motion.dt??1)*3.5));
+    const bend=motion.tailBend;
+    weight[3]=4*bend*(1-bend);
+    weight[4]=bend*(2*bend-1);
     weight[5]=motion.breath??sin(t*1.16);
     weight[8]=.44*sin(.66*t-1.3)-.38*walk*sin(phase-1.36);
+    weight[2]*=1-.75*space;
+    weight[8]*=1-.75*space;
     weight[9]=sway;
     // Compression of the lower neck on contact fades towards the
     // atlas. The lower ribs expand as weight transfers to the forefeet.

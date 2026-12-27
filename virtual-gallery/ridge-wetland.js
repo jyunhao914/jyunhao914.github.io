@@ -61,7 +61,7 @@ function foliage(T,rand){
 
 // Raster the paths, plant shadows and damp river margins into one reusable
 // terrain mask. The animals and their worn routes share a spline in metres.
-export function ridgeWetland(T,garden,daylight,lightField,materials,textures,surface,tracks){
+export function ridgeWetland(T,garden,daylight,lightField,materials,textures,surface,tracks,giants){
   const compact=globalThis.matchMedia?.("(pointer:coarse)").matches;
   let state=76213;
   const rand=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};
@@ -103,14 +103,31 @@ export function ridgeWetland(T,garden,daylight,lightField,materials,textures,sur
   terrain.minFilter=T.LinearMipmapLinearFilter;terrain.magFilter=T.LinearFilter;
   terrain.generateMipmaps=true;terrain.needsUpdate=true;
   textures.push(terrain);
+  // Four feet per animal, ordered hind/fore on each side. A broad
+  // exclusion per trunk keeps distant pixels and fronds out of the loop.
+  const giantFeet=giants.flatMap(a=>a.pads);
+  const giantBodies=giants.map(a=>a.contact);
+  const printScale=giants.map(a=>a.scale);
+  function bindTracks(s){
+    s.uniforms.tracks={value:tracks};
+    s.uniforms.sauropodFeet={value:giantFeet};
+    s.uniforms.sauropodBodies={value:giantBodies};
+    s.uniforms.padScale={value:printScale};
+  }
   const footprint=`
+    const int giants=${giants.length};
+    uniform vec4 sauropodFeet[8*giants],sauropodBodies[giants];
+    uniform float padScale[giants];
+    vec2 wristSize(int j){
+      return j%4==0?vec2(.61,.52):vec2(.519,.46);
+    }
     uniform vec4 tracks[4];
     vec2 padFrame(vec2 delta,vec2 axis){
       return vec2(dot(delta,axis),dot(delta,vec2(-axis.y,axis.x)));
     }
   `;
   function shade(shader){
-    shader.uniforms.tracks={value:tracks};
+    bindTracks(shader);
     shader.uniforms.oxbow={value:terrain};
     shader.fragmentShader=footprint+"uniform sampler2D oxbow;\n"+shader.fragmentShader.replace(
       "#include <color_fragment>",`#include <color_fragment>
@@ -145,6 +162,22 @@ export function ridgeWetland(T,garden,daylight,lightField,materials,textures,sur
           vec2 claw=vec2((p.x-.21)*2.81,(p.y-.271-.33*p.x)*5.4);
           float dist=min(dot(pad,pad),dot(claw,claw));
           soilD*=mix(.23+.72*air,1.,smoothstep(.012,1.+air,dist));
+        }
+        // Darken the outer edge of the compressed pad. A raised foot
+        // casts a broader, much fainter patch, leaving the soil visible.
+        for(int k=0;k<giants;k++){
+          vec2 delta=(bed-sauropodBodies[k].xy)/padScale[k];
+          if(dot(delta,delta)>30.)continue;
+          for(int j=0;j<8;j+=2){
+            int i=8*k+j;
+            vec4 foot=sauropodFeet[i];
+            vec2 d=padFrame(bed-foot.xz,sauropodFeet[i+1].xy)/padScale[k];
+            float air=smoothstep(.0,.25,foot.w/padScale[k]);
+            float r=length(d/wristSize(j));
+            float contact=1.-smoothstep(.81,1.17+.81*air,r);
+            float soft=1.-smoothstep(.98,1.84+.31*air,r);
+            soilD*=(1.-contact*(.73-.64*air))*(1.-soft*(.33-.2*air));
+          }
         }
         // The scrub at the forest edge casts a cool, uneven penumbra.
         float edgeD=smoothstep(0.,6.4,max(abs(bed.x)-35.,-bed.y-104.)+variation.y*2.);
@@ -378,7 +411,7 @@ export function ridgeWetland(T,garden,daylight,lightField,materials,textures,sur
   const mat=new T.MeshStandardMaterial({map:atlas,roughness:.91,side:T.DoubleSide,vertexColors:true,alphaTest:.29});
   mat.onBeforeCompile=s=>{
     Object.assign(s.uniforms,daylight.uniforms);
-    s.uniforms.tracks={value:tracks};
+    bindTracks(s);
     s.vertexShader=footprint+"uniform vec4 parkWind;\n"+s.vertexShader.replace("#include <begin_vertex>",`
       #include <begin_vertex>
       float wave=sin(dot(position.xz,parkWind.xy)*1.27-parkWind.w*2.61);
@@ -397,6 +430,23 @@ export function ridgeWetland(T,garden,daylight,lightField,materials,textures,sur
             *(1.-smoothstep(.91,1.63,h))*(1.-smoothstep(.026,.34,foot.w));
           transformed.y-=pressure*(h+.018);
           transformed.xz+=pressure*stem*d.y*vec2(-axis.y,axis.x)*.31;
+        }
+      }
+      for(int k=0;k<giants;k++){
+        vec2 delta=(position.xz-sauropodBodies[k].xy)/padScale[k];
+        if(dot(delta,delta)>30.)continue;
+        for(int j=0;j<8;j+=2){
+          int i=8*k+j;
+          vec4 foot=sauropodFeet[i],axis=sauropodFeet[i+1];
+          vec2 d=padFrame(transformed.xz-foot.xz,axis.xy);
+          float h=max(0.,transformed.y-foot.y-dot(d,axis.zw));
+          vec2 local=d/(padScale[k]*wristSize(j));
+          // Low blades tuck beneath the pad. Taller stems bend aside
+          // before contact and follow the ankle back up on release.
+          float press=(1.-smoothstep(.90,1.86,length(local)))
+            *(1.-smoothstep(.68,1.45,h))*(1.-smoothstep(.008,.24,foot.w/padScale[k]));
+          transformed.y-=press*(h+.016);
+          transformed.xz+=press*stem*(transformed.xz-foot.xz)*.44;
         }
       }
     `);

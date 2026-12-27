@@ -1,7 +1,7 @@
-import {turfPressure} from "./living-lawn.js?v=forest186";
+import {turfPressure} from "./living-lawn.js?v=feet188";
 import {animalFinish} from "./fauna-finish.js?v=fibre153b";
 import {wildlifeLevel} from "./soundscape.js?v=call186";
-import {makeCat} from "./garden-cat.js?v=fauna163";
+import {makeCat} from "./garden-cat.js?v=feet188";
 import {makeOwl} from "./garden-owl.js?v=fauna163";
 
 // Walk each side of a path and round the ends, using the distance along
@@ -268,12 +268,14 @@ function addContact(T,{root,paws,gait},materials,floor){
           float close=1.-smoothstep(.0,.113,gap);
           vec2 heel=pad+vec2(0.,.009);
           vec2 toe=pad-vec2(0.,.014);
-          float imprint=.47*falloff(heel/vec2(.034,.043))+
-                        .36*falloff(toe/vec2(.035,.029));
-          vec2 penumbra=vec2(.063,.087)*(1.44-.44*close);
+          // Resolve the small occlusion directly beneath the toes.
+          // The dense shadow detaches before the broader penumbra.
+          float imprint=.78*falloff(heel/vec2(.029,.039))+
+                        .66*falloff(toe/vec2(.030,.025));
+          vec2 penumbra=vec2(.055,.072)*(1.58-.58*close);
           float soft=falloff((pad+vec2(0.,basis.w))/penumbra);
-          shade+=(1.-shade)*load*imprint;
-          shade+=(1.-shade)*(.4*load+.25*close)*soft;
+          shade+=(1.-shade)*(1.-smoothstep(.0,.016,gap))*imprint;
+          shade+=(1.-shade)*(.34*load+.21*close)*soft;
         }
         gl_FragColor=vec4(0.,0.,0.,shade);
       }`
