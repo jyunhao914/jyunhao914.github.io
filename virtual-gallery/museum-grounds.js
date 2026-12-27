@@ -1,3 +1,4 @@
+import {lookout} from "./garden-stops.js?v=reserve171";
 import {finishMap} from "./arrival-mips.js?v=fast167";
 import {rakeCourt} from "./raked-court.js?v=land159";
 import {facadeStone} from "./facade-stone.js?v=clear153";
@@ -12,18 +13,18 @@ import {blossomTrees} from "./garden-blossom.js?v=sky161";
 import {openPark,lakeRadius} from "./garden-districts.js?v=herds133";
 import {buildWings} from "./garden-wings.js?v=sky161";
 import {ridgeLife,ridgeShade} from "./ridge-life.js?v=flow168";
-import {gardenWildlife} from "./garden-wildlife.js?v=flow168";
+import {gardenWildlife} from "./garden-wildlife.js?v=reserve171";
 import {waterResponse} from "./water-response.js?v=land159";
 import {gardenOcclusion} from "./garden-occlusion.js?v=sky161";
 import {buildEnvelope} from "./pavilion-envelope.js?v=sky161";
 import {gardenCourts} from "./garden-courts.js?v=land159";
 import {runningWater} from "./water-features.js?v=land159";
 import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=land159";
-import {buildGrove,woodlandYear} from "./grove.js?v=sky161";
+import {buildGrove,woodlandYear} from "./grove.js?v=reserve171";
 import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=fauna163";
 import {buildSculptures} from "./sculpture-garden.js?v=sky161";
 import {gardenDoors} from "./entrance-doors.js?v=fold150";
-import {parkTrees,parkBirds} from "./park-life.js?v=sky161";
+import {parkTrees,parkBirds} from "./park-life.js?v=reserve171";
 import {plantBanks} from "./forecourt.js?v=sky161";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=touch157";
@@ -726,6 +727,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
   yield;
   const blossoms=blossomTrees(T,root,kit);
   const beds=plantBanks(T,root,materials,daylight,ground,trees,parkShadows,textures,barriers);
+  const northSign=northLookout(T,root,{block,barrier,timber,bronze,ashlar,textures,materials});
   const shadows=gardenShade(T,barriers,trees,lamps,beds);
   parkShadows.value=shadows.tex;textures.push(shadows.tex);
   // Use a single unobstructed plane for timber deck picking. Otherwise the
@@ -733,6 +735,10 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
   const deck=new T.Mesh(new T.PlaneGeometry(2.4,7.22),new T.MeshBasicMaterial({visible:false}));
   deck.name="footbridge-deck";deck.rotation.x=-Math.PI/2;deck.position.set(18,-.001,-27);
   root.add(deck);floors.push(deck);materials.push(deck.material);
+  const apron=lookout.deck;
+  const terrace=new T.Mesh(new T.PlaneGeometry(apron.width,apron.depth),deck.material);
+  terrace.name="north-lookout-deck";terrace.rotation.x=-Math.PI/2;terrace.position.set(0,.041,apron.z);
+  root.add(terrace);floors.push(terrace);
   let curtain;
   for(const [m,b] of batches) {
     const g=new T.BufferGeometry();
@@ -774,7 +780,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
   yield;
   lightField=gardenOcclusion(T,renderer,root,daylight,grass);
   const moveMeadow=meadow(T,root,{materials,textures,invalidate,daylight,parkShadows,canopy,trees,beds,
-    pathCenter,pathWidth,barriers,turf,lightField,slabs:floors.find(o=>o.material===courts.slabs)?.geometry});
+    pathCenter,pathWidth,barriers:[...barriers,apron],turf,lightField,slabs:floors.find(o=>o.material===courts.slabs)?.geometry});
   yield;
   const prehistoric=ridgeLife(T,root,materials,daylight,lightField,meadowY,textures,invalidate);
   yield;
@@ -787,7 +793,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
   // covers the aggregate path and stone bevels without a raycast per toe.
   const cells=new Map(),key=(i,j)=>i*8192+j;
   for(const mesh of floors){
-    if(mesh===grass||mesh===courts.deck||mesh===deck)continue;
+    if(mesh===grass||mesh===courts.deck||mesh===deck||mesh===terrace)continue;
     const {index,attributes:{position:v}}=mesh.geometry;
     for(let i=0;i<index.count;i+=3){
       const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2);
@@ -807,6 +813,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     }
   }
   function pawFloor(x,z){
+    if(lookout.contains(x,z))return terrace.position.y;
     const platform=courts.deck.position;
     if(Math.abs(x-platform.x)<2.415 && Math.abs(z-platform.z)<1.64)return platform.y;
     if((Math.abs(Math.abs(x)-18)<=1.29 && z>=-52 && z<=14.5) ||
@@ -827,7 +834,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     night:daylight.uniforms.gardenNight,ambient:daylight.uniforms.gardenAmbient});
   function canWalk(x,worldZ,radius=.16) {
     const z=worldZ-d;
-    if(!openPark(x,z) || inStream(x,z,radius) ||
+    if(z<apron.north+.12+radius || !openPark(x,z) || inStream(x,z,radius) ||
       (x>28 && lakeRadius(x,z)<1.07+radius*.16 && !(x<33.88 && Math.abs(z+2)<1.5)))return false;
     return !barriers.some(box=>{
       const dx=Math.max(0,Math.abs(x-box.x)-box.width*.5);
@@ -837,12 +844,13 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
   }
   function heightAt(x,worldZ) {
     const z=worldZ-d;
+    if(lookout.contains(x,z))return terrace.position.y;
     if(Math.abs(Math.abs(x)-18)<=1.29 && z>=-52 && z<=14.5)return 0;
     if(Math.abs(x)<=15 && (Math.abs(z+55)<=1.29 || Math.abs(z-17.5)<=1.29))return 0;
     if(z>0 && Math.abs(x-pathCenter(z))<pathWidth(z)*.5)return 0;
     return Math.max(0,ground(x,z));
   }
-  return {root,shell,prehistoric,harvest:orchard.harvest,get opening(){return entrance.opening;},sports,hits:[hit,...wildlife.hits,...sports],wildlife,floors,canWalk,heightAt,precipitation,birds,reflection,frame(position,now,reduced,frustum,north,visitorYaw,onFoot,chosenAnimal,focusId,ridgeVisible=true){
+  return {root,shell,prehistoric,harvest:orchard.harvest,get opening(){return entrance.opening;},sports,northSign,hits:[hit,northSign,...wildlife.hits,...sports],wildlife,floors,canWalk,heightAt,precipitation,birds,reflection,frame(position,now,reduced,frustum,north,visitorYaw,onFoot,chosenAnimal,focusId,ridgeVisible=true){
     const delta=Math.min(120,Math.max(0,(now-(wetTime??now))/1000));wetTime=now;
     const dry=targetMoisture<moisture.value;
     moisture.value+=(targetMoisture-moisture.value)*(1-Math.exp(-delta/(dry?52:3.2)));
@@ -871,4 +879,65 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     lampLens.emissiveIntensity=.48+2.46*sample.night;
     precipitation.update(sample);
   },dispose};
+}
+// The rear loop meets a flush timber apron. A continuous plinth and handrail
+// follow the visitor limit, leaving a clear eye line to the higher meadow.
+function northLookout(T,root,{block,barrier,timber,bronze,ashlar,textures,materials}){
+  const {x,z,width,depth,north}=lookout.deck;
+  const plank=depth/31;
+  block(bronze,x,-.089,z,width,.184,depth,.46);
+  for(let i=0;i<31;i++){
+    const line=z+depth/2-(i+.5)*plank;
+    const joint=2.35*Math.sin(i*2.71);
+    for(const [a,b] of [[-width/2,joint],[joint,width/2]]){
+      block(timber,(a+b)/2,.019,line,b-a-.004,.044,plank-.005,.60+.12*Math.sin(i*1.73+a));
+    }
+  }
+  // Keep the finer stainless cables between the heavier painted stanchions.
+  // The deck is clear of the end walls and level with the adjoining path.
+  const bay=width/6;
+  for(let i=-17;i<=17;i++){
+    const X=i*bay,edge=Math.abs(i)===3;
+    const Y=Math.max(.04,ground(X,north));
+    block(bronze,X,Y+.51,north,.066,1.02,.081,.79);
+    block(bronze,X,Y+.143,north,.133,.048,.145,.65);
+    if(edge){
+      block(ashlar,X,.426,north,.32,1.28,.42,.74);
+      block(bronze,X,1.078,north,.348,.055,.448,.69);
+    }
+    if(i===17)continue;
+    const mid=X+bay/2,outer=Math.abs(mid)>width/2;
+    block(ashlar,mid,-.114,north,bay-.006,.543,.216,.67+.075*Math.sin(i*4.1));
+    if(outer)block(ashlar,mid,.282,north,bay-.006,.247,.216,.73);
+    block(bronze,mid,1.048,north,bay,.052,.084);
+    block(timber,mid,1.103,north,bay-.004,.073,.122,.76);
+    for(let j=outer?2:0;j<7;j++)
+      block(bronze,mid,.276+j*.109,north+.025,bay-.058,.012,.012,1.47);
+  }
+  // The barrier reaches past both walkable ends. Keep the entire strip
+  // behind it out of the landing search, even on a near-vertical tap.
+  barrier(0,north,55,.24,.85);
+  for(const side of [-1,1])barrier(side*width/2,north,.34,.46);
+  const face=document.createElement("canvas");
+  face.width=1024;face.height=256;
+  const c=face.getContext("2d");
+  c.fillStyle="#142c28";c.fillRect(0,0,1024,256);
+  c.strokeStyle="#d6b77f";c.lineWidth=3;c.strokeRect(10,10,1004,236);
+  c.lineCap="round";c.lineJoin="round";c.lineWidth=7;
+  c.beginPath();c.moveTo(61,166);c.lineTo(130,87);c.lineTo(173,136);
+  c.moveTo(142,173);c.lineTo(206,98);c.lineTo(268,171);c.stroke();
+  c.beginPath();c.arc(181,72,12,0,Math.PI*2);c.stroke();
+  c.fillStyle="#ffe8ba";c.font="600 34px sans-serif";c.fillText("北 側 觀 景 台",327,91);
+  c.fillStyle="#fff9ed";c.font="600 72px sans-serif";c.fillText("進入恐龍區",322,187);
+  c.beginPath();c.moveTo(817,129);c.lineTo(940,129);c.moveTo(901,90);c.lineTo(940,129);c.lineTo(901,168);c.stroke();
+  const texture=new T.CanvasTexture(face);
+  texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;textures.push(texture);
+  const sign=new T.Mesh(new T.PlaneGeometry(1.27,.3175),new T.MeshStandardMaterial({
+    map:texture,roughness:.73,emissiveMap:texture,emissive:0x747474
+  }));
+  sign.name="north-lookout-sign";
+  sign.position.set(0,.845,north+.138);
+  block(bronze,0,.844,north+.108,1.304,.352,.052,.78);
+  root.add(sign);materials.push(sign.material);
+  return sign;
 }

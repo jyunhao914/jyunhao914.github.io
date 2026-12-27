@@ -36,11 +36,21 @@ export const aerialViews=[
   {id:"pavilions",label:"運動中心與溫室",x:-39,y:4,z:-22,angle:.8075,pitch:.393,radius:44.934},
   {id:"arrival",label:"前庭上空",x:0,y:3.8,z:3.5,angle:-.105,pitch:.211,radius:28}
 ];
+const north=-61.08,south=-56.26;
+export const lookout={
+  eye:[0,1.6,-56.92],target:[0,5.2,-83],
+  deck:{x:0,z:(south+north)/2,width:9.6,depth:south-north,north},
+  contains:(x,z)=>Math.abs(x)<=4.8 && z>=north && z<=south
+};
+export const reservePlaces=[
+  ["ridge","恐龍區全景"],...[ridge,...herd].map(({id,label})=>[id,label]),["pteranodon","無齒翼龍"]
+];
+const reserveIds=new Set(reservePlaces.map(([id])=>id));
+export const inReserve=id=>reserveIds.has(id);
 const observations=[
-  ...aerialViews.map(({id,label})=>[id,id==="campus"?"全園鳥瞰":label]),
-  ...gardenStops.map(([id,label])=>[id,label]),
-  ...[ridge,...herd].map(({id,label})=>[id,label]),["pteranodon","無齒翼龍"]
+  ...aerialViews.filter(view=>!inReserve(view.id)).map(({id,label})=>[id,id==="campus"?"全園鳥瞰":label]),
+  ...gardenStops.map(([id,label])=>[id,label])
 ];
 const viewpoints=new Set(observations.map(([id])=>id));
-export const isGardenView=id=>viewpoints.has(id);
+export const isGardenView=id=>viewpoints.has(id)||inReserve(id);
 export const gardenPlaces=[...observations,["grove","林間步道"],["fireflies","溪畔賞螢"],["ring","環館導覽"]];

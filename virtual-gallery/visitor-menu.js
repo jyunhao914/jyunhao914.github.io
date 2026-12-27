@@ -1,4 +1,4 @@
-import {gardenPlaces} from "./garden-stops.js?v=menu170";
+import {gardenPlaces,reservePlaces} from "./garden-stops.js?v=reserve171";
 
 const symbols={
   museum:"M2 9 12 3l10 6H2ZM5 12v6m5-6v6m4-6v6m5-6v6M3 21h18",
@@ -36,24 +36,24 @@ function button(label,run,symbol){
   return node;
 }
 const floors=[["arcade","B1 地下展廊"],["lobby","1F 大廳"],["upper","2F 二樓展區"]];
-const sites=new Map([["grounds","戶外園區步行"],...floors,...gardenPlaces]);
+const sites=new Map([["grounds","戶外園區步行"],...floors,...gardenPlaces,...reservePlaces,["lookout","北側觀景台"]]);
 const groups=[
   ["園區導覽",["campus","arrival","ring","grounds","sports","forecourt","roof","pavilions","highlands"]],
   ["花園與步道",["glasshouse","flowers","orchard","cherry","cypress","plum","gold","stream","grove","fountain","karesansui","courtyard","westcourt"]],
   ["動物與昆蟲",["fireflies","tabby","silver","scops","deer","eagle","doves","dragonfly","butterfly","beetles"]]
 ];
-const other=[...sites.keys()].filter(id=>!floors.some(([key])=>key===id)&&!groups.some(([,ids])=>ids.includes(id)));
-groups.push(["史前山林 · 恐龍",other]);
+// A new garden stop must not silently become a dinosaur.
+for(const [id] of gardenPlaces)if(!groups.some(([,ids])=>ids.includes(id)))groups[0][1].push(id);
 const aliases={
   lobby:"展場大廳 一樓 回大廳 入口",upper:"樓上 上樓 2樓 二樓",arcade:"地下室 地下一樓 地下展廳 下樓 走廊",
   campus:"鳥瞰 空拍 俯瞰 地圖 空中",arrival:"首頁 微鳥瞰 初始視角 起點",grounds:"戶外 落地 步行",
   sports:"籃球 羽球 羽毛球 匹克球 桌球 乒乓球 撞球 保齡球 運動館 比賽 遊戲",
   glasshouse:"溫室 植物",orchard:"水果 採摘 蘋果 香蕉 葡萄 草莓 柳丁 鳳梨 椰子 酪梨 番茄 蕃茄 西瓜",
   fireflies:"螢火蟲 夜晚 夜景",tabby:"貓咪",silver:"貓咪",scops:"領角鴞",stream:"小橋流水",doves:"鴿子 鳥類",
-  ridge:"侏羅紀 恐龍園區",pteranodon:"翼龍"
+  ridge:"史前山林 侏羅紀 恐龍園區 鳥瞰",lookout:"觀景臺 賞龍 遠望 看恐龍 步行",pteranodon:"翼龍"
 };
 const normal=s=>s.normalize("NFKC").toLowerCase().replace(/台/g,"臺").replace(/\s+/g,"");
-const tabs=[["home","常用"],["exhibits","展館"],["park","園區"],["settings","設定"]];
+const tabs=[["home","常用"],["exhibits","展館"],["park","園區"],["reserve","恐龍區"],["settings","設定"]];
 
 export function visitorMenus({directory,current,openPlace,enter,works,guide,menu,music,privatePreview}){
   const byId=id=>document.getElementById(id);
@@ -83,7 +83,7 @@ export function visitorMenus({directory,current,openPlace,enter,works,guide,menu
       return b;
     }
     for(const [key,label] of tabs){
-      if(privatePreview && ["park","exhibits"].includes(key))continue;
+      if(privatePreview && ["park","exhibits","reserve"].includes(key))continue;
       const b=button(label,()=>{input.blur();show(key);});
       b.dataset.tab=key;nav.append(b);
     }
@@ -93,7 +93,7 @@ export function visitorMenus({directory,current,openPlace,enter,works,guide,menu
     const shortcuts=el("div","menu-jumps");
     const places=find(".menu-places");
     places.before(shortcuts);
-    const sectionNames=["總覽","花園","動物","恐龍"];
+    const sectionNames=["總覽","花園","動物"];
     for(const [i,[group,ids]] of groups.entries()){
       const grid=el("div","menu-place-grid");
       for(const id of ids){
@@ -113,6 +113,19 @@ export function visitorMenus({directory,current,openPlace,enter,works,guide,menu
       });
       shortcuts.append(jump);
     }
+    const reserve=find('[data-pages="reserve"]');
+    const overlooks=el("div","menu-place-grid reserve-views");
+    const animals=el("div","menu-place-grid");
+    for(const [id] of reservePlaces){
+      locations.set(id,"恐龍區");
+      if(id==="ridge")overlooks.append(place(id),place("lookout"));
+      else animals.append(place(id));
+    }
+    locations.set("lookout","恐龍區");
+    reserve.append(overlooks,el("h3","menu-caption","近距離觀察"),animals);
+    const back=button("回到園區鳥瞰",()=>openPlace("campus"),"layers");
+    back.classList.add("reserve-return");
+    reserve.append(back);
     const quick=(tab,target)=>()=>guide.showQuick(true,tab,target);
     const settings=[
       ["移動與轉向速度","speed","快慢 搖桿 鍵盤 靈敏度 走路 行走 穩定 步行",quick("speed")],
@@ -275,7 +288,13 @@ export function visitorMenus({directory,current,openPlace,enter,works,guide,menu
         const choice=byId("lobbyStage").querySelector(".garden-focus");
         find(".menu-location").textContent=choice&&!choice.hidden?choice.value:byId("entranceTitle").textContent;
       }
-      fitKeyboard();buildIndex();show("home");
+      fitKeyboard();buildIndex();
+      const stop=!room && !privatePreview && byId("lobbyStage").dataset.reserve;
+      for(const button of reserve.querySelectorAll("[data-place-id]")){
+        if(stop===button.dataset.placeId)button.setAttribute("aria-current","location");
+        else button.removeAttribute("aria-current");
+      }
+      show(stop?"reserve":"home");
     }
     new MutationObserver(opened).observe(root,{attributes:true,attributeFilter:[room?"hidden":"open"]});
     // Allow the public directory to finish loading while a visitor searches.

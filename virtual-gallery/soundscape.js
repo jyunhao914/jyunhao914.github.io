@@ -310,7 +310,7 @@ function buildAudio(ctx){
   function fade(){
     master.gain.setTargetAtTime(enabled && !document.hidden ? .68*volume : 0,ctx.currentTime,.035);
   }
-  return {ctx,master,fade,listen,foot,quiet,level,ridge,get callingRidge(){return typeof voice?.id==="string";}};
+  return {ctx,master,fade,listen,foot,quiet,level,ridge,cancel,get callingRidge(){return typeof voice?.id==="string";}};
 }
 
 // Room transients join the existing output only after the visitor has
@@ -327,6 +327,11 @@ export function leaveGarden(){
   if(!view && !audio?.callingRidge)return;
   view=null;
   audio?.quiet(.14);
+}
+export function leaveRidge(){
+  // Invalidate the pending request or fade just its source. The return
+  // destination may already be playing birds, water or a local animal.
+  if(audio?.callingRidge)audio.cancel(.06);
 }
 export function wildlifeSound(eye,yaw,night,actors,chosen=-1,building,entry){
   view={eye,yaw,night:Math.min(1,Math.max(0,night)),actors,building,entry};

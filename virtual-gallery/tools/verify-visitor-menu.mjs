@@ -35,7 +35,7 @@ try{
     await search(menu).waitFor();
     assert.equal(await search(menu).inputValue(),"");
     assert.equal(await hits(menu).count(),0,"stale search results");
-    for(const name of ["home","exhibits","park","settings"])await tab(menu,name).waitFor();
+    for(const name of ["home","exhibits","park","reserve","settings"])await tab(menu,name).waitFor();
     if(menu===directory)await room.waitFor();
     await checkLayout(menu);
   }
@@ -82,8 +82,16 @@ try{
   await campus.waitFor();
   await checkLayout(directory);
   const jumps=directory.locator(".menu-jumps");
-  await choose(jumps.getByText("恐龍"));
-  await directory.locator("[data-place-id=tyrannosaurus]").waitFor();
+  await choose(jumps.getByText("動物"));
+  assert.equal(await directory.locator("[data-pages=park] [data-place-id=tyrannosaurus]").count(),0);
+  await choose(tab(directory,"reserve"));
+  const reserve=directory.locator("[data-pages=reserve]");
+  await reserve.locator("[data-place-id=tyrannosaurus]").waitFor();
+  assert.equal(await reserve.locator(".menu-place-grid button").count(),11);
+  await checkLayout(directory);
+  await search(directory).fill("恐龍");
+  await hits(directory).filter({hasText:"恐龍區全景"}).first().waitFor();
+  await choose(tab(directory,"park"));
   await choose(jumps.getByText("總覽"));
   await choose(campus);
   await gardenView("全園");

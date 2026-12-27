@@ -2,7 +2,7 @@ import {finishQueue,previewClouds} from "./arrival-mips.js?v=fast167";
 import {walkingRhythm,floorSeconds,floorProgress,supportedHeight} from "./walking-rhythm.js?v=atrium162";
 import {parkFar} from "./highlands.js?v=sky161";
 import {contactLight} from "./contact-light.js?v=light138";
-import {isGardenView} from "./garden-stops.js?v=menu170";
+import {isGardenView,lookout} from "./garden-stops.js?v=reserve171";
 import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=walk156";
 import {vestibuleReflection} from "./vestibule-reflection.js?v=pace122";
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
@@ -20,9 +20,9 @@ import { publicRenderer } from "./public-renderer.js?v=return66";
 import { mobileControls } from "./mobile-controls.js?v=touch157";
 import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=menu170";
 import {buildingAcoustics} from "./building-acoustics.js?v=audio166";
-import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=flow168";
-import { buildGroundsInStages } from "./museum-grounds.js?v=flow168";
-import {gardenTour} from "./garden-tour.js?v=menu170";
+import {footsteps,wildlifeSound,leaveGarden,leaveRidge,ridgeCall} from "./soundscape.js?v=reserve171";
+import { buildGroundsInStages } from "./museum-grounds.js?v=reserve171";
+import {gardenTour} from "./garden-tour.js?v=reserve171";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=speed165";
 import { applyPavilionBake } from "./pavilion-bake.js?v=surface146";
 import { buildLobby } from "./lobby-interior.js?v=fast167";
@@ -177,7 +177,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     setPointerHighlight(null);
     canvas.style.cursor = "grab";
   }
-  let centre,centreUrl="./sports-centre.js?v=flow168";
+  let centre,centreUrl="./sports-centre.js?v=reserve171";
   // The door opens on pointerup. Suppress the subsequent iOS tap on the
   // newly exposed sport button beneath the visitor's finger.
   canvas.addEventListener("touchend",event=>{
@@ -301,7 +301,11 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
       T.MathUtils.smoothstep(-camera.position.x,0,4) : 0;
     const interiorWidth=clamp(T.MathUtils.radToDeg(2*Math.atan(.79/camera.aspect)),62,65+13*portrait);
     const inside=1-T.MathUtils.smoothstep(fromEntry,-1.4,3.4);
-    const normal=T.MathUtils.lerp(T.MathUtils.lerp(61,wide,blend),interiorWidth,inside);
+    // Widen gently on the north approach so the rail and the canopy
+    // stay in the same frame. Portrait already has a taller field of view.
+    const apron=zone==="grounds"?T.MathUtils.smoothstep(mainDoor.z-camera.position.z,52,56.8)*
+      (1-T.MathUtils.smoothstep(Math.abs(camera.position.x),4.8,9)):0;
+    const normal=T.MathUtils.lerp(T.MathUtils.lerp(61,Math.max(wide,48+21*apron),blend),interiorWidth,inside);
     const fov=lensBlend?T.MathUtils.lerp(normal,landingLens,T.MathUtils.smoothstep(lensBlend,0,1)):stereoBlend ? T.MathUtils.lerp(normal,interior.stereo.view.fov,stereoBlend) : normal;
     if(Math.abs(fov-camera.fov)>.005) { camera.fov=fov; camera.updateProjectionMatrix(); }
   }
@@ -380,6 +384,10 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     rhythm.reset();
     walkingEye=undefined;
     lensBlend=0;stereoBlend=0;
+    if(outdoors && gardenView==="lookout"){
+      land(lookout);
+      return;
+    }
     if(outdoors && gardenView==="fireflies"){
       // Stand on the stream side of the tea pavilion, clear of its posts.
       const narrow=host.clientWidth<host.clientHeight,d=grounds.root.position.z;
@@ -1007,7 +1015,9 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     if(!tour?.active && zone==="grounds" && eye.x< -27 && eye.x> -28.1 && Math.abs(eye.z-mainDoor.z+7)<1.96){
       eye.x=-26.84;clearInput();cancelApproach();playSports();
     }
-    const distant=zone==="grounds" && (eye.x>24||eye.x< -20||eye.z<mainDoor.z-57);
+    const atLookout=zone==="grounds" && !tour?.active && lookout.contains(eye.x,eye.z-mainDoor.z);
+    tour?.setLookout(atLookout);
+    const distant=atLookout || zone==="grounds" && (eye.x>24||eye.x< -20||eye.z<mainDoor.z-57);
     if(host.hasAttribute("data-distant")!==distant)host.toggleAttribute("data-distant",distant);
     const belowLintel=eye.z>=stairs.lowerWall ||
       eye.y*(mainDoor.z-stairs.lowerWall)<corridor.farHead*(mainDoor.z-eye.z);
@@ -1153,7 +1163,8 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
       if (!keys.has(e.code)) keys.set(e.code, {start: performance.now(), travel: 0, turn: space, mixed: false});
       invalidate();
     } else if (!e.repeat && e.code === "Enter" && !approach) {
-      if(zone==="grounds" ? enterMuseum() : activate(pickAt(point.set(0,0))))e.preventDefault();
+      const onDeck=zone==="grounds" && lookout.contains(camera.position.x,camera.position.z-mainDoor.z);
+      if(onDeck ? tour.enterReserve() : zone==="grounds" ? enterMuseum() : activate(pickAt(point.set(0,0))))e.preventDefault();
     } else if (!e.repeat && e.code === "KeyR") { e.preventDefault(); home(); }
   }
   function keyup(e) {
@@ -1226,9 +1237,9 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
         object.userData.signAction==="arcade:"+lower.doors.indexOf(filmHall.door) &&
         camera.position.x<lower.left+1.26);
     });
-    // Only the rear promenade looks directly into the forest. Preserve
+    // Only the designated lookout looks directly into the forest. Preserve
     // all closer entrance, wildlife and floor interactions.
-    if(!hit && tour && zone==="grounds" && camera.position.z<mainDoor.z-48){
+    if(!hit && tour && zone==="grounds" && lookout.contains(camera.position.x,camera.position.z-mainDoor.z)){
       const animal=grounds.prehistoric.pick(camera,screenPoint,canvas.clientHeight,(_,d)=>blockedAt(d));
       if(animal)
         return "ridge:"+grounds.prehistoric.animals.indexOf(animal);
@@ -1240,6 +1251,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
       if(grounds.floors.includes(surface.object) && !grounds.canWalk(x,z,clearRadius))return null;
       return "floor";
     }
+    if(hit.object===grounds.northSign)return "reserve";
     if(grounds.sports.includes(hit.object))return "sports";
     if(hit.object.userData.animal!==undefined)return "animal:"+hit.object.userData.animal;
     if(interior.stereo.hits.includes(hit.object)){
@@ -1254,6 +1266,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     if(action==="film")return crossGallery(filmHall?.door);
     if(action?.startsWith("arcade:"))return lowerTrip(action,lower.doors[Number(action.slice(7))]);
     if(action==="stairs-up" || action==="stairs-down")return takeStairs(action==="stairs-up");
+    if(action==="reserve")return tour.enterReserve();
     if(action==="sports")return playSports();
     if(action?.startsWith("fruit:"))return tour.gather(action.slice(6));
     if(action?.startsWith("ridge:"))return tour.observe(grounds.prehistoric.animals[Number(action.slice(6))]);
@@ -1524,7 +1537,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
       interior.corridorDoor.hit.layers.disableAll();
       editView=options.editor({host,canvas,camera,artwork,listen,invalidate,interior,architecture:scene.getObjectByName('lobby-interior')});
     }else{
-      tour=gardenTour(T,{land,onFoot:options.onFoot,
+      tour=gardenTour(T,{land,onFoot:options.onFoot,onView:options.onView,leaveRidge,
         visitLobby:()=>{restoreDaylight?.();resetView(false);},
         resumeLook:(id,x,y)=>{drag={id,x,y,startX:x,startY:y,moved:true,action:null};},
         sensitivity:()=>preferences.turnSpeed,

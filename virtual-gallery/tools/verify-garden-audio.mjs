@@ -20,8 +20,8 @@ try{
     <input id="quality"><input id="hand"><label><input id="rememberVisit"></label><button id="resumeVisit"></button>
     <div id="lobbyDirectory"></div><button id="closeMap"></button><div id="stage"></div>
     <script type="module">
-      import {experience} from "./experience.js?v=flow168";
-      import * as audio from "./soundscape.js?v=flow168";
+      import {experience} from "./experience.js?v=reserve171";
+      import * as audio from "./soundscape.js?v=reserve171";
       window.audio=audio;
       window.tracks=[];
       // Observe the gain and pan immediately downstream of each source.
@@ -78,6 +78,7 @@ try{
   await p.waitForFunction(()=>audio.wildlifeLevel(0)>.02);
   const gains=await p.evaluate(async()=>{
     const track=tracks.find(t=>!t.src.loop);
+    audio.leaveRidge(); // A late exit must not fade this cat or the garden.
     const read=async()=>{
       await new Promise(r=>setTimeout(r,150));
       return [track.amp.gain.value,track.pan.pan.value];
@@ -96,6 +97,25 @@ try{
   assert(await p.evaluate(()=>tracks.some(t=>t.live && t.src.loop)),"foyer retains the outdoor sound field");
   await p.evaluate(()=>audio.footsteps({x:0,y:1.6,z:1},"gallery"));
   await p.waitForFunction(()=>tracks.every(t=>!t.live));
+  await p.evaluate(()=>audio.ridgeCall("giant"));
+  await p.waitForFunction(()=>tracks.at(-1).live && tracks.at(-1).amp.gain.value>.6);
+  const ridgeCount=await p.evaluate(()=>{
+    audio.leaveRidge();
+    return tracks.length;
+  });
+  // The call is 3.35 seconds long. Check that it decays rather than playing
+  // out to the end, and that the source is then disconnected.
+  await p.waitForFunction(()=>tracks.at(-1).live && tracks.at(-1).amp.gain.value<.15,null,{timeout:1500});
+  await p.waitForFunction(()=>!tracks.at(-1).live,null,{timeout:1500});
+  await p.evaluate(async()=>{
+    // A cached recording still starts through a promise. Exit in the same
+    // task to exercise cancellation before its completion callback runs.
+    audio.ridgeCall("giant");
+    audio.leaveRidge();
+    await Promise.resolve();
+  });
+  assert.equal(await p.evaluate(()=>tracks.length),ridgeCount,"a pending call must not start after exiting");
+  assert.equal(requests.filter(name=>name==="ridge-giant.mp3").length,1);
   await p.fill("#ambientVolume","24");
   await p.evaluate(()=>frame(18,-27,1));
   await p.waitForFunction(()=>tracks.some(t=>t.live));
@@ -142,5 +162,5 @@ try{
   await open("?preview");await click("#first");
   assert.equal(await p.evaluate(()=>tracks.length),0);
   assert.deepEqual(errors,[]);
-  console.log("PASS",engine,"distance, day/night, turn, calls, indoors, hidden, saved opt-out and preview",steps,grove,bridge,gains);
+  console.log("PASS",engine,"distance, day/night, turn, calls, ridge exit, indoors, hidden, saved opt-out and preview",steps,grove,bridge,gains);
 }finally{await browser.close();}

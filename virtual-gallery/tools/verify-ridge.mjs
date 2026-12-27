@@ -88,6 +88,8 @@ try{
   }
   assert.deepEqual(requests,["ridge-giant.mp3"],"Changing the view should be silent");
   await click("#lobbyDirectory");
+  await page.locator("#lobbyDirectoryPanel [data-pages=reserve]").waitFor();
+  await click("#lobbyDirectoryPanel [data-tab=home]");
   await click("#lobbyDirectoryPanel [data-view-settings]");
   await click("#quickPanel details summary");
   assert(await page.isChecked("#ambience"));

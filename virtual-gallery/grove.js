@@ -1605,8 +1605,10 @@ export function buildGrove(T,root,{materials,textures,daylight,parkShadows,barri
       if(reserved(x,z))continue;
       if(verge(x,z)){
         const h=1.32+.14*height;
-        plant(x,ground(x,z),z,h,h*.56,"sapling",32);
-        trees.push({x,z,radius:h*.56,height:h});
+        // Frame the central sightline without moving the seeded forest.
+        const side=Math.abs(x)<2.8 ? (x<0?-2.8:2.8) : x;
+        plant(side,ground(side,z),z,h,h*.56,"sapling",32);
+        trees.push({x:side,z,radius:h*.56,height:h});
         continue;
       }
       trees.push({x,z,radius,height});

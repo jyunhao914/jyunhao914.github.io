@@ -1,11 +1,11 @@
-import {visitorMenus} from "./visitor-menu.js?v=menu170";
-import {isGardenView} from "./garden-stops.js?v=menu170";
+import {visitorMenus} from "./visitor-menu.js?v=reserve171";
+import {isGardenView} from "./garden-stops.js?v=reserve171";
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
-import {experience} from "./experience.js?v=flow168";
+import {experience} from "./experience.js?v=reserve171";
 import {lobbyId} from "./lobby-walls.js?v=touch157";
 import {relatedSections,wing} from "./sections.js?v=studio85";
 import {lobbyMusic} from "./lobby-music.js?v=audio166";
-import {lobbyPage} from "./lobby-page.js?v=menu170";
+import {lobbyPage} from "./lobby-page.js?v=reserve171";
 import {visitorGuide,preferences} from "./visitor-controls.js?v=menu170";
 import {fetchDirectory, fetchShow, roomsOf} from "./visitor-catalogue.js?v=walk120";
 
@@ -656,7 +656,7 @@ let collectionReady=false;
 const doors=[];
 let incomingDoor;
 function loadRoomRenderer(show) {
-  return show?.id==="cinema"?import("./cinema.js?v=flora117"):import("./gallery.js?v=menu170");
+  return show?.id==="cinema"?import("./cinema.js?v=flora117"):import("./gallery.js?v=reserve171");
 }
 // Reuse a small public wall response only for its own directory revision.
 // A directory refresh creates new row objects, so stale arrivals cannot replace new shows.
@@ -884,7 +884,7 @@ function entranceUrl(inside){
 function openPlace(id){
   if(privatePreview)return;
   const inside=["lobby","upper","arcade"].includes(id);
-  if(!inside && !isGardenView(id) && !["grounds","air","ring","grove","fireflies"].includes(id))return;
+  if(!inside && !isGardenView(id) && !["grounds","air","ring","grove","fireflies","lookout"].includes(id))return;
   const url=entranceUrl(inside);
   if(id!=="grounds" && id!=="lobby")url.searchParams.set("view",id);
   const light=new URLSearchParams(location.search).get("light");
@@ -1145,6 +1145,6 @@ visitorMenus({
   enter:openRoom, works:show=>go(visitUrl(show,null,"works")), guide, menu, music, privatePreview
 });
 applyRoute();
-const exteriorLink=!location.hash && (["air","ring","grove","fireflies"].includes(launchQuery.get("view"))||isGardenView(launchQuery.get("view")));
+const exteriorLink=!location.hash && (["air","ring","grove","fireflies","lookout"].includes(launchQuery.get("view"))||isGardenView(launchQuery.get("view")));
 if(!invitedUrl && !privatePreview && !launchQuery.has("studio-preview") && location.hash!=="#cinema" && !exteriorLink)guide.welcome();
 openCollection();
