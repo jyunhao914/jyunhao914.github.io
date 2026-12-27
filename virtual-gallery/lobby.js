@@ -1,3 +1,4 @@
+import {finishQueue,previewClouds} from "./arrival-mips.js?v=fast167";
 import {walkingRhythm,floorSeconds,floorProgress,supportedHeight} from "./walking-rhythm.js?v=atrium162";
 import {parkFar} from "./highlands.js?v=sky161";
 import {contactLight} from "./contact-light.js?v=light138";
@@ -5,7 +6,7 @@ import {isGardenView} from "./garden-stops.js?v=sky161";
 import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=walk156";
 import {vestibuleReflection} from "./vestibule-reflection.js?v=pace122";
 import {arcadePlan} from "./arcade-plan.js?v=walk120";
-import {buildArcade} from "./exhibition-arcade.js?v=open128";
+import {buildArcade} from "./exhibition-arcade.js?v=fast167";
 import {buildAuditorium} from "./auditorium.js?v=court154";
 import {connectWalk,below,lowerLevel} from "./lower-walk.js?v=atrium162";
 import {lowerStairs as descent} from "./lower-stairs.js?v=walk120";
@@ -20,11 +21,11 @@ import { mobileControls } from "./mobile-controls.js?v=touch157";
 import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=touch157";
 import {buildingAcoustics} from "./building-acoustics.js?v=audio166";
 import {footsteps,wildlifeSound,leaveGarden,ridgeCall} from "./soundscape.js?v=audio166";
-import { buildMuseumGrounds } from "./museum-grounds.js?v=audio166";
+import { buildGroundsInStages } from "./museum-grounds.js?v=fast167";
 import {gardenTour} from "./garden-tour.js?v=sky161";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=speed165";
 import { applyPavilionBake } from "./pavilion-bake.js?v=surface146";
-import { buildLobby } from "./lobby-interior.js?v=atrium162";
+import { buildLobby } from "./lobby-interior.js?v=fast167";
 import {westWindow} from "./pavilion-envelope.js?v=sky161";
 
 import {gardenLighting} from "./garden-lighting.js?v=touch157";
@@ -43,7 +44,31 @@ function walkingProgress(t) {
   if (t > 1-ramp) return 1 - (1-t)*(1-t) / (2*ramp*(1-ramp));
   return (t-ramp/2)/(1-ramp);
 }
-export function createLobby(host, doors, onEnter, options = {}) {
+export function createLobby(...args){
+  const steps=assembleLobby(...args);
+  let part;
+  do{part=steps.next();}while(!part.done);
+  part.value.acceptInput();
+  return part.value;
+}
+
+// Use task boundaries, not microtasks, so the browser can deliver input
+// and paint the directory even on slow CPUs. A route change can abandon
+// a partial build without mounting its canvas or retaining a WebGL context.
+export async function loadLobby(host,doors,onEnter,options,current){
+  const steps=assembleLobby(host,doors,onEnter,options);
+  let part;
+  while(!(part=steps.next()).done){
+    if(globalThis.scheduler?.yield)await scheduler.yield();
+    else await new Promise(resolve=>setTimeout(resolve,0));
+    if(!current()){
+      steps.return();
+      return null;
+    }
+  }
+  return part.value;
+}
+function* assembleLobby(host, doors, onEnter, options = {}) {
   const plan = {halfWidth:5.7,halfDepth:5.9};
   const mainDoor = {x:0,z:plan.halfDepth,nx:0,nz:1,yaw:0,width:4.8};
   const clearRadius = .16, opening = mainDoor.width/2-clearRadius;
@@ -55,7 +80,8 @@ export function createLobby(host, doors, onEnter, options = {}) {
   camera.rotation.order = "YXZ";
   const {renderer,release}=publicRenderer(T,host,{antialias:true,stencil:true,powerPreference:"high-performance"});
   const canvas = renderer.domElement;
-  let firstFrame=true,shown=false;
+  const finishesQueue=options.editor?null:finishQueue(renderer);
+  let clouds,building=true,firstFrame=true,shown=false,earlyInput;
   let openingFrame=options.startZone!=="lobby";
   host.classList.toggle("garden-opening",openingFrame);
   canvas.style.cssText = "display:block;width:100%;height:100%;touch-action:none;cursor:grab";
@@ -129,14 +155,14 @@ export function createLobby(host, doors, onEnter, options = {}) {
   let releaseBake, acoustics, interior, grounds, stick, observer, zone, artwork, editView, looking;
   let disposed = false, paused = false, entering = false, space = false;
   let drag = null, dirty = true, frame = 0, last = 0;
-  let approach = null, hoverPosition=null, hovered=null, hoverSample=-Infinity;
+  let approach = null, hoverPosition=null, hovered=null, hoverSample=-Infinity, hoverPending=false;
   let stereoOrigin=null, stereoBlend=0;
   const rhythm=walkingRhythm();
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
   function invalidate() {
     dirty = true;
-    if (!frame && !disposed && !paused && !document.hidden) {
+    if (!building && !frame && !disposed && !paused && !document.hidden) {
       last = performance.now();
       frame = requestAnimationFrame(tick);
     }
@@ -753,32 +779,40 @@ export function createLobby(host, doors, onEnter, options = {}) {
   // time while idle so the first glance outside doesn't upload the park at once.
   let warmFrame;
   function stageGarden(){
-    const queue=new Set([interior.panorama,daylight.uniforms.gardenSkyMask.value]);
-    scene.traverse(o=>{
+    const queue=new Set([interior.panorama,daylight.uniforms.gardenSkyMask.value,
+      daylight.uniforms.msAtlas.value]);
+    grounds.root.traverse(o=>{
       const m=o.material;
       if(!m || !m.visible)return;
-      for(const tex of [m.map,m.normalMap,m.roughnessMap])if(tex?.isTexture)queue.add(tex);
+      for(const tex of [m.map,m.normalMap,m.roughnessMap,m.alphaMap,m.aoMap])if(tex?.isTexture)queue.add(tex);
       if(m.uniforms)for(const u of Object.values(m.uniforms))if(u?.value?.isTexture)queue.add(u.value);
     });
-    const textures=[...queue].filter(t=>t && !t.isRenderTargetTexture && !t.isDepthTexture && !t.isVideoTexture);
+    const textures=[...queue].filter(t=>t && !t.isRenderTargetTexture && !t.isDepthTexture && !t.isVideoTexture &&
+      !t.isCubeTexture && !t.isCompressedTexture);
     const start=performance.now();
     // Program metadata is queried lazily on first use in the bundled Three.
     // Poll only linked programs, never wait for the GPU on the input path.
     const programs=renderer.extensions.has("KHR_parallel_shader_compile")?[...renderer.info.programs]:[];
     function upload(now){
       if(disposed||paused||grounds.root.visible||now-start>4500||renderer.getContext().isContextLost())return;
-      if(!keys.size&&!drag&&!approach&&!stick?.vector?.lengthSq()){
-        const end=performance.now()+3;
-        while(programs.length && performance.now()<end){
-          const program=programs.pop();
-          if(program.program && program.isReady?.()){
-            program.getUniforms();program.getAttributes();
-          }
-        }
-        // Skip render targets and canvas textures owned by the simulation.
-        const i=textures.findIndex(t=>t.image?.src && t.image.width && t.version>0);
-        if(i>=0)renderer.initTexture(textures.splice(i,1)[0]);
-        else if(!programs.length&&!textures.some(t=>!t.image))return;
+      // Warm during a turn too, with a tighter time slice. A program
+      // still linking must be retried rather than lost from the queue.
+      const moving=keys.size||drag||approach||stick?.vector?.lengthSq();
+      const end=performance.now()+(moving?1.5:4);
+      for(let n=programs.length;n && performance.now()<end;n--){
+        const program=programs.shift();
+        if(!program.program)continue;
+        if(program.isReady?.()){
+          program.getUniforms();program.getAttributes();
+        }else programs.push(program);
+      }
+      for(let n=textures.length;n && performance.now()<end;n--){
+        const t=textures.shift();
+        if(!t.version || !t.image?.width){textures.push(t);continue;}
+        if(renderer.properties.get(t).__version===t.version)continue;
+        // Include procedural canvas and data textures used by trees and
+        // animals. Skip active render targets and dynamic video entirely.
+        renderer.initTexture(t);
       }
       if(textures.length||programs.length)warmFrame=requestAnimationFrame(upload);
     }
@@ -889,6 +923,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     if(tour?.active){
       tour.place(Math.min(elapsed,.12));dirty=true;
     }else if(!editView)camera.position.y=Math.min(camera.position.y,elevation(camera.position)+eyeLimit(camera.position));
+    clouds?.update();
     daylight.frame(now,still);
     // The sky sample changes every minute. Interpolate the actual light
     // direction between samples without rebuilding the depth pass every frame.
@@ -948,15 +983,14 @@ export function createLobby(host, doors, onEnter, options = {}) {
       }
       // Coalesce high-rate mouse samples. Never scan the scene at
       // mouse polling frequency or during a manual drag.
-      if(hoverPosition && now-hoverSample>75){
-        hoverSample=now;
+      if(hoverPosition && now-hoverSample>(hoverPending?75:350)){
+        hoverSample=now;hoverPending=false;
         updateHover(pick(hoverPosition));
       }
-      // The live canopy can use the procedural sky while its cloud atlas loads.
-      // Keep the photographic opening still until the complete first view is ready.
-      interior.garden.visible=Boolean(interior.panorama.image);
+      // The dome renders a procedural sky immediately. The canopy photo
+      // only refines reflections, so its network latency must never gate input.
+      interior.garden.visible=true;
       interior.garden.position.copy(camera.position);
-      const skyReady=interior.garden.visible && daylight.ready;
       // The floor is visible through the open façade. Its reflection continues
       // across the sill, and the garden haze dissipates beneath the portico.
       // From above the treetops rain should still reveal the far ridge,
@@ -977,6 +1011,11 @@ export function createLobby(host, doors, onEnter, options = {}) {
       // The exterior glazing always reflects the sky, even when the
       // pedestrian camera has risen above the upper floor.
       rhythm.apply(camera);
+      // Mirror cameras use the same world transforms as the main camera.
+      // No object moves between captures. Update the scene only once.
+      const auto=scene.matrixWorldAutoUpdate;
+      if(auto)scene.updateMatrixWorld();
+      scene.matrixWorldAutoUpdate=false;
       try{
         grounds.reflection?.render(eye,zone==="grounds" && visibleSpace,now);
         if(!grounds.root.visible || level>0){
@@ -1010,13 +1049,14 @@ export function createLobby(host, doors, onEnter, options = {}) {
         firstFrame=false;
         renderer.render(scene,camera);
         contactPass?.draw(camera,zone==="grounds",quality?.value);
-      }finally{rhythm.restore(camera);}
-      if(openingFrame && (skyReady || interior.panorama.userData.loadFailed || approach || drag?.moved || keys.size || joy?.lengthSq() || zone==="lobby")){
+      }finally{scene.matrixWorldAutoUpdate=auto;rhythm.restore(camera);}
+      if(openingFrame){
         openingFrame=false;
         host.classList.remove("garden-opening");
       }
       if(!shown&&!openingFrame){
         shown=true;
+        finishesQueue?.start();
         options.onReady?.();
       }
     }
@@ -1097,9 +1137,11 @@ export function createLobby(host, doors, onEnter, options = {}) {
     return pickAt(point.set(2 * (e.clientX - bounds.left) / bounds.width - 1, 1 - 2 * (e.clientY - bounds.top) / bounds.height),e.pointerType==="touch");
   }
   function pickFloor(){
-    return raycaster.intersectObjects(floorTargets,false).find(({object})=>
-      (!grounds.floors.includes(object) || grounds.root.visible) &&
-      (!arcade.floors.includes(object) || arcade.group.visible));
+    // Reject whole hidden floors before walking their triangle buffers.
+    const visible=floorTargets.filter(object=>
+      (grounds.root.visible || !grounds.floors.includes(object)) &&
+      (arcade.group.visible || !arcade.floors.includes(object)));
+    return raycaster.intersectObjects(visible,false)[0];
   }
   function pickAt(screenPoint,touch=false) {
     if(stereoOrigin && looking)return null;
@@ -1180,7 +1222,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
     invalidate();
   }
   function setPointerHighlight(position) {
-    hoverPosition=position;
+    hoverPosition=position;hoverPending=Boolean(position);
     if(position)invalidate();else updateHover(null);
   }
   function pointerdown(e) {
@@ -1250,6 +1292,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       clearInput();
       clearTimeout(weatherTimer);
       unsubscribeLight?.();
+      clouds?.dispose();finishesQueue?.dispose();
       daylight?.dispose();
       listeners.abort();
       observer?.disconnect();
@@ -1311,7 +1354,7 @@ export function createLobby(host, doors, onEnter, options = {}) {
       }
     }
     lower=layout;arcadeKey=key;
-    arcade=buildArcade(T,scene,layout,invalidate);
+    arcade=buildArcade(T,scene,layout,invalidate,null,interior.sharedTexture);
     const film=layout.doors.find(d=>d.cinema);
     filmHall=film?buildAuditorium(T,arcade.group,film,layout.y):null;
     if(filmHall){
@@ -1344,14 +1387,19 @@ export function createLobby(host, doors, onEnter, options = {}) {
   }
   try {
     daylight=gardenLighting(T,invalidate);
+    clouds=previewClouds(T,daylight);
     renderer.setPixelRatio(options.editor?Math.min(devicePixelRatio,1.65):drawingRatio(quality?.value,compact,host.clientWidth,host.clientHeight,true));
     renderer.outputColorSpace = T.SRGBColorSpace;
     renderer.toneMapping = T.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.04;
-    interior = buildLobby(T, scene, doors, {...plan, invalidate, daylight,directoryState:options.directoryState});
+    interior = buildLobby(T, scene, doors, {...plan, invalidate, finishesQueue,daylight,directoryState:options.directoryState});
     doorReflection=vestibuleReflection(T,renderer,scene,interior.corridorDoor,compact);
     floorReflection=createFloorReflection(T,renderer,scene,interior.reflectionFloor,invalidate);
-    grounds = buildMuseumGrounds(T,scene,{renderer,halfWidth:plan.halfWidth,halfDepth:plan.halfDepth,panorama:interior.panorama,invalidate,daylight});
+    yield;
+    grounds = yield* buildGroundsInStages(T,scene,{renderer,halfWidth:plan.halfWidth,halfDepth:plan.halfDepth,
+      panorama:interior.panorama,invalidate,daylight,sharedTexture:interior.sharedTexture,finishesQueue,
+      onAllocate:partial=>{grounds=partial;}});
+    yield;
     releaseBake=applyPavilionBake(T,scene,invalidate);
     floorTargets=[interior.reflectionFloor,...grounds.floors];
     stairSigns=["stairs-up","stairs-down","lower-down","lower-up","lower-upper","lower-return","lower-foyer"]
@@ -1405,8 +1453,8 @@ export function createLobby(host, doors, onEnter, options = {}) {
     };
     unsubscribeLight=subscribeDaylight(applyDaylight);
     updateOcclusion();
+    building=false;
     host.append(canvas);
-    let earlyInput;
     setWorks(options.works || []);
     if(options.editor){
       // The invisible button hit areas must never catch a wall-placement ray.
@@ -1483,13 +1531,17 @@ export function createLobby(host, doors, onEnter, options = {}) {
       }
       if(options.previewWork)approachArt(artwork?.entries.findIndex(e=>e.a.id===options.previewWork),true);
       prepareView();
-      host.dispatchEvent(new CustomEvent("viewerready", {detail:earlyInput}));
     }
   } catch (error) {
     dispose(true);
     throw error;
+  }finally{
+    if(building && !disposed)dispose(true);
   }
   return { dispose,setWorks,editView,setDoors,setPaused,upperGallery,landInArcade,
+    acceptInput(){
+      if(earlyInput)host.dispatchEvent(new CustomEvent("viewerready",{detail:earlyInput}));
+    },
     enterDoor:enter,enterMuseum,exitMuseum,home,fireflyWalk,setEyeLevel,setViewAngles,
     leaveStereo(){return approachStereo(true);},
     setDialTick(fn){dialTick=fn;if(fn)invalidate();},

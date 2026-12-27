@@ -725,6 +725,10 @@ function porticoMirror(T,renderer,scene,facade,compact){
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     const prior=renderer.getRenderTarget(),a=windows.visible,b=doors.visible;
     doors.visible=windows.visible=false;
+    // The interior mirror projects *into* the foyer. The park beyond
+    // its opaque back wall cannot contribute to that reflection.
+    const exterior=facade.parent,visible=exterior.visible;
+    if(foyer)exterior.visible=false;
     try{
       renderer.setRenderTarget(target);renderer.clear();renderer.render(scene,cam);
       u.porticoDepth.value=target.depthTexture;
@@ -733,7 +737,7 @@ function porticoMirror(T,renderer,scene,facade,compact){
       u.porticoEye.value.copy(cam.position);
       lastEye.copy(eye);last=now;
     }finally{
-      renderer.setRenderTarget(prior);windows.visible=a;doors.visible=b;
+      renderer.setRenderTarget(prior);windows.visible=a;doors.visible=b;exterior.visible=visible;
     }
     return true;
   }

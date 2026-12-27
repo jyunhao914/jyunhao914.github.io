@@ -1,7 +1,7 @@
 import {wellSection,wellOpening,courtVisibility} from "./west-aperture.js?v=court154";
 import {lowerStairs,buildLowerStairs} from "./lower-stairs.js?v=walk120";
 import {buildAuditorium} from "./auditorium.js?v=court154";
-import {buildArcade} from "./exhibition-arcade.js?v=open128";
+import {buildArcade} from "./exhibition-arcade.js?v=fast167";
 import * as T from "./vendor/three.module.js";
 import {passageWidth,passageHeight,passageLength} from "./gallery-passage.js?v=walk120";
 import {courtGarden} from "./court-garden.js?v=court154";

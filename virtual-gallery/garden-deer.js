@@ -843,7 +843,9 @@ function sika(T,stag,fur,hide,ground,stocking,young,face,horn){
     const biteAngle=(young?7.48:stag?5.96:6.62)*t+.65*sin(1.8*t)+.13*cos(3.7*t);
     const bite=.5+.5*sin(biteAngle);
     const chew=ramp(1-abs(t%9.31-3.3)/2.09)*(1-progression);
-    if(head.userData.blenderSurface){
+    // The fine muzzle, ear tufts and jaw rig resolve only close to the
+    // herd. Keep the baked head at distance and retain the rig once made.
+    if(head.userData.blenderSurface && (range<22 || head.morphTargetInfluences.length>3)){
       if(head.morphTargetInfluences.length===3){
         groom(T,head,stag,young);
         joinNeck=occiput(T,skin,head);

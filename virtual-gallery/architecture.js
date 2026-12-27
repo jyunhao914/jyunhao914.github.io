@@ -1,7 +1,7 @@
 import {studyAperture,studySection,wellOpening,courtVisibility} from "./west-aperture.js?v=court154";
 import {roomGlass} from "./gallery-glass.js?v=light142";
 import {endWallRuns,passageHeight,passageWidth} from "./gallery-passage.js?v=walk120";
-import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=room158";
+import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=fast167";
 import {roomClimate} from "./room-climate.js?v=estate119";
 import {aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=room158";
 import {roomBounce} from "./gallery-bounce.js?v=lens149";
@@ -117,9 +117,14 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     loads = [];
   const arrivals=[];
   const sheet=loadScanPreview();
-  const loader = new T.ImageLoader();
+  // Repeated identical surfaces (e.g. ash trim inside and outside the
+  // vestibule) need just one preview crop and GPU upload per detail level.
+  const surfaceMaps=new Map();
   function texture(file, color = false, x = 1, y = 1, previewFile) {
+    const key=JSON.stringify([file,color,x,y,previewFile]);
+    if(surfaceMaps.has(key))return surfaceMaps.get(key);
     const tex=new T.Texture();
+    surfaceMaps.set(key,tex);
     let currentLevel=0;
     function upload(image,level){
       if(level<=currentLevel)return;
@@ -136,19 +141,14 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       preview.onload=()=>upload(preview,2);
       preview.src=new URL("./materials/"+previewFile,import.meta.url).href;
     }
-    loads.push(
-      new Promise((resolve) => {
-        loader.load(
-          new URL("./materials/" + file, import.meta.url).href,
-          image=>{
-            upload(image,3);
-            resolve();
-          },
-          undefined,
-          resolve,
-        );
-      }),
-    );
+    // Decode away from render() so a burst of large scans cannot force
+    // synchronous image decoding when the visitor turns towards a window.
+    const scan=new Image(),foliage=file.startsWith("flora-");
+    // Match the planter atlas URL and request mode to share one download.
+    if(!foliage)scan.crossOrigin="anonymous";
+    scan.decoding="async";
+    scan.src=new URL("./materials/"+file+(foliage?"?v=alive137":""),import.meta.url).href;
+    loads.push(scan.decode().then(()=>upload(scan,3),()=>{}));
     const index=scanNames.indexOf(file==="pavilion-lime.webp"?"plaster-normal.webp":file);
     const ashPreview=file.startsWith("mount/veneer/ash_veneer_")?scanNames.indexOf(color?"wood-color.webp":"wood-normal.webp"):index;
     const arrivalSlot=file==="study-garden-detail.webp" ? 13 : file==="canopy-light.webp" ? 14 : ashPreview;

@@ -4,7 +4,7 @@ const tau=2*PI,cx=1.6,cz=14.86,step=PI/3;
 
 // Six cedar bays face the path and the clearing. The entrances are arched
 // openings with recessed reveals and dark backing, not painted circles.
-function dovecote(T,materials,textures,invalidate){
+function dovecote(T,materials,textures,invalidate,sharedTexture){
   const pos=[],uv=[],paint=[],index=[];
   let angle=0;
   const V=(x,y,z)=>[x*cos(angle)+z*sin(angle),y,z*cos(angle)-x*sin(angle)];
@@ -79,12 +79,12 @@ function dovecote(T,materials,textures,invalidate){
     band(2.945,.105,.079,.023,slate);
     band(3.05,.042,.03,.001,brass);
   }
-  const grain=typeof document!=="undefined" ? new T.TextureLoader().load(
+  const grain=sharedTexture?sharedTexture("mount/ash-color.webp",true):typeof document!=="undefined" ? new T.TextureLoader().load(
     new URL("./materials/mount/ash-color.webp",import.meta.url).href,()=>invalidate?.()
   ) : new T.Texture();
   grain.colorSpace=T.SRGBColorSpace;grain.anisotropy=4;
   grain.wrapS=grain.wrapT=T.RepeatWrapping;
-  textures.push(grain);
+  if(!sharedTexture)textures.push(grain);
   const g=new T.BufferGeometry();
   for(const [key,values,size] of [["position",pos,3],["color",paint,3],["uv",uv,2]])g.setAttribute(key,new T.Float32BufferAttribute(values,size));
   g.setIndex(index);g.computeVertexNormals();
@@ -751,11 +751,11 @@ function flap(w,stroke,lag,weight){
   w[WRIST_WIDTH]=(cos(alpha)-cos(tip))*weight;
 }
 
-export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight,lightField,invalidate}){
+export function gardenFlock(T,root,{materials,textures,barriers,barrier,daylight,lightField,invalidate,sharedTexture}){
   const V=(...v)=>new T.Vector3(...v);
   const {smoothstep,clamp}=T.MathUtils;
   const group=new T.Group();group.name="garden-flock";root.add(group);
-  const house=dovecote(T,materials,textures,invalidate);
+  const house=dovecote(T,materials,textures,invalidate,sharedTexture);
   group.add(house);lightField?.receive(house.material,false);lightField?.castMoving(house);
   if(barrier)barrier(cx,cz,.69,.69,2.91);
   else barriers?.push({x:cx,z:cz,width:.69,depth:.69,height:2.91});

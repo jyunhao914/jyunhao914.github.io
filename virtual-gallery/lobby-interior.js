@@ -1,3 +1,4 @@
+import {finishMap} from "./arrival-mips.js?v=fast167";
 import {skyRadius} from "./highlands.js?v=sky161";
 import {lobbyGranite,stripLighting,benchLight} from "./atrium-stone.js?v=atrium162";
 import {roofLighting,lampGLSL} from "./roof-lantern.js?v=lantern143";
@@ -93,7 +94,7 @@ function walkingPlan(w,d,obstacles){
 }
 
 // Coordinates are metres. Exhibit destinations are placed by the navigation controller.
-export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalidate,daylight:period,directoryState="loading"}={}) {
+export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalidate,finishesQueue,daylight:period,directoryState="loading"}={}) {
   const w=halfWidth ?? 5.7, d=halfDepth ?? 5.9, H=4.10;
   const root=new T.Group(), textures=[], materials=[], batches=new Map();
   root.name="lobby-interior";
@@ -108,14 +109,27 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   }
   const mouth={x:2.70,north:-5.25,south:-.24};
   const rim={x:2.18,north:-4.90,south:-.72,y:5.20};
+  // The foyer outlives its garden and every rebuild of the arcade. Keep one
+  // copy of each static finish per visit, never share dynamic or artwork maps.
+  const finishes=new Map();
   function texture(file,color=true,repeat=true) {
-    const tex=loading.load(new URL("./materials/"+file,import.meta.url).href,()=>{
+    const key=file+"|"+color+"|"+repeat;
+    if(finishes.has(key))return finishes.get(key);
+    const tex=finishMap(T,loading,file,new URL("./materials/"+file,import.meta.url).href,finishesQueue,()=>{
+      if(disposed)return;
       tex.dispatchEvent({type:"load"});
-      if(!disposed)invalidate?.();
-    },undefined,()=>{tex.userData.loadFailed=true;if(!disposed)invalidate?.();});
+      invalidate?.();
+    },()=>{tex.userData.loadFailed=true;if(!disposed)invalidate?.();});
     if(color)tex.colorSpace=T.SRGBColorSpace;
     if(repeat)tex.wrapS=tex.wrapT=T.RepeatWrapping;
+    finishes.set(key,tex);
     textures.push(tex);
+    return tex;
+  }
+  function sharedTexture(file,color){
+    const tex=texture(file,color);
+    // Keep the sharper filtering used at grazing angles outside.
+    tex.anisotropy=Math.max(tex.anisotropy,4);
     return tex;
   }
   function material(type,properties) {
@@ -1181,9 +1195,9 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     bounce.intensity=.46*sample.ambientPower;
   }
   root.updateMatrixWorld(true);
-  return {field,partitions,frontOpening,stereo,sculptures,corridorDoor,signHits,mountDirectory,highlightSign,setDaylight,reflectionFloor,floorMaterial:stone,panorama,garden,constrainLobbyStep:walk.constrainLobbyStep,lobbyRoute:walk.lobbyRoute,dispose(){
-    disposed=true;field.dispose();clearDirectory();root.removeFromParent();
+  return {field,partitions,frontOpening,stereo,sculptures,corridorDoor,signHits,mountDirectory,highlightSign,setDaylight,reflectionFloor,floorMaterial:stone,panorama,garden,sharedTexture,constrainLobbyStep:walk.constrainLobbyStep,lobbyRoute:walk.lobbyRoute,dispose(){
+    disposed=true;finishes.clear();field.dispose();clearDirectory();root.removeFromParent();
     root.traverse(node=>node.geometry?.dispose());
-    materials.forEach(mat=>mat.dispose());textures.forEach(tex=>tex.dispose());
+    materials.forEach(mat=>mat.dispose());textures.forEach(tex=>{tex.dispose();tex.image?.close?.();});
   }};
 }

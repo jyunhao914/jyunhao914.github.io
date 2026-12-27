@@ -3,7 +3,7 @@ import {passageHeight,passageWidth,passageLength} from "./gallery-passage.js?v=w
 import {arcadeIrradiance,arcadeLightingGLSL} from "./arcade-light.js?v=owl127";
 // The B1 spine grows with the public catalogue. Door centres, aisle and
 // stair opening are the very same plan the visitor walks on.
-export function buildArcade(T,root,plan,invalidate,omitDoor=null){
+export function buildArcade(T,root,plan,invalidate,omitDoor=null,sharedTexture){
   const {left,right,front,back,y,doors}=plan;
   const w=right-left,len=front-back,cx=(left+right)/2,cz=(front+back)/2,head=3.48;
   const group=new T.Group(),hits=[],resources=new Set();
@@ -18,6 +18,9 @@ export function buildArcade(T,root,plan,invalidate,omitDoor=null){
   }
   const loader=new T.TextureLoader();
   function map(file,colour=true){
+    // A standalone gallery owns these maps. In the lobby they must survive
+    // replacement of the arcade when a new exhibition list arrives.
+    if(sharedTexture)return sharedTexture(file+".webp",colour);
     const texture=own(loader.load(new URL("./materials/"+file+".webp",import.meta.url).href,()=>{
       if(!disposed)invalidate?.();
     }));

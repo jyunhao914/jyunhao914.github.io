@@ -22,7 +22,7 @@ import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
 import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=room158";
-import { architecture } from "./architecture.js?v=room158";
+import { architecture } from "./architecture.js?v=turn167";
 import { createFloorReflection } from "./lobby-floor-reflection.js?v=speed165";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
@@ -198,18 +198,32 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   // lighting format from the outset. A black, prefiltered cube contributes
   // no light to the first probe, just like an absent environment. Unlike
   // null it shares the shader variants used by subsequent floor passes.
-  function prepareProbe(cube,pmrem) {
-    if(reflection)return;
+  function prepareProbe() {
+    const cube=new T.WebGLCubeRenderTarget(compact?64:128,{type:T.HalfFloatType});
+    const pmrem=new T.PMREMGenerator(renderer);
     const color=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha();
+    const previous=renderer.getRenderTarget();
     try{
       renderer.setClearColor(0,1);
       cube.clear(renderer);
-    }finally{renderer.setClearColor(color,alpha);}
-    reflection=pmrem.fromCubemap(cube.texture);
-    scene.environment=reflection.texture;
-    // Queue even the walls behind the visitor. Compiling all materials
-    // together lets the GPU work in parallel while the probe is captured.
-    renderer.compile(scene,cam);
+      reflection=pmrem.fromCubemap(cube.texture);
+      scene.environment=reflection.texture;
+      // Precompile the screen and linear offscreen variants as one batch.
+      // Waiting for the full scans here would compile all the wall, frame
+      // and lighting programs a second time during the visitor's first turn.
+      if(renderer.extensions.has("KHR_parallel_shader_compile")){
+        renderer.compile(scene,cam);
+        renderer.setRenderTarget(cube);
+        renderer.compile(scene,cam);
+      }
+    }catch(error){
+      console.warn("展廳環境預載失敗",error);
+    }finally{
+      renderer.setRenderTarget(previous);
+      renderer.setClearColor(color,alpha);
+      cube.dispose();
+      pmrem.dispose();
+    }
   }
   function captureEnvironment() {
     if (disposed) return;
@@ -217,7 +231,6 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     const cube = new T.WebGLCubeRenderTarget(compact?64:128, {type:T.HalfFloatType});
     const pmrem = new T.PMREMGenerator(renderer);
     try {
-      prepareProbe(cube,pmrem);
       const probe = new T.CubeCamera(.08,cam.far,cube);
       probe.position.set(0,1.7,0);
       floorReflection.render(cam,false,0);
@@ -236,7 +249,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   }
   building.ready.then(()=>{
     if(disposed)return;
-    captureEnvironment();
+    invalidateReflection();
+    probeQueued=true;
     queueProbe=()=>{
       clearTimeout(probeTimer);
       probeQueued=false;
@@ -262,7 +276,11 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       const image=new Image();
       image.crossOrigin="anonymous";
       pendingStills.add(image);
-      image.onload=()=>{
+      image.decoding="async";
+      image.onload=async()=>{
+        try{await image.decode();}catch{
+          if(!image.naturalWidth){image.onerror?.();return;}
+        }
         pendingStills.delete(image);
         image.onload=image.onerror=null;
         if(!disposed)loaded(image);
@@ -1670,6 +1688,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     navigate(new T.Vector3(passage.x,1.6,passage.side*(halfDepth-.68)));
     if(travel)travel.duration=950;
   }
+  prepareProbe();
   renderer.setAnimationLoop(renderFrame);
   // Measure the projected mounted envelope, including a rotated frame or an
   // asymmetric scroll. A single fill ratio works for both portrait and landscape.

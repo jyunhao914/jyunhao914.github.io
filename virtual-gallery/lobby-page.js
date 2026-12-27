@@ -235,10 +235,12 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
           stage.dispatchEvent(new Event("discardnavigation"));
         }
       }
-      const {createLobby}=await import("./lobby.js?v=audio166");
+      const {loadLobby}=await import("./lobby.js?v=fast167");
       if(!active || version!==generation)return;
-      const signs=rooms.map(({title,room,show,sections})=>({title,room,showId:show.id,show,sections}));
-      scene=createLobby(stage,signs,index=>{
+      const signs=()=>rooms.map(({title,room,show,sections})=>({title,room,showId:show.id,show,sections}));
+      const initialRooms=rooms,initialState=directoryState,initialWorks=works;
+      const current=()=>active && version===generation;
+      const ready=await loadLobby(stage,signs(),index=>{
         if(active && !panel.open && rooms[index])enterRoom(rooms[index]);
       },{
         preparedRoom,
@@ -270,7 +272,14 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom) {
             else route.cancel();
           }
         }
-      });
+      },current);
+      if(!ready)return;
+      if(!current()){ready.dispose();return;}
+      scene=ready;
+      if(initialRooms!==rooms || initialState!==directoryState)scene.setDoors(signs(),directoryState);
+      if(initialWorks!==works)scene.setWorks(works);
+      // Early input and the welcome cue both need a live controller.
+      scene.acceptInput();
       const canvas=stage.querySelector("canvas");
       sceneEvents=new AbortController();
       canvas.addEventListener("webglcontextlost",e=>{

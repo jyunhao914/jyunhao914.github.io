@@ -18,7 +18,7 @@ try{
   assert.equal(await q("#welcomeHint").innerText(),"沿走廊左轉下樓");
   assert.equal(await q("#welcomeBar button, #lobbyDirectoryPanel [data-visitor-guide], #lobbyGuide").count(),0);
   assert.equal(await q("#welcomeBar").evaluate(el=>getComputedStyle(el).pointerEvents),"none");
-  assert.deepEqual(await q(".museum-office a").allTextContents(),Array(3).fill("進入策展後臺"));
+  assert.deepEqual(await q(".museum-office a[href*='admin/']").allTextContents(),Array(3).fill("進入策展後臺"));
   await q("#lobbyStage .walk-stick").waitFor();
   await q("#lobbyDirectory").tap();
   assert(await q("#welcomeBar").isHidden());

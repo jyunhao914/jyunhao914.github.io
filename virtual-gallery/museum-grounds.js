@@ -1,11 +1,12 @@
+import {finishMap} from "./arrival-mips.js?v=fast167";
 import {rakeCourt} from "./raked-court.js?v=land159";
 import {facadeStone} from "./facade-stone.js?v=clear153";
 import {gardenSightlines} from "./garden-sightlines.js?v=sight151";
 import {pathFoundation} from "./path-foundation.js?v=court154";
 import {mountMuseumName} from "./pier-lettering.js?v=light142";
 import {gardenOrchard} from "./garden-orchard.js?v=sky161";
-import {gardenFlock} from "./garden-flock.js?v=sky161";
-import {gardenDeer} from "./garden-deer.js?v=fauna163";
+import {gardenFlock} from "./garden-flock.js?v=fast167";
+import {gardenDeer} from "./garden-deer.js?v=fast167";
 import {gardenInsects} from "./garden-insects.js?v=water155";
 import {blossomTrees} from "./garden-blossom.js?v=sky161";
 import {openPark,lakeRadius} from "./garden-districts.js?v=herds133";
@@ -27,21 +28,38 @@ import {plantBanks} from "./forecourt.js?v=sky161";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=touch157";
 import {waterMaterial,waterMirror} from "./museum-water.js?v=sky161";
-import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=atrium162";
+import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=fast167";
 
 // Exterior and foyer share metres, the same sun and the same eye height.
 // +z runs from the open south door out to the garden walk.
-export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,invalidate,panorama,daylight}) {
+// The editor constructs synchronously. During a public visit yield between
+// districts so input, directory changes and network callbacks can run.
+export function buildMuseumGrounds(...args){
+  const steps=buildGroundsInStages(...args);
+  let part;
+  do{part=steps.next();}while(!part.done);
+  return part.value;
+}
+export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,invalidate,panorama,daylight,sharedTexture,finishesQueue,onAllocate}) {
   const poolX=-7.27,poolZ=8.62,poolW=3.54,poolD=10.55;
   const root=new T.Group(), textures=[], materials=[], batches=new Map();
   root.name="museum-grounds";
   root.position.z=d;
   scene.add(root);
   const precipitation=gardenWeather(T,root,daylight.uniforms.parkWind);
-  let disposed=false, seed=1049;
+  let disposed=false, seed=1049,reflection,lightField,releaseSightlines;
+  function dispose(){
+    if(disposed)return;
+    disposed=true;
+    releaseSightlines?.();reflection?.dispose();lightField?.dispose();precipitation.dispose();
+    root.removeFromParent();root.traverse(object=>object.geometry?.dispose());
+    for(const m of materials)m.dispose();for(const t of textures){t.dispose();t.image?.close?.();}
+  }
+  onAllocate?.({dispose});
   const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  const loading=new T.TextureLoader();
   function texture(file,color=false) {
-    const t=new T.TextureLoader().load(new URL("./materials/"+file,import.meta.url).href,()=>{
+    const t=finishMap(T,loading,file,new URL("./materials/"+file,import.meta.url).href,finishesQueue,()=>{
       if(!disposed)invalidate();
     });
     t.wrapS=t.wrapT=T.RepeatWrapping;
@@ -54,10 +72,12 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
     const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.85,...properties});
     materials.push(m);return m;
   }
-  const limestone=texture("limestone-color.webp",true), limeNormal=texture("limestone-normal.webp");
+  // Borrow the foyer's stone and canopy maps without taking ownership.
+  const common=sharedTexture??texture;
+  const limestone=common("limestone-color.webp",true), limeNormal=common("limestone-normal.webp",false);
   const scan=suffix=>texture("mount/veneer/white_oak_veneer_"+suffix+".webp",suffix==="Diffuse");
   const grain=scan("Diffuse");
-  const canopy=texture("canopy-light.webp"), surroundings=panorama || texture("garden-canopy.webp",true);
+  const canopy=common("canopy-light.webp",false), surroundings=panorama || texture("garden-canopy.webp",true);
   const exposed=material({color:0xd3d1c2,map:limestone,normalMap:limeNormal,normalScale:new T.Vector2(.075,.075),roughness:.83});
   const ashlar=material({color:0xe1dfcd,map:limestone,normalMap:limeNormal,normalScale:new T.Vector2(.21,.21)});
   const concrete=material({color:0xbabbb0,map:limestone,roughness:.88});
@@ -77,7 +97,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   }
   // Metres to all four edges, interpolated over the face. Curved rails
   // and uncoursed sections in a shared batch have no cut edge.
-  const bed=texture("vein-cut-color.webp",true),relief=texture("vein-cut-surface.webp");
+  const bed=common("vein-cut-color.webp",true),relief=common("vein-cut-surface.webp",false);
   for(const mat of [pale,concrete,timber])mat.userData.softSun=true;
   const dressed=new Set([timber,ashlar,exposed,concrete,pale,fascia,bronze]);
   function joint(b,l,bottom,r,top){
@@ -676,6 +696,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   materials.push(waterMat);
   const water=new T.Mesh(new T.PlaneGeometry(poolW-.13,poolD-.13),waterMat);
   water.name="garden-reflecting-pool";water.rotation.x=-Math.PI/2;water.position.set(poolX,.047,poolZ);root.add(water);
+  yield;
   parkTrees(T,root,materials,daylight,parkShadows,barrier);
   const birds=parkBirds(T,root,materials,daylight);
   const trees=[{x:11.05,z:8.85,height:8,radius:4},{x:-11.42,z:9.36,height:8,radius:4},{x:-10.15,z:15.64,height:5.8,radius:2.6}];
@@ -690,15 +711,19 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   floors.push(courts.deck);
   runningWater(T,root,{daylight,materials});
   const meadowY=lawnSurface(turf);
+  yield;
   const court=rakeCourt(T,meadowY,lawn,!!renderer?.isWebGLRenderer && matchMedia("(pointer:coarse)").matches);
   root.add(court);
+  yield;
   const perch=buildGrove(T,root,{materials,textures,invalidate,daylight,parkShadows,barrier,ground,trees,soil:meadowY});
+  yield;
   const forest=woodlandYear(root);
   const gardenLife=buildSculptures(T,root,{materials,textures,daylight,barrier,ground,trees});
   barrier(perch.x,perch.z,.46,.38);
   const kit={materials,textures,invalidate,ground,barriers,barrier,daylight};
   const sports=buildWings(T,root,{...kit,envelope,block,ashlar,pale,timber,dark,bronze,lampLens,material,lamps,surroundings});
   const orchard=gardenOrchard(T,root,kit);
+  yield;
   const blossoms=blossomTrees(T,root,kit);
   const beds=plantBanks(T,root,materials,daylight,ground,trees,parkShadows,textures,barriers);
   const shadows=gardenShade(T,barriers,trees,lamps,beds);
@@ -732,7 +757,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
   const hit=new T.Mesh(new T.PlaneGeometry(4.80,3.64),hitMaterial);
   hit.name="museum-entry-hit";hit.position.set(0,1.82,.24);root.add(hit);
   root.updateMatrixWorld(true);
-  let reflection=null;
+
   if(renderer?.isWebGLRenderer){
     const compact=matchMedia("(pointer:coarse)").matches;
     const front=canopyReflection(T,renderer,scene,facade,compact);
@@ -746,13 +771,16 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
       dispose(){front.dispose();wings.dispose();}
     });
   }
-  const lightField=gardenOcclusion(T,renderer,root,daylight,grass);
+  yield;
+  lightField=gardenOcclusion(T,renderer,root,daylight,grass);
   const moveMeadow=meadow(T,root,{materials,textures,invalidate,daylight,parkShadows,canopy,trees,beds,
     pathCenter,pathWidth,barriers,turf,lightField,slabs:floors.find(o=>o.material===courts.slabs)?.geometry});
+  yield;
   const prehistoric=ridgeLife(T,root,materials,daylight,lightField,meadowY,textures,invalidate);
-  const releaseSightlines=gardenSightlines(T,renderer,root,grass);
+  yield;
+  releaseSightlines=gardenSightlines(T,renderer,root,grass);
   const insects=gardenInsects(T,root,kit);
-  const flock=gardenFlock(T,root,{...kit,lightField});
+  const flock=gardenFlock(T,root,{...kit,lightField,sharedTexture});
   // Visitors have a level eye path. Paws also need the real depressions
   // in the turf and the tops of the stepping stones below that eye path.
   // Bin just the upward-facing triangles by 25 cm squares. This also
@@ -794,6 +822,7 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
     return height;
   }
   const deer=gardenDeer(T,root,{...kit,ground:pawFloor,lightField});
+  yield;
   const wildlife=gardenWildlife(T,root,{materials,textures,invalidate,pathCenter,lightField,perch,canWalk,heightAt,pawFloor,lawnAt:meadowY,
     night:daylight.uniforms.gardenNight,ambient:daylight.uniforms.gardenAmbient});
   function canWalk(x,worldZ,radius=.16) {
@@ -841,9 +870,5 @@ export function buildMuseumGrounds(T,scene,{halfWidth:w,halfDepth:d,renderer,inv
     birds.update(sample);
     lampLens.emissiveIntensity=.48+2.46*sample.night;
     precipitation.update(sample);
-  },dispose(){
-    releaseSightlines?.();reflection?.dispose();lightField?.dispose();precipitation.dispose();
-    disposed=true;root.removeFromParent();root.traverse(object=>object.geometry?.dispose());
-    for(const m of materials)m.dispose();for(const t of textures)t.dispose();
-  }};
+  },dispose};
 }

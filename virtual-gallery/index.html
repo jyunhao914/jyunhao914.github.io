@@ -5,7 +5,43 @@
     name="viewport"
     content="width=device-width,initial-scale=1,viewport-fit=cover"
   /><title>美術館園區｜虛擬策展工作室</title
-  ><link rel="stylesheet" href="style.css?v=touch157" />
+  ><script>
+    // Start independent branches before the style sheets block inline scripts.
+    // Leave the public catalogue and the studio preview on their own routes.
+    (() => {
+      const params=new URLSearchParams(location.search);
+      const preview=params.has("studio-preview") || location.pathname.startsWith("/preview/");
+      const entry=!preview && (!location.hash || location.hash==="#entrance");
+      const sports=entry && params.get("view")==="sports" && params.get("entry")!=="lobby";
+      const modules=["lobby-walls.js?v=touch157","gallery-passage.js?v=walk120",
+        "lantern-finish.js?v=touch157","experience.js?v=audio166","direct-navigation.js?v=touch157",
+        "garden-stops.js?v=sky161","upper-displays.js?v=touch157","mount-spec.js?v=touch100",
+        "garden-lighting.js?v=touch157"];
+      if(sports)modules.push("sports-centre.js?v=audio166");
+      else if(location.hash==="#cinema")modules.push("cinema.js?v=flora117");
+      else if(params.get("view")!=="works" && !["#works","#exhibits"].includes(location.hash)){
+        modules.push("vendor/three.core.js","vendor/three.module.js","mount-render.js?v=room158");
+        if(entry){
+          const plate=document.createElement("link");
+          plate.rel="preload";plate.as="image";plate.crossOrigin="anonymous";
+          plate.href="./materials/arrival-mips.webp?v=fast167";
+          document.head.append(plate);
+          import("./arrival-mips.js?v=fast167").then(m=>m.primeFinishes()).catch(()=>{});
+          modules.push("lobby.js?v=fast167","museum-grounds.js?v=fast167","lobby-art.js?v=room158",
+            "lobby-interior.js?v=fast167","garden-wildlife.js?v=audio166","garden-cat.js?v=fauna163",
+            "grove.js?v=sky161","garden-courts.js?v=land159","garden-outcrops.js?v=land159",
+            "ridge-life.js?v=walk156","ridge-herds.js?v=walk156","materials/outcrops.js?v=stone124");
+        }else modules.push("gallery.js?v=fast167","architecture.js?v=turn167",
+          "gallery-vestibule.js?v=fast167","room-climate.js?v=estate119");
+      }
+      for(const file of modules){
+        const link=document.createElement("link");
+        link.rel="modulepreload";link.href="./"+file;document.head.append(link);
+      }
+      if(entry && !sports)import("./lobby.js?v=fast167").catch(()=>{});
+    })();
+  </script>
+  <link rel="stylesheet" href="style.css?v=touch157" />
   <link rel="stylesheet" href="museum.css?v=glow129">
   <link rel="stylesheet" href="typography.css?v=hall34">
   <link rel="stylesheet" href="lobby-music.css?v=stereo114">
@@ -345,56 +381,14 @@
         document.getElementById("lobbyEnterDoor").hidden=true;
         document.getElementById("lobbyMessage").textContent="大廳載入中…";
       }
-      const view=new URLSearchParams(location.search).get("view");
-      const visiting=view!=="works";
-      const sports=!direct && !preview && view==="sports" && entrance.dataset.zone!=="lobby";
-      if(sports){
+      if(!direct && !preview && new URLSearchParams(location.search).get("view")==="sports" && entrance.dataset.zone!=="lobby"){
         document.getElementById("lobbyMessage").textContent="運動中心載入中…";
-        const sport=document.createElement("link");
-        sport.rel="modulepreload";sport.href="./sports-centre.js?v=audio166";document.head.append(sport);
       }
-      const cinema=location.hash==="#cinema";
-      if(visiting && !cinema && !sports && !["#works","#exhibits"].includes(location.hash)){
-        // Start the two shared WebGL dependencies in parallel with the first route.
-        const modules=["./vendor/three.core.js","./vendor/three.module.js"];
-        if(!preview && (!location.hash || location.hash==="#entrance")){
-          // These chains used to wait for several network round trips before
-          // fetching the grove, stone paths and herds. All are static imports.
-          modules.push("./materials/outcrops.js?v=stone124","./lobby-interior.js?v=atrium162",
-            "./museum-grounds.js?v=audio166","./garden-wildlife.js?v=audio166","./garden-cat.js?v=fauna163",
-            "./grove.js?v=sky161","./garden-courts.js?v=land159","./garden-outcrops.js?v=land159",
-            "./ridge-life.js?v=walk156","./ridge-herds.js?v=walk156");
-
-          if(entrance.dataset.zone!=="lobby" && !navigator.connection?.saveData){
-            // Start the opening sky with the module graph, not after the park is built.
-            for(const file of ["garden-canopy.webp","garden-sky-mask.webp","sky-cloud-atlas.webp?v=sky72","outcrop-color.webp"]){
-              const plate=document.createElement("link");
-              plate.rel="preload";plate.as="image";plate.crossOrigin="anonymous";
-              plate.href="./materials/"+file;document.head.append(plate);
-            }
-          }
-        }
-        if(direct || (entrance.dataset.zone==="lobby" && !navigator.connection?.saveData)){
-          modules.push("./architecture.js?v=room158","./room-climate.js?v=estate119");
-        }
-        for(const href of modules){
-          const link=document.createElement("link");
-          link.rel="modulepreload";link.href=href;document.head.append(link);
-        }
-      }
-      if(preview || direct && visiting) {
+      if(preview || direct && new URLSearchParams(location.search).get("view")!=="works") {
         document.getElementById("hallEntrance").hidden=true;
         visit.hidden=false;
         document.getElementById("roomWait").hidden=false;
-        const preload=document.createElement("link");
-        preload.rel="modulepreload";preload.href=cinema?"./cinema.js?v=flora117":"./gallery.js?v=audio166";
-        document.head.append(preload);
         stage.focus({preventScroll:true});
-      }
-      if(!preview && !sports && (!location.hash || location.hash==="#entrance")) {
-        // Begin the whole dependency graph while the catalogue is loading.
-        // The page controller owns the normal retry / fallback UI.
-        import("./lobby.js?v=audio166").catch(()=>{});
       }
       function captureEarlyNavigation(stage,surface) {
         let pending=[];
@@ -437,5 +431,5 @@
   </script>
   <script type="module" src="arrival-light.js?v=glow129"></script>
   <script type="module" src="environment-menu.js?v=daylight71"></script>
-  <script type="module" src="app.js?v=audio166"></script>
+  <script type="module" src="app.js?v=fast167"></script>
 </html>
