@@ -41,6 +41,13 @@
           link.onerror=()=>window.dispatchEvent(new Event("visitorloaderror"));
         document.head.append(link);
       }
+      // Resolve the small daylight dependency chain alongside the park.
+      // The background can then appear while the larger 3D modules load.
+      if(entry && !sports && params.get("view")!=="works"){
+        preload("museum-environment.js?v=daylight71");
+        preload("museum-daylight.js?v=daylight71");
+        preload("arrival-light.js?v=entry184");
+      }
       if(!source){
         preload(visitFiles.app,true);
         preload(visitFiles.shared);preload(visitFiles.guide);
