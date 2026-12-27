@@ -18,13 +18,6 @@ function metalwork(T,root,kit,name){
     }
     for(const i of cube.index.array)index.push(first+i);
   }
-  function sheet(a,b,c,d,tone){
-    const i=pos.length/3;
-    for(const pt of [a,b,c,d]){
-      pos.push(...pt);colours.push(tone,tone,tone);
-    }
-    index.push(i,i+1,i+2,i,i+2,i+3);
-  }
   function finish(material){
     const g=new T.BufferGeometry();
     g.setAttribute("position",new T.Float32BufferAttribute(pos,3));
@@ -34,11 +27,11 @@ function metalwork(T,root,kit,name){
     mesh.name=name;root.add(mesh);
     kit.materials.push(material);cube.dispose();
   }
-  return {rail,finish,sheet};
+  return {rail,finish};
 }
 
 export function sportsRoof(T,root,kit,court){
-  const {rail,finish,sheet}=metalwork(T,root,kit,"sports-zinc-roof");
+  const {rail,finish}=metalwork(T,root,kit,"sports-zinc-roof");
   const x0=-39.3,run=11.79;
   // 625 mm folded zinc pans run from the shallow ridge to the two box
   // gutters. Interrupt the seams outside the five existing rooflights.
@@ -81,33 +74,6 @@ export function sportsRoof(T,root,kit,court){
     for(let j=0;j<10;j++)rail(-46.5+j*1.6,8.637,z,.039,.011,2.24,1.13);
   }
 
-  // Wrap the four overhangs in one continuous, mitred apron. Its upper
-  // return clears the box gutters. A narrow hem throws rain clear of
-  // the exposed timber below, even at the projecting entrance corners.
-  function fold(x0,x1,d,y){
-    return [[x0,y,court-d],[x0,y,court+d],[x1,y,court+d],[x1,y,court-d]];
-  }
-  const cap=fold(-51.321,-27.039,14.416,8.525);
-  const shoulder=fold(-51.467,-26.893,14.562,8.525);
-  const edge=fold(-51.905,-26.106,15.337,8.295);
-  const lip=fold(-51.905,-26.106,15.337,8.174);
-  const drip=fold(-51.877,-26.134,15.309,8.156);
-  const under=fold(-51.51,-26.239,15.219,8.156);
-  const foot=fold(-51.51,-26.239,15.219,8.271);
-  function band(a,b,tone){
-    for(let i=0;i<4;i++){
-      const j=(i+1)%4;
-      sheet(a[i],b[i],b[j],a[j],tone);
-    }
-  }
-  band(cap,shoulder,1.12);
-  band(shoulder,edge,.79);
-  band(edge,lip,.39);
-  band(lip,drip,1.25);
-  band(drip,under,.36);
-  band(under,foot,.23);
-  // Close the back of the deeper west cantilever over its wood soffit.
-  kit.block(kit.timber,-51.42,8.064,court,.79,.14,29.62,1.45);
   // A smaller seam pitch matches the cantilever over the court doors.
   // Leave the perimeter fascia in place and drain toward both short sides.
   for(const side of [-1,1]){
@@ -120,7 +86,7 @@ export function sportsRoof(T,root,kit,court){
     }
   }
   rail(-25.96,4.65,court,4.37,.044,.095,.9);
-  const metal=new T.MeshStandardMaterial({color:0x454b4a,roughness:.70,metalness:.25,vertexColors:true});
+  const metal=new T.MeshStandardMaterial({color:0x687176,roughness:.56,metalness:.29,vertexColors:true});
   metal.name="folded-titanium-zinc";
   metal.onBeforeCompile=s=>{
     Object.assign(s.uniforms,kit.daylight.uniforms);
@@ -176,7 +142,7 @@ export function sportsRoof(T,root,kit,court){
     `).replace("#include <lights_fragment_end>",`
       #include <lights_fragment_end>
       float grazing=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
-      reflectedLight.indirectSpecular+=gardenSky*(.018+.083*grazing+.068*wet)*shade*max(0.,worldZinc.y);
+      reflectedLight.indirectSpecular+=gardenSky*(.038+.135*grazing+.064*wet)*shade*max(0.,worldZinc.y);
     `);
   };
   finish(metal);
@@ -243,34 +209,8 @@ export function conservatory(T,root,kit,hall){
     rail(-26,2.64,hall+4.8*side,.073,.059,6.4,1.08);
     rail(-26,.068,hall+4.8*side,.099,.136,6.4,1.16);
   }
-  // Slim charcoal verge over each gable and a sloping lower eave.
-  // The glass remains entirely clear between the inner glazing bars.
-  const {block,timber}=kit;
-  for(const side of [-1,1]){
-    const at=u=>7.66-.375*u;
-    const rafter=(x,from,to,width,height,rise,shade)=>{
-      const u=(from+to)*.5;
-      rail(x,at(u)+rise,hall+side*u,width,height,(to-from)/Math.cos(pitch),shade,side*pitch);
-    };
-    for(const x of [-25.627,-47.373]){
-      const end=x>-36?1:-1;
-      rafter(x,0,8.13,.645,.105,.012,.94);
-      rafter(x+.314*end,0,8.93,.071,.174,-.032,.54);
-      rafter(x+.35*end,0,8.93,.019,.031,-.098,1.52);
-      rafter(x-.12*end,0,8.64,.073,.15,-.104,.60);
-    }
-    rafter(-36.5,8.02,8.93,22.755,.084,.013,.89);
-    rail(-36.5,4.25,hall+side*8.93,22.78,.151,.082,.54);
-    rail(-36.5,4.187,hall+side*8.97,22.793,.02,.035,1.29);
-    block(timber,-36.5,4.205,hall+side*8.48,22.61,.091,.815,1.55);
-    for(let j=0;j<=20;j++){
-      const x=-26-j*1.05;
-      block(timber,x,4.107,hall+side*8.366,.076,.105,.948,1.68);
-      rafter(x,8.08,8.90,.025,.029,.065,1.23);
-    }
-  }
-  rail(-36.5,7.691,hall,22.815,.108,.222,1.37);
-  rail(-36.5,7.758,hall,22.92,.039,.117,1.74);
+  rail(-36.5,7.691,hall,21.36,.108,.222,1.37);
+  rail(-36.5,7.758,hall,21.43,.039,.117,1.74);
   rail(-47,.121,hall,.129,.242,16,.95);
   rail(-47,2.64,hall,.079,.069,16,.81);
   for(let j=0;j<=8;j++){
@@ -289,8 +229,8 @@ export function conservatory(T,root,kit,hall){
     }
   }
   pane([-26,3.5,hall-1.6],[-26,3.5,hall+1.6],[-26,eave,hall+1.6],[-26,eave,hall-1.6],[1,0,0]);
-  finish(new T.MeshStandardMaterial({name:"glasshouse-bronze",color:0x434b49,
-    metalness:.29,roughness:.66,vertexColors:true}));
+  finish(new T.MeshStandardMaterial({name:"glasshouse-bronze",color:0x53635b,
+    metalness:.36,roughness:.44,vertexColors:true}));
 
   const g=new T.BufferGeometry();
   g.setAttribute("position",new T.Float32BufferAttribute(points,3));

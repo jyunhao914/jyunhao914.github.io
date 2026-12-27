@@ -1,21 +1,20 @@
 import {finishMap} from "./arrival-mips.js?v=fast167";
 import {skyRadius} from "./highlands.js?v=sky161";
-import {lobbyGranite,stripLighting,benchLight} from "./atrium-stone.js?v=zen179";
+import {lobbyGranite,stripLighting,benchLight} from "./atrium-stone.js?v=hall180";
 import {roofLighting,lampGLSL} from "./roof-lantern.js?v=lantern143";
 import {lobbyLightField} from "./lobby-light-field.js?v=clear153";
 import {lowerStairs,buildLowerStairs} from "./lower-stairs.js?v=zen179";
-import {stoneCourt,buildStoneCourt} from "./lobby-stone-court.js?v=zen179";
 import {indoorPlan,planter} from "./interior-planting.js?v=atrium162";
 import {upperDisplays,installDisplays} from "./upper-displays.js?v=touch157";
 import {atriumLight,cutTravertine} from "./atrium-finish.js?v=glide123";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=touch157";
 import {buildSkylight} from "./lobby-skylight.js?v=touch157";
 import {mountPierLetters} from "./pier-lettering.js?v=light142";
-import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=zen179";
+import {buildSeating,furnitureObstacles} from "./lobby-reception.js?v=hall180";
 import {corridor,corridorObstacles,buildCorridorDoor} from "./lobby-corridor.js?v=zen179";
 import {stairs,buildStairGallery} from "./lobby-stairs.js?v=zen179";
 import {floorContacts} from "./lobby-contact.js?v=glide123";
-import {westWindow} from "./pavilion-envelope.js?v=zen179";
+import {westWindow} from "./pavilion-envelope.js?v=hall180";
 
 // Use the same solid envelope for a walking visitor and a planned route.
 function walkingPlan(w,d,obstacles){
@@ -150,28 +149,24 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   vein.anisotropy=surface.anisotropy=4;
   const cutStone=(color,roughness)=>standard({color,map:vein,normalMap:surface,normalScale:new T.Vector2(.77,.77),
     roughness,side:T.DoubleSide});
-  // Quiet hand-trowelled walls leave the slab cuts to the threshold,
-  // niches and structural piers. Keep the masonry irradiance projection.
-  const lime=color=>standard({color,map:plasterMap,normalMap:plasterNormal,
-    normalScale:new T.Vector2(.18,.18),roughness:.91,side:T.DoubleSide});
-  const wallStone=lime(0xb6afa3);
+  const wallStone=cutStone(0x908c87,.665);
   const slabMap=texture("directory-granite-color.webp"),slabNormals=texture("directory-granite-normal.webp",false);
   const stone=standard({map:slabMap,normalMap:slabNormals,roughnessMap:texture("directory-granite-rough.webp",false),
     color:0xffffff,metalness:0,roughness:.20});
   slabMap.anisotropy=slabNormals.anisotropy=stone.roughnessMap.anisotropy=4;
   const limestone=cutStone(0x706b64,.60);
-  const soffit=standard({map:plasterMap,normalMap:plasterNormal,normalScale:new T.Vector2(.12,.12),color:0x9b998e,roughness:.91});
+  const soffit=standard({map:plasterMap,normalMap:plasterNormal,normalScale:new T.Vector2(.12,.12),color:0x888881,roughness:.91});
   const splay=standard({map:plasterMap,normalMap:plasterNormal,normalScale:new T.Vector2(.085,.085),color:0xb3a48e,roughness:.88,side:T.DoubleSide});
-  const timberVeneer=standard({color:0xa9a9a3,map:oakMap,normalMap:oakNormal,normalScale:new T.Vector2(.13,.13),roughness:.60});
+  const timberVeneer=standard({color:0x908b82,map:oakMap,normalMap:oakNormal,normalScale:new T.Vector2(.13,.13),roughness:.60});
   const pierStone=standard({map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.13,.13),color:0xb9b5a5,roughness:.68});
   stone.name="lobby-polished-black-stone";
-  const portalStone=cutStone(0xa09a90,.60);
-  const innerStone=lime(0xb6ae9f);
+  const portalStone=cutStone(0x8c8983,.60);
+  const innerStone=cutStone(0x96928b,.69);
   const galleryDeck=standard({map:plasterMap,color:0xb1aa9a,roughness:.82});
   const walnut=texture("mount/walnut-color.webp"),walnutNormal=texture("mount/walnut-normal.webp",false);
   const darkVeneer=standard({map:walnut,normalMap:walnutNormal,roughnessMap:texture("mount/walnut-rough.webp",false),
-    normalScale:new T.Vector2(.15,.15),color:0x9e9586,roughness:.68});
-  const ribOak=standard({map:oakMap,normalMap:oakNormal,normalScale:new T.Vector2(.09,.09),color:0xb1aca2,roughness:.66});
+    normalScale:new T.Vector2(.15,.15),color:0x695344,roughness:.72});
+  const ribOak=standard({map:oakMap,normalMap:oakNormal,normalScale:new T.Vector2(.09,.09),color:0x908980,roughness:.68});
   const warmCut=standard({color:0xe5b57b,emissive:0xffbc74,emissiveIntensity:1.16,roughness:.70});
   const bronze=standard({color:0x8d7862,metalness:.44,roughness:.47});
   const metal=standard({color:0x706653,metalness:.32,roughness:.57});
@@ -208,14 +203,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   const jambs=[galleryLeft+.026,galleryRight-.026].map(x=>piece("jamb",x,entryZ-.365,.052,.31,head));
   const walls=[...piers,...cheeks,...galleryLeaves,...corridorObstacles(w),...jambs];
   const partitions=walls.slice();
-  buildStoneCourt(T,root,{materials,textures,texture,period});
-  walls.push(stoneCourt);
   const pots=indoorPlan.map(([x,z,scale,tall],i)=>{
-    // The low east pot now balances the tall west pot at the entrance,
-    // leaving the full length of the new stone court unobstructed.
-    if(Math.abs(x-stoneCourt.x)<stoneCourt.width/2 && Math.abs(z-stoneCourt.z)<stoneCourt.depth/2){
-      x=5.04;z=5.18;
-    }
     const pot=planter(T,root,x,z<stairs.top?stairs.rise:0,z,91+i*1589,scale,tall);
     materials.push(...pot.materials);
     const r=.237*scale;
@@ -265,7 +253,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   const frontOpening={value:0};
   function daylight(mat) {
     const patch=mat===stone?shell.floor:mat===soffit?shell.ceiling:mat===galleryDeck?shell.passage:
-      (mat.map===vein||mat===wallStone||mat===innerStone)?shell.masonry:[timberVeneer,darkVeneer,ribOak].includes(mat)?shell.niches:null;
+      mat.map===vein?shell.masonry:[timberVeneer,darkVeneer,ribOak].includes(mat)?shell.niches:null;
     mat.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,period.uniforms);
       shader.uniforms.treeShadow={value:canopy};
@@ -298,8 +286,8 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
           "#include <tonemapping_fragment>",`
             vec2 groundUv=(clearanceUv.xy+vec2(lobbyPoint.x,-lobbyPoint.z))*clearanceUv.zw;
             float gapToWall=texture2D(wallClearance,groundUv).r;
-            float seal=.39+.61*smoothstep(0.,.075,gapToWall);
-            float contactShadow=.74+.26*smoothstep(0.,.67,gapToWall);
+            float seal=.33+.67*smoothstep(0.,.11,gapToWall);
+            float contactShadow=.68+.32*smoothstep(0.,.80,gapToWall);
             gl_FragColor.rgb*=seal*contactShadow;
             #include <tonemapping_fragment>`);
         shader.fragmentShader=stripLighting+shader.fragmentShader;
@@ -312,10 +300,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
           float rings=sin(ray*292.+3.*sin(7.*cutEnd.x))*exp(-96.*fwidth(ray));
           diffuseColor.rgb*=1.+.08*rings*axes.z;
           float woodValue=dot(diffuseColor.rgb,vec3(.26,.63,.11));
-          diffuseColor.rgb=mix(diffuseColor.rgb,woodValue*vec3(1.31,1.,.71),.82)*1.27;
-          // The cut cypress has a pale, broad earlywood band between
-          // darker veins. Preserve the relief of each original scan.
-          diffuseColor.rgb+=vec3(.135,.103,.076)*smoothstep(.0,.06,woodValue);`);
+          diffuseColor.rgb=mix(diffuseColor.rgb,woodValue*vec3(1.28,.98,.76),.63)*1.14;`);
       }else if(mat===soffit || mat===splay){
         shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",
           "#include <map_fragment>\ndiffuseColor.rgb=mix(diffuse,diffuseColor.rgb,.34);");
@@ -766,46 +751,14 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   box(world,portalStone,beamWidth,H-head+.015,entryDepth,beamMid,(H+head)/2,entryZ-entryDepth/2,"lobby-gallery-stone-lintel");
   const headerHeight=.355,joint=.009;
   const headerY=signY+(directorySlab.height-headerHeight)/2;
-  // Recessed paper, rebated oak and raised ink-coloured characters.
+  // Brushed bronze surround, recessed dark backing and raised inlaid glyphs.
   const s=directorySlab;
-  const metalCase=standard({color:0x7b6042,map:oakMap,roughness:.58});
-  const washi=standard({color:0xd6c7ac,map:plasterMap,roughness:.94,
-    emissive:0x6a624f,emissiveIntensity:.64});
-  // The washi sits behind a projecting timber lip. A narrow shadow
-  // follows the inset, with a soft, broad reflection of the rooflight.
-  washi.onBeforeCompile=shader=>{
-    shader.vertexShader="varying vec2 panelPos;\n"+shader.vertexShader.replace("#include <begin_vertex>",
-      "#include <begin_vertex>\npanelPos=(modelMatrix*vec4(position,1.)).xy;");
-    shader.fragmentShader="varying vec2 panelPos;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",`
-      #include <lights_fragment_end>
-      vec2 inset=panelPos-vec2(${s.x},${signY});
-      vec2 edge=vec2(${(s.width-.027)/2},${(s.height-.027)/2})-abs(inset);
-      float reveal=.48+.52*smoothstep(.0,.024,min(edge.x,edge.y));
-      reflectedLight.directDiffuse*=reveal;
-      reflectedLight.indirectDiffuse*=reveal;
-      vec3 reflectedEye=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
-      float sky=smoothstep(-.31,1.29,inset.y+reflectedEye.y*1.6-.26*reflectedEye.x);
-      reflectedLight.indirectSpecular+=vec3(.078,.073,.060)*sky*reveal;
-      // The folded symbol at the head of the directory is stamped
-      // in vermilion on the same sheet. Smooth it in screen space.
-      vec2 q=inset-vec2(.614,.739);
-      float aa=max(.0002,fwidth(q.x));
-      float border=max(abs(q.x),abs(q.y));
-      float stamp=1.-smoothstep(.073-aa,.073+aa,border);
-      float blade=clamp(floor(q.x/.033+.5),-1.,1.);
-      float width=abs(q.x-.033*blade);
-      float mark=max(width-.009,abs(q.y+.006*blade)-.041+.006*blade);
-      float ink=stamp*smoothstep(-aa,aa,mark);
-      reflectedLight.directDiffuse*=mix(vec3(1.),vec3(.46,.078,.041),ink);
-      reflectedLight.indirectDiffuse*=mix(vec3(1.),vec3(.46,.078,.041),ink);
-      totalEmissiveRadiance*=1.-ink*.97;
-      reflectedLight.indirectSpecular*=1.-ink;
-    `);
-  };
+  const metalCase=standard({color:0xa78956,roughness:.37,metalness:.51});
+  const enamel=standard({color:0x263331,roughness:.54,metalness:.22});
   box(world,metalCase,s.width,s.height,s.depth,s.x,signY,s.z-.005,"lobby-guide-surround");
-  box(world,washi,s.width-.027,s.height-.027,.009,s.x,signY,s.z+.009,"lobby-guide-panel");
+  box(world,enamel,s.width-.027,s.height-.027,.009,s.x,signY,s.z+.009,"lobby-guide-panel");
   box(world,metalCase,s.width-.19,.006,.002,s.x,headerY-headerHeight/2,s.z+.014);
-  const portalFrame=standard({color:0x675842,metalness:.19,roughness:.54});
+  const portalFrame=standard({color:0x433d37,metalness:.28,roughness:.44});
   // Flush lintel and folded bronze reveals connect the rear hanging bay
   // without interrupting the stone floor or blocking the door with joinery.
   box(world,portalStone,.28,3.44-rear.head,rearSpan,.28,(3.44+rear.head)/2,rearMid,"lobby-gallery-side-wall");
@@ -821,10 +774,6 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     const innerX=b.x<1 ? galleryLeft : galleryRight;
     box(world,recess,.015,.072,entryDepth,innerX,.036,entryZ-entryDepth/2);
     box(world,bronze,.021,.008,entryDepth,innerX,.074,entryZ-entryDepth/2);
-  }
-  for(const side of [-1,1]){
-    const x=side<0?galleryLeft:galleryRight;
-    box(world,ribOak,.071,head,.026,x-side*.039,head/2,entryZ+.009,"lobby-cypress-reveals");
   }
   for(const x of [galleryLeft+.026,galleryRight-.026]){
     box(world,portalFrame,.052,head,.31,x,head/2,entryZ-.365);
@@ -1170,7 +1119,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   reflectedDaylight.mapping=T.EquirectangularReflectionMapping;
   const brushed=texture("mount/brush-normal.webp",false);
   brushed.repeat.set(2.5,.8);
-  const letterEdge=standard({envMapIntensity:.46,color:0x342f2b,metalness:.07,roughness:.64,side:T.DoubleSide});
+  const letterEdge=standard({envMapIntensity:.46,color:0x88796a,metalness:.38,roughness:.35,side:T.DoubleSide});
   // Do not sample uninitialised textures: the guide has a readable, lit stone
   // face even on its first frame, before the large architectural scans arrive.
   function bindWhenReady(mat,slot,tex){
@@ -1217,13 +1166,13 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
     const signs=[{title:"展廳導覽",action:"directory"},...plaqueRows];
     signs.forEach(({title,action},n)=>{
       const isHeader=n===0,i=n-1,y=isHeader?headerY:rowY(i);
-      const face=new T.MeshStandardMaterial({color:isHeader?0x563927:0x232b28,emissive:0x000000,normalScale:new T.Vector2(.09,.09),
-        roughness:.80,metalness:.05,envMapIntensity:.035});
+      const face=new T.MeshStandardMaterial({color:isHeader?0xe7c486:0xf6eddb,emissive:isHeader?0x392812:0x363531,normalScale:new T.Vector2(.09,.09),
+        roughness:.63,metalness:.31,envMapIntensity:.24});
       signMaterials.push(face);
       bindWhenReady(face,"normalMap",brushed);bindWhenReady(face,"envMap",reflectedDaylight);
       const height=isHeader?headerHeight*.92:Math.min(.31,plaqueHeight*.96);
       mountPierLetters(T,signGroup,{title,isHeader,arrow:!!action&&!isHeader,width:pier.width-.15,height,x:pier.x,y,z:plaqueFront,
-        family:'"Songti TC","Noto Serif TC",'+font,face,edge:letterEdge,materials:signMaterials,textures:signTextures});
+        family:font,face,edge:letterEdge,materials:signMaterials,textures:signTextures});
       if(!action)return;
       // Keep the joint inert when a touch browser rounds a projected point to CSS pixels.
       const hitHeight=(isHeader?headerHeight:rowPitch)-joint-.025;
@@ -1236,7 +1185,7 @@ export function buildLobby(T, scene, initialDoors, {halfWidth,halfDepth,invalida
   }
   mountDirectory(initialDoors,directoryState);
   function highlightSign(action){
-    for(const row of signRows)row.face.emissive.setHex(row.action===action?0xa0371f:row.base);
+    for(const row of signRows)row.face.emissive.setHex(row.action===action?0xa57947:row.base);
   }
   const {adjustSeating,stereo}=buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNormal,shell,field,period});
   function setDaylight(sample){

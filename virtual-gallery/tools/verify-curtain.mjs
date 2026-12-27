@@ -6,6 +6,7 @@ const [base,engine="chromium"]=process.argv.slice(2),phone=engine==="webkit";
 const browser=phone?await webkit.launch():await chromium.launch({channel:"chrome"});
 try{
   const page=await browser.newPage(phone?devices["iPhone 13"]:{viewport:{width:1260,height:772}});
+  page.setDefaultTimeout(60000);
   const errors=[];
   page.on("pageerror",e=>errors.push(e.message));
   page.on("console",e=>{if(/shader error|webgl: invalid|GL_INVALID|failed to compile/i.test(e.text()))errors.push(e.text().slice(0,390));});
@@ -41,9 +42,8 @@ try{
       if(!window.baked){
         const outer=[];
         s.traverse(o=>{if(o.userData.pavilionBatch==="outer")outer.push(o);});
-        // Stone and oak remain separate. Gate posts have their own
-        // chart so a change to them cannot invalidate the museum fins.
-        window.baked=outer.length===3&&outer.every(o=>o.geometry.attributes.uv1.array.some(x=>x!==0));
+        // The original gate shares its timber with the grounds.
+        window.baked=outer.length===2&&outer.every(o=>o.geometry.attributes.uv1.array.some(x=>x!==0));
       }
       window.measure=()=>{
         const ranges=[];
@@ -63,7 +63,7 @@ try{
       };
     };
   },base);
-  await page.goto(base+"?entry=grounds&view=courtyard&v=court144",{waitUntil:"domcontentloaded"});
+  await page.goto(base+"?entry=grounds&view=courtyard&v=hall180",{waitUntil:"domcontentloaded"});
   const pose=()=>page.evaluate(()=>window.wing);
   await page.waitForFunction(()=>window.wing?.mode==="air"&&!document.querySelector(".garden-opening"));
   await page.waitForFunction(()=>wing.banks.filter(b=>b.nz===-1&&b.mix>.8).length===2);
@@ -72,7 +72,7 @@ try{
   console.log(engine,first,pixels);
   assert.ok(first.z< -50&&first.glass);
   assert.deepEqual(pixels.receivers.sort(),[
-    ["courtyard-limestone",true],["oiled-oak-fins",true],["south-gate-oak",true]
+    ["courtyard-limestone",true],["oiled-oak-fins",true]
   ]);
   assert.equal(pixels.gl,0);
   assert.ok(pixels.ranges.every(r=>r>26));

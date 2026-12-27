@@ -6,7 +6,7 @@ import {mountainClouds} from "./mountain-clouds.js?v=peak172";
 import {lookout} from "./garden-stops.js?v=zen179";
 import {finishMap} from "./arrival-mips.js?v=fast167";
 import {rakeCourt} from "./raked-court.js?v=land159";
-import {facadeStone} from "./facade-stone.js?v=zen179";
+import {facadeStone} from "./facade-stone.js?v=hall180";
 import {gardenSightlines} from "./garden-sightlines.js?v=sight151";
 import {pathFoundation} from "./path-foundation.js?v=court154";
 import {mountMuseumName} from "./pier-lettering.js?v=light142";
@@ -15,15 +15,15 @@ import {gardenFlock} from "./garden-flock.js?v=path178";
 import {gardenDeer} from "./garden-deer.js?v=zen179";
 import {gardenInsects} from "./garden-insects.js?v=water155";
 import {blossomTrees} from "./garden-blossom.js?v=zen179";
-import {southGate,onPavement} from "./south-gate.js?v=zen179";
+import {southGate,onPavement} from "./south-gate.js?v=hall180";
 import {boulevard} from "./boulevard.js?v=gate173";
 import {openPark,lakeRadius} from "./garden-districts.js?v=estate174";
-import {buildWings} from "./garden-wings.js?v=zen179";
+import {buildWings} from "./garden-wings.js?v=hall180";
 import {ridgeLife,ridgeShade} from "./ridge-life.js?v=flow168";
 import {gardenWildlife} from "./garden-wildlife.js?v=zen179";
 import {waterResponse} from "./water-response.js?v=land159";
 import {gardenOcclusion} from "./garden-occlusion.js?v=meadow177";
-import {buildEnvelope} from "./pavilion-envelope.js?v=zen179";
+import {buildEnvelope} from "./pavilion-envelope.js?v=hall180";
 import {gardenCourts} from "./garden-courts.js?v=land159";
 import {runningWater} from "./water-features.js?v=land159";
 import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=path178";
@@ -36,7 +36,7 @@ import {plantBanks} from "./forecourt.js?v=path178";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=touch157";
 import {waterMaterial,waterMirror} from "./museum-water.js?v=sky161";
-import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=zen179";
+import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=hall180";
 
 // Exterior and foyer share metres, the same sun and the same eye height.
 // +z runs from the open south door out to the garden walk.
@@ -877,7 +877,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     if(status==="ready" || status==="loading" || disposed)return;
     status="loading";
     try{
-      const {buildManor}=await import("./manor.js?v=zen179");
+      const {buildManor}=await import("./manor.js?v=hall180");
       if(disposed)return;
       manor=buildManor(T,estateRoot,{daylight,materials,textures,stone:limestone,grain,
         lawn:lawn.map,surroundings,invalidate,parkShadows});

@@ -22,12 +22,12 @@ import { mobileControls } from "./mobile-controls.js?v=touch157";
 import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=entry175";
 import {buildingAcoustics} from "./building-acoustics.js?v=audio166";
 import {footsteps,wildlifeSound,leaveGarden,leaveRidge,ridgeCall} from "./soundscape.js?v=estate174";
-import { buildGroundsInStages } from "./museum-grounds.js?v=zen179";
-import {gardenTour} from "./garden-tour.js?v=zen179";
+import { buildGroundsInStages } from "./museum-grounds.js?v=hall180";
+import {gardenTour} from "./garden-tour.js?v=hall180";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=speed165";
-import { applyPavilionBake } from "./pavilion-bake.js?v=zen179";
-import { buildLobby } from "./lobby-interior.js?v=zen179";
-import {westWindow} from "./pavilion-envelope.js?v=zen179";
+import { applyPavilionBake } from "./pavilion-bake.js?v=hall180";
+import { buildLobby } from "./lobby-interior.js?v=hall180";
+import {westWindow} from "./pavilion-envelope.js?v=hall180";
 
 import {gardenLighting} from "./garden-lighting.js?v=touch157";
 import {museumPassage,passageGaze,receptionView,outsidePath} from "./entrance-walk.js?v=estate174";

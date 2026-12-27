@@ -1,7 +1,7 @@
 import {mountainFloor,mountainHeight} from "./mountain-land.js?v=zen179";
 import {manorPlaces,manorStops} from "./manor-plan.js?v=estate174";
 import {manorGuide} from "./manor-guide.js?v=estate174";
-import {landingAt} from "./garden-landing.js?v=zen179";
+import {landingAt} from "./garden-landing.js?v=hall180";
 import {gardenMarkers} from "./garden-markers.js?v=estate174";
 import {aerialViews,gardenStops,inReserve,lookout,mountainViews,gateViews,walkingViews} from "./garden-stops.js?v=zen179";
 // The ground camera follows the centreline of the perimeter promenade.

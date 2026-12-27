@@ -83,7 +83,7 @@ export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,tur
         }
         reflection=gardenView0(reflection,world,axis,ray);
         reflection=gardenView1(reflection,world,axis,ray);
-        float fresnel=.202+.71*pow(1.-incidence,4.);
+        float fresnel=.24+.70*pow(1.-incidence,4.);
         float dep=.94/max(.23,incidence);
         float y=world.y-eye.y*dep;
         float h=mod(y,3.87);
@@ -99,10 +99,6 @@ export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,tur
           // Light in the service cavity is intercepted by the supporting
           // ceiling and spandrel before it reaches the inner wall.
           float sill=borders.y,head=borders.w;
-          // The deep eave masks the brightest reflected sky along the
-          // upper edge. The soffit remains warm when seen from below.
-          float shade=1.-smoothstep(.0,.18,head-.88*max(ray.y,0.));
-          reflection=mix(reflection,vec3(.158,.121,.084)*(.31*gardenAmbient+.23*gardenNight),.72*shade);
           float intercept=smoothstep(-.05,.05,sill-eye.y*dep)*smoothstep(-.05,.05,head+eye.y*dep);
           float rib=abs(fract((x+.11)*5.26)-.5);
           float stripe=1.-smoothstep(.0,.028+fwidth(x)*4.,rib);
@@ -162,7 +158,7 @@ export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,tur
           fresnel=mix(fall,.96,smoothstep(.58,.99,1.-incidence))*(.46+.54*rebate);
           reflection*=.79+.21*contact;
         }
-        vec3 tint=mix(vec3(.60,.69,.69),vec3(.88,.92,.94),fresnel);
+        vec3 tint=mix(vec3(.44,.64,.67),vec3(.86,.91,.94),fresnel);
         gl_FragColor=vec4(mix(inner,reflection*tint,fresnel)+vec3(.004,.008,.009),1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -171,7 +167,7 @@ export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,tur
   glass.userData.dressed=true;
   // Matte zinc seams and dressed limestone. Dark joints and the light fall-off
   // under the coping are modelled in physical units rather than painted onto a map.
-  const zinc=new T.MeshStandardMaterial({vertexColors:true,color:0x454b4a,roughness:.70,metalness:.21});
+  const zinc=new T.MeshStandardMaterial({vertexColors:true,color:0x636966,roughness:.59,metalness:.21});
   zinc.userData.dressed=true;
   zinc.name="folded-zinc";
   // Matt weathered sheets are folded on both edges. Reuse their tiny
@@ -214,26 +210,6 @@ export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,tur
   sheet(zinc,false);
   // The rear fins are oak sections with continuous grain. The underside of
   // each adjacent roof shades the upper joint. Keep guide lighting to the base.
-  // Carry the pale oiled grain of the foyer to the external rain screen.
-  // Only treat the entrance battens: other timber batches include paving,
-  // railings and signs. Read the original cut across each narrow return.
-  const joinery=timber.onBeforeCompile;
-  timber.onBeforeCompile=function(shader,renderer){
-    joinery.call(this,shader,renderer);
-    shader.fragmentShader=shader.fragmentShader.replace("#include <color_fragment>",`
-      #include <color_fragment>
-      vec3 board=groundPoint-vec3(0.,0.,${d.toFixed(4)});
-      bool fins=board.y>5.03 && abs(board.z-.34*board.x-.80)<.17 && abs(board.x)<14.1;
-      bool porchScreen=board.y<3.61 && abs(board.z-.434)<.104 && abs(board.x)<5.71;
-      if(fins||porchScreen){
-        float split=dot(diffuseColor.rgb,vec3(.27,.63,.10));
-        float heel=min(cutRun.y,cutRun.w);
-        float shade=.64+.36*smoothstep(.01,.34,heel);
-        vec3 cypress=vec3(1.37,1.,.65)*(split*1.23+.057);
-        diffuseColor.rgb=mix(diffuseColor.rgb,cypress,.81)*shade;
-      }
-    `);
-  };
   const oak=timber.clone();
   oak.userData.softSun=oak.userData.dressed=oak.userData.uprightOak=true;
   oak.name="oiled-oak-fins";
@@ -248,8 +224,7 @@ export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,tur
         vec3 facing=abs(bladeFacing);
         float rain=gardenWeather.y;
         float fibre=dot(sampledDiffuseColor.rgb,vec3(.2126,.7152,.0722));
-        vec3 cypress=vec3(1.37,1.,.65)*(.055+.87*fibre);
-        diffuseColor.rgb=mix(diffuseColor.rgb,cypress,.69)*(.89+.38*smoothstep(.09,.38,fibre))*(1.-.24*rain);
+        diffuseColor.rgb*=vec3(1.26,.99,.73)*(.89+.38*smoothstep(.09,.38,fibre))*(1.-.24*rain);
         roughnessFactor=mix(.27+.43*roughnessFactor,.26,rain);
       `).replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
         float high=step(3.8,blade.y);
@@ -280,8 +255,8 @@ export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,tur
         float worn=texture2D(map,vMapUv.yx*vec2(.76,.95)).r;
         mineral=mix(mineral,worn,.36);
         float rain=gardenWeather.y;
-        diffuseColor.rgb=vec3(.554,.531,.493)*mix(vec3(1.),tint,.53)*vColor.rgb
-          *(.707+.278*smoothstep(.15,.59,mineral))*(1.-.21*rain);`).replace(
+        diffuseColor.rgb=vec3(.579,.536,.459)*mix(vec3(1.),tint,.53)*vColor.rgb
+          *(.624+.392*smoothstep(.15,.59,mineral))*(1.-.21*rain);`).replace(
         "#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
         roughnessFactor=mix(.86-.19*mineral,.34,rain);`).replace(
         "#include <lights_fragment_end>",`#include <lights_fragment_end>
@@ -302,32 +277,7 @@ export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,tur
       `);
   };
   stone.customProgramCacheKey=()=>"pavilion-ashlar";
-  // The new horizontal rails are separated from the surveyed vertical
-  // battens so the latter keep their baked per-face occlusion coordinates.
-  const rail=new T.MeshStandardMaterial({map:timber.map,vertexColors:true,roughness:.66});
-  rail.userData.dressed=true;
-  rail.name="pavilion-cypress-eaves";
-  rail.onBeforeCompile=s=>{
-    softenEdges(s,rail);
-    Object.assign(s.uniforms,daylight.uniforms);
-    s.vertexShader="varying vec3 railPos;\n"+s.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nrailPos=position;");
-    s.fragmentShader="uniform float gardenNight,gardenAmbient; varying vec3 railPos;\n"+s.fragmentShader
-      .replace("#include <map_fragment>",`
-        vec3 side=abs(inverseTransformDirection(normalize(vNormal),viewMatrix));
-        bool across=side.x>.6 || (side.y>.6 && cutRun.x+cutRun.z<cutRun.y+cutRun.w);
-        float lengthwise=across?railPos.z:railPos.x;
-        float ring=side.y>.6?(across?railPos.x:railPos.z):railPos.y;
-        vec3 fibre=texture2D(map,vec2(ring*1.57,lengthwise*.32)).rgb;
-        float grain=dot(fibre,vec3(.27,.63,.1));
-        diffuseColor.rgb=vec3(1.31,1.,.68)*(.125+.79*grain);
-      `).replace("#include <lights_fragment_end>",`
-        #include <lights_fragment_end>
-        float bottom=1.-smoothstep(.0,.081,cutRun.y);
-        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.85,.66)*
-          ((.19+.22*side.y)*gardenAmbient+(.17+.66*bottom)*gardenNight);
-      `);
-  };
-  materials.push(glass,zinc,stone,oak,rail);
+  materials.push(glass,zinc,stone,oak);
 
   // Cross-wall coordinates: a and b run along a façade, projection is measured
   // outwards from its shear wall. Each reveal has a backing and a returned sill.
@@ -354,8 +304,6 @@ export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,tur
         const u=a+n*span;
         bay(glass,u+.017,u+span-.017,y0,y1,.037,.03,rand()*9);
         if(ribs && (ribs===true || ribs(n,bays))) {
-          for(const [bottom,height] of [[.21,.059],[.758,.038],[.851,.019]])
-            bay(rail,u,u+span,y0+bottom,y0+bottom+height,.254,.043);
           for(let k=0;k<7;k++){
             const x=u+span*(k+.5)/7;
             bay(oak,x-.038,x+.038,y0+.052,y1-.055,.144,.19,.79+.32*rand());
@@ -370,34 +318,8 @@ export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,tur
         bay(bronze,u-.022,u+.022,y0-.025,y1+.025,.018,.096,.66);
       }
       for(const y of [y0,y1])bay(bronze,a,b,y-.036,y+.036,.073,.19);
-      // A deep transom over the reflective glass, returned into the
-      // window caps and divided in a restrained shoji rhythm.
-      if(y1-y0>2.85){
-        const line=y1-.49;
-        bay(rail,a,b,line-.028,line+.028,.135,.096);
-        bay(rail,a,b,line-.097,line-.076,.107,.043);
-        for(let i=0;i<bays;i++){
-          const u=a+(i+.5)*span;
-          for(const d of [-.057,.057])bay(rail,u+d-.013,u+d+.013,line+.028,y1-.022,.091,.044);
-        }
-      }
       bay(zinc,a-.02,b+.02,y0-.061,y0-.036,.116,.30);
       bay(bronze,a-.04,b+.04,y1+.036,y1+.10,.13,.34,.62);
-    }
-    function eaves(a,b,y,reach,rafters=true){
-      // The rainscreen returns above the timber shadow gap. Keep the
-      // hem and purlin continuous through the rafter tails.
-      bay(zinc,a,b,y-.094,y,reach*.5,reach,1.08);
-      bay(zinc,a,b,y-.163,y-.091,reach-.026,.075,.65);
-      bay(rail,a+.036,b-.036,y-.156,y-.095,reach*.5-.045,reach-.09);
-      bay(rail,a+.072,b-.072,y-.234,y-.148,reach-.163,.087);
-      if(rafters){
-        const count=Math.ceil((b-a-.24)/.72);
-        for(let n=0;n<count;n++){
-          const u=a+.12+(b-a-.24)*(n+.5)/count;
-          bay(rail,u-.039,u+.039,y-.223,y-.149,reach*.5-.028,reach-.27,.77);
-        }
-      }
     }
     function reveal(a,b,y0,y1){
       bay(fascia,a,b,y0,y1,-.027,.10,.4);
@@ -410,7 +332,7 @@ export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,tur
       bay(dark,a,b,y-.17,y-.035,.054,.21,.27);
       bay(lampLens,a+.12,b-.12,y-.089,y-.074,.166,.018);
     }
-    return {bay,stonework,curtain,reveal,soffit,eaves};
+    return {bay,stonework,curtain,reveal,soffit};
   }
   function slab(mat,l,r,b,f,y,h,tone=1){
     block(mat,(l+r)/2,y-h/2,(b+f)/2,r-l,h,f-b,tone);
@@ -689,7 +611,7 @@ export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,tur
   }
   const shell=new T.BufferGeometry();
   shell.setAttribute("position",new T.Float32BufferAttribute(pos,3));shell.setIndex(idx);shell.computeVertexNormals();
-  const folded=new T.MeshStandardMaterial({color:0x454b4a,roughness:.70,metalness:.22,side:T.DoubleSide});
+  const folded=new T.MeshStandardMaterial({color:0x535855,roughness:.65,metalness:.22,side:T.DoubleSide});
   sheet(folded,true);
   materials.push(folded);
   const hood=new T.Mesh(shell,folded);hood.name="museum-north-light";root.add(hood);
@@ -732,11 +654,9 @@ export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,tur
   west.curtain(-17.45,-8.22,.23,3.71,6,(i)=>i===0||i>3);
   west.stonework(-8.22,-6.70);
   west.soffit(-21.3,-6.74,3.96);
-  west.eaves(-21.89,-6.38,4.16,1.02);
   const gardenWest=elevation("N",-21.34);
   gardenWest.curtain(-12.86,-9.70,.23,3.7,2);
   gardenWest.stonework(-9.70,-6.05);
-  gardenWest.eaves(-12.78,-6.05,4.16,.90);
   elevation("E",-6.09).stonework(-21.32,stairBack,.16,3.78);
   elevation("E",-6.09).reveal(stairBack,stairFront,3.49,4.01);
   // Lower, planted link caps the descending passage from the first floor.
@@ -752,7 +672,6 @@ export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,tur
   roof(5.99,10.96,-16.73,-4.34,4.03,"green");
   const east=elevation("E",10.56);
   east.stonework(-16.33,-14.76,.17,3.77);
-  east.eaves(-16.84,-4.14,3.97,.94);
   east.curtain(-14.76,-9.67,.20,3.65,3,true);
   east.stonework(-9.67,-4.54,.17,3.77);
   const gardenEast=elevation("N",-16.28);
@@ -765,7 +684,6 @@ export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,tur
     v.bay(fascia,-31.70,x<0?stairBack:-16.27,-.18,.15,-.025,.17);
     v.curtain(-31.61,x<0?stairBack:-16.31,.24,3.26,x<0?7:10,i=>x<0?(i<3||i>5):i<2);
     v.soffit(-31.62,-16.32,3.48);
-    v.eaves(-31.67,x<0?stairBack:-16.31,3.61,.94);
     for(const z of [-31.60,-25.49,-16.38])v.bay(exposed,z-.098,z+.098,-.13,3.45,.168,.38);
   }
   elevation("N",-31.60).stonework(-2.40,1.36,.14,3.42);
@@ -818,15 +736,11 @@ export function buildEnvelope(T,root,{w,d,block,softenEdges,woodland,texture,tur
       v.curtain(6.54,9.33,3.94,7.45,2,true);
     }
     v.soffit(-11.10,9.33,7.62);
-    v.eaves(-12.25,10.48,7.84,1.21);
-    if(dir==="N")v.eaves(-11.74,9.97,3.735,.83,false);
   }
   for(const [dir,x] of [["E",9.33],["W",-11.10]]){
     const v=elevation(dir,x);
     v.curtain(-49.34,-37.96,3.94,7.45,7,i=>i%6===0);
     v.soffit(-49.34,-37.96,7.62);
-    v.eaves(-49.34,-37.96,7.84,1.15);
-    v.eaves(-49.34,-37.96,3.735,.64,false);
   }
   // Keep the headroom of the stair flight clear, and the upper deck below
   // the finished indoor floor. Only the outermost 40 cm of fascia turns up.

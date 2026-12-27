@@ -1,8 +1,8 @@
 import {manorPlaces} from "./manor-plan.js?v=estate174";
 import {gateViews} from "./garden-stops.js?v=zen179";
-import {axis,portal} from "./south-gate.js?v=zen179";
+import {axis,portal} from "./south-gate.js?v=hall180";
 import {openPark} from "./garden-districts.js?v=estate174";
-import {pavilionProfile} from "./museum-glazing.js?v=zen179";
+import {pavilionProfile} from "./museum-glazing.js?v=hall180";
 
 // The walk controller accepts garden-local z but tests collisions in world z.
 // Bring the visitor to the clear side of a door, never to a point on its roof.

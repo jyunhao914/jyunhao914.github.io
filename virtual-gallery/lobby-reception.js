@@ -20,7 +20,7 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
   sawn.map.anisotropy=sawn.normalMap.anisotropy=sawn.roughnessMap.anisotropy=4;
   const walnut=finish({...sawn,color:0xbdbac0});
   walnut.name="reading-room-walnut";
-  const ash=finish({color:0xf7e5cf,map:ashMap,roughness:.58});
+  const ash=finish({color:0xa48b6b,map:ashMap,roughness:.48});
   ash.name="reading-room-ash";
   const footStone=finish({color:0x928879,map:stoneMap,normalMap:stoneNormal,normalScale:new T.Vector2(.12,.12),roughness:.66});
   const deep=finish({color:0x373a34,roughness:.61});
@@ -30,7 +30,7 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
   const weave=texture("mount/linen-color.webp"),weaveRelief=texture("mount/linen-normal.webp",false);
   weave.anisotropy=weaveRelief.anisotropy=4;
   const upholstery={map:weave,normalMap:weaveRelief,normalScale:new T.Vector2(.54,.54),roughness:.93};
-  const pad=finish({...upholstery,color:0x858d74});
+  const pad=finish({...upholstery,color:0x68725f});
   pad.name="reading-room-wool";
   function group(name,shape){
     const item=new T.Group();item.name=name;item.position.set(shape.x,0,shape.z);item.rotation.y=shape.yaw;root.add(item);return item;
@@ -114,24 +114,18 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
       geo.setIndex(b.indices);geo.computeBoundingSphere();add(parent,geo,m,0,0,0);
     }
   }
-  // A low reading bench carries a shielded light along the underside.
+  // A low reading bench occupies the old rear bay. The plinth is recessed
+  // on every side and carries its own shielded light along the underside.
   const seat=group("atrium-window-seat",furnitureObstacles[0]);
   floorContact(seat,3.22,.63,.61);
-  // A floating timber engawa. Two inset
-  // limestone trestles carry a recessed stretcher and shadow line.
-  for(const x of [-1.04,1.04]){
-    slab(seat,deep,x,.002,0,.182,.026,.464,.010);
-    slab(seat,footStone,x,.028,0,.20,.222,.49,.010);
-    floorContact(seat,.205,.49,.69,.24,x);
-  }
-  slab(seat,deep,0,.201,-.045,2.99,.048,.233,.012);
-  slab(seat,ash,0,.250,0,3.09,.010,.522,.011,.001);
+  slab(seat,deep,0,.002,0,3.01,.073,.46,.057);
+  slab(seat,footStone,0,.075,0,3.05,.182,.49,.040);
+  slab(seat,deep,0,.257,0,3.09,.012,.51,.034,.002);
   slab(seat,diffuser,0,.253,.278,3.062,.016,.022,.003,.001);
   slab(seat,brass,0,.239,.295,3.077,.030,.009,.003,.001);
-  slab(seat,ash,0,.269,0,3.36,.094,.70,.021,.005);
-  for(const x of [-1.04,1.04])block(seat,walnut,x,.316,.3505,.036,.031,.003);
+  slab(seat,walnut,0,.269,0,3.36,.094,.70,.071,.007);
   slab(seat,brass,0,.363,0,3.316,.007,.66,.056,.001);
-  const linen=finish({...upholstery,color:0xaaa189});
+  const linen=finish({...upholstery,color:0xb2a48b});
   linen.name="window-seat-linen";
   // A back pad cannot stand up by itself. Tilt the continuous walnut
   // rail with the pads, resting it on the metal deck inside the footprint.
@@ -192,60 +186,21 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
   }
   batchJoinery(seat);
   const flutes=group("atrium-walnut-screen",{x:-3.3,z:-4.527,yaw:0});
-  const honey=finish({...sawn,color:0xfff9f4});
-  const heart=finish({...sawn,color:0xf9e9d8});
-  // Three bays share the old rail and its clear hanging plane. Recess
-  // the quiet lime panel behind the work and flank it with backlit
-  // paper screens. The fine paired muntins stand proud of the paper.
-  const coveFill={value:0};
-  const screen=finish({color:0xe2d7bd,map:weave,roughness:.95});
-  const plaster=finish({color:0xcfc3aa,map:stoneMap,roughness:.92});
-  const half=2.365,alcove=1.294,span=half-alcove;
-  block(flutes,plaster,0,1.51,.057,alcove*2,2.99,.047);
-  for(const side of [-1,1]){
-    const x=side*(half+alcove)/2;
-    block(flutes,screen,x,1.51,.014,span,2.99,.028);
-    for(const y of [.31,.86,1.41,1.96,2.51,2.59])
-      block(flutes,ash,x,y,.042,span,.018,.028);
-  }
-  screen.onBeforeCompile=shader=>{
-    shader.uniforms.receptionNight=coveFill;
-    shader.vertexShader="varying vec2 paperPos;\n"+shader.vertexShader.replace("#include <begin_vertex>",
-      "#include <begin_vertex>\npaperPos=position.xy;");
-    shader.fragmentShader="uniform float receptionNight;varying vec2 paperPos;\n"+shader.fragmentShader
-      .replace("#include <lights_fragment_end>",`
-        #include <lights_fragment_end>
-        float across=abs(paperPos.x)-${alcove};
-        float border=min(across,${span}-across);
-        float reveal=min(border,min(paperPos.y-.13,2.94-paperPos.y));
-        float wick=.31+.69*smoothstep(.0,.175,reveal);
-        float shade=exp(-abs(paperPos.y-2.49)*1.75);
-        vec3 light=vec3(1.,.855,.66)*(1.40+.45*shade+.21*receptionNight);
-        reflectedLight.indirectDiffuse=diffuseColor.rgb*wick*light;
-        reflectedLight.directDiffuse*=.25*wick;
-      `);
-  };
-  const sticks=[];
-  for(const side of [-1,1]){
-    // A stopped pair beside each of the heavier structural mullions.
-    for(let i=0;i<=6;i++){
-      const x=alcove+span*i/6;
-      sticks.push([side*x,(i===0||i===6) ? .026 : .014]);
-      if(i===0||i===5)sticks.push([side*(x+.047),.009]);
-      if(i===6||i===1)sticks.push([side*(x-.047),.009]);
-    }
-  }
-  // Mill the vertical edges to a 3.5 mm radius. Unroll each stick in
+  const honey=finish({...sawn,color:0xc2bfc7});
+  const heart=finish({...sawn,color:0xaaa5a4});
+  const screen=finish({color:0x321f18,roughness:.84});
+  block(flutes,screen,0,1.51,0,4.78,2.99,.028);
+  const count=55,pitch=4.73/count;
+  // Mill the vertical edges to a 2.4 mm radius. Unroll each stick in
   // metres so the same streaks turn the corner with the wood. Keep caps
   // flat, with independent normals, under the cove and at the skirting.
   function upright(i){
-    const [location,w]=sticks[i],d=w>.02?.044:.022,r=.0035,h=1.43;
-    const rounding=10,circumference=4*rounding;
+    const w=pitch*.34,d=.044,r=.0024,h=1.43;
     const pos=[],norm=[],uv=[],idx=[];
     let length=0;
     const phase=(i*.1673)%1,origin=(i*.3827)%1;
-    for(let j=0;j<=circumference;j++){
-      const corner=Math.floor((j%circumference)/rounding),theta=(corner+j%rounding/(rounding-1))*Math.PI*.5;
+    for(let j=0;j<=16;j++){
+      const corner=Math.floor((j%16)/4),theta=(corner+j%4/3)*Math.PI*.5;
       const nx=Math.cos(theta),nz=Math.sin(theta);
       const x=(corner===0||corner===3?w-r:r-w)+nx*r;
       const z=(corner<2?d-r:r-d)+nz*r;
@@ -253,11 +208,11 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
       for(const y of [-h,h]){
         pos.push(x,y,z);norm.push(nx,0,nz);uv.push(phase+length/.835,origin+y/1.38);
       }
-      if(j<circumference){const k=2*j;idx.push(k,k+1,k+2,k+1,k+3,k+2);}
+      if(j<16){const k=2*j;idx.push(k,k+1,k+2,k+1,k+3,k+2);}
     }
     for(const sign of [-1,1]){
       const start=pos.length/3;
-      for(let j=0;j<circumference;j++){
+      for(let j=0;j<16;j++){
         const x=pos[j*6],z=pos[j*6+2];
         pos.push(x,sign*h,z);norm.push(0,sign,0);uv.push(x/.83,z/.83);
         if(j>1)idx.push(start,start+j-(sign<0?1:0),start+j-(sign>0?1:0));
@@ -267,13 +222,14 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
     g.setAttribute("position",new T.Float32BufferAttribute(pos,3));
     g.setAttribute("normal",new T.Float32BufferAttribute(norm,3));
     g.setAttribute("uv",new T.Float32BufferAttribute(uv,2));g.setIndex(idx);
-    add(flutes,g,Math.sin(i*23.1)>.77?heart:honey,location,1.495,.099-d);
+    add(flutes,g,Math.sin(i*23.1)>.77?heart:honey,(i-(count-1)/2)*pitch,1.495,.055);
   }
-  for(let i=0;i<sticks.length;i++)upright(i);
-  block(flutes,ash,0,2.978,.116,4.77,.062,.28);
+  for(let i=0;i<count;i++)upright(i);
+  block(flutes,brass,0,2.978,.116,4.77,.062,.28);
   block(flutes,diffuser,0,2.943,.142,4.69,.015,.025);
   block(flutes,deep,0,.065,.069,4.77,.13,.127);
   batchJoinery(flutes);
+  const coveFill={value:0};
   // The wall washer falls away down the depth of each timber return.
   for(const m of [honey,heart]){
     m.onBeforeCompile=shader=>{
@@ -282,22 +238,12 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
       shader.fragmentShader="uniform float receptionNight;\n"+shader.fragmentShader;
       shader.vertexShader="varying vec3 flutedPoint;\n"+shader.vertexShader.replace("#include <worldpos_vertex>",
         "#include <worldpos_vertex>\nflutedPoint=(modelMatrix*vec4(transformed,1.)).xyz;");
-      shader.fragmentShader="varying vec3 flutedPoint;\n"+shader.fragmentShader
-        .replace("#include <map_fragment>",`
-          #include <map_fragment>
-          // Heartwood and pale sapwood vary by stick. Keep the tint
-          // continuous around each rounded edge and both returns.
-          float stave=floor((flutedPoint.x+3.3)*7.47+.5);
-          float cutTone=fract(stave*(.713+stave*.0347)+.453);
-          float fibre=dot(diffuseColor.rgb,vec3(.26,.65,.09));
-          vec3 sawn=mix(vec3(1.4,1.,.69),vec3(1.26,1.,.78),cutTone);
-          diffuseColor.rgb=mix(diffuseColor.rgb,sawn*fibre,.81)*(1.26+.42*cutTone);
-        `).replace("#include <lights_fragment_end>",`
+      shader.fragmentShader="varying vec3 flutedPoint;\n"+shader.fragmentShader.replace("#include <lights_fragment_end>",`
         #include <lights_fragment_end>
         vec3 localNormal=inverseTransformDirection(normal,viewMatrix);
         float hemi=clamp(.42+.52*localNormal.z+.23*localNormal.x,0.,1.);
         float drop=max(.008,2.936-flutedPoint.y);
-        float wash=exp(-drop*2.18);
+        float wash=exp(-drop*1.64);
         float along=min(flutedPoint.x+5.645,-.955-flutedPoint.x);
         // Integrate visibility of the finite light strip at each end.
         wash*=.5+.5*along*inversesqrt(along*along+.0036+drop*drop*.42);
@@ -307,14 +253,14 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
         reflectedLight.indirectSpecular+=oil*lip*(.3+.7*max(0.,localNormal.z));
         float reveal=well*(.62+.38*max(0.,localNormal.z));
         float seatShade=1.-.64*(1.-smoothstep(.59,.95,flutedPoint.y))*(1.-smoothstep(1.5,1.86,abs(flutedPoint.x+3.23)));
-        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.78,.57)*hemi*(.43+wash*4.73);
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.78,.57)*hemi*(.33+wash*4.15);
         if(flutedPoint.z> -4.39 && flutedPoint.x<0.){
           float inset=smoothstep(-3.575,-3.493,flutedPoint.z);
           reflectedLight.indirectDiffuse*=.53+.47*inset;
         }
         if(flutedPoint.z< -4.39){
           vec4 room=shellExposure(flutedPoint);
-          float fade=mix(seatShade,.27+.73*room.r*room.r,room.a)*(.54+.46*reveal);
+          float fade=mix(seatShade,.12+.88*room.r*room.r,room.a)*(.27+.73*reveal);
           reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.88,.95,1.)*(room.g*3.6+room.b)*(.9-.8*receptionNight);
           reflectedLight.indirectDiffuse*=fade;
           reflectedLight.directDiffuse*=fade;
@@ -468,11 +414,6 @@ export function buildSeating(T,root,{texture,materials,textures,stoneMap,stoneNo
          `:""}
          ${finish===pad||finish===linen?`
            bool rear=seatPoint.x<0.;
-           if(rear && seatPoint.y<.47){
-             // Muted sage zabuton below undyed linen bolsters.
-             reflectedLight.indirectDiffuse*=vec3(.51,.72,.67);
-             reflectedLight.directDiffuse*=vec3(.51,.72,.67);
-           }
            float crease=rear?exp(-14.*abs(seatPoint.z+4.032))*exp(-13.*abs(seatPoint.y-.465)):0.;
            float height=seatPoint.y-(rear ? .37 : .415);
            float gapShade=.41*exp(-max(0.,height)*58.);

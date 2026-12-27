@@ -29,8 +29,13 @@ try{
     !document.querySelector("#lobbyMessage").getClientRects().length);
   const before=await page.evaluate(()=>{
     const {T,scene,camera,renderer}=entryView;
-    const roof=scene.getObjectByName("south-gate-zinc");
-    const ceiling=new T.Box3().setFromObject(roof);
+    // Original gate roof is batched with the paving and walls.
+    // Bound the fascia, copper edge and coping from the inside sign.
+    const sign=scene.getObjectByName("museum-gate-inside");
+    const centre=sign.getWorldPosition(new T.Vector3());
+    centre.z+=1.626;
+    centre.y=4.27;
+    const ceiling=new T.Box3().setFromCenterAndSize(centre,new T.Vector3(15.58,.55,4.38));
     const ray=new T.Raycaster();
     let blocked=0;
     for(let i=-8;i<=8;i++)for(let j=0;j<6;j++){
@@ -43,20 +48,21 @@ try{
   const door=page.locator('[data-place="lobby"]');
   if(mobile)await door.tap();else await door.click();
   await page.waitForFunction(()=>document.body.dataset.zone==="lobby" && !document.querySelector(".garden-opening"));
-  await page.waitForFunction(()=>entryView.scene.getObjectByName("lobby-tsuboniwa")?.children.some(m=>m.material.normalMap?.image?.width>64));
+  // Restored reception inside the original envelope. Check what the visitor
+  // actually sees after landing, not only the module versions.
   const after=await page.evaluate(()=>{
-    const {T,scene,renderer}=entryView;
-    const garden=scene.getObjectByName("lobby-tsuboniwa");
-    const lintel=scene.getObjectByName("lobby-kasumi-ranma");
-    const bed=new T.Box3().setFromObject(garden);
-    const frame=new T.Box3().setFromObject(lintel);
-    const parts=[...garden.children,...lintel.children];
-    const finite=parts.every(m=>m.geometry.attributes.position.array.every(Number.isFinite));
-    return {garden:bed.min.x>4.69 && bed.min.y>=-.001 && bed.max.y<.61,
-      clearance:frame.min.y>3.29 && frame.max.y<4.1,finite,
-      passive:parts.every(m=>m.userData.decorative),gl:renderer.getContext().getError()};
+    const {scene,renderer}=entryView;
+    const find=name=>scene.getObjectByName(name);
+    const panel=find("lobby-guide-panel");
+    return {enamel:panel?.material.color.getHex(),
+      seating:!!find("atrium-window-seat") && !!find("museum-lobby-bench"),
+      walnut:!!find("atrium-walnut-screen"),
+      floor:find("lobby-reflective-black-stone")?.material.name,
+      clear:!find("lobby-tsuboniwa") && !find("lobby-kasumi-ranma"),
+      gl:renderer.getContext().getError()};
   });
-  assert.deepEqual(after,{garden:true,clearance:true,finite:true,passive:true,gl:0});
+  assert.deepEqual(after,{enamel:0x263331,seating:true,walnut:true,
+    floor:"lobby-polished-black-stone",clear:true,gl:0});
   assert.deepEqual(errors,[]);
-  console.log(engine,"PASS gate sightline, lobby landing, dry garden, transom and display clearance");
+  console.log(engine,"PASS gate sightline, lobby landing, original stone floor, seating, screen and directory");
 }finally{await browser.close();}

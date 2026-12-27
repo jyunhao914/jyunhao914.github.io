@@ -1,4 +1,4 @@
-import {manorHouse} from "./manor-house.js?v=zen179";
+import {manorHouse} from "./manor-house.js?v=hall180";
 import {manorCourt} from "./manor-court.js?v=estate174";
 import {manorSpa} from "./manor-spa.js?v=zen179";
 import {manorPark} from "./manor-park.js?v=zen179";
