@@ -26,6 +26,26 @@ try{
       const {x,y,z}=c.position;
       window.pose={x,y,z,mode:stage.dataset.tour,zone:stage.parentElement.dataset.zone};
     };
+    window.inspectWalks=()=>{
+      const grounds=world.getObjectByName("museum-grounds");
+      const walk=grounds.children.find(o=>o.geometry?.attributes.jointWidth);
+      const ray=new T.Raycaster();
+      const down=new T.Vector3(0,-1,0);
+      let tests=0;
+      function check(x,z){
+        ray.set(new T.Vector3(x,1,z).applyMatrix4(grounds.matrixWorld),down);
+        const hits=ray.intersectObject(walk,false);
+        if(!hits.length||Math.abs(hits[0].distance-1)>.004)throw Error("Paving gap at "+x+","+z);
+        tests++;
+      }
+      // Shoot through the joints on both walks flanking the clearing,
+      // 1 mm either side of each cut to avoid triangle edge ambiguity.
+      for(const delta of [-.001,.001]){
+        for(let i=7;i<=13;i++)check(18.03,-23.4+i*37.9/28+delta);
+        for(let i=21;i<=26;i++)check(30.03,-44.4+i*48.8/33+delta);
+      }
+      return tests;
+    };
     window.inspectView=(subject)=>{
       const grounds=world.getObjectByName("museum-grounds");
       const point=new T.Vector3(),bounds=[];
@@ -66,6 +86,7 @@ try{
     await p.locator("#lobbyMessage").waitFor({state:"hidden"});
     await p.waitForFunction(id=>window.pose?.mode==="air"&&!document.querySelector(".garden-opening")&&
       document.querySelector(".garden-focus")?.selectedOptions[0]?.dataset.view===id,id);
+    if(id==="doves")assert.equal(await p.evaluate(()=>window.inspectWalks()),26);
     const points=[];
     for(let i=0;i<=8;i++){
       if(i){

@@ -28,8 +28,10 @@ export function buildWings(T,root,kit){
     const horizontal=width>depth,n=Math.ceil(Math.max(width,depth)/1.5);
     for(let i=0;i<n;i++){
       const f=(i+.5)/n-.5;
+      // Continuous walking surface. Filter the 8 mm mortar joints in
+      // screen space instead of exposing strips of turf between slabs.
       block(pale,x+(horizontal?f*width:0),-.074,z+(horizontal?0:f*depth),
-        horizontal?width/n-.008:width,.144,horizontal?depth:depth/n-.008,.92+.053*Math.cos(3.17*i));
+        horizontal?width/n:width,.144,horizontal?depth:depth/n,.92+.053*Math.cos(3.17*i),false,horizontal?"x":"z");
     }
   }
   for(const z of [6,-46])path(44.8,z,50.8,3.2);

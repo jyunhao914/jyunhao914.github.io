@@ -175,21 +175,22 @@ export function gardenShade(T,barriers,trees,lamps,beds) {
   return {tex,update};
 }
 
-export function gardenWalk(T,root,{block,barrier,materials,daylight,textures,surroundings,rand,
+export function gardenWalk(T,root,{block,joint,barrier,materials,daylight,textures,surroundings,rand,
   timber,pale,bronze,ashlar,dark,lampLens,d,batch,lamps}) {
   // Swept paving: two courses of radial cuts and a bronze edge around
   // each bend. The main arrival path continues through the south junction.
   const half=1.24;
   function courses(length,section,n=Math.round(length/1.36)){
     for(let i=0;i<n;i++){
-      const start=(i+.002)/n,end=(i+.998)/n;
+      const start=i/n,end=(i+1)/n;
       const split=i%2===0?.27:-.27;
-      for(const [a,b,m] of [[-half,split-.002,pale],[split+.002,half,pale],[-half-.041,-half-.004,bronze],[half+.004,half+.041,bronze]]){
+      for(const [a,b,m] of [[-half,split,pale],[split,half,pale],[-half-.041,-half-.004,bronze],[half+.004,half+.041,bronze]]){
         const data=batch(m),first=data.p.length/3,tone=.91+rand()*.11;
         const u=rand(),v=rand();
         for(const [t,f] of [[start,a],[end,a],[end,b],[start,b]]){
           const [x,z]=section(t,f);
           data.p.push(x,-.001,z);data.n.push(0,1,0);data.uv.push(x/1.8+u,z/1.8+v);
+          if(m===pale)joint(data,f-a,(t-start)*length,b-f,(end-t)*length,.004,.0054);
           data.color.push(tone,tone,tone);
         }
         const s=first*3,p=data.p;

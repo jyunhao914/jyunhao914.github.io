@@ -26,14 +26,24 @@ export function layFeedingGround({p,n,uv,color,idx},material,moisture){
     else color.push(tone,tone,1.05*tone);
     return p.length/3-1;
   }
-  const hub=point(0,0,-.001,1);
-  // Darker aggregate at the less trampled perimeter. Keep identical
-  // values on both sides of each shared seam, including the last sector.
+  // Use Cartesian distances, even at the centre of the triangular fan.
+  // Angle-dependent colours create visible spokes in the overhead view.
+  const feeding=[...pigeonPatches,...sparrowPatches];
   function grit(angle,j){
     const r=.958*j/9;
-    const shade=.99+.16*Math.cos(7*r+3*angle)+.11*Math.sin(23*angle-14*r);
+    const x=centreX-roost.x+width*r*Math.sin(angle);
+    const z=centreZ-roost.z+depth*r*Math.cos(angle);
+    let wear=0;
+    for(const [a,b] of feeding){
+      const u=x-a,v=z-b;
+      wear+=Math.exp(-3.1*(u*u+v*v+.48*u*v));
+    }
+    // A warmer, compacted patch where feeding birds scour the surface,
+    // with loose pale aggregate between patches and damp soil at the rim.
+    const shade=1.04-.18*Math.min(1,wear)+.056*Math.sin(x*2.1+z)*Math.cos(z*3.2-x);
     return point(angle,r,-.001,shade*(1-.49*r**7));
   }
+  const hub=grit(0,0);
   const seams=Array.from({length:sections},(_,i)=>step*(i+.38*(rand()-.5)));
   seams.push(seams[0]+Math.PI*2);
   for(let i=0;i<sections;i++){
@@ -82,7 +92,7 @@ export function layFeedingGround({p,n,uv,color,idx},material,moisture){
     chip(centreX+r*width*Math.sin(a),centreZ+r*depth*Math.cos(a),size,size*.43,[t,t,t*1.04],.5+rand()*.42);
   }
   const millet=[[2.1,1.48,.54],[1.36,.81,.26],[.28,.22,.19],[1.67,1.49,1.05]];
-  for(const [x,z] of [...pigeonPatches,...sparrowPatches]){
+  for(const [x,z] of feeding){
     for(let i=0;i<32;i++){
       const a=rand()*6.283,r=.07+.46*rand()**1.7;
       const X=roost.x+x+Math.sin(a)*r,Z=roost.z+z+Math.cos(a)*r;
