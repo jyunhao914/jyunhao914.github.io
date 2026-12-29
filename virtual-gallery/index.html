@@ -9,6 +9,23 @@
     // Start independent branches before the style sheets block inline scripts.
     // Leave the public catalogue and the studio preview on their own routes.
     (() => {
+      // Sample the browser clock before the 3D scene can miss a frame.
+      // A 30 Hz power-saving schedule is not sustained GPU overload.
+      // No work is gated on this probe. Most devices exit on tick two.
+      let previous,matched=0,ticks=0;
+      requestAnimationFrame(function measure(now){
+        if(previous!==undefined){
+          const elapsed=now-previous;
+          if(elapsed>0 && elapsed<26)return;
+          if(Math.abs(elapsed-1000/30)<3)matched++;
+          if(++ticks===12){
+            if(matched>=9)window.museumPaced30=true;
+            return;
+          }
+        }
+        previous=now;
+        requestAnimationFrame(measure);
+      });
       const params=new URLSearchParams(location.search);
       const preview=params.has("studio-preview") || location.pathname.startsWith("/preview/");
       const entry=!preview && (!location.hash || location.hash==="#entrance");
@@ -16,11 +33,11 @@
       // Generated filenames only. Source mode also lets a local editor
       // inspect the original modules without a build or a network service.
       const visitFiles={
-        "app": "visit-app.min.js?v=7be4d7f43502",
-        "lobby": "visit-lobby.min.js?v=796c68d396b8",
+        "app": "visit-app.min.js?v=2c01fef7bd1f",
+        "lobby": "visit-lobby.min.js?v=66aa9514d208",
         "guide": "visit-guide.min.js?v=b2eebebdc512",
-        "gallery": "visit-gallery.min.js?v=c53e59c98a25",
-        "display": "visit-display.min.js?v=dc37d3e6c64f",
+        "gallery": "visit-gallery.min.js?v=7e311e50d648",
+        "display": "visit-display.min.js?v=e069c07c0451",
         "shared": "visit-shared.min.js?v=b6596be6982c"
       };
       const source=preview || params.get("modules")==="source";
@@ -62,12 +79,12 @@
           // Let the parser finish the main scene before spending bandwidth
           // on the surface atlas. Construction still requests it on first use
           // on browsers that don't report modulepreload completion.
-          const scene=preload(source?"lobby.js?v=motion194":visitFiles.lobby);
+          const scene=preload(source?"lobby.js?v=pace195":visitFiles.lobby);
           preload("arrival-mips.js?v=motion194");
           scene.addEventListener("load",()=>{
             import("./arrival-mips.js?v=motion194").then(m=>m.primeFinishes()).catch(()=>{});
           },{once:true});
-        }else preload(source?"gallery.js?v=motion194":visitFiles.gallery);
+        }else preload(source?"gallery.js?v=pace195":visitFiles.gallery);
       }
     })();
   </script>
@@ -524,6 +541,6 @@
   <script type="module">
     const main=document.getElementById("visitorEntry");
     if(main)import(main.href).catch(()=>window.dispatchEvent(new Event("visitorloaderror")));
-    else import("./app.js?v=motion194");
+    else import("./app.js?v=pace195");
   </script>
 </html>

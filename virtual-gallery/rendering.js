@@ -13,6 +13,16 @@ export function drawingRatio(mode,compact,width,height,moving=false,budget=1.75)
   return Math.min(target,cap,Math.sqrt(pixels/Math.max(1,width*height)));
 }
 
+// Only discount regular ticks if the page was already paced at 30 Hz
+// before rendering. Missed ticks and load spikes keep their real cost.
+// A faster clock after a display or power mode change ends the exemption.
+let fasterTicks=0;
+function frameCost(ms){
+  if(!globalThis.museumPaced30)return ms;
+  if(ms>5 && ms<25 && ++fasterTicks>=3)globalThis.museumPaced30=false;
+  return Math.abs(ms-1000/30)<3 ? 1000/60 : ms;
+}
+
 // A visitor often makes tiny alternating steps while reading. Hold the
 // same indoor resolution through each pause. Only sustained camera motion
 // can change the budget, and fast recovery needs more evidence than a cut.
@@ -31,7 +41,7 @@ export function indoorResolution(){
       return Math.min(full,limit);
     }
     frames++;
-    elapsed+=Math.min(ms,65);
+    elapsed+=Math.min(frameCost(ms),65);
     if(frames>=12 && elapsed>=650){
       const mean=elapsed/frames;
       slow=mean>25?slow+1:0;
@@ -59,7 +69,7 @@ export function motionBudget(){
     if(!moved||ms<=0||ms>500){
       frames=time=headroom=0;
     }else{
-      time+=Math.min(ms,85);frames++;
+      time+=Math.min(frameCost(ms),85);frames++;
       if(time>=430 && frames>=6){
         const mean=time/frames;
         if(mean>22){
