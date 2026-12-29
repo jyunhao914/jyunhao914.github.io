@@ -1,5 +1,5 @@
 import {computeNormals} from "./geometry-normals.js?v=light191";
-import {treeSway} from "./garden-occlusion.js?v=forest186";
+import {treeSway} from "./garden-occlusion.js?v=nature200";
 import {orchardHarvest} from "./orchard-harvest.js?v=pick134";
 // Each planting is one indexed mesh. Local +Z faces the promenade on
 // both sides, so signs and crops can share the same dimensions in metres.

@@ -7,24 +7,33 @@ export const waterResponse=`
     vec3 h=fract(cell.xyx*vec3(.1031,.11369,.13787));
     h+=dot(h,h.yzx+19.19);
     vec3 seed=fract((h.xxy+h.yzz)*h.zyx);
-    vec2 delta=fract(uv)-(.28+.44*seed.xy);
+    // A given patch receives successive drops at different points.
+    // Change the centre only while both ends of the envelope are zero.
+    float phase=clock*(.73+.41*seed.z)+seed.y*13.51;
+    float t=fract(phase);
+    vec2 delta=fract(uv)-(.279+.442*fract(seed.xy+floor(phase)*vec2(.618034,.414214)));
     float r=length(delta);
-    float t=fract(clock*(.73+.41*seed.z)+seed.y*13.51);
     float packet=r-.33*t;
     float pulse=smoothstep(0.,.04,t)*(1.-smoothstep(.26,.78,t))*
       (1.-smoothstep(.19,.275,r))*exp(-420.*packet*packet);
-    float ridge=sin(116.*packet);
+    float ridge=sin(99.*packet);
+    // Uneven fragments of sky and bank light along the moving crest.
+    float broken=.69+.31*cos(33.*delta.x+49.*delta.y+seed.z*9.);
+    float crown=(1.-smoothstep(.008,.044,abs(r-.21*t)))*(1.-smoothstep(.0,.18,t))*smoothstep(0.,.025,t);
     float visible=pulse*(1.-smoothstep(.014,.058,footprint))*(.23+.77*seed.z);
     // Only the near side of the crest catches the same patch of sky.
     float sheen=.55+.40*dot(vec2(.67,.74),delta/max(.01,r));
-    return vec3(delta/max(.01,r)*ridge,max(0.,ridge)*sheen)*visible;
+    return vec3(delta/max(.01,r)*ridge,max(0.,ridge)*sheen*broken)*visible+
+      vec3(0.,0.,crown*.93*(1.-smoothstep(.026,.082,footprint)));
   }
   vec3 rainWave(vec2 p,float footprint){
     if(gardenWeather.y<.001 || footprint>.04)return vec3(0.);
     vec3 x=dropWave(p*1.85,parkWind.w*1.72,footprint*1.85);
     vec3 y=dropWave(mat2(.80,.60,-.60,.80)*p*2.37+17.68,parkWind.w*2.31,footprint*2.37);
     y.xy=mat2(.80,-.60,.60,.80)*y.xy;
-    return (x+.71*y)*gardenWeather.y;
+    // Fast, small impacts interrupt the long waves in the foreground.
+    vec3 z=dropWave(p.yx*4.56+vec2(3.6,-6.1),parkWind.w*3.5,footprint*4.56);
+    return (x+.83*y+.84*z.yxz)*gardenWeather.y;
   }
 `;
 

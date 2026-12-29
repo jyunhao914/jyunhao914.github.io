@@ -1,5 +1,5 @@
 import {guardHairs} from "./fauna-texels.js?v=pass190";
-import {catGait} from "./cat-gait.js?v=feet188";
+import {catGait} from "./cat-gait.js?v=nature200";
 // Measurements in mm inside the rig. +Z follows the spine from rump to nose.
 export function makeCat(...args){
   const steps=catStages(...args);
@@ -1256,7 +1256,7 @@ export function* catStages(T, { materials, textures, coat, floor=()=>0, coats })
         }
         // The carpus folds on recovery. Tuck the toes under while they
         // clear the ground and unfold before contact, even on a step.
-        const tuck=foot.planted?0:ramp(foot.recovery/.033)*ramp(1-abs(foot.swing-.40)/.37);
+        const tuck=foot.planted?0:ramp((foot.recovery-.002)/.031)*ramp(1-abs(foot.swing-.40)/.37);
         const tilt=tip+(fore?.51:.21)*tuck;
         const rollCos=cos(tilt),rollSin=sin(tilt);
         // Roll about the toes as a unit, then turn the paw towards
@@ -1285,7 +1285,7 @@ export function* catStages(T, { materials, textures, coat, floor=()=>0, coats })
         const shoulderZ=(fore?-9:-2)+(fore ? .39 : .14)*reach-5*roll-body.rotation.y*m.position.x;
         const bladeLift=fore?6*spine[side<0?10:11]+12*flex:6*flex;
         const shoulderY=top+bob+bladeLift+gait.camber*m.position.x
-          -sin(gait.pitch-.051*gait.transfer)*m.position.z-4*roll
+          -sin(gait.pitch+gait.rock-.051*gait.transfer)*m.position.z-4*roll
           -(fore?11:8)*ramp((abs(reach)-43)/100);
         // Unfold the rear ankle as the planted foot trails the hips. Keeping
         // it vertical would drag the whole thigh away from the pelvis.
@@ -1646,7 +1646,7 @@ export function* catStages(T, { materials, textures, coat, floor=()=>0, coats })
     vocalMouth.visible = voice > 0.016;
     mouthPosition[0] = voice;
     // Pivot around the spine rather than swinging the chest around a paw.
-    const pitch=gait.pitch-.051*gait.transfer;
+    const pitch=gait.pitch+gait.rock-.051*gait.transfer;
     const lateral=(breast+rump)*.5;
     const counter=(breast-rump)/264;
     body.position.set(210*sin(gait.camber)+lateral+lean*.55+1.6*(spine[0]+spine[1])-4*gait.bank,bob+210*(1-cos(pitch)),-210*sin(pitch));
@@ -1655,7 +1655,7 @@ export function* catStages(T, { materials, textures, coat, floor=()=>0, coats })
     body.rotation.z = gait.camber+.016 * sin(t * 1.2) + .011 * spine[0] - lean * .002-.058*gait.bank;
     face.position.set(
       2.6*walking*sin(step)+side*(rub*29+7*settle)+14*sin(interest)+20*gait.arc-104*counter,
-      310-26*walking-bob*.61-31*survey-6*gait.transfer+3.2*sin(t*1.83)+37*focusUp+5*settle-21*shoulder-44*sniffDown-12*inspect-13*turn-9*trot,
+      310-26*walking-bob*.61+145*gait.rock-31*survey-6*gait.transfer+3.2*sin(t*1.83)+37*focusUp+5*settle-21*shoulder-44*sniffDown-12*inspect-13*turn-9*trot,
       214+reach+rub*17-shoulder*10-11*(1-cos(interest)),
     );
     // Brief paired sniffs while the cat is standing beside a visitor.

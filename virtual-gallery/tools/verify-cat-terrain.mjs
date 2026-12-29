@@ -3,7 +3,7 @@
 import {chromium,webkit,devices} from "playwright";
 import assert from "node:assert/strict";
 const [base,engine="chromium"]=process.argv.slice(2),mobile=engine==="webkit";
-const browser=mobile?await webkit.launch():await chromium.launch({channel:"chrome"});
+const browser=mobile?await webkit.launch():await chromium.launch({channel:"chrome",args:["--mute-audio"]});
 try{
   const page=await browser.newPage(mobile?{...devices["iPhone 13"],deviceScaleFactor:1}:{viewport:{width:1200,height:740}});
   page.setDefaultTimeout(45000);
@@ -16,10 +16,10 @@ try{
   });
   await page.route("**/garden-wildlife.js*",async route=>{
     const response=await route.fetch();
-    const body=(await response.text()).replace("export function gardenWildlife(","function buildAnimals(")+`
-      export function gardenWildlife(T,garden,options){
-        window.terrainTest={T,origin:garden.position.z,options,buildAnimals};
-        return buildAnimals(T,garden,options);
+    const body=(await response.text()).replace("export function* wildlifeStages(","function* buildStages(")+`
+      export function* wildlifeStages(T,garden,options){
+        window.terrainTest={T,origin:garden.position.z,options,buildAnimals:gardenWildlife};
+        return yield* buildStages(T,garden,options);
       }`;
     await route.fulfill({response,body});
   });

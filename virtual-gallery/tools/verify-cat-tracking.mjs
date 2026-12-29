@@ -24,7 +24,11 @@ try{
         pathCenter:z=>.28-2.65*T.MathUtils.smoothstep(z,1,14),perch:new T.Vector3(48,4,9),pawFloor:()=>-.001});
       const [ginger,silver]=["ginger","silver"].map(coat=>{
         const root=scene.getObjectByName("garden-tabby-"+coat);
-        return {root,last:root.position.clone(),yaw:root.rotation.y,turn:0,peak:0,worst:0,
+        const paws=[];
+        root.traverse(mesh=>{
+          if(mesh.name.endsWith(" paw"))paws.push({mesh,last:new T.Vector3(),down:false});
+        });
+        return {root,paws,drift:0,walking:0,tripod:0,last:root.position.clone(),yaw:root.rotation.y,turn:0,peak:0,worst:0,
           feet:root.getObjectByName("paw-contact").material.uniforms.feet.value};
       });
       const seconds=47;
@@ -38,10 +42,25 @@ try{
           c.turn+=abs(a-c.yaw);
           c.peak=max(c.peak,speed);
           if(speed>.24)c.worst=max(c.worst,abs(atan2(dx*cos(yaw)-dz*sin(yaw),dx*sin(yaw)+dz*cos(yaw))));
+          // Include the final braking frames at a distance, when
+          // idle animations run at a reduced frequency. Track the
+          // deformed toes independently of the contact shadow.
+          c.root.updateWorldMatrix(true,true);
+          let support=0;
+          for(const [k,toe] of c.paws.entries()){
+            const pos=toe.mesh.geometry.attributes.position;
+            pad.fromBufferAttribute(pos,pos.count-5).applyMatrix4(toe.mesh.matrixWorld);
+            const down=c.feet[k].y<.0015;
+            if(down)support++;
+            if(down&&toe.down)c.drift=max(c.drift,1000*hypot(pad.x-toe.last.x,pad.z-toe.last.z));
+            toe.last.copy(pad);toe.down=down;
+          }
+          if(speed>=.27){c.walking++;if(support===3)c.tripod++;}
           c.last.copy(p);c.yaw=a;
         }
       }
       const result={fps,turn:[ginger.turn,silver.turn],peak:max(ginger.peak,silver.peak),
+        driftMM:max(ginger.drift,silver.drift),tripod:[ginger,silver].map(c=>c.tripod/c.walking),
         degrees:max(ginger.worst,silver.worst)*180/PI};
       let side=0,travel=0,slowest=3,near=30,far=0,miss=0;
       const p=ginger.root.position,centre=p.clone(),state=ginger.root.userData.companion;
@@ -81,6 +100,7 @@ try{
   console.log(engine,rows);
   for(const r of rows){
     assert(r.prints>=32*r.fps && r.slips===0,"grass pressure missed a planted pad");
+    assert(r.driftMM<.03&&r.tripod.every(n=>n>.5),"Pads slipped or walk lost its four-beat rhythm");
     assert(r.turn.every(n=>n>3.5)&&r.peak<.59&&r.degrees<9,"patrol speed or tangent drift on short arcs");
     assert(r.travel>13&&r.slowest>.8&&r.side<.025&&r.near>.32&&r.far<1.1,"braking, weaving or losing visitor");
     assert(!r.miss&&!r.shuffle&&r.back,"loss of ground support, unsettled stance or failure to return");

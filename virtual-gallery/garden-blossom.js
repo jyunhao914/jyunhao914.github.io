@@ -1,5 +1,5 @@
 import {computeNormals} from "./geometry-normals.js?v=light191";
-import {treeSway} from "./garden-occlusion.js?v=forest186";
+import {treeSway} from "./garden-occlusion.js?v=nature200";
 import {parterre} from "./garden-districts.js?v=ground183";
 // Flowering walks, in the same local metres as the paths. The blossom atlas
 // is built once; individual twigs grow out of the tips of the woody branches.

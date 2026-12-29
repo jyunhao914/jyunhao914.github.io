@@ -23,9 +23,9 @@ import { mobileControls } from "./mobile-controls.js?v=touch157";
 import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=entry175";
 import {buildingAcoustics} from "./building-acoustics.js?v=audio166";
 import {footsteps,wildlifeSound,leaveGarden,leaveRidge,ridgeCall} from "./soundscape.js?v=call186";
-import { buildGroundsInStages } from "./museum-grounds.js?v=real199";
+import { buildGroundsInStages } from "./museum-grounds.js?v=nature200";
 import {gardenTour} from "./garden-tour.js?v=real199";
-import {createFloorReflection} from "./lobby-floor-reflection.js?v=room198";
+import {createFloorReflection} from "./lobby-floor-reflection.js?v=nature200";
 import { applyPavilionBake } from "./pavilion-bake.js?v=motion194";
 import { buildLobbyInStages } from "./lobby-interior.js?v=motion194";
 import {westWindow} from "./pavilion-envelope.js?v=light187";
@@ -196,7 +196,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     setPointerHighlight(null);
     canvas.style.cursor = "grab";
   }
-  let centre,centreUrl="./sports-centre.js?v=room198";
+  let centre,centreUrl="./sports-centre.js?v=nature200";
   // The door opens on pointerup. Suppress the subsequent iOS tap on the
   // newly exposed sport button beneath the visitor's finger.
   canvas.addEventListener("touchend",event=>{
@@ -1217,7 +1217,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
       // across the sill, and the garden haze dissipates beneath the portico.
       // From above the treetops rain should still reveal the far ridge,
       // while heavier fog diffuses the entire valley.
-      scene.fog.density=eye.y>32 && eye.x< -50?clamp(outdoorFog*.24,.002,.006):tour?.air?clamp(outdoorFog*.34,.0043,.0094):
+      scene.fog.density=eye.y>32 && eye.x< -50?clamp(outdoorFog*.24,.002,.006):tour?.air?clamp(outdoorFog*.45,.0043,.013):
         outdoorFog*(zone==="grounds"?T.MathUtils.smoothstep(Math.hypot(camera.position.z-mainDoor.z,camera.position.x),.15,5.2):0);
       interior.field.render(renderer,scene,interior.corridorDoor,
         !underground && (zone==="lobby" || Math.abs(eye.x)<9 && eye.z<13));
@@ -1226,7 +1226,8 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
       artwork?.frame(camera,now,now-stillSince<540,zone==="grounds");
       editView?.draw();
       const level=camera.position.z<stairs.start-(stairs.start-stairs.top)/2 && camera.position.y>stairs.rise ? stairs.rise : 0;
-      const seeLobby=zone==="lobby" || (!tour?.active && camera.position.z>mainDoor.z && Math.abs(camera.position.x)<12);
+      const wetApproach=tour?.active && grounds.wet && eye.y<4 && eye.z<mainDoor.z+26;
+      const seeLobby=zone==="lobby" || ((!tour?.active || wetApproach) && eye.z>mainDoor.z && Math.abs(eye.x)<12);
       // Mirror filtering otherwise pulls the sky through the base of walls.
       // Keep the real garden in the reflection when facing the glazed entry.
       const sky=scene.background,hasDome=interior.garden.visible;
@@ -1247,7 +1248,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
         try{
           const inArcade=basement && eye.x<descent.end+2;
           doorReflection.render(eye,!underground && seeLobby && visibleSpace.intersectsBox(passage),now);
-          floorReflection?.render(camera,!inArcade && seeLobby && visibleSpace.intersectsObject(interior.reflectionFloor),now,level,reflectionDelay);
+          floorReflection?.render(camera,!inArcade && seeLobby && visibleSpace.intersectsObject(interior.reflectionFloor),now,level,wetApproach?Math.max(140,reflectionDelay):reflectionDelay);
           arcadeMirror?.render(camera,inArcade && visibleSpace.intersectsObject(arcade.floors[0]),now,lower.y);
         }
         finally{interior.garden.visible=hasDome;scene.background=sky;}
@@ -1622,7 +1623,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     doorReflection=vestibuleReflection(T,renderer,scene,interior.corridorDoor,compact);
     floorReflection=createFloorReflection(T,renderer,scene,interior.reflectionFloor,invalidate);
     yield;
-    grounds = yield* buildGroundsInStages(T,scene,{renderer,halfWidth:plan.halfWidth,halfDepth:plan.halfDepth,
+    grounds = yield* buildGroundsInStages(T,scene,{renderer,pavement:floorReflection?.pavement,halfWidth:plan.halfWidth,halfDepth:plan.halfDepth,
       panorama:interior.panorama,invalidate,daylight,sharedTexture:interior.sharedTexture,finishesQueue,
       onAllocate:partial=>{grounds=partial;},coats,primeLandscape:options.editor?null:primeLandscape});
     yield;
@@ -1670,7 +1671,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
       solarTick=-1;
       interior.setDaylight(sample);
       grounds.setDaylight(sample);
-      outdoorFog=.0036+.030*(sample.mist||0)+.0035*(sample.cloud||0);
+      outdoorFog=.0036+.030*(sample.mist||0)+.0035*(sample.cloud||0)+.015*(sample.rain||0);
       scene.fog.color.setHex(sample.sky);
       host.dataset.season=sample.season || "";
       host.dataset.weather=sample.weather || "";

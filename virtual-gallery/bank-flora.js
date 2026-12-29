@@ -1,5 +1,5 @@
 import {computeNormals} from "./geometry-normals.js?v=light191";
-import {treeSway} from "./garden-occlusion.js?v=forest186";
+import {treeSway} from "./garden-occlusion.js?v=nature200";
 
 // Use the actual two triangles of lawnGeometry. The analytical channel
 // falls much faster than the mesh at some corners of the bank, especially

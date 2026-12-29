@@ -1,5 +1,5 @@
 import {sikaTexels} from "./fauna-texels.js?v=pass190";
-import {turfPressure} from "./living-lawn.js?v=real199";
+import {turfPressure} from "./living-lawn.js?v=nature200";
 import {animalFinish} from "./fauna-finish.js?v=motion194";
 // Sika deer. Metres, +X from tail to nose, +Y toward the withers.
 const {sin,cos,PI,max,min,hypot,atan2,abs,sqrt}=Math,tau=2*PI;
@@ -576,6 +576,10 @@ function sika(T,stag,fur,hide,ground,stocking,young,face,horn){
   const muzzle=[[.243,-.113,0],[.253,-.108,0],[.264,-.1,0],[.268,-.092,-.016],[.268,-.092,.016],[.221,-.122,0]];
   let priorAngle=0,priorTime=-1,beat=0,effort=0,turning=0,progression=0;
   let foreSwing=0,hindSwing=0,pace=0,transfer=0,load=0;
+  // A four-beat walk has separate toe-offs, including the first few
+  // steps out of a grazing stance. Track their spacing in both time
+  // and distance so a pause never leaves a leg waiting for a clock.
+  let sinceLift=1,travelAfterLift=1;
   let frontLoad=0,hindLoad=0,shift=0,settle=0;
   const angle=x=>atan2(sin(x),cos(x));
   function plant(f,size){
@@ -604,12 +608,15 @@ function sika(T,stag,fur,hide,ground,stocking,young,face,horn){
     // Refresh the coat, but leave the foot solver frozen at zero dt.
     const steps=reset?1:dt>0?max(1,Math.ceil(cycles/.035),Math.ceil(dt/.021)):0;
     effort+=(ramp(speed/.26)-effort)*(reset?1:1-Math.exp(-14*dt));
+    if(reset)sinceLift=travelAfterLift=1;
     for(let step=1;step<=steps;step++){
       const rem=1-step/steps,x=p.x-dx*rem,z=p.z-dz*rem,a=yaw-turn*rem;
       const C=cos(a),D=sin(a);
       // Smaller integration intervals keep contact timing at distance,
       // where the visible mesh updates less often.
       beat=(beat+cycles/steps)%1;
+      sinceLift+=dt/steps;
+      travelAfterLift+=cycles/steps;
       let settling=segments.some(f=>f.airborne);
       for(let i=0;i<segments.length;i++){
         const f=segments[i],pair=segments[i^1];
@@ -626,13 +633,24 @@ function sika(T,stag,fur,hide,ground,stocking,young,face,horn){
           const trailing=(X-f.x)*(dx+turn*(Z-z))+(Z-f.z)*(dz-turn*(X-x))>0;
           const starter=!f.stepped && f.s===(f.fore?1:-1);
           const late=trailing && (separation>(starter?.04:.164) || lateral>(starter?.025:.078) || drift>.21);
-          const due=trailing && u>=.64 && u<.64+cycles/steps;
+          const due=trailing && u>=.64 && u<.75 && separation>.063;
           const adjust=speed<.045 && !settling && (separation>.071 || drift>.17);
           f.down+=dt/steps;
           if(pair.airborne || (f.down<.093&&separation<.19) || !(late || due || adjust))continue;
+          // Delay a coincident toe-off, especially when the two legs
+          // on the same side would leave only a narrow line of support.
+          // Yield to reach limits on the outside of a tight turn.
+          const sideLeg=segments[i^2];
+          const sameSide=sideLeg.airborne && sideLeg.progress<.76;
+          const urgency=max(separation/.193,lateral/.116,drift/.316);
+          const spacing=(sameSide?1.38:1)*(1-ramp((urgency-.79)/.21));
+          if(sinceLift<.151*spacing && travelAfterLift<.206*spacing)continue;
+          sinceLift=travelAfterLift=0;
           f.airborne=true;f.stepped=true;f.progress=0;f.settle=adjust;settling=true;
           f.startY=f.y;f.startYaw=f.yaw;
-          f.height=adjust?.036:.053+.041*ramp(speed/1.23)-.013*pivot;
+          // Lift just enough to clear the pasture during a slow
+          // shuffle. A longer swing needs more clearance at the toe.
+          f.height=adjust?.036:.042+.049*ramp(speed/1.23)-.009*pivot;
           // Keep the heel in place until even the smaller fawn has made
           // clearance. Freeze both translation and twist before contact.
           f.clear=Math.asin(sqrt(.0069/(size*f.height)))/PI;
@@ -640,7 +658,7 @@ function sika(T,stag,fur,hide,ground,stocking,young,face,horn){
         }
         const waiting=hypot((pair.x-x)/size-C*pair.rest-D*pair.stance,
           (pair.z-z)/size+D*pair.rest-C*pair.stance);
-        const rate=min(dt*5.55,max(dt/(f.settle?.255:.352),cycles/.39)
+        const rate=min(dt*5.55,max(dt/(f.settle?.255:.33),cycles/.36)
           *(1+.38*ramp((waiting-.144)/.105)));
         f.progress=min(1,f.progress+rate/steps);
         // Accelerate out of toe-off and brake for planting. Leave the
@@ -680,8 +698,8 @@ function sika(T,stag,fur,hide,ground,stocking,young,face,horn){
         // the arc. Do not snap to a new target if the visitor changes
         // direction during the swing, or if the next step hits a barrier.
         const txLeft=f.landX-f.x,tzLeft=f.landZ-f.z;
-        const brake=ramp(min(uSwing,1-uSwing)/.246);
-        const stepLimit=dt*size*brake*(f.settle?1.25:2.85+1.82*ramp(speed/1.3))/steps;
+        const brake=ramp(min(uSwing,1-uSwing)/.26);
+        const stepLimit=dt*size*brake*(f.settle?1.25:2.78+1.79*ramp(speed/1.3))/steps;
         const move=min((k-f.weight)/max(.00001,1-f.weight),stepLimit/max(.00001,hypot(txLeft,tzLeft)));
         f.x+=txLeft*move;f.z+=tzLeft*move;
         f.weight=k;
@@ -741,8 +759,12 @@ function sika(T,stag,fur,hide,ground,stocking,young,face,horn){
     hindLoad+=(rear-hindLoad)*follow;
     settle+=(impact-settle)*follow;
     shift+=((.012*drive*sin(tau*phase)-.031*turning)-shift)*follow;
-    const bob=.008*drive*sin(2*tau*phase-.74)+.0033*sin(t*2.2)
-      -.016*settle+.006*drive*(abs(frontLoad)+abs(hindLoad));
+    // Rock onto the planted diagonal, then rebound after impact.
+    // Derive the vertical motion from support and reach so a short
+    // adjustment carries less momentum than a full walking stride.
+    const spanning=foreSwing*foreSwing+hindSwing*hindSwing;
+    const bob=.0033*sin(t*2.2)-.014*settle+
+      drive*(.009*(abs(frontLoad)+abs(hindLoad))-.007*spanning);
     const bow=.032*grazing*grazing-.026*transfer+.011*(foreSwing**2-hindSwing**2)
       +.014*(abs(frontLoad)-abs(hindLoad));
     const roll=bank+.018*drive*cos(tau*phase)-.022*load+.022*turning;
@@ -840,25 +862,28 @@ function sika(T,stag,fur,hide,ground,stocking,young,face,horn){
       head.morphTargetInfluences[5]=listen+.22*look-.048*sin(3.2*t);
       head.morphTargetInfluences[3]=max(grazing,.78*chew)*bite;
     }
-    // Carry the head lower in a relaxed walk. A slow lateral search
-    // pauses over a tuft for two or three bites, followed by a short tug.
-    const mouthful=t*.407+.072*sin(1.61*t);
+    // Latch onto a tuft for several jaw closures. The muzzle turns
+    // to the next patch only after the head has lifted out of the grass.
+    const mouthful=t*(young?.466:stag?.382:.412)+.072*sin(1.61*t);
     const patch=Math.floor(mouthful),q=mouthful-patch;
-    const next=ramp((q-.68)/.32),seek=sin(patch*2.39)*(1-next)+sin((patch+1)*2.39)*next;
-    const tug=ramp(1-abs(q-.67)/.21);
-    const f=grazing+(1-grazing)*(.168*progression+.036*effort)*(1-.93*attention);
+    const next=ramp((q-.61)/.34),seek=sin(patch*2.39)*(1-next)+sin((patch+1)*2.39)*next;
+    const tug=ramp((q-.49)/.16)*(1-ramp((q-.77)/.23));
+    // A tentative dip should not pull the entire neck down before
+    // a walk. Ease into the full reach once the animal commits to feed.
+    const reach=grazing*ramp(grazing/.32);
+    const f=reach+(1-reach)*(.168*progression+.036*effort)*(1-.93*attention);
     const down=f*f,mid=2*f*(1-f),rest=(1-f)*(1-f);
     skin.morphTargetInfluences[0]=mid;skin.morphTargetInfluences[1]=down;
     // Sweep the muzzle between bites. While walking the neck leads a
     // bend, then recentres instead of sliding around a fixed eye line.
-    look=T.MathUtils.clamp(look-.49*turning*(1-grazing)+f*(.44*seek+.047*cos(biteAngle)),-1,1);
+    look=T.MathUtils.clamp((1-.92*down)*look-.49*turning*(1-grazing)+f*(.52*seek+.019*cos(biteAngle)),-1,1);
     skin.morphTargetInfluences[2]=look;
     skin.morphTargetInfluences[6]=look*(down+.32*mid);
     skin.morphTargetInfluences[7]=cos(.83*look)-1;
     head.position.set(.695*rest+.957*mid+.792*down,1.233*rest+.917*mid+.29*down,.132*look);
     head.rotation.set(.031*sin(1.29*t)+.026*look-.63*roll,-look*.83,
       -.149-.631*f+.105*attention*(1-f)+.078*tug*grazing+.024*cos(biteAngle)*grazing+
-      .016*cos(3.1*t)+.047*sin(.87*t)*(1-grazing)+.038*drive*cos(tau*2*phase)-.56*pitch,"YXZ");
+      .016*cos(3.1*t)+.047*sin(.87*t)*(1-grazing)+.023*drive*cos(tau*2*phase)-.56*pitch-.44*(bow-.032*down),"YXZ");
     // On a convex bank the four hooves and the grass below the nose
     // lie on different planes. Probe both lips, then distribute the
     // correction down the neck, matching the latest mouthful of grass.
@@ -870,7 +895,7 @@ function sika(T,stag,fur,hide,ground,stocking,young,face,horn){
         const h=ground(p.x+size*(c*tip.x+d*tip.z),p.z+size*(c*tip.z-d*tip.x));
         gap=min(gap,tip.y+(p.y-h)/size);
       }
-      const target=.014+.012*bite+.057*tug+.006*(1+sin(t*1.8))+.72*(1-f);
+      const target=.011+.011*bite+.079*tug+.005*(1+sin(t*1.8))+.72*(1-f);
       lift=T.MathUtils.clamp((target-gap)/m[5],-.105,.15)*ramp((f-.77)/.20);
     }
     skin.morphTargetInfluences[3]=lift;

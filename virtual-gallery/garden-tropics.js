@@ -1,5 +1,5 @@
 import {computeNormals} from "./geometry-normals.js?v=light191";
-import {treeSway} from "./garden-occlusion.js?v=forest186";
+import {treeSway} from "./garden-occlusion.js?v=nature200";
 import {paintFlora} from "./flora-atlas.js?v=light191";
 // The glasshouse has six raised beds. All the trunks and underplanting sit
 // inside those existing footprints, with the cross aisles clear for visitors.

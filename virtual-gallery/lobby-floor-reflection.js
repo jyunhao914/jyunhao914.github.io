@@ -151,6 +151,9 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
   // Far outside the entrance the actual floor subtends only a narrow
   // strip of the reflection buffer. Bound it in clip space, including
   // the rough stone's distortion, blur taps and coarsest mip footprint.
+  // A wet forecourt can borrow the lobby image without a second render.
+  // Unbind the sampler inside this mirror pass, including when scissoring.
+  const pavement={rainImage:{value:null},rainProjection:{value:textureMatrix},rainWeight:{value:0}};
   const aperture=new T.Matrix4(),corner=new T.Vector4();
   function reflectedArea(w,h,height){
     mirror.userData.floorAperture=null;
@@ -174,6 +177,7 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
   function render(camera,inside,now,height=0,interval=28){
     if(disposed)return false;
     enabled.value=Number(inside);
+    pavement.rainWeight.value=inside && !height && pavement.rainImage.value ? 1 : 0;
     if(!inside){clearTimeout(pending);pending=0;forceNext=false;return false;}
     // Texture loads, the last step of a walk and the final card transition may
     // arrive inside the rate limit. Always capture their settled state once.
@@ -211,14 +215,18 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
       slot.visible=slot.material.visible;
       slot.material.visible=false;
     }
+    pavement.rainImage.value=null;
+    pavement.rainWeight.value=0;
     try{renderer.setRenderTarget(target);renderer.clear();renderer.render(scene,mirror);}
     finally{
       renderer.setRenderTarget(original);
       for(const slot of receivers)slot.material.visible=slot.visible;
     }
+    pavement.rainImage.value=target.texture;
+    pavement.rainWeight.value=height?0:1;
     return true;
   }
-  return {render,withoutMirror(draw){
+  return {render,pavement,withoutMirror(draw){
     const state=enabled.value;
     enabled.value=0;
     try{return draw();}
@@ -229,6 +237,7 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
     enabled.value=0;
     // Three releases the depth texture owned by this target on resize and
     // disposal. Release the material's references as well if it is reused.
+    pavement.rainImage.value=null;pavement.rainWeight.value=0;
     target.dispose();
     for(const {material,compile,originalKey} of receivers){
       material.onBeforeCompile=compile;

@@ -1,11 +1,11 @@
 import {computeNormals} from "./geometry-normals.js?v=light191";
 import {district,lakeRadius} from "./garden-districts.js?v=ground183";
-import {waterExposure,waterResponse,waterView,waterOptics,waterCurrent,waterBed} from "./water-response.js?v=land159";
+import {waterExposure,waterResponse,waterView,waterOptics,waterCurrent,waterBed} from "./water-response.js?v=nature200";
 // All dimensions in garden metres. The porch sill is local z=0.
 // The same cross sections cut the ground, position the stones and reeds,
 // and keep walkers out of the water on either side of the footbridge.
 import {gardenShader} from "./garden-lighting.js?v=retry185";
-import {plunge} from "./water-features.js?v=court196";
+import {plunge} from "./water-features.js?v=nature200";
 
 const smooth=t=>(t=Math.min(1,Math.max(0,t)),t*t*(3-2*t));
 export function stream(x) {

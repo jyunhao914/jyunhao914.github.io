@@ -36,6 +36,8 @@ try{
         return {animal,p,rest,toe,v:new T.Vector3(),last:new T.Vector3(),speed:0};
       });
     });
+    const previousLift=new Uint8Array(herd.length);
+    let moving=0,oneSide=0,together=0;
     let vertical=0,reach=0,change=0,contacts=0,tipMin=Infinity;
     // Track the actual animated toe, including roll about the fetlock.
     // The visitor approaches in a curve so each outside leg must reach.
@@ -45,6 +47,20 @@ try{
       mark.frame(38,-14,t*1000,false,true);
       step(eye,t*1000,false);
       root.updateMatrixWorld(true);
+      // Record each animal once per frame. The front and rear
+      // hooves on a given side occupy alternating bits of this mask.
+      for(let i=0;i<herd.length;i++){
+        let up=0;
+        for(let j=0;j<4;j++){
+          const {p,toe}=feet[4*i+j];
+          if(p.getY(toe+50)>.001)up|=1<<j;
+        }
+        const lifts=up&~previousLift[i];
+        if(lifts&(lifts-1))together++;
+        if(up)moving++;
+        if(up===0b0101||up===0b1010)oneSide++;
+        previousLift[i]=up;
+      }
       for(const f of feet){
         const {animal,p,v,last,rest,toe}=f;
         v.fromBufferAttribute(p,toe+50).applyMatrix4(animal.matrixWorld);
@@ -69,9 +85,12 @@ try{
     mark.frame(0,0,19100,false,true);
     const bent=sample(-.001,.001),clear=sample(.001,-.001,1);
     mark.frame(0,0,20300,false,true);
-    return {vertical,reach,change,contacts,tipMin,full,dark,bent,clear,rest:sample(-.001,.001)};
+    return {moving,oneSide,together,vertical,reach,change,contacts,tipMin,full,dark,bent,clear,rest:sample(-.001,.001)};
   },base);
   console.log(engine,stats);
+  // Permit occasional coincident toe-offs on a tight pivot, but
+  // reject repeated paired hops or a prolonged lateral pace.
+  assert(stats.moving>1500&&stats.together<=3&&stats.oneSide<.32*stats.moving);
   assert(stats.vertical<1.5&&stats.change<140&&stats.reach<.375);
   assert(stats.tipMin>=-.0001&&stats.contacts>6000);
   assert(stats.full===255&&stats.dark>215&&stats.clear===0);
@@ -121,13 +140,22 @@ try{
     const r=new T.WebGLRenderer(),target=new T.WebGLRenderTarget(2,1),camera=new T.Camera();
     const pixels=new Uint8Array(8),counts=heads.map(()=>({low:0,bites:0}));
     r.setRenderTarget(target);
+    // A grazing animal changes tufts with its muzzle raised. Measure
+    // lateral drift only across adjacent samples below the grass tips.
+    const lastJaw=heads.map(()=>new T.Vector3(0,Infinity,0));
+    let distance=0,samples=0;
     for(let n=0;n<900;n++){
       step(eye,n*1000/30,false);
-      if(n%6)continue;
       root.updateMatrixWorld(true);
       for(const [i,h] of heads.entries()){
         h.getVertexPosition(lower[i],jaw).applyMatrix4(h.matrixWorld);
-        if(jaw.y-ground()>.05)continue;
+        const last=lastJaw[i],low=jaw.y-ground()<=.05;
+        if(low&&last.y-ground()<=.05){
+          distance+=Math.hypot(jaw.x-last.x,jaw.z-last.z);
+          samples++;
+        }
+        last.copy(jaw);
+        if(n%6||!low)continue;
         counts[i].low++;
         r.render(points,camera);
         r.readRenderTargetPixels(target,0,0,2,1,pixels);
@@ -136,10 +164,11 @@ try{
       }
     }
     target.dispose();points.material.dispose();geometry.dispose();r.dispose();
-    return counts;
+    return {counts,samples,drift:distance*30/samples};
   },base);
   console.log(engine,grazing);
-  for(const {low,bites} of grazing)assert(low>=10&&bites>low*.4);
+  assert(grazing.samples>400&&grazing.drift<.055);
+  for(const {low,bites} of grazing.counts)assert(low>=10&&bites>low*.4);
   await page.addInitScript(async base=>{
     localStorage.setItem("virtual-gallery.visitor-controls",JSON.stringify({welcomed:true}));
     const {Scene}=await import(base+"vendor/three.module.js");

@@ -1,7 +1,7 @@
-import {turfPressure} from "./living-lawn.js?v=real199";
+import {turfPressure} from "./living-lawn.js?v=nature200";
 import {animalFinish} from "./fauna-finish.js?v=motion194";
 import {wildlifeLevel} from "./soundscape.js?v=call186";
-import {catStages} from "./garden-cat.js?v=court196";
+import {catStages} from "./garden-cat.js?v=nature200";
 import {makeOwl} from "./garden-owl.js?v=pass190";
 
 // Walk each side of a path and round the ends, using the distance along
@@ -109,6 +109,9 @@ function companion(T,root,route,origin,canWalk,heightAt){
       // opposite direction. Turn in place before taking the first stride.
       const align=steer(route(root,patrolAt,.18*speed),dt);
       speed+=(pace*go*smoothstep(align,.64,.96)-speed)*(1-Math.exp(-5*dt));
+      // Exponential braking would keep advancing the root forever.
+      // Finish the last fraction of a millimetre at rest instead.
+      if(!go&&speed<.001)speed=0;
       patrolAt+=speed*dt;
       route(root,patrolAt);
       return speed;
@@ -459,7 +462,7 @@ export function* wildlifeStages(T,garden,{coats,materials,textures,invalidate,pa
     const cat=route && companion(T,root,route,garden.position.z,canWalk,heightAt);
     pose(offset,0,0,0,true);
     if(cat)groundContact();
-    let time=offset,distance=0,interest=0,speed=0,lastPose=-1;
+    let time=offset,distance=0,interest=0,speed=0,lastPose=-1,posedYaw=root.rotation.y;
     function touchGrass(){
       // Press in garden coordinates, at the four actual support points.
       // Ignore bare paving and bridge decks suspended above the grass.
@@ -499,11 +502,14 @@ export function* wildlifeStages(T,garden,{coats,materials,textures,invalidate,pa
       const anticipate=cat ? cat.state.lookAhead*(1-.82*watch) : 0;
       interest+=(T.MathUtils.clamp(bearing,-1,1)*watch+anticipate-interest)*follow;
       lookUp+=(elevation*watch-lookUp)*follow;
-      // Pose distant animals less frequently, without slowing their paths.
-      if((cat && (speed>.001 || view<12)) || time-lastPose>=(view>19 ? .12 : view>9 ? .049 : 0)){
+      // A distant animal can breathe at a lower update rate, but a
+      // pivot moves the shoulders even with zero forward speed. Keep
+      // the planted pads and their shadows in the same frame as the root.
+      const moving=cat && (speed>0 || Math.abs(yaw-posedYaw)>1e-5);
+      if(moving || (cat && view<12) || time-lastPose>=(view>19 ? .12 : view>9 ? .049 : 0)){
         pose(time,distance,speed,interest,false,lookUp,wildlifeLevel(id),cat?.state.affection);
         if(cat)groundContact();
-        lastPose=time;
+        lastPose=time;posedYaw=yaw;
       }
       if(view<8)touchGrass();
     }

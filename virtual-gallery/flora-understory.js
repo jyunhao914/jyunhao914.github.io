@@ -1,5 +1,5 @@
 import {computeNormals} from "./geometry-normals.js?v=light191";
-import {treeSway} from "./garden-occlusion.js?v=forest186";
+import {treeSway} from "./garden-occlusion.js?v=nature200";
 
 // The beds are deliberately asymmetric. A loose drift of sedge and small
 // anemones threads through each one, growing on soil rather than gravel.

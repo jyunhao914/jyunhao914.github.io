@@ -1,7 +1,7 @@
 import {parkFar} from "./highlands.js?v=sky161";
-import {waterExposure,waterResponse,waterView,waterOptics,waterCurrent} from "./water-response.js?v=land159";
+import {waterExposure,waterResponse,waterView,waterOptics,waterCurrent} from "./water-response.js?v=nature200";
 import {gardenShader} from "./garden-lighting.js?v=retry185";
-import {sprays,jetFlow} from "./water-features.js?v=court196";
+import {sprays,jetFlow} from "./water-features.js?v=nature200";
 // Pool and façade geometry share metres. Trace the first opaque architectural
 // surface in the reflected direction, then composite any glass in front of it.
 export function waterMaterial(T, panorama, front, halfWidth, daylight) {
@@ -206,7 +206,7 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         vec2 breeze=parkWind.xy*parkWind.z;
         normal.xz*=.55+.88*parkWind.z;
         normal.xz+=breeze*.008*sin(14.1*dot(local.xz,parkWind.xy)-3.5*tide+swell);
-        normal.xz+=rains.xy*.079;
+        normal.xz+=rains.xy*.128;
         // Capillary waves advect through a slower wind field. Filter
         // their amplitude as individual crests become subpixel.
         float fine=1.-smoothstep(.007,.054,footprint);
@@ -392,7 +392,7 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         }
         vec3 pool=mix(bottom,reflected,fresnel);
         float gleam=pow(clamp(dot(ray,gardenRay),0.,1.),470.);
-        pool+=gardenSun*direct*gleam*1.28+white*rains.z*.14;
+        pool+=gardenSun*direct*gleam*1.28+white*rains.z*.32;
         white*=mix(.54,1.,exposure.x);
         float fizz=stir*fine*smoothstep(.81,.98,beads.z);
         // Subsurface aeration stays in the ring while sharp highlights

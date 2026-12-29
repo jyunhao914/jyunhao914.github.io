@@ -1,4 +1,4 @@
-import {waterCurrent} from "./water-response.js?v=land159";
+import {waterCurrent} from "./water-response.js?v=nature200";
 // Three low aerating jets and a pair of broad spillways. Coordinates here
 // are shared with the disturbance fields in the two receiving water shaders.
 export const sprays=[[-7.27,5.95,.79],[-7.27,8.62,1.32],[-7.27,11.29,.79]];

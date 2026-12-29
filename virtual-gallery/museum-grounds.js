@@ -10,32 +10,32 @@ import {facadeStone} from "./facade-stone.js?v=real199";
 import {gardenSightlines} from "./garden-sightlines.js?v=court196";
 import {pathFoundation} from "./path-foundation.js?v=feet188";
 import {mountMuseumName} from "./pier-lettering.js?v=pass190";
-import {gardenOrchard} from "./garden-orchard.js?v=light191";
+import {gardenOrchard} from "./garden-orchard.js?v=nature200";
 import {gardenFlock} from "./garden-flock.js?v=motion194";
-import {gardenDeer} from "./garden-deer.js?v=real199";
+import {gardenDeer} from "./garden-deer.js?v=nature200";
 import {gardenInsects} from "./garden-insects.js?v=feet188";
-import {blossomTrees} from "./garden-blossom.js?v=light191";
+import {blossomTrees} from "./garden-blossom.js?v=nature200";
 import {southGate,onPavement} from "./south-gate.js?v=hall180";
 import {boulevard} from "./boulevard.js?v=court189";
 import {openPark,lakeRadius} from "./garden-districts.js?v=ground183";
-import {buildWings} from "./garden-wings.js?v=light191";
+import {buildWings} from "./garden-wings.js?v=nature200";
 import {ridgeStages,ridgeShade} from "./ridge-life.js?v=pass190";
-import {wildlifeStages} from "./garden-wildlife.js?v=real199";
-import {waterResponse} from "./water-response.js?v=land159";
-import {gardenOcclusion} from "./garden-occlusion.js?v=forest186";
+import {wildlifeStages} from "./garden-wildlife.js?v=nature200";
+import {waterResponse} from "./water-response.js?v=nature200";
+import {gardenOcclusion} from "./garden-occlusion.js?v=nature200";
 import {buildEnvelope} from "./pavilion-envelope.js?v=light187";
 import {gardenCourts} from "./garden-courts.js?v=real199";
-import {runningWater} from "./water-features.js?v=court196";
-import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=court196";
-import {buildGroveStages,woodlandYear} from "./grove.js?v=real199";
-import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=real199";
-import {buildSculptures} from "./sculpture-garden.js?v=court196";
+import {runningWater} from "./water-features.js?v=nature200";
+import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=nature200";
+import {buildGroveStages,woodlandYear} from "./grove.js?v=nature200";
+import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=nature200";
+import {buildSculptures} from "./sculpture-garden.js?v=nature200";
 import {gardenDoors} from "./entrance-doors.js?v=fold150";
-import {parkTreeStages,parkBirds} from "./park-life.js?v=real199";
-import {plantBanks} from "./forecourt.js?v=real199";
-import {gardenWeather} from "./garden-weather.js?v=pace122";
+import {parkTreeStages,parkBirds} from "./park-life.js?v=nature200";
+import {plantBanks} from "./forecourt.js?v=nature200";
+import {gardenWeather} from "./garden-weather.js?v=nature200";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=retry185";
-import {waterMaterial,waterMirror} from "./museum-water.js?v=court196";
+import {waterMaterial,waterMirror} from "./museum-water.js?v=nature200";
 import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=real199";
 
 // The two rows of recessed lamps share their coordinates with the light
@@ -84,7 +84,7 @@ export function buildMuseumGrounds(...args){
   do{part=steps.next();}while(!part.done);
   return part.value;
 }
-export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,invalidate,panorama,daylight,sharedTexture,finishesQueue,onAllocate,coats,primeLandscape}) {
+export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,pavement,invalidate,panorama,daylight,sharedTexture,finishesQueue,onAllocate,coats,primeLandscape}) {
   const poolX=-7.27,poolZ=8.62,poolW=3.54,poolD=10.55;
   const root=new T.Group(), textures=[], materials=[], batches=new Map();
   root.name="museum-grounds";
@@ -642,6 +642,11 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
       `);
       if(wetStone){
         s.uniforms.parkMoisture=moisture;
+        const mirror=m===pale && pavement;
+        if(mirror){
+          Object.assign(s.uniforms,pavement);
+          s.fragmentShader="uniform mat4 rainProjection;uniform float rainWeight;uniform sampler2D rainImage;\n"+s.fragmentShader;
+        }
         s.fragmentShader="uniform float parkMoisture;\n"+s.fragmentShader;
         s.fragmentShader=s.fragmentShader.replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
           vec3 faceNormal=normalize(cross(dFdx(groundPoint),dFdy(groundPoint)));
@@ -649,18 +654,26 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
           float exposedStone=smoothstep(.68,.97,faceNormal.y)*
             min(1.,smoothstep(3.42,4.28,paving.z)+smoothstep(5.4,6.2,abs(paving.x)))*
             max(max(smoothstep(-.25,.85,paving.z-.34*paving.x),smoothstep(12.,15.,abs(paving.x))),smoothstep(48.,51.,-paving.z));
-          float film=parkMoisture*exposedStone;
+          // The greenhouse is roofed. The outdoor paving of the same
+          // material continues right through its open threshold.
+          vec2 house=abs(paving.xz-vec2(-36.5,-36.));
+          float outside=max(smoothstep(10.4,11.,house.x),smoothstep(7.9,8.5,house.y));
+          float film=parkMoisture*exposedStone*outside;
           roughnessFactor=mix(roughnessFactor,.22,film);
         `);
         s.fragmentShader=s.fragmentShader.replace("#include <opaque_fragment>",`
           vec3 wn=inverseTransformDirection(normal,viewMatrix);
-          float basin=.43*sin(p.x*2.1+p.z*.77)+.26*cos(3.6*p.z-p.x)+.16*sin(9.3*p.x-1.45*p.z)+.15*cos(12.*p.z+4.*p.x);
+          // Low spots follow the limestone bedding, broken by fine pits
+          // and draining towards the saw cuts. The remaining film is thin.
+          float basin=.31*sin(p.x*2.1+p.z*.77)+.19*cos(3.6*p.z-p.x)+.11*sin(9.3*p.x-1.45*p.z);
+          ${m===pale?"basin+=1.45*stratum+.39*(flecks-.49)-.33*grout-.12*worn;":""}
           float pools=smoothstep(.75-parkMoisture,.94-parkMoisture,basin);
-          float wet=film*(.28+.72*pools);
+          float wet=film*(.52+.48*pools);
           float footprint=length(fwidth(groundPoint.xz));
           if(wet>.01){
-            vec3 impacts=rainWave(p.xz,footprint)*pools;
-            wn=normalize(wn+vec3(impacts.x,0.,impacts.y)*.059);
+            vec3 impacts=rainWave(p.xz,footprint)*(.34+.66*pools);
+            wn=normalize(mix(wn,vec3(0.,1.,0.),wet*(.25+.60*pools))+
+              vec3(impacts.x,0.,impacts.y)*.079);
             vec3 eye=normalize(cameraPosition-groundPoint),r=reflect(-eye,wn);
             vec2 l=mat2(-.407,-.913,.913,-.407)*r.xz;
             vec2 uv=vec2(fract(atan(l.y,-l.x)/6.283185),asin(clamp(r.y,-1.,1.))/3.141593+.5);uv=crownRay(uv);
@@ -670,9 +683,23 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
               float t=(.64+.34*p.x-p.z)/dz;vec3 hit=p+r*t;
               if(t>0. && hit.y>4.72 && hit.y<8.6 && hit.x>-${w.toFixed(3)}-8.25 && hit.x<${w.toFixed(3)}+2.05)reflected*=.19;
             }
-            float fresnel=.06+.72*pow(1.-clamp(dot(eye,wn),0.,1.),4.);
-            outgoingLight=mix(outgoingLight*(1.-wet*.23),reflected,wet*fresnel*.76);
-            outgoingLight+=impacts.z*wet*gardenAmbient*vec3(.070,.081,.093);
+            ${mirror?`
+            // Reproject the level lobby image through the local wave
+            // slope. Favour the filtered sky outside the camera aperture.
+            if(rainWeight>.5 && abs(p.y)<.01 && p.z>3.42 && p.z<27. && abs(p.x)<5.){
+              vec4 pixel=rainProjection*vec4(groundPoint,1.);
+              vec2 sampleAt=pixel.xy/max(.01,pixel.w);
+              vec3 shift=r-reflect(-eye,vec3(0.,1.,0.));
+              vec4 bend=rainProjection*vec4(shift,0.);
+              sampleAt+=clamp((bend.xy-sampleAt*bend.w)*.47,vec2(-.027),vec2(.027));
+              vec2 edge=min(sampleAt,1.-sampleAt);
+              float aperture=smoothstep(.005,.076,min(edge.x,edge.y))*smoothstep(.1,.54,-r.z);
+              vec3 mirrorRGB=textureLod(rainImage,sampleAt,3.5-2.35*pools).rgb;
+              reflected=mix(reflected,mirrorRGB,aperture);
+            }`:""}
+            float fresnel=.055+.92*pow(1.-clamp(dot(eye,wn),0.,1.),3.65);
+            outgoingLight=mix(outgoingLight*(1.-wet*.48),reflected,wet*fresnel);
+            outgoingLight+=impacts.z*wet*gardenAmbient*vec3(.17,.20,.225);
           }
           #include <opaque_fragment>`);
       }
@@ -1124,7 +1151,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     if(z>0 && Math.abs(x-pathCenter(z))<pathWidth(z)*.5)return 0;
     return Math.max(0,ground(x,z));
   }
-  return {root,shell,carAt,prehistoric,harvest:orchard.harvest,get opening(){return entrance.opening;},sports,northSign,hits:[hit,northSign,...wildlife.hits,...sports],wildlife,floors,canWalk,heightAt,precipitation,birds,reflection,frame(position,now,reduced,frustum,north,visitorYaw,onFoot,chosenAnimal,focusId,ridgeVisible=true){
+  return {get wet(){return moisture.value>.05;},root,shell,carAt,prehistoric,harvest:orchard.harvest,get opening(){return entrance.opening;},sports,northSign,hits:[hit,northSign,...wildlife.hits,...sports],wildlife,floors,canWalk,heightAt,precipitation,birds,reflection,frame(position,now,reduced,frustum,north,visitorYaw,onFoot,chosenAnimal,focusId,ridgeVisible=true){
     const delta=Math.min(120,Math.max(0,(now-(wetTime??now))/1000));wetTime=now;
     const dry=targetMoisture<moisture.value;
     moisture.value+=(targetMoisture-moisture.value)*(1-Math.exp(-delta/(dry?52:3.2)));

@@ -5,7 +5,7 @@ import {leafBlades} from "./leaf-blades.js?v=court154";
 import {paintFlora} from "./flora-atlas.js?v=light191";
 import {district} from "./garden-districts.js?v=ground183";
 import {inClearing,verge,ridge} from "./ridge-habitat.js?v=light138";
-import {treeSway} from "./garden-occlusion.js?v=forest186";
+import {treeSway} from "./garden-occlusion.js?v=nature200";
 // Build a small linear-colour atlas from individual twigs, leaf pairs and their
 // midribs. Each spray has open forks and a broken outline, even in its mipmaps.
 function generator(seed){
@@ -570,7 +570,12 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
           sun*=.21+1.22*sky;
           ambient*=mix(vec3(.62,.72,.84),vec3(1.04,1.05,1.04),sky);
           pigment=mix(pigment,vec3(.7,.77,.83),gardenWeather.z*top*.66);
-          vColor.rgb=pigment*(ambient+sun)*(.91-.41*gardenNight);
+          // Drenched crowns absorb more diffuse light. Exposed leaves
+          // still mirror the overcast sky even when the sun is hidden.
+          float film=gardenWeather.y*sky*top;
+          float skyReflection=max(0.,reflect(-eye,normal).y);
+          vColor.rgb=pigment*(ambient+sun)*(.91-.41*gardenNight)*(1.-.24*film);
+          vColor.rgb+=ambient*film*skyReflection*skyReflection*(.023+.116*rim);
           vColor.rgb+=vec3(.061,.066,.053)*rim*light*gardenSunPower*(.31+.7*gardenWeather.y);
           vColor.rgb+=gardenNight*vec3(.024,.043,.059)*(.55+.68*top)*(.67+.55*light);
           vColor.rgb+=pigment*vec3(1.,.72,.46)*lamp*(1.17-.57*normal.y);

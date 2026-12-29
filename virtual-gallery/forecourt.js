@@ -1,9 +1,9 @@
 import {roost} from "./dovecote-site.js?v=path178";
-import {bankSoil} from "./bank-flora.js?v=light191";
+import {bankSoil} from "./bank-flora.js?v=nature200";
 import {districtPath,district} from "./garden-districts.js?v=ground183";
 import {herd,ridge} from "./ridge-habitat.js?v=light138";
-import {shrubSway} from "./garden-occlusion.js?v=forest186";
-import {stream} from "./perimeter-garden.js?v=court196";
+import {shrubSway} from "./garden-occlusion.js?v=nature200";
+import {stream} from "./perimeter-garden.js?v=nature200";
 
 // Nine linear-intensity masks for the finest details on the stems. Each is
 // draped over a curved shoot, rooted in the garden, never facing the camera.
@@ -160,6 +160,7 @@ function understory(T,atlas,daylight,parkShadows){
       uniform vec4 parkWind,gardenWeather;
       uniform vec3 gardenLeaf,gardenSky,gardenRay,gardenSun;
       uniform float gardenSunPower,gardenAmbient,gardenNight;
+      varying vec2 cuticle;
       attribute float bend;
     `+s.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
       ${shrubSway}
@@ -174,7 +175,8 @@ function understory(T,atlas,daylight,parkShadows){
         pigment=mix(vec3(.117,.124,.036)*color.r,color,bloom);
       }
       pigment=mix(pigment,vec3(.61,.65,.62),gardenWeather.z*.55*normal.y);
-      vec3 eye=normalize(cameraPosition-(modelMatrix*vec4(position,1.)).xyz);
+      vec3 toViewer=cameraPosition-(modelMatrix*vec4(position,1.)).xyz;
+      vec3 eye=normalize(toViewer);
       float through=pow(max(0.,dot(-eye,gardenRay)),4.);
       float transmission=pow(max(.0,dot(normal,-gardenRay)),2.)*(.21+.61*through);
       float sun=.26+.97*max(.0,dot(normal,gardenRay))+transmission;
@@ -199,18 +201,47 @@ function understory(T,atlas,daylight,parkShadows){
       float halfLight=pow(max(.0,dot(n,normalize(eye+gardenRay))),18.);
       float glancing=pow(1.-min(1.,abs(dot(eye,n))),3.);
       float light=clamp(color.g*3.1,.0,1.);
-      vec3 shine=sky*glancing*.092+gardenSun*gardenSunPower*(1.-.92*field.g)*halfLight*(.12+.11*gardenWeather.y);
+      // Occluded leaves reflect a much dimmer hemisphere. The leaves
+      // darken under a water film but catch a broader, cool sky reflection.
+      float blade=step(.25,uv.y)*smoothstep(.64,1.1,color.g/max(.001,color.r));
+      float film=blade*gardenWeather.y;
+      float facing=clamp(reflect(-eye,n).y,0.,1.);
+      float visibility=(1.-.55*field.r)*(.42+.58*light);
+      vec3 reflected=sky*visibility*(.053+.36*glancing)*(.28+.72*facing)*facing;
+      vec3 shine=sky*glancing*.069+gardenSun*gardenSunPower*(1.-.92*field.g)*halfLight*.12;
+      pigment*=1.-film*.24;
+      cuticle=vec2(thin*film*visibility*gardenAmbient, length(toViewer));
       vec3 trans=gardenSunPower*gardenSun*(1.-.89*field.g)*max(.0,dot(-n,gardenRay))*(.33+through);
       bounce+=thin*trans*vec3(1.43,1.22,.46);
-      vColor.rgb=pigment*(bounce+rim+spill)+moon*vec3(.009,.024,.036)+thin*shine*light;
+      vColor.rgb=pigment*(bounce+rim+spill)+moon*vec3(.009,.024,.036)+thin*shine*light
+        +reflected*(.27*blade+film*(.53+1.34*thin));
     `);
     // Preserve pigment at the translucent margins of small, mipmapped leaves.
-    s.fragmentShader=s.fragmentShader.replace("#include <map_fragment>",`#include <map_fragment>
+    s.fragmentShader="varying vec2 cuticle;\n"+s.fragmentShader.replace("#include <map_fragment>",`#include <map_fragment>
       diffuseColor.rgb/=max(.46,sampledDiffuseColor.a);
       // Keep the shaded outer leaves cooler than sunlit tips.
       float leaf=step(.25,vMapUv.y);
       float light=smoothstep(.39,.89,sampledDiffuseColor.g);
       diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.87,.96,1.08),vec3(1.12,1.06,.93),light),leaf);
+    `).replace("#include <color_fragment>",`#include <color_fragment>
+      // Water reflects skylight, independently of the leaf pigment.
+      // A dark rim, refracted highlight and a small sky glint. Anchor
+      // water beads to the bending lamina, fading before subpixel sizes.
+      vec2 cell=vMapUv*vec2(11.,35.);
+      float footprint=length(fwidth(cell));
+      if(cuticle.x>.005 && cuticle.y<2.8 && footprint>.00001 && footprint<.26){
+        vec3 h=fract(floor(cell).xyx*vec3(.1031,.103,.0973));
+        h+=dot(h,h.yzx+33.33);
+        h=fract((h.xxy+h.yzz)*h.zyx);
+        vec2 q=(fract(cell)-.24-.52*h.xy)/(.052+.127*h.z*h.z);
+        float radius=dot(q,q);
+        float weight=cuticle.x*(1.-smoothstep(.092,.26,footprint))*(1.-smoothstep(1.,2.8,cuticle.y));
+        float bead=1.-smoothstep(.43,1.36,radius);
+        diffuseColor.rgb*=1.-weight*bead*.46;
+        q+=vec2(.24,-.34);
+        float glint=1.-smoothstep(.024,.34,dot(q,q));
+        diffuseColor.rgb+=weight*vec3(.66,.84,1.)*(.63*glint+.16*bead*max(0.,-q.y));
+      }
     `);
   };
   m.customProgramCacheKey=()=>"garden-understory";
@@ -448,7 +479,7 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
   // An independent seed leaves the existing planting and shadow map intact.
   let flushSeed=32730;
   const bud=()=>((flushSeed=(Math.imul(1664525,flushSeed)+1013904223)>>>0)/4294967296);
-  function leafPairs(p,x,y,z,a,r,h,tint,style){
+  function leafPairs(p,x,y,z,a,r,h,tint,style,flowering=false){
     const c=cos(a),s=sin(a),twist=h*(bud()-.5)*.21;
     const width=style===2?.28:style===1?.15:.23;
     const count=mobile?3:5;
@@ -461,7 +492,7 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
       const ring=p.bend.length;
       const spread=r*t*(.39+.61*t),sweep=twist*4*t*(1-t);
       const X=x+c*spread-s*sweep,Z=z+s*spread+c*sweep,Y=y+h*t*(1.34-.34*t);
-      const stem=.0054*(1.-.78*t);
+      const stem=.0054*(1.-.71*t);
       for(const side of [-1,1]){
         p.positions.push(X-s*side*stem,Y,Z+c*side*stem);
         p.normals.push(c*.8,.6,s*.8);
@@ -469,22 +500,38 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
         p.uv.push(.51,.864);p.bend.push(flex*t*t);
       }
       if(j)p.faces.push(last,last+1,ring,last+1,ring+1,ring);
+      // A second plane keeps a narrow branch visible edge-on. Leave
+      // the leaf pairs on the actual joint, away from the open throat.
+      if(flowering){
+        for(const side of [-1,1]){
+          p.positions.push(X+c*side*stem,Y,Z+s*side*stem);
+          p.normals.push(-s*.8,.6,c*.8);
+          p.colour.push(.148,.119,.037);
+          p.uv.push(.51,.864);p.bend.push(flex*t*t);
+        }
+        if(j)p.faces.push(last+2,last+3,ring+2,last+3,ring+3,ring+2);
+      }
       last=ring;
       if(j===0)continue;
       for(const side of [-1,1]){
-        const theta=a+side*(1.68-.84*t+bud()*.37);
-        const f=cos(theta),b=sin(theta),tip=.18+bud()*.51-.32*r/h;
-        const len=(.062+.082*bud())*(1.12-.32*t)*(style===1?1.24:1);
+        // The tip whorl turns around the stalk; older leaves bow
+        // downwards while new growth points toward the light.
+        const whorl=flowering && j===count;
+        const theta=a+side*(1.68-.84*t+bud()*.37+(whorl?.61:0))+.51*sin(a+4.9*j);
+        const f=cos(theta),b=sin(theta),tip=-.19+.56*t+bud()*.55-.25*r/h-(whorl?.61:0);
+        const len=(.062+.082*bud())*(1.12-.32*t)*(style===1?1.24:flowering?.81:1);
         const tilt=(bud()-.5)*1.12,shade=gloss*(.61+.65*t)*(.71+.58*bud());
         const base=p.bend.length;
-        for(const [u,w,light] of [[0,0,.46],[.34,-1,.77],[.43,0,1.24],[.34,1,.96],[.74,-.68,.95],[.72,0,1.37],[.74,.68,.78],[1,0,1.15]]){
-          const offset=w*len*width;
-          const arc=u*(1-u),lift=len*(u*tip+.61*arc-.035*Math.abs(w));
+        const curl=.68+.29*sin(theta*5+j),sweep=.09*cos(theta*3.5+j);
+        for(const [u,w,light] of [[0,0,.46],[.39,-.94,.77],[.43,0,1.24],[.35,.87,.96],[.75,-.77,.95],[.72,0,1.37],[.71,.86,.78],[1,0,1.15]]){
+          const arc=u*(1-u),offset=len*(w*width+sweep*u*u);
+          const lift=len*(u*tip+curl*arc-.042*Math.abs(w));
           p.positions.push(X+f*len*u-b*offset,Y+lift+tilt*offset,Z+b*len*u+f*offset);
-          const slope=tip+.61-1.22*u,k=tilt-.28*w,n=1/Math.hypot(1,slope,k);
+          const slope=tip+curl*(1-2*u),k=tilt-.33*w,n=1/Math.hypot(1,slope,k);
           p.normals.push((b*k-f*slope)*n,n,(-f*k-b*slope)*n);
           const l=light*shade;
-          p.colour.push(pigment[0]*l,pigment[1]*l,pigment[2]*l);
+          const flush=(t-.72)*(.92+.61*sin(a*3));
+          p.colour.push(pigment[0]*l*(1+.69*flush),pigment[1]*l*(1+.31*flush),pigment[2]*l);
           p.uv.push((style+.5+w*.426)/3,(3.04+.92*u)/4);
           p.bend.push(flex*t*t+len*.073*u);
         }
@@ -861,31 +908,54 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
       shoot(p,x,y-.06,z,a,run*.93,rise,h*(.27+.11*bud()),.12*h,
         j%3,tint,shade);
       // Each tip ends in glossy oval leaves turning out from the stem.
-      leafPairs(p,x,y-.026,z,a,run,rise,tint,2);
+      leafPairs(p,x,y-.026,z,a,run,rise,tint,2,true);
       if(bud()<.31+.11*cos(phase+2*a))continue;
-      const pitch=.96*t+.43*bud(),slant=sin(pitch),up=cos(pitch);
-      const size=.031+.016*bud(),spin=turn*bud();
-      const warm=blush+.08*bud();
-      const stage=(u,v,w,nx,ny,l)=>{
+      const pitch=.36+.65*t+.52*bud()+.14*sin(phase+2.4*j),slant=sin(pitch),up=cos(pitch);
+      const size=.029+.021*bud(),spin=turn*bud();
+      const warm=blush+.095*bud()+.064*cos(phase+j);
+      const stage=(u,v,w,nx,ny,l,cream=0)=>{
         const along=w*up-v*slant;
         p.positions.push(X+size*(along*c-u*s),Y+size*(slant*w+v*up),Z+size*(along*s+u*c));
         const axis=up-ny*slant,norm=1/Math.hypot(1,nx,ny);
         p.normals.push((axis*c-nx*s)*norm,(slant+ny*up)*norm,(axis*s+nx*c)*norm);
-        p.colour.push(1.54*l,l*warm,l*(warm+.083));
-        p.uv.push(.17,.918);
+        p.colour.push(1.62*l,l*(warm+cream),l*(warm+.048+.52*cream));
+        p.uv.push(.17+u*.11,.874+v*.085);
         p.bend.push(flex+size*w*.031);
       };
-      // Five joined lobes form the flared bell. Curl the rim of
-      // each petal independently around the pale inner throat.
-      const base=p.bend.length;
-      stage(0,0,0,0,0,.23);
-      for(let i=0;i<10;i++){
-        const q=spin+i*PI/5,dx=cos(q),dy=sin(q);
-        const l=shade*(.83+.36*bud()),span=i%2?.93+.15*bud():.61+.14*bud();
-        stage(dx*.41,dy*.41,.68,-dx*.98,-dy*.98,l*(dy>.47?.48:.7));
-        stage(dx*span,dy*span,.9+.31*bud(),dx*.23,dy*.23,l*(i%2?1.3:.79));
-        const f=base+1+2*i,g=base+1+2*((i+1)%10);
-        p.faces.push(base,f,g,f,f+1,g,g,f+1,g+1);
+      // The five petal bases are fused. Separate, gently reflexed lips
+      // overlap beyond the throat. Six samples per lobe retain the
+      // original bud sequence, including plants further along the path.
+      const base=p.bend.length,segments=mobile?3:5;
+      stage(0,0,0,0,0,.31);
+      for(let i=0;i<5;i++){
+        const theta=spin+i*turn/5;
+        const l=shade*(.85+.34*bud()),span=.83+.25*bud(),bend=.84+.29*bud();
+        const skew=bud()*.13-.065,flare=.085+.21*bud(),ridge=.15*bud();
+        const first=p.bend.length;
+        for(let k=0;k<=segments;k++){
+          const t=2*k/segments-1,round=sqrt(1-t*t);
+          const a=theta+t*PI/5,dx=cos(a),dy=sin(a);
+          const q=theta+skew+t*.69,ox=cos(q),oy=sin(q);
+          const lip=span*(.69+.36*round+.063*sin(q*13));
+          const vein=dy>.45?.61+.27*cos(21*a):.83+.12*cos(18*a);
+          stage(dx*.44,dy*.44,.69,-dx*.85,-dy*.85,l*vein,.036);
+          stage(ox*lip,oy*lip,bend+flare*round+ridge*t,-ox*.22+t*.39*oy,-oy*.22-t*.39*ox,
+            l*(1.02+.34*round),.11+.17*round);
+          const n=first+2*k;
+          if(k)p.faces.push(base,n-2,n,n-2,n-1,n,n,n-1,n+1);
+        }
+      }
+      // Slender filaments ending in a distinct pollen-bearing anther.
+      for(let k=0;k<(mobile?3:5);k++){
+        const q=spin+k*2.4,dx=.31*cos(q),dy=.27*sin(q)-.11;
+        const n=p.bend.length,tip=1.16+.22*cos(q*4);
+        stage(.13*dx-.022,.13*dy,.22,0,0,1.6,.64);
+        stage(.13*dx+.022,.13*dy,.22,0,0,1.6,.64);
+        stage(dx,dy,tip,0,0,1.7,.69);
+        stage(dx-.052,dy+.024,tip,0,0,1.26,.51);
+        stage(dx+.024,dy+.061,tip+.036,0,0,1.78,.52);
+        stage(dx+.042,dy-.031,tip,0,0,1.13,.38);
+        p.faces.push(n,n+1,n+2,n+3,n+4,n+5);
       }
     }
     roots.push([x,z,h*1.27,h*.89]);

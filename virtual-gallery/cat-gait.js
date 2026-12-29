@@ -11,7 +11,7 @@ export function catGait(root){
     feet.push({fore,side,hipX:side*(fore?.033:.039),hipZ:fore?.143:-.121,
       tip:0,swing:0,lift:0,recovery:0,landing:null,planted:true,heading:0});
   }
-  const gait={feet,walking:0,trot:0,phase:0,step,front:0,back:0,blade:0,pelvis:0,bob:0,pitch:0,arc:0,bank:0,transfer:0,inspect:0,lip:0,camber:0};
+  const gait={feet,walking:0,trot:0,phase:0,step,front:0,back:0,blade:0,pelvis:0,bob:0,rock:0,pitch:0,arc:0,bank:0,transfer:0,inspect:0,lip:0,camber:0};
   let last=null,stopped=0,pace=0,travel=0,forward=0;
   // Sample the sole, including the outside toes. The centre can already
   // be over the grass while a toe is still over the stone riser.
@@ -94,6 +94,9 @@ export function catGait(root){
     f.landing=null;f.planted=true;f.recovery=f.lift=f.swing=0;f.due=false;
   }
   function release(f,height,settle=false){
+    // Reserve vertical travel at both ends of the swing. A low
+    // settling step needs a larger fraction than a high trot step.
+    f.padTime=Math.asin(Math.sqrt(.002/height))/PI;
     f.fromX=f.x;f.fromY=f.y;f.fromZ=f.z;f.fromYaw=f.heading;
     f.committed=false;f.planted=false;f.swing=0;f.height=height;f.settle=settle;
   }
@@ -131,6 +134,13 @@ export function catGait(root){
     }
     return shorten;
   }
+  // Stance limb as a compliant inverted pendulum. The trunk is
+  // highest above the supporting paw. A recovering paw passing under
+  // the body carries no load. Distances in the rig are millimetres.
+  function compression(foot){
+    const swept=foot.reach**2+.6*foot.sideShift**2;
+    return min(15,swept/(2*230)+foot.recovery*900);
+  }
   function step(now,still,floor){
     const p=root.position,yaw=root.rotation.y;
     const elapsed=last?now-last.time:0;
@@ -141,7 +151,7 @@ export function catGait(root){
     const reset=still||!last||elapsed<0||elapsed>.38||path>.41;
     const dt=reset?0:min(.2,elapsed);
     const speed=dt>0?path/dt:0;
-    if(reset){gait.phase=.832;pace=travel=gait.walking=stopped=0;}
+    if(reset){gait.phase=.803;pace=travel=gait.walking=stopped=0;}
     else if(dt>0){
       pace+=(speed-pace)*(1-Math.exp(-dt*14));
       gait.walking+=(ease(speed/.18)-gait.walking)*(1-Math.exp(-dt*12));
@@ -150,7 +160,11 @@ export function catGait(root){
     gait.trot=ease((pace-.62)/.97);
     if(stopped>.22)travel=0;
     travel=min(.22,travel+path);
-    const stride=.136+(.258*ease(pace/.48)+.204*gait.trot)*ease(travel/.22);
+    // At a walk the 264 mm shoulder-to-hip span needs to accommodate
+    // the stance path plus both pads. A 394 mm stride consumed 254 mm
+    // in stance alone. The rear paw kept getting blocked, triggering
+    // early recovery until diagonal pairs were moving in lockstep.
+    const stride=.136+(.166*ease(pace/.48)+.296*gait.trot)*ease(travel/.22);
     const duty=.645-.145*gait.trot;
     const cycles=path/stride;
     const subdivisions=reset?1:max(1,Math.ceil(cycles/.028),Math.ceil(abs(turn)/.07));
@@ -207,7 +221,7 @@ export function catGait(root){
           continue;
         }
         const error=hypot(restX-f.x,restZ-f.z);
-        const offset=(f.side>0?.5:0)+(f.fore?.79-.29*gait.trot:0);
+        const offset=(f.side>0?.5:0)+(f.fore?.81-.31*gait.trot:0);
         const previous=(phase0+offset)%1,q=(gait.phase+offset)%1;
         if(f.planted){
           const crossing=previous<duty && q>=duty;
@@ -230,7 +244,7 @@ export function catGait(root){
         f.swing=min(1,f.swing+du/subdivisions);
         // Give the toes time to clear the ground before reaching forward.
         // End the reach above the ground, before taking weight.
-        const u=f.swing,smooth=ease((u-.064)/.872);
+        const u=f.swing,smooth=ease((u-f.padTime)/(1-2*f.padTime));
         const lift=sin(PI*u)**2;
         // Lead the moving shoulder during swing. As the sole approaches
         // contact the lead decays at walking speed, braking before landing.
@@ -252,10 +266,13 @@ export function catGait(root){
           let goalX=x+padX*cc+padZ*ss,goalZ=z-padX*ss+padZ*cc;
           const margin=sidestep(goalX-other.x,goalZ-other.z,c,s,f.side);
           goalX+=margin*c;goalZ-=margin*s;
-          const shorten=f.fore?0:toeRoom(goalX,goalZ,c,s);
+          // During recovery the forefoot may still be standing on the
+          // destination. Avoid it on the current arc, not at the future
+          // landing point, until committing to the final foothold.
+          f.committed=u>=.83;
+          const shorten=f.fore||!f.committed?0:toeRoom(goalX,goalZ,c,s);
           purchase(f,goalX-s*shorten,goalZ-c*shorten,targetYaw,floor);
           f.targetYaw=targetYaw;
-          f.committed=u>=.83;
         }
         const targetYaw=f.targetYaw,az=targetYaw-f.fromYaw;
         const targetX=f.goalX,targetZ=f.goalZ;
@@ -284,12 +301,20 @@ export function catGait(root){
           const front=unit((landing-f.fromY+.065)/.13)*2-1;
           // A forepaw rises almost vertically against a riser and
           // reaches out before dropping off it in the reverse direction.
-          const advance=unit(smooth-.23*front*lift*(front>0?1-u:u));
+          const airborne=ease((f.recovery-.002)/.009);
+          const advance=unit(smooth-.23*front*lift*airborne*(front>0?1-u:u));
           f.x=f.fromX+(targetX-f.fromX)*advance;
           f.z=f.fromZ+(targetZ-f.fromZ)*advance;
-          const avoid=sidestep(f.x-other.x,f.z-other.z,c,s,f.side);
+          // On bends the moving body frame changes the avoidance
+          // vector. Fade it out before contact or it moves the last
+          // toe sideways on the frame that snaps to the locked pad.
+          const avoid=airborne*sidestep(f.x-other.x,f.z-other.z,c,s,f.side);
           f.x+=avoid*c;
           f.z-=avoid*s;
+          if(!f.fore){
+            const shorten=airborne*toeRoom(f.x,f.z,c,s);
+            f.x-=shorten*s;f.z-=shorten*c;
+          }
           f.heading=f.fromYaw+az*advance;
           const level=f.fromY+(landing-f.fromY)*ease(u+(front<0?.02:.19)*front*lift);
           // Reach down a little further with the trailing leg. Clearance is
@@ -380,7 +405,10 @@ export function catGait(root){
       f.rise=1000*(f.y-p.y);
       if(!f.fore)f.clearance=heelRoom(f,c,s,floor);
       f.yaw=angle(f.heading-yaw);
-      f.tip=f.planted?0:(f.fore?1:.6)*sin(PI*f.swing)**2*(.22+.43*cos(PI*f.swing));
+      // Uncurl before pressure builds. Rolling the paw while its toes
+      // still touch the path slides the fur even with a locked ankle.
+      const roll=ease((f.recovery-.002)/.009);
+      f.tip=f.planted?0:(f.fore?1:.6)*roll*sin(PI*f.swing)**2*(.22+.43*cos(PI*f.swing));
     }
     const front=(feet[0].recovery-feet[1].recovery)*24;
     const back=(feet[2].recovery-feet[3].recovery)*24;
@@ -396,7 +424,15 @@ export function catGait(root){
     const pelvis=gait.walking*Math.tanh(hindSpread/130);
     gait.pelvis+=(pelvis-gait.pelvis)*response;
     const spread=unit((abs(foreSpread)+abs(hindSpread))/411);
-    const bob=gait.walking*(2.6-(8+4.5*gait.trot)*ease(spread));
+    // Weight arrives at the shoulders and pelvis at different times.
+    // Keep the head stable while the two ends of the back rise in turn.
+    const chest=min(compression(feet[0]),compression(feet[1]));
+    const hips=min(compression(feet[2]),compression(feet[3]));
+    const walk=gait.walking*(1-gait.trot);
+    const rock=.72*walk*(chest-hips)/264;
+    gait.rock+=(rock-gait.rock)*response;
+    const bob=walk*(3.6-.36*(chest+hips))
+      +gait.walking*gait.trot*(2.6-12.5*ease(spread));
     gait.bob+=(bob-gait.bob)*response;
     last??={};
     last.x=p.x;last.y=p.y;last.z=p.z;last.yaw=yaw;last.time=now;
