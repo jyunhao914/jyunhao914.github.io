@@ -136,6 +136,9 @@ export function groundCover(shader,woodland,depth,footing){
   shader.uniforms.verge={value:verge};
   shader.fragmentShader="uniform sampler2D woodland,footing,sward,verge;\n"+shader.fragmentShader.replace("#include <map_fragment>",`
     vec2 bed=groundPoint.xz-vec2(0.,${depth.toFixed(3)});
+    // Compute the texture footprint before neighbouring pixels can take
+    // different branches at the forest and gravel boundaries.
+    vec2 bedDx=dFdx(bed),bedDy=dFdy(bed);
     vec3 weights=vec3(.2126,.7152,.0722);
     mat2 turn=mat2(.819,.574,-.574,.819);
     // Keep the large irregular patches when looking along the grass.
@@ -168,7 +171,8 @@ export function groundCover(shader,woodland,depth,footing){
     float copse=smoothstep(.05,3.1,edgeRange)*(1.-smoothstep(20.,26.,abs(bed.x)))
       *(1.-smoothstep(9.,15.,edgeRange)*step(bed.y,0.));
     if(copse>0.){
-      vec3 humus=texture2D(woodland,vec2(.19,.44)+turn*turn*bed*.078).rgb;
+      vec3 humus=textureGrad(woodland,vec2(.19,.44)+turn*turn*bed*.078,
+        turn*turn*bedDx*.078,turn*turn*bedDy*.078).rgb;
       float dapple=clamp((dot(humus,weights)-.131)*4.6,-.3,.94);
       float damp=clamp(.33+mulch*.76+.37*dapple-.28*variation.x+.22*variation.y,0.,1.);
       float auburn=smoothstep(.0,.21,gardenLeaf.r-gardenLeaf.g);
@@ -191,7 +195,7 @@ export function groundCover(shader,woodland,depth,footing){
     float macro=texture2D(woodland,bed*.81+turn*variation*.016).g;
     // Fescue swirls at the border of each mowing pass. The tightest fibres
     // fade into a bed of cool green as their footprint falls below a pixel.
-    float pixel=length(fwidth(bed));
+    float pixel=length(abs(bedDx)+abs(bedDy));
     float close=1.-smoothstep(.004,.056,pixel);
     vec2 shear=bed+variation*.009;
     vec4 tuft=texture2D(sward,turn*shear*1.38);
@@ -234,10 +238,10 @@ export function groundCover(shader,woodland,depth,footing){
       float field=min(island,reef);
       // The comb marks are geometry. Sample smaller chips independently
       // of the direction of the strokes so light travels over their crests.
-      vec4 chip=texture2D(sward,turn*bed*.41);
-      vec4 chipB=texture2D(sward,bed*.65+vec2(.04,.2));
+      vec4 chip=textureGrad(sward,turn*bed*.41,turn*bedDx*.41,turn*bedDy*.41);
+      vec4 chipB=textureGrad(sward,bed*.65+vec2(.04,.2),bedDx*.65,bedDy*.65);
       vec2 grit=vec2(tuft.a,curl.a)-.5;
-      float granular=texture2D(woodland,bed*2.47).g;
+      float granular=textureGrad(woodland,bed*2.47,bedDx*2.47,bedDy*2.47).g;
       float sand=smoothstep(.54,.99,field)*(1.-smoothstep(.978,1.011,lip));
       vec2 gritSlope=vec2(chip.a,chipB.a)-.5;
       float grains=clamp(.99+dot(grit,vec2(.58,.33))+dot(gritSlope,vec2(.44,.25)),.44,1.62);

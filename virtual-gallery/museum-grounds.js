@@ -12,7 +12,7 @@ import {pathFoundation} from "./path-foundation.js?v=feet188";
 import {mountMuseumName} from "./pier-lettering.js?v=pass190";
 import {gardenOrchard} from "./garden-orchard.js?v=light191";
 import {gardenFlock} from "./garden-flock.js?v=motion194";
-import {gardenDeer} from "./garden-deer.js?v=motion194";
+import {gardenDeer} from "./garden-deer.js?v=rake197";
 import {gardenInsects} from "./garden-insects.js?v=feet188";
 import {blossomTrees} from "./garden-blossom.js?v=light191";
 import {southGate,onPavement} from "./south-gate.js?v=hall180";
@@ -20,7 +20,7 @@ import {boulevard} from "./boulevard.js?v=court189";
 import {openPark,lakeRadius} from "./garden-districts.js?v=ground183";
 import {buildWings} from "./garden-wings.js?v=light191";
 import {ridgeStages,ridgeShade} from "./ridge-life.js?v=pass190";
-import {wildlifeStages} from "./garden-wildlife.js?v=court196";
+import {wildlifeStages} from "./garden-wildlife.js?v=rake197";
 import {waterResponse} from "./water-response.js?v=land159";
 import {gardenOcclusion} from "./garden-occlusion.js?v=forest186";
 import {buildEnvelope} from "./pavilion-envelope.js?v=light187";
@@ -28,7 +28,7 @@ import {gardenCourts} from "./garden-courts.js?v=stone193";
 import {runningWater} from "./water-features.js?v=court196";
 import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=court196";
 import {buildGroveStages,woodlandYear} from "./grove.js?v=light191";
-import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=stone193";
+import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=rake197";
 import {buildSculptures} from "./sculpture-garden.js?v=court196";
 import {gardenDoors} from "./entrance-doors.js?v=fold150";
 import {parkTreeStages,parkBirds} from "./park-life.js?v=court196";
@@ -238,7 +238,12 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
       Object.assign(s.uniforms,daylight.uniforms);
       s.uniforms.leafLight={value:canopy};
       s.uniforms.parkShadows=parkShadows;
-      s.vertexShader="centroid varying vec3 groundPoint;\n"+s.vertexShader.replace("#include <worldpos_vertex>",
+      // The lawn and raked sand use screen derivatives to filter their
+      // fine grain. MSAA centroid positions vary with coverage over small
+      // ridges, so evaluate this continuous surface at the pixel centre.
+      // Keep stone and trim on covered samples at sharp silhouettes.
+      const pointDecl=(m===lawn?"":"centroid ")+"varying vec3 groundPoint;\n";
+      s.vertexShader=pointDecl+s.vertexShader.replace("#include <worldpos_vertex>",
         "#include <worldpos_vertex>\ngroundPoint=(modelMatrix*vec4(transformed,1.)).xyz;");
       if(dressed.has(m)||m.userData.dressed)softenEdges(s,m);
       if(m===timber) {
@@ -371,7 +376,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
       }
       const wetStone=m===pale || m===concrete || m===ashlar;
       const porch=m===pale||m===ashlar||m===timber||m===bronze;
-      s.fragmentShader=(wetStone?gardenShader+waterResponse:gardenUniformGLSL)+(porch?porticoLighting:"")+"centroid varying vec3 groundPoint;uniform sampler2D leafLight,gardenSurroundings,parkShadows;\n"+s.fragmentShader.replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
+      s.fragmentShader=(wetStone?gardenShader+waterResponse:gardenUniformGLSL)+(porch?porticoLighting:"")+pointDecl+"uniform sampler2D leafLight,gardenSurroundings,parkShadows;\n"+s.fragmentShader.replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
         vec3 p=groundPoint-vec3(0.,0.,${d.toFixed(3)});
         vec2 tilt=gardenRay.xz/max(.15,gardenRay.y);
         vec2 atLeaves=p.xz+tilt*max(0.,6.8-p.y);

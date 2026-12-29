@@ -47,6 +47,17 @@ try{
       this.renderBufferDirect=draw;
       render.apply(this,arguments);
       const after=this.info.render.triangles,b=pixels();
+      // Subpixel ridges in the dry garden can shimmer even when the same
+      // geometry is drawn twice. Replay the unchanged camera and uniforms
+      // before the next animation tick to catch unstable texture sampling.
+      const repeats=[];
+      if(!target && window.checkGravel){
+        for(let i=0;i<3;i++){
+          render.apply(this,arguments);
+          repeats.push(pixels());
+        }
+      }
+      let drift=0;
       let changed=0,peak=0,samples=0,invalid=0;
       const crop=camera.userData.floorAperture?.elements;
       for(let y=0;y<h;y++)for(let x=0;x<w;x++){
@@ -59,9 +70,11 @@ try{
         // following mip levels even if *both* draws give the same NaN.
         if(!Number.isFinite(diff))invalid++;
         else if(diff>2)changed++;
+        for(const replay of repeats)
+          drift=Math.max(drift,Math.abs(b[i]-replay[i]),Math.abs(b[i+1]-replay[i+1]),Math.abs(b[i+2]-replay[i+2]));
         peak=Math.max(peak,diff);samples++;
       }
-      window.readings.push({pass,samples,changed,invalid,peak,before,after,gl:gl.getError()});
+      window.readings.push({pass,samples,changed,invalid,peak,drift,before,after,gl:gl.getError()});
     };
   }
   await p.route("**/media/music/**",route=>route.abort());
@@ -79,10 +92,11 @@ try{
     if(view==="ridge")await p.selectOption(".garden-focus",{label:"暴龍"});
     await p.evaluate(()=>{window.measureTicks=0;});
     await p.waitForFunction(()=>window.measureTicks>24);
-    await p.evaluate(()=>{
+    await p.evaluate(gravel=>{
+      window.checkGravel=gravel;
       window.readings=[];window.measureTicks=0;
       window.audit=["display","reception-stone-reflection-camera"];
-    });
+    },view==="karesansui");
     await p.waitForFunction(()=>window.measureTicks>6);
     const readings=await p.evaluate(()=>window.readings);
     console.log(engine,view,JSON.stringify(readings));
@@ -91,6 +105,7 @@ try{
       if(t.pass!=="display")mirror=true;
       assert(t.samples>0&&t.gl===0&&t.after<=t.before);
       assert.equal(t.invalid,0,"non-finite values in "+view+" "+t.pass);
+      assert(t.drift<=2,"unstable redraw in "+view+" "+t.pass);
       assert.equal(t.changed,0,"visible surface missing in "+view+" "+t.pass);
     }
   }

@@ -20,7 +20,7 @@ async function show(value,provider) {
     const link=document.createElement("link");
     link.id="studio-preload";
     link.rel="modulepreload";
-    link.href="./studio.js?v=court196";
+    link.href="./studio.js?v=rake197";
     document.head.append(link);
   }
   if(access.owner){
@@ -30,7 +30,7 @@ async function show(value,provider) {
   $("key").value = "";
   opening=true;
   progress("正在讀取作品清單…");
-  studio=await import("./studio.js?v=court196");
+  studio=await import("./studio.js?v=rake197");
   $("login").hidden = true;
   if(access.owner){
     $("team").hidden=false;
