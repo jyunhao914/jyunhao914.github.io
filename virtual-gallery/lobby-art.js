@@ -1,7 +1,7 @@
 import {galleryUploads} from "./gallery-uploads.js?v=pass190";
 import * as T from "./vendor/three.module.js";
-import {cableShader,gripperGeometry} from "./gallery-hanging.js?v=room158";
-import {mountRenderer,disposeMount} from "./mount-render.js?v=pass190";
+import {cableShader,gripperGeometry} from "./gallery-hanging.js?v=motion194";
+import {mountRenderer,disposeMount} from "./mount-render.js?v=motion194";
 import {artworkSource,paperFinish} from "./art-surface.js?v=pass190";
 import {makeLabel,placeLabels,refreshLabel} from "./wall-label.js?v=estate119";
 import {wallByName,wallPoint} from "./lobby-walls.js?v=pass190";

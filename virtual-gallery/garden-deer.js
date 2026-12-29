@@ -1,6 +1,6 @@
 import {sikaTexels} from "./fauna-texels.js?v=pass190";
 import {turfPressure} from "./living-lawn.js?v=stone193";
-import {animalFinish} from "./fauna-finish.js?v=fibre153b";
+import {animalFinish} from "./fauna-finish.js?v=motion194";
 // Sika deer. Metres, +X from tail to nose, +Y toward the withers.
 const {sin,cos,PI,max,min,hypot,atan2,abs,sqrt}=Math,tau=2*PI;
 function ramp(v){v=max(0,min(1,v));return v*v*(3-2*v);}

@@ -1,3 +1,5 @@
+import {computeNormals} from "./geometry-normals.js?v=light191";
+
 // Blender material relief, refined sika surfaces and short-range occlusion.
 // The scene starts with its existing, fully animated procedural rigs.
 const kits=new WeakMap();
@@ -15,15 +17,26 @@ function unpack(bytes){
     offset+=data.byteLength;
     return data;
   }
+  // TypedArray.from with a mapper first materializes every component
+  // as a JS number. Decode directly into the GPU arrays, and evaluate
+  // the colour transfer only once for each possible source byte.
+  const shades=new Float32Array(256);
+  for(let i=0;i<256;i++)shades[i]=(i/255)**2;
+  function decode(n){
+    const q=take(Int16Array,n),out=new Float32Array(n);
+    for(let j=0;j<n;j++)out[j]=q[j]*.0001;
+    return out;
+  }
   for(const [name,parts] of Object.entries(header)){
     header[name]=parts.map(([count,indices],i)=>{
       const part={count};
       if(indices){
-        const decode=n=>Float32Array.from(take(Int16Array,n),x=>x*.0001);
         part.positions=decode(count*3);
         if(i===0)part.uv=decode(count*2);
         part.indices=take(Uint16Array,indices);
-        part.colors=Float32Array.from(take(Uint8Array,count*3),x=>(x/(i===0?127.5:255))**2);
+        const rgb=take(Uint8Array,count*3),gain=i===0?4:1;
+        part.colors=new Float32Array(rgb.length);
+        for(let j=0;j<rgb.length;j++)part.colors[j]=shades[rgb[j]]*gain;
       }else part.shade=take(Uint8Array,count);
       offset+=offset%2;
       return part;
@@ -147,13 +160,23 @@ export function animalFinish(T,textures,invalidate){
     .then(unpack).catch(()=>null);
   const hairs=fetch(asset("sika.bin"),{signal:controller.signal})
     .then(r=>r.ok?r.arrayBuffer():null).catch(()=>null);
+  // A shared response can finish the three sika rigs in the same
+  // microtask checkpoint. Give the camera an opportunity to render
+  // between complete rigs; never expose a partly updated animal.
+  let sculpting=Promise.resolve();
   function sculpt(root,bendNeck){
     const meshes=[];
     root.traverse(o=>{if(o.isMesh && !o.userData.overcoat)meshes.push(o);});
     const deer=root.name.startsWith("sika-");
-    Promise.all([baked,deer?hairs:null]).then(([pack,locks])=>{
+    Promise.all([baked,deer?hairs:null]).then(async ([pack,locks])=>{
       const parts=pack?.[root.name];
       if(disposed || !parts || parts.length!==meshes.length)return;
+      if(deer){
+        const slot=sculpting.then(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
+        sculpting=slot;
+        await slot;
+        if(disposed)return;
+      }
       for(const [i,part] of parts.entries()){
         const geometry=meshes[i].geometry;
         if(part.shade){
@@ -181,7 +204,7 @@ export function animalFinish(T,textures,invalidate){
             geometry.setAttribute("uv",new T.BufferAttribute(tex,2));
           }else geometry.deleteAttribute("uv");
           geometry.deleteAttribute("normal");
-          geometry.computeVertexNormals();
+          computeNormals(geometry);
           if(deer && i===0){
             if(locks)coatTips(T,geometry,locks,root.name==="sika-stag");
             bendNeck?.(geometry);

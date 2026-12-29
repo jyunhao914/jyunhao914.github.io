@@ -1,3 +1,4 @@
+import {studySection} from "./west-aperture.js?v=court154";
 import {wallBeam} from "./wall-optics.js?v=room158";
 import {endWallRuns,passageWidth,passageHeight} from "./gallery-passage.js?v=walk120";
 
@@ -201,21 +202,34 @@ export function roomJoinery(T,scene,{w,l,height:h,passage,study,vault,custom,ope
   const finish=new T.MeshStandardMaterial({map,roughness:.59});
   finish.customProgramCacheKey=()=>"ash-joinery";
   finish.onBeforeCompile=shader=>{
-    shader.vertexShader="varying vec3 ashJoint;\n"+shader.vertexShader.replace("#include <uv_vertex>",`
+    const timberBasis="varying vec4 ashPoint; varying vec3 ashHalf,ashAxis,ashUp;\n";
+    shader.vertexShader=timberBasis+shader.vertexShader.replace("#include <uv_vertex>",`
       #include <uv_vertex>
       vec3 scaleMetres=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
       vec3 localWood=position*scaleMetres;
       vec2 offsetWood=fract(instanceMatrix[3].xz*.79+instanceMatrix[3].y*.41);
       vMapUv=vec2(localWood.x*.49,(localWood.y+localWood.z)*1.14)+offsetWood;
-      ashJoint=vec3(localWood.x,.5*scaleMetres.x,(instanceMatrix*vec4(position,1.)).y);
+      ashPoint=vec4(localWood,(instanceMatrix*vec4(position,1.)).y);
+      ashHalf=.5*scaleMetres;
+      ashAxis=normalize(mat3(modelViewMatrix)*instanceMatrix[0].xyz);
+      ashUp=normalize(mat3(modelViewMatrix)*instanceMatrix[1].xyz);
     `);
-    shader.fragmentShader="varying vec3 ashJoint;\n"+shader.fragmentShader.replace("#include <map_fragment>",`
+    shader.fragmentShader=timberBasis+shader.fragmentShader.replace("#include <map_fragment>",`
       #include <map_fragment>
       float ashGrain=dot(sampledDiffuseColor.rgb,vec3(.26,.62,.12));
       // End cuts and the narrow junction with the floor see less light.
-      float openWood=1.-.33*smoothstep(.15,.34,ashJoint.y)*(1.-smoothstep(0.,.046,ashJoint.y-abs(ashJoint.x)));
-      openWood*=.41+.59*smoothstep(.03,.41,ashJoint.z);
-      diffuseColor.rgb=vec3(.68,.476,.295)*clamp(.76+2.8*(ashGrain-.34),.37,1.20)*openWood;
+      vec3 margin=max(vec3(0.),ashHalf-abs(ashPoint.xyz));
+      float openWood=1.-.42*smoothstep(.15,.34,ashHalf.x)*(1.-smoothstep(0.,.062,margin.x));
+      openWood*=.42+.58*smoothstep(.03,.41,ashPoint.w);
+      diffuseColor.rgb=vec3(.62,.41,.244)*clamp(.79+3.46*(ashGrain-.34),.32,1.25)*openWood;
+    `).replace("#include <normal_fragment_maps>",`
+      // Eased edges catch window light on the ash trim. Filter only the
+      // narrow transverse profile, keeping the face normal at long range.
+      vec3 footprint=max(vec3(.00005),fwidth(ashPoint.xyz));
+      float radius=min(.0038,.23*min(ashHalf.y,ashHalf.z));
+      vec3 edgeProfile=sign(ashPoint.xyz)*max(vec3(0.),radius-margin)/max(vec3(radius),footprint);
+      vec3 jointNormal=mat3(ashAxis,ashUp,cross(ashAxis,ashUp))*edgeProfile;
+      normal=normalize(jointNormal+.0001*normal);
     `).replace("#include <lights_fragment_end>",`
       #include <lights_fragment_end>
       // Reflected light from the cream ceiling illuminates the underside.
@@ -283,7 +297,14 @@ export function roomFinish({study,w,l,height,wall,ceiling,apertureX,halfPaneX,ha
           float paneDist=length(max(paneDelta,vec2(0.)));
           float jamb=1.-smoothstep(-.14,.11,paneDelta.x);
           float belowSill=max(0.,1.19-roomPoint.y);
-          float sillOcclusion=1.-.74*jamb*step(roomPoint.y,1.19)*exp(-belowSill*16.);
+          // Baked corner loss under the projecting timber. The stool and
+          // cap stand 63 mm proud of the wall, jambs only 45 mm. Measure
+          // from their actual outer arrises, not the clear glass opening.
+          vec2 recess=max(vec2(0.),paneDelta-vec2(.066,.076));
+          float roundEdge=length(recess);
+          float stool=jamb*step(roomPoint.y,1.19);
+          float sillOcclusion=(1.-.55*stool*exp(-max(0.,belowSill-.076)*11.))
+            *(1.-.58*exp(-roundEdge*34.)-.18*exp(-roundEdge*9.));
           float windowWash=(.26+.78*exp(-paneDist*4.7))*(1.-.52*jamb*step(roomPoint.y,1.19)*exp(-belowSill*3.3));
           wallLight+=windowRGB*skyLevel*windowWash;
           reflectedLight.indirectDiffuse*=sillOcclusion;
@@ -382,6 +403,36 @@ export function roomFinish({study,w,l,height,wall,ceiling,apertureX,halfPaneX,ha
       reflectedLight.directDiffuse*=seamAO;
       reflectedLight.indirectSpecular*=seamAO;
       reflectedLight.directSpecular*=seamAO;
+      ${study?`
+        // The floor mirror is LDR. Retain the scene image in that pass,
+        // but integrate the bright west opening over the varnish lobe
+        // here, before tone mapping, in linear light. Use the same span
+        // and sill as the glazing. Rough joints scatter the reflection.
+        vec3 toEye=normalize(cameraPosition-roomPoint);
+        vec3 woodRay=reflect(-toEye,normalize(mix(vec3(0.,1.,0.),worldNormal,.38)));
+        if(woodRay.x<-.036 && woodRay.y>0.){
+          float range=(roomPoint.x+${f(w+studySection.glass)})/-woodRay.x;
+          vec2 intercept=roomPoint.zy+woodRay.zy*range;
+          float blur=clamp(range*roughnessFactor*roughnessFactor*.94,.07,1.25);
+          vec2 cone=vec2(min(${f(bayPitch*.54)},blur/max(.49,-woodRay.x)),blur*1.28);
+          float repeatZ=mod(intercept.x+${f(l)},${f(bayPitch)})-${f(bayPitch/2)};
+          // Blur the vent side of each light with its own aperture,
+          // including the neighbouring bay at a period boundary.
+          float other=repeatZ-(repeatZ<0.?-1.:1.)*${f(bayPitch)};
+          vec2 u=vec2(repeatZ,other);
+          vec2 vent=smoothstep(vec2(-cone.x),vec2(cone.x),-u-${f(openingWidth*.15)});
+          vec2 pane=smoothstep(vec2(-cone.x),vec2(cone.x),${f(openingWidth*.5-studySection.frame-studySection.bead)}-abs(u));
+          float aperture=dot(pane,1.-.18*vent);
+          aperture*=smoothstep(-cone.y,cone.y,${f((studySection.head-studySection.lintel-studySection.sill-studySection.apron)/2-.042-studySection.bead)}
+            -abs(intercept.y-${f((studySection.sill+studySection.apron+studySection.head-studySection.lintel)/2)}));
+          aperture*=smoothstep(-cone.x,cone.x,${f(l)}-abs(intercept.x));
+          float gloss=.045+.52*pow(1.-clamp(toEye.y,.0,1.),5.);
+          float visibility=smoothstep(.036,.28,-woodRay.x)*(1.-smoothstep(.32,.60,roughnessFactor));
+          vec3 tint=mix(vec3(.71,.75,.65),vec3(.91,.98,1.04),smoothstep(1.37,2.76,intercept.y));
+          reflectedLight.indirectSpecular+=windowRGB*skyLevel*tint*
+            (1.43*visibility*aperture*gloss*seamAO);
+        }
+      `:""}
     `}
   `;
 }

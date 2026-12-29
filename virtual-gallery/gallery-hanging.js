@@ -105,7 +105,17 @@ export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
   const socket=pool("rail-slider",bar,brass,wires);
   const cable=pool("picture-wire",cylinder,{...steel,emissive:0x888a83,emissiveIntensity:.33},wires);
   cable.material.onBeforeCompile=cableShader;
-  const shade=pool("picture-wire-penumbra",bar,{color:0x1c1916,transparent:true,opacity:.12,depthWrite:false},wires);
+  // Spread the shadow across a narrow strip. A solid rectangular
+  // shadow appears to be a second cable when seen from the side.
+  const penumbra=()=>{
+    const g=new T.PlaneGeometry(1,1,6,1);
+    const alpha=[0,.13,.61,1,.61,.13,0],rgba=[];
+    for(let i=0;i<g.attributes.position.count;i++)rgba.push(1,1,1,alpha[i%7]);
+    g.setAttribute("color",new T.Float32BufferAttribute(rgba,4));
+    return g;
+  };
+  const shade=pool("picture-wire-penumbra",penumbra,{color:0x1c1916,transparent:true,
+    vertexColors:true,opacity:.17,depthWrite:false},wires);
   const ferrule=pool("picture-gripper",gripperGeometry,{...steel,roughness:.28},wires*2);
   const hook=pool("picture-hook",bar,brass,wires);
   // Aluminium extrusion with a rolled lip, two retaining grooves and a
@@ -294,7 +304,7 @@ export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
       }
     }
   }
-  function wire(wall,x,y,z,scroll=false) {
+  function wire(wall,x,y,z,lights,scroll=false) {
     const high=railY-.018;
     if(y>=high || Math.abs(x)>wallLength(wall)/2-.01)return;
     // The collet bears on the crown of the scroll pin. Recessing it in
@@ -303,7 +313,20 @@ export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
     const base=Math.min(high-.005,grip);
     put(socket,wall,x,railY-.019,.025,.031,.032,.031);
     put(cable,wall,x,(base+high)/2,.026,.0024,high-base,.0024);
-    put(shade,wall,x+.006,(base+high)/2-.012,.0018,.008,high-base,.0008);
+    // Project the wire onto the wall from the nearest active lens.
+    // For a vertical wire this is a scaled vertical segment with a
+    // constant penumbra. Project in wall coordinates, even on a return.
+    let source,nearest=Infinity;
+    for(const light of lights){
+      const distance=Math.abs(x-light.x);
+      if(distance<nearest){nearest=distance;source=light;}
+    }
+    if(source){
+      const slope=(.026-.0018)/Math.max(.12,source.z-.026);
+      const low=base+(base-source.y)*slope,top=Math.min(railY,high+(high-source.y)*slope);
+      if(top>low)put(shade,wall,x+(x-source.x)*slope,(low+top)/2,.0018,
+        .006+.092*slope,top-low,1);
+    }
     put(ferrule,wall,x,grip,.026,.014,.027,.014);
     put(ferrule,wall,x,railY-.039,.026,.013,.013,.013);
     if(!scroll)put(hook,wall,x,y,(z+.026)/2,.011,.009,Math.max(.01,Math.abs(z-.026)+.006));
@@ -315,16 +338,19 @@ export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
       const wall=a.wall||0,s=mount.userData.spec;
       const dz=.07+(a.z||0),theta=(a.rotate||0)*Math.PI/180,c=Math.cos(theta),sn=Math.sin(theta);
       const xw=(x,y)=>a.x+x*c-y*sn,yw=(x,y)=>a.y+x*sn+y*c;
+      const lights=lamps.filter(light=>light.intensity>0).map(({position:p})=>({
+        x:xw(p.x,p.y),y:yw(p.x,p.y),z:dz+p.z
+      }));
       const hanging=mount.getObjectByName("scroll-suspension");
       if(hanging?.visible){
         const pin=hanging.getObjectByName("scroll-pin").position;
-        wire(wall,xw(pin.x,pin.y),yw(pin.x,pin.y),.026,true);
+        wire(wall,xw(pin.x,pin.y),yw(pin.x,pin.y),.026,lights,true);
       }else{
         const count=a.width<3.4 ? 2 : Math.ceil(a.width/2)+1;
         const side=Math.min(.25,s.width*.15);
         for(let i=0;i<count;i++){
           const x=s.left+side+(s.width-2*side)*i/(count-1),y=s.top-.003;
-          wire(wall,xw(x,y),yw(x,y),dz+(s.isScroll?s.faceZ:s.backZ)+.003);
+          wire(wall,xw(x,y),yw(x,y),dz+(s.isScroll?s.faceZ:s.backZ)+.003,lights);
         }
       }
       // Keep the lens below the lighting track, swivelling about its rear

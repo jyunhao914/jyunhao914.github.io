@@ -1,3 +1,5 @@
+import {DataTexture,Source} from "./vendor/three.module.js";
+
 // The first mip of each finish fits in one small request. Full resolution
 // images replace the tiles in place without changing shader variants.
 // Keep this order in sync with tools/build-arrival-mips.mjs.
@@ -119,6 +121,41 @@ async function scanTransfer(url,signal){
 // responses must not force a synchronous upload of the entire estate.
 export function finishQueue(renderer){
   const requests=new Map();
+  // A full 2048² bitmap can block the first turn while the driver
+  // reads it back. For opaque, bottom-up surface scans hand WebGL
+  // transferable RGBA pixels, as for the high-resolution gallery art.
+  let worker,nextId=0,idleTimer,enabled=typeof Worker==="function" && typeof OffscreenCanvas==="function";
+  const decoders=new Map();
+  function stopWorker(){
+    clearTimeout(idleTimer);
+    worker?.terminate();worker=null;
+    for(const finish of decoders.values())finish();
+    decoders.clear();
+  }
+  function fallback(){
+    enabled=false;stopWorker();
+  }
+  function pixels(blob){
+    return new Promise(resolve=>{
+      clearTimeout(idleTimer);
+      try{
+        if(!worker){
+          worker=new Worker(new URL("./artwork-upload-worker.js?v=pass190",import.meta.url));
+          worker.onerror=worker.onmessageerror=fallback;
+          worker.onmessage=({data:{id,image}})=>{
+            decoders.get(id)?.(image);
+            decoders.delete(id);
+            if(!decoders.size)idleTimer=setTimeout(stopWorker,650);
+          };
+        }
+        const id=++nextId,timer=setTimeout(fallback,5000);
+        decoders.set(id,image=>{clearTimeout(timer);resolve(image);});
+        worker.postMessage({id,blob,limit:renderer.capabilities.maxTextureSize});
+      }catch{
+        fallback();resolve();
+      }
+    });
+  }
   let controller=new AbortController(),suspended,resume;
   let pending=[],frame=0,active=false,paused=false,closed=false;
   // Prevent dozens of concurrent full scans from starving one another.
@@ -133,6 +170,7 @@ export function finishQueue(renderer){
     suspended=new Promise(resolve=>{resume=resolve;});
     cancelAnimationFrame(frame);frame=0;
     controller.abort();
+    stopWorker();
     for(const item of waiting.splice(0))item.reject(controller.signal.reason);
     requests.clear();
   }
@@ -149,7 +187,7 @@ export function finishQueue(renderer){
   // Finish responses already in flight, but never drain the outdoor
   // download queue behind a gallery. Bound the decoded backlog as well.
   function pump(){
-    while(!paused && !closed && !suspended && inFlight<4 && pending.length<7 && waiting.length)
+    while(!paused && !closed && !suspended && inFlight<4 && pending.length+decoders.size<5 && waiting.length)
       waiting.shift().start();
   }
   function transfer(url,signal){
@@ -166,22 +204,86 @@ export function finishQueue(renderer){
       pump();
     });
   }
+  let lost=false;
+  function lose(){
+    lost=true;
+    cancelAnimationFrame(frame);frame=0;
+    // After a context reset a staging texture has no previously
+    // uploaded rows. The preview remains valid until a complete retry.
+    for(const entry of pending)if(entry.stage){
+      entry.stage.dispose();entry.stage=null;
+    }
+  }
+  function resumeGPU(){lost=false;schedule();}
+  renderer.domElement.addEventListener("webglcontextlost",lose);
+  renderer.domElement.addEventListener("webglcontextrestored",resumeGPU);
   function schedule(){
-    if(active && !closed && !suspended && pending.length && !frame)frame=requestAnimationFrame(flush);
+    if(active && !closed && !lost && !suspended && pending.length && !frame)frame=requestAnimationFrame(flush);
+  }
+  // Populate a separate allocation in horizontal strips. Until the last
+  // row arrives, even a reflection or an abrupt turn sees a complete mip.
+  function advance(entry){
+    const {image,texture}=entry;
+    const {width,height,data}=image;
+    if(!entry.stage){
+      const stage=entry.stage=texture.clone();
+      stage.source=new Source(image);
+      stage.source.dataReady=false;
+      stage.flipY=false;
+      stage.needsUpdate=true;
+      renderer.initTexture(stage);
+      entry.y=0;
+    }
+    const y=entry.y,rows=Math.min(height-y,Math.max(1,Math.floor(245760/width)));
+    const bytes=new Uint8Array(data.buffer,data.byteOffset+y*width*4,rows*width*4);
+    const strip=new DataTexture(bytes,width,rows);
+    // This flag is part of Three's allocation key. Only suppress
+    // regeneration during the copy, after allocating with the final key.
+    entry.stage.mipmapsAutoUpdate=false;
+    try{renderer.copyTextureToTexture(strip,entry.stage,null,{x:0,y});}
+    finally{entry.stage.mipmapsAutoUpdate=texture.mipmapsAutoUpdate;}
+    entry.y+=rows;
+    if(entry.y<height)return false;
+    // Same source and sampling parameters share Three's GPU storage.
+    // Generate the mip chain once, then retain CPU pixels for restoration.
+    texture.dispose();
+    texture.source=entry.stage.source;
+    texture.flipY=false;
+    texture.needsUpdate=true;
+    renderer.initTexture(texture);
+    texture.source.dataReady=true;
+    entry.stage.dispose();
+    return true;
   }
   function flush(){
     frame=0;
     const end=performance.now()+3;
-    let pixels=0;
+    let count=0;
     do{
-      const {texture,image,loaded}=pending.shift();
-      texture.dispose();
-      texture.image=image;
-      texture.needsUpdate=true;
-      pixels+=image.width*image.height;
-      renderer.initTexture(texture);
+      const entry=pending[0],{texture,image,loaded}=entry;
+      if(image instanceof ImageData){
+        try{
+          if(!advance(entry))break;
+        }catch{
+          // WebGL implementations without a working strip copy must
+          // still replace the preview, using the already decoded pixels.
+          entry.stage?.dispose();
+          texture.dispose();
+          texture.source=new Source(image);
+          texture.flipY=false;
+          texture.needsUpdate=true;
+          renderer.initTexture(texture);
+        }
+      }else{
+        texture.dispose();
+        texture.image=image;
+        texture.needsUpdate=true;
+        renderer.initTexture(texture);
+      }
+      pending.shift();
+      count+=image.width*image.height;
       loaded?.(texture);
-    }while(pending.length && pixels<600000 && performance.now()<end);
+    }while(pending.length && count<600000 && performance.now()<end);
     pump();schedule();
   }
   return {
@@ -212,7 +314,11 @@ export function finishQueue(renderer){
         try{
           const blob=await requests.get(url);
           if(signal.aborted)continue;
-          image=await scanPixels(blob,texture,signal);
+          if(enabled && texture.flipY && blob.size>96*1024){
+            image=await pixels(blob);
+            if(signal.aborted)continue;
+          }
+          if(!image)image=await scanPixels(blob,texture,signal);
         }catch(error){
           if(signal.aborted)continue;
           failed?.(error);
@@ -227,12 +333,14 @@ export function finishQueue(renderer){
     start(){active=true;paused=false;pump();schedule();},
     pause(){active=false;paused=true;cancelAnimationFrame(frame);frame=0;},
     dispose(){
+      renderer.domElement.removeEventListener("webglcontextlost",lose);
+      renderer.domElement.removeEventListener("webglcontextrestored",resumeGPU);
       window.removeEventListener("beforeunload",interrupt);
       window.removeEventListener("pagehide",interrupt);
       window.removeEventListener("pageshow",restore);
       interrupt();
       closed=true;resume?.();
-      for(const entry of pending)entry.image.close?.();
+      for(const entry of pending){entry.stage?.dispose();entry.image.close?.();}
       pending.length=0;
     }
   };

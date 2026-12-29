@@ -51,9 +51,12 @@ export function applyPavilionBake(T,scene,invalidate){
         const {position,uv1}=o.geometry.attributes;
         const data=atlas[chartKey(o.userData.pavilionBatch,position)];
         if(!data)continue;
-        const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+        const bytes=atob(data);
         if(bytes.length!==position.count*4)continue;
-        uv1.array.set(new Uint16Array(bytes.buffer));
+        // The atlas stores little-endian UV pairs. Decode in place,
+        // without materializing an intermediate array of boxed numbers.
+        for(let i=0;i<bytes.length;i+=2)
+          uv1.array[i>>1]=bytes.charCodeAt(i)|(bytes.charCodeAt(i+1)<<8);
         uv1.needsUpdate=true;
       }
       map.dispose();

@@ -7,12 +7,12 @@ import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=walk1
 import {galleryLighting} from "./gallery-lighting.js?v=light191";
 import {galleryPassage,passageLength,passageWidth,passageHeight} from "./gallery-passage.js?v=walk120";
 import {drawingRatio,indoorResolution} from "./rendering.js?v=pass190";
-import {roomPlanting} from "./interior-planting.js?v=light191";
+import {roomPlanting} from "./interior-planting.js?v=motion194";
 import {footsteps} from "./soundscape.js?v=call186";
 import {circulation} from "./space-model.js?v=museum98";
 import {furnishing} from "./space-scene.js?v=light187";
 import {rollSurface,artworkSource,paperFinish} from "./art-surface.js?v=pass190";
-import {hangingSystem} from "./gallery-hanging.js?v=room158";
+import {hangingSystem} from "./gallery-hanging.js?v=motion194";
 import {makeLabel,refreshLabel,placeLabels} from "./wall-label.js?v=estate119";
 import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-camera.js?v=estate119";
 import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
@@ -23,8 +23,8 @@ import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visi
 import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
-import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=pass190";
-import { architecture } from "./architecture.js?v=light191";
+import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=motion194";
+import { architecture } from "./architecture.js?v=motion194";
 import { createFloorReflection } from "./lobby-floor-reflection.js?v=speed165";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";

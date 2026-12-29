@@ -1,5 +1,5 @@
 import {roost,feedingGround,dovecote,pigeonPatches,sparrowPatches} from "./dovecote-site.js?v=path178";
-import {animalFinish} from "./fauna-finish.js?v=fibre153b";
+import {animalFinish} from "./fauna-finish.js?v=motion194";
 const {PI,sin,cos,min,max,abs,atan2,hypot}=Math;
 const tau=2*PI,step=PI/3;
 const {x:cx,z:cz}=roost;

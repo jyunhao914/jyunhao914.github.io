@@ -4,7 +4,7 @@ import {roomGlass} from "./gallery-glass.js?v=light142";
 import {endWallRuns,passageHeight,passageWidth} from "./gallery-passage.js?v=walk120";
 import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=pass190";
 import {roomClimate} from "./room-climate.js?v=light187";
-import {roomJoinery,aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=light191";
+import {roomJoinery,aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=motion194";
 import {roomBounce} from "./gallery-bounce.js?v=light187";
 import * as T from "./vendor/three.module.js";
 import {benchSupport} from "./space-scene.js?v=light187";

@@ -192,8 +192,9 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
   }
   const blades=[],centre=v(),normal=v(),across=v();
   function leaf(origin,a,length,width,lift,bend,ficus,age){
-    const tilt=(random()-.5)*1.48,curl=(random()-.5)*width*2.24;
-    const twist=(random()-.5)*1.62,phase=random()*tau,drop=.06+.22*random();
+    const tilt=(random()-.5)*(ficus?1.52:.93),curl=(random()-.5)*width*(ficus?2.24:1.14);
+    const twist=(random()-.5)*(ficus?1.62:.737),phase=random()*tau;
+    const drop=ficus?.06+.22*random():.104+.081*random();
     const colour=new T.Color(ficus?0x365935:0x284d2e)
       .lerp(new T.Color(ficus?0x9eb35c:0x78a34c),age*age*.64)
       .multiplyScalar(.73+.51*random());
@@ -224,7 +225,7 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
         *(1-tip*(ficus?.68:.41))*(1+.045*Math.sin(phase+7*t));
       centre.copy(origin).addScaledVector(out,t).addScaledVector(axis,curl*t*t);
       centre.y+=length*t*(lift-t*(bend+t*drop));
-      const roll=tilt+twist*t+.125*Math.sin(phase+t*6);
+      const roll=tilt+twist*t+.125*Math.sin(phase+t*6)+.19*tip*Math.sin(phase);
       normal.copy(out).multiplyScalar((-lift+2*bend*t+3*drop*t*t)/length).add(up).normalize();
       const cos=Math.cos(roll),sin=Math.sin(roll);
       across.copy(axis).multiplyScalar(cos).addScaledVector(normal,sin);
@@ -237,9 +238,11 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
         const point=sample.copy(centre).addScaledVector(across,side);
         // The blade rounds out as it unfolds. Keep the rolled edges
         // close to the midrib near the tip, even on a downward arc.
-        const fold=.16*(1-2*t)+.058*ripple+.66*shoot;
-        const wave=margin*margin*span*(.046*Math.sin(phase+17*t+2*d)-.081*t
-          -.12+.057*Math.sin(phase+5*d))+.13*span*tip*margin*shoot;
+        // The channel around the midrib opens into a convex shoulder.
+        // Only the edges ripple, with less tension in mature leaves.
+        const fold=.25*(1-1.37*t)+.042*ripple+.61*shoot;
+        const wave=margin*margin*span*((ficus?.079:.102)*Math.sin(phase+17*t+2*d)-.08*t
+          -.22+.077*Math.sin(phase+5*d))+.13*span*tip*margin*shoot;
         point.addScaledVector(normal,Math.abs(side)*fold+wave-(lip?.00137:0));
         const exposure=(lip?.68:1.092-.14*margin)*(.64+.44*t);
         vert(point,colour,d,t,(ficus?2:3)+.82*age,exposure);
@@ -248,11 +251,25 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
     }
     blades.push([first,p.length,cross.length,base,node]);
   }
-  for(let i=0;i<(tall?28:56);i++){
-    const a=i*2.4+random()*.65,k=random(),h=.082+k*.24;
-    const begin=polar(a,.09*random(),.39),end=polar(a,.025+.11*random(),.39+h);
+  // Older blades hang below the new whorl. Advance by the golden
+  // angle from the outside in, allowing each new stem to occupy a
+  // gap instead of driving its blade through a similar-height sibling.
+  const count=tall?28:56;
+  const flowers=!tall && (z> -5||z< -38),side=z>0?-2.36:2.39;
+  // Index the opening between leaf ranks toward the flower spray.
+  const firstAzimuth=wheel+(flowers?.74:0);
+  for(let i=0;i<count;i++){
+    const a=firstAzimuth+i*2.39996323+(random()-.5)*.079,k=(i+.74*random())/count;
+    // Let a whole sector bow under the flower stems. Lowering only
+    // the nearest blade made it cut across all the ranks below it.
+    const shelter=flowers?T.MathUtils.smoothstep(Math.cos(a-side),-.14,.95):0;
+    const h=.094+k*(.219-.045*shelter);
+    const begin=polar(a,.032+.082*(1-k)+.019*random(),.39);
+    const end=polar(a,.036+.102*(1-k)+.017*random(),.39+h);
     twig(begin,end,.004,.002);
-    leaf(end,a,.158+.239*(1-k),.037+random()*.039,.705+1.85*k+.26*random(),1.05-.31*k,false,.51*k+.49*random());
+    const mature=1-.46*k*k;
+    leaf(end,a,.158+.224*(1-k),(.037+random()*.021)*mature,
+      .794+(1.85-.59*shelter)*k+.068*random(),1.0-.29*k,false,.51*k+.49*random());
   }
   if(tall)for(let i=0;i<4;i++){
     const a=i*2.4,base=polar(a,.071,.39),trunk=polar(a+.2,.126,1.14+.1*random());
@@ -327,8 +344,7 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
   // The low pots by the entrance and the end window carry peace lilies.
   // Keep the other arrangements green. A spathe cups behind the spadix,
   // stalk and bract meeting at the same node, with a rolled younger bud.
-  if(!tall && (z> -5||z< -38)){
-    const side=z>0?-2.36:2.39;
+  if(flowers){
     for(let i=0;i<3;i++){
       const young=i===2,angle=side+[-.38,1.0,.64][i]+.28*Math.sin(x*2+i);
       const front=polar(angle,1,0),across=polar(angle+Math.PI/2,1,0);
@@ -337,20 +353,7 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       const size=[.179,.155,.135][i];
       const offset=polar(side+[-.64,.67,.18][i]+.095*Math.sin(7*z+i),[.243,.23,.224][i],0);
       const root=offset.clone().multiplyScalar(.27);root.y=.39;
-      const base=offset.clone();base.y=[.89,.818,.759][i]+.017*Math.sin(x*11+i);
-      // Clear an opening for each inflorescence. Lower the arch of a
-      // neighbouring leaf as one piece, never just its nearest vertex.
-      for(const [start,last] of blades){
-        let push=0;
-        for(let j=start;j<last;j+=3){
-          const distance=Math.hypot(p[j]-base.x,p[j+2]-base.z);
-          if(distance<.121)push=Math.max(push,(p[j+1]-base.y+.05)*(1-T.MathUtils.smoothstep(distance,.058,.121)));
-        }
-        if(push>0)for(let j=start;j<last;j+=3){
-          const t=surface[j+1];
-          p[j+1]-=Math.min(push,.206)*T.MathUtils.smoothstep(t,.01,.34);
-        }
-      }
+      const base=offset.clone();base.y=[.904,.865,.821][i]+.017*Math.sin(x*11+i);
       const mid=root.clone().lerp(base,.55).addScaledVector(front,-.023);
       stalk(root,mid,.005,.0037,stemColour,0,5);
       stalk(mid,base,.0037,.0032,stemColour,0,5);
@@ -399,9 +402,9 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       // The lip reaches 238 mm, so training starts outside the ceramic.
       const reach=p[i+2]-.24;
       if(reach>0)p[i+2]=.24+.058*Math.tanh(reach/.058);
-      if(surface[i+2]>=3 && p[i+2]<0){
-        const seat=T.MathUtils.smoothstep(p[i],.16,.28)*T.MathUtils.smoothstep(-p[i+2],0,.10);
-        p[i+1]+=seat*Math.max(0,.50-p[i+1]);
+      if(surface[i+2]>=3 && p[i+2]<.10){
+        const seat=T.MathUtils.smoothstep(p[i],.12,.26)*T.MathUtils.smoothstep(-p[i+2],-.1,.09);
+        p[i+1]+=seat*Math.max(0,.54-p[i+1]);
       }
     }
   }
@@ -473,27 +476,33 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       // The upper surface is the reverse face (the first index of
       // each row is the left-hand margin when viewed from the root).
       float underside=gl_FrontFacing?1.:0.;
-      float edge=(1.-smoothstep(.009,.029+fwidth(u),u))*(1.-smoothstep(.052,.32,fwidth(u)));
-      float phase=(v-(.131+.054*age)*u+.034*u*u+step(0.,finishCoord.x)*.025)
-        *(48.+age*17.+broad*28.);
-      phase+=.48*sin(phase*.31+age*4.);
+      // Follow the tapered lamina, not its rectangular parameterisation.
+      // Arched secondary veins reach toward the tip and turn along the
+      // margin. The left and right ranks branch at slightly different nodes.
+      float edge=(1.-smoothstep(.007,.029+fwidth(u),u))*(1.-smoothstep(.052,.32,fwidth(u)));
+      float reach=u*(.57+.43*width)*(1.-.31*t);
+      float phase=(v-(.115+.047*age+.07*broad)*reach-.069*reach*reach
+        +.021*smoothstep(-.16,.16,finishCoord.x))*(50.+age*18.+broad*33.);
+      phase+=.91*sin(phase*.31+age*4.)+.32*sin(phase*.173+age*12.);
       float bias=cos(phase);
       float stria=sin((u-.063*t)*47.+3.*mottling)*fine;
       float branches=pow(.5+.5*cos(phase*3.27+1.7*sin(phase*.43)+6.*mottling),5.)*fine;
       float parallel=pow(.5+.5*sin(56.*u+1.9*t+.47*sin(v*7.)),6.)*fine;
-      float rib=pow(max(0.,bias),14.)*(1.-smoothstep(.35,3.,fwidth(phase)));
+      float rib=pow(max(0.,bias),21.)*(1.-smoothstep(.35,3.,fwidth(phase)))
+        *smoothstep(.011,.098,u)*(1.-smoothstep(.75,.99,u));
       float margin=smoothstep(.87,1.,u);
-      vec3 leaf=mix(vec3(1.),frond.rgb*1.32,frond.a*.72);
-      leaf*=.96+.11*edge+.23*rib+.25*(mottling-.4)+.125*(fleck-.5)-.11*u+.023*stria;
-      leaf+=mix(.091*branches,.081*parallel,broad);
+      vec3 leaf=mix(vec3(1.),frond.rgb*1.32,frond.a*(.51-.17*broad));
+      leaf*=.94+.11*edge+.094*rib+.33*(mottling-.4)+.133*(fleck-.5)-.11*u+.021*stria;
+      leaf+=mix(.061*branches,.053*parallel,broad)+vec3(.23,.19,.058)*rib*(1.-.7*t);
       // Pale vascular tissue and a thinner, amber edge. A fresh shoot
       // retains a little bronze before the mature blade darkens.
       leaf+=vec3(.58,.47,.21)*(edge*(1.-.69*t)+margin*.25+smoothstep(.91,1.,t));
-      leaf*=mix(vec3(1.),vec3(1.29,1.07,.89),underside);
+      leaf*=mix(vec3(1.),vec3(1.36,1.18,1.07),underside);
       float young=smoothstep(.56,.82,age);
       leaf*=mix(vec3(1.),vec3(1.44,.91,.72),young*t);
       diffuseColor.rgb*=mix(vec3(1.),leaf,blade);
-      diffuseColor.rgb+=blade*vec3(.061,.068,.018)*edge*(1.-t);
+      diffuseColor.rgb+=blade*vec3(.055,.059,.012)*edge*(1.-t);
+      diffuseColor.rgb*=mix(vec3(1.),vec3(1.096,1.01,.86),blade);
       float furrow=finishCoord.x*6.283185*47.;
       float flute=cos(furrow)*(1.-smoothstep(.55,3.14,fwidth(furrow)));
       float wheel=sin(v*1040.+mottling*.81)*(1.-smoothstep(.35,3.,fwidth(v)*1040.));
@@ -523,8 +532,13 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       float bare=1.-smoothstep(.068,.074,v+.012*mottling+.007*fleck);
       float run=potNoise(localLeaf.xz*36.+v*2.4);
       float streak=potNoise(localLeaf.xz*98.+v*4.+run*.5);
-      float pool=smoothstep(.238,.426,v+.065*run+.027*streak)*(.24+.52*run+.27*streak)*(1.-lip);
-      vec3 slip=mix(vec3(1.),vec3(.27,.57,.49),pool);
+      // Wide overlapping washes. Glaze runs farther down at the
+      // heavier deposits; the body between them stays satin.
+      float wash=potNoise(localLeaf.xz*9.+v*.92+run*.12);
+      float pool=smoothstep(.226,.452,v+.105*wash+.023*run+.012*streak)
+        *(.22+.44*wash+.21*run+.19*streak)*(1.-lip);
+      vec3 slip=mix(vec3(1.),vec3(.21,.51,.43),pool);
+      slip*=.92+.14*wash+.08*run;
       slip=mix(slip,vec3(.61,.37,.212),bare);
       slip*=mix(vec3(1.),vec3(.34,.49,.51),.61*shoulder);
       slip=mix(slip,vec3(.97,.86,.69),lip*.54+.36*bevel);
@@ -543,12 +557,13 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       diffuseColor.rgb*=1.+wood*.56*(barkNoise-.5);
       diffuseColor.rgb*=1.-.38*wood*(1.-smoothstep(.396,.456,v));
     `).replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
-      roughnessFactor=.79-ware*(.55-.43*bare-.12*oxide)-blade*(.45-.19*underside)+.12*(mottling-.5);
+      roughnessFactor=.79-ware*(.45+.131*pool-.38*bare-.13*oxide)
+        -blade*(.383-.17*underside-.049*margin)+.12*(mottling-.5);
     `).replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
       // Millimetre-scale folds bend the ceiling highlight around the midrib.
-      float pleat=(.000166*broad+.000082)*(1.-smoothstep(.14,1.8,fwidth(phase)))
+      float pleat=(.000091*broad+.000089)*(1.-smoothstep(.14,1.8,fwidth(phase)))
            *smoothstep(.01,.14,u)*(1.-.66*margin)*(1.-1.65*underside);
-      float height=blade*(.00028*edge+.000071*rib+.000021*parallel*broad+.000011*stria)*(1.-1.65*underside)
+      float height=blade*(.00021*edge+.000043*rib+.000032*parallel*broad+.000018*stria+.00014*mottling)*(1.-1.65*underside)
             +ware*(.000029*flute+.000019*wheel-.000084*oxide+.000059*streak)+earth*.0014*fleck+.0005*wood*barkNoise
             +flower*mix(.000067*filament+.00031*edge,.00059*kernel+.00051*lobe,pollen);
       vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition);
@@ -571,8 +586,8 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       float incoming=.42+.58*clearLight;
       vec3 lit=reflectedLight.directDiffuse+reflectedLight.indirectDiffuse;
       float level=clamp(dot(lit,vec3(.4,.58,.02))/max(.002,dot(diffuseColor.rgb,vec3(.4,.58,.02))),0.,1.3);
-      vec3 back=vec3(1.18,1.14,.48)*max(0.,-sideLight)*clearLight*(1.-.64*edge-.42*rib);
-      float transmission=.18+.62*underside+.17*margin;
+      vec3 back=vec3(1.38,1.28,.44)*max(0.,-sideLight)*clearLight*(1.-.71*edge-.54*rib);
+      float transmission=.23+.81*underside+.23*margin;
       reflectedLight.directDiffuse*=incoming;
       reflectedLight.indirectDiffuse*=.79+.21*clearLight;
       reflectedLight.indirectDiffuse+=diffuseColor.rgb*(
@@ -590,11 +605,17 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       vertical*=.87-.49*(1.-smoothstep(.009,.064,abs(reflection.x-.07)));
       vertical*=smoothstep(.31,.8,dot(bounce,openSide))*smoothstep(-.74,-.1,reflection.y);
       float fresnel=pow(grazing,4.);
-      float dew=blade*(1.-.75*underside)*(.58+.42*wrap)*(.94+.06*bias);
-      float sheen=ware*(1.-.88*bare)*(1.-.56*oxide);
+      float dew=blade*(1.-.75*underside)*(.53+.47*wrap)*(.59+.33*mottling+.08*bias);
+      float sheen=ware*(1.-.88*bare)*(1.-.56*oxide)*(.75+.72*pool);
+      // Keep the reflected jambs of the glazed opening linked to view
+      // direction on the pot. Filter their edges as they recede.
+      float jamb=abs(fract((reflection.x+.08)*5.)-.5);
+      float jambWidth=min(.49,.046+fwidth(reflection.x)*4.);
+      float windows=smoothstep(.012,jambWidth,jamb)*smoothstep(.77,.92,dot(bounce,openSide))
+        *smoothstep(-.22,-.084,reflection.y)*(1.-smoothstep(.036,.13,reflection.y));
       reflectedLight.indirectSpecular+=vec3(.86,.94,1.)*level*incoming*(
-        dew*(.012+.093*crown+.128*pane+.109*strip+fresnel*.092)
-        +sheen*(.006+.051*crown+.157*pane+.19*strip+.182*vertical+fresnel*.063+.082*bevel)
+        dew*(.009+.055*crown+.104*pane+.071*strip+fresnel*.087)
+        +sheen*(.008+.081*crown+.181*pane+.197*strip+.135*vertical+fresnel*.067+.082*bevel+.178*windows)
         +flower*.025*crown);
       reflectedLight.directSpecular*=(.12+.21*blade+.32*ware)*incoming;
       reflectedLight.indirectSpecular*=.83;

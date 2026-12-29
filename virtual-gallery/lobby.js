@@ -1,5 +1,5 @@
 import {prepareCoats} from "./fauna-texels.js?v=pass190";
-import {finishQueue,previewClouds} from "./arrival-mips.js?v=light191";
+import {finishQueue,previewClouds} from "./arrival-mips.js?v=motion194";
 import {walkingRhythm,floorSeconds,floorProgress,supportedHeight} from "./walking-rhythm.js?v=atrium162";
 import {parkFar} from "./highlands.js?v=sky161";
 import {contactLight} from "./contact-light.js?v=light138";
@@ -13,7 +13,7 @@ import {buildAuditorium} from "./auditorium.js?v=zen179";
 import {connectWalk,below,lowerLevel} from "./lower-walk.js?v=zen179";
 import {lowerStairs as descent} from "./lower-stairs.js?v=zen179";
 import {drawingRatio,motionBudget,indoorResolution,atriumDust} from "./rendering.js?v=pass190";
-import {hangLobby} from "./lobby-art.js?v=pass190";
+import {hangLobby} from "./lobby-art.js?v=motion194";
 import {wallPoint} from "./lobby-walls.js?v=pass190";
 import {corridor} from "./lobby-corridor.js?v=light187";
 import {stairs} from "./lobby-stairs.js?v=light187";
@@ -23,11 +23,11 @@ import { mobileControls } from "./mobile-controls.js?v=touch157";
 import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=entry175";
 import {buildingAcoustics} from "./building-acoustics.js?v=audio166";
 import {footsteps,wildlifeSound,leaveGarden,leaveRidge,ridgeCall} from "./soundscape.js?v=call186";
-import { buildGroundsInStages } from "./museum-grounds.js?v=stone193";
+import { buildGroundsInStages } from "./museum-grounds.js?v=motion194";
 import {gardenTour} from "./garden-tour.js?v=court189";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=speed165";
-import { applyPavilionBake } from "./pavilion-bake.js?v=court189";
-import { buildLobbyInStages } from "./lobby-interior.js?v=light191";
+import { applyPavilionBake } from "./pavilion-bake.js?v=motion194";
+import { buildLobbyInStages } from "./lobby-interior.js?v=motion194";
 import {westWindow} from "./pavilion-envelope.js?v=light187";
 
 import {gardenLighting} from "./garden-lighting.js?v=retry185";
@@ -890,6 +890,28 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     linearPrograms(reflection);
     prepared=true;
   }
+  // Program reflection is lazy. Query only already linked shaders,
+  // before a camera turn makes a whole family of materials visible.
+  const metadata=[],discovered=new WeakSet();
+  let programCount=0;
+  function prepareMetadata(){
+    const programs=renderer.info.programs;
+    if(programCount!==programs.length){
+      programCount=programs.length;
+      if(!renderer.extensions.has("KHR_parallel_shader_compile"))return;
+      for(const program of programs)if(!discovered.has(program)){
+        metadata.push(program);
+        discovered.add(program);
+      }
+    }
+    const end=performance.now()+1.4;
+    for(let n=metadata.length;n && performance.now()<end;n--){
+      const program=metadata.shift();
+      if(!program.program)continue;
+      if(!program.isReady()){metadata.push(program);continue;}
+      program.getUniforms();program.getAttributes();
+    }
+  }
   function primeFloor(){
     const batch=new T.Group();
     // If the visitor lands straight away, batch the remainder before the
@@ -1014,6 +1036,8 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     if (disposed || paused || document.hidden) { frame = 0; return; }
     const elapsed = Math.max(0, (now-last)/1000), dt = Math.min(.09,elapsed);
     if(shown && floorQueue.length)primeFloor();
+    if(shown && zone==="grounds" && !options.editor &&
+        (metadata.length || programCount!==renderer.info.programs.length))prepareMetadata();
     if(lensBlend){
       lensBlend=Math.max(0,lensBlend-elapsed/.32);dirty=true;
     }

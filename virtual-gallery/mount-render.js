@@ -455,24 +455,61 @@ export function mountRenderer(renderer,onTextureLoad,westWindow,room,uploads) {
     const damask=kind==="brocade";
     m.customProgramCacheKey=()=>"silk-"+kind;
     m.onBeforeCompile=shader=>{
+      if(kind==="linen"){
+        // Keep the warp, weft and relief registered on the same scan.
+        // A slight change of tension bends the threads over centimetres.
+        const normal=T.ShaderChunk.normal_fragment_maps.replaceAll("vNormalMapUv","linenUV");
+        shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`
+          vec2 linenUV=vMapUv+.011*sin(vMapUv.yx*1.32+sin(vMapUv*2.63))+.004*sin(vMapUv.yx*6.71);
+          vec3 weave=texture2D(map,linenUV).rgb;
+          // Reject low-frequency light left in the scanned tile. With
+          // long sheets those values become a repeating grid of squares.
+          vec3 ground=textureLod(map,linenUV,3.2).rgb;
+          weave=vec3(.786)+weave-ground;
+          float coverage=1.-smoothstep(.28,.70,max(fwidth(linenUV.x),fwidth(linenUV.y))*64.);
+          diffuseColor.rgb*=mix(vec3(.786),weave,.90*coverage);
+        `).replace("#include <normal_fragment_maps>",normal.replace("mapN.xy *= normalScale;",
+          "mapN.xy *= normalScale*(.27+.61*coverage);"));
+      }
+      if(damask){
+        // Float the satin motif a fraction of a millimetre above the
+        // backing. Use surface derivatives so a rolled hem lights like
+        // the hanging panel, even at a glancing angle.
+        shader.fragmentShader=shader.fragmentShader.replace("#include <normal_fragment_maps>",`
+          #include <normal_fragment_maps>
+          vec3 dx=-dFdx(vViewPosition),dy=-dFdy(vViewPosition);
+          vec3 sx=cross(dy,normal),sy=cross(normal,dx);
+          float area=dot(sx,dx);
+          vec3 relief=(sx*dFdx(figure)+sy*dFdy(figure))*sign(area)/max(1.e-9,abs(area));
+          normal=normalize(normal-relief*.00049);
+        `);
+      }
       shader.fragmentShader=shader.fragmentShader.replace("#include <roughnessmap_fragment>",`
         #include <roughnessmap_fragment>
         vec2 loom=vMapUv*vec2(${period[kind][0]},${period[kind][1]});
-        // Variation in yarn weight runs along the individual threads.
-        // Resolve the criss-crossing fibres only at close range.
-        vec2 thread=loom*${kind==="linen" ? "vec2(670.,860.)" : "vec2(1220.,1580.)"};
-        vec2 warp=thread+.23*sin(loom.yx*47.)+.33*sin(loom.yx*21.);
-        vec2 visibility=1.-smoothstep(vec2(.3),vec2(.93),fwidth(warp));
-        vec2 yarn=sin(6.283185*warp)*visibility;
-        vec2 slub=fract(fract(floor(warp*.37)*vec2(.1317,.3371))*75.21)-.5;
-        float felt=dot(yarn,vec2(.65,.35))+dot(slub,visibility);
-        diffuseColor.rgb*=.976+${kind==="linen"?".103":".062"}*felt;
-        roughnessFactor+=.035*felt;
+        // Use one yarn family per axis. Independent periodic thread
+        // patterns would beat against the scan as the visitor moves.
+        vec2 grain=loom*${kind==="linen"?"vec2(796.,804.)":"vec2(1220.,1580.)"};
+        vec2 warp=grain+.31*sin(loom.yx*79.)+.88*sin(loom.yx*24.+sin(loom*16.));
+        vec2 visibility=1.-smoothstep(vec2(.17),vec2(.56),fwidth(warp));
+        // Slubs are thicker sections of individual yarns. Vary the
+        // weight of neighbouring threads without repeating checkers.
+        vec2 yarn=floor(warp);
+        vec2 fraction=fract(warp);
+        vec4 seed=fract((yarn.xyxy+vec4(0.,0.,1.,1.))*vec4(.1031,.11369,.1031,.11369));
+        seed=fract(seed*(seed+31.57)*(seed+19.91))-.5;
+        vec2 slub=mix(seed.xy,seed.zw,fraction*fraction*(3.-2.*fraction));
+        float felt=dot(slub*visibility,vec2(.86,.68));
+        diffuseColor.rgb*=.976+${kind==="linen"?".118":".124"}*felt;
+        roughnessFactor+=.093*felt;
         ${damask ? `
-          float figure=clamp((texelRoughness.g-.718)*1.58,-.18,.26);
+          float figure=clamp((texelRoughness.g-.718)*1.56,-.18,.26);
           float glint=pow(max(0.,1.-abs(dot(normalize(vNormal),normalize(vViewPosition)))),.95);
-          diffuseColor.rgb*=vec3(.969,.964,.953)+figure*(.87-1.94*glint);
-          roughnessFactor=clamp(roughnessFactor-.82*figure,.35,.88);
+          // Glossy satin floats change orientation above the matte
+          // ground. Fine threads catch light across the woven motifs.
+          float strand=dot(sin(6.283185*warp)*visibility,vec2(.58,.42));
+          diffuseColor.rgb*=vec3(.969,.964,.953)+figure*(.97-2.19*glint)+.091*strand;
+          roughnessFactor=clamp(roughnessFactor-1.06*figure+.06*strand,.32,.9);
         ` : ""}
       `);
     };
@@ -709,27 +746,37 @@ export function mountRenderer(renderer,onTextureLoad,westWindow,room,uploads) {
       metalness:film ? (kind==="brush" ? .58 : .02) : metal ? .88-.25*age : .025,
       clearcoat:(film ? .54+.42*gloss : metal ? .06 : .15+.47*gloss)*(1-.68*age),
       clearcoatRoughness:.64-.58*gloss+.20*age,
-      anisotropy:kind==="brush" ? .45 : 0,envMapIntensity:metal && !film ? 1.72 : 1.05});
+      // The sheen stretches down the grain on each separate rail.
+      anisotropy:kind==="brush" ? .45 : veneer&&!film ? .34 : 0,
+      anisotropyRotation:veneer?.vertical ? Math.PI*.5 : 0,
+      envMapIntensity:metal && !film ? 1.72 : 1.05});
     m.customProgramCacheKey=()=>veneer ? "rail-veneer" : "rail-"+String(kind);
     if(veneer)m.onBeforeCompile=shader=>{
       // Widen dark fibres by sampling across them and narrow them by
       // favouring lighter neighbours. Leave the physical pitch untouched.
       const width=s.grainWidth-1;
-      const shift=Math.abs(width)*3/2048;
+      const shift=(1.42+1.58*Math.abs(width))/2048;
       shader.uniforms.grainStep={value:new T.Vector2(veneer.vertical?shift:0,veneer.vertical?0:shift)};
       shader.uniforms.grainMean={value:new T.Color(veneer.mean)};
       shader.uniforms.grainTone={value:new T.Vector2(width,s.grainStrength*(1+.2*age))};
       shader.fragmentShader="uniform vec2 grainStep, grainTone;\nuniform vec3 grainMean;\n"+
         shader.fragmentShader.replace("#include <map_fragment>",`
           vec3 wood = texture2D(map,vMapUv).rgb;
+          vec3 a = texture2D(map,vMapUv-grainStep).rgb;
+          vec3 b = texture2D(map,vMapUv+grainStep).rgb;
           if (grainTone.x != 0.0) {
-            vec3 a = texture2D(map,vMapUv-grainStep).rgb;
-            vec3 b = texture2D(map,vMapUv+grainStep).rgb;
             vec3 edge = grainTone.x > 0.0 ? min(wood,min(a,b)) : max(wood,max(a,b));
             wood = mix(wood,edge,abs(grainTone.x)*.92);
           }
-          vec3 fibre = wood / grainMean - 1.0;
-          diffuseColor.rgb *= clamp(1.0 + fibre * grainTone.y, .42, 1.68);
+          // Carry the pores of the actual veneer through the stain.
+          // The difference decays naturally into the same mip level.
+          vec3 pore=(wood-.5*(a+b))/grainMean;
+          vec3 fibre=wood/grainMean-1.;
+          diffuseColor.rgb*=clamp(1.+(fibre+.8*pore)*grainTone.y,.39,1.8);
+        `).replace("#include <roughnessmap_fragment>",`
+          #include <roughnessmap_fragment>
+          float valley=dot(fibre+1.6*pore,vec3(.23,.68,.09));
+          roughnessFactor=clamp(roughnessFactor-.104*grainTone.y*valley,.12,.98);
         `);
     };
     else if(kind)m.onBeforeCompile=shader=>{
