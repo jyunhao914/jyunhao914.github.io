@@ -1,3 +1,4 @@
+import {computeNormals} from "./geometry-normals.js?v=light191";
 // The sand and lawn share their material and the same sun / cloud receivers.
 // Run a comb along the gravel in local metres. Across the tines the section
 // changes rapidly, along them only the gardener's wrist and bank vary.
@@ -146,7 +147,7 @@ export function rakeCourt(T,soil,material,compact){
   g.setAttribute("position",new T.Float32BufferAttribute(p,3));
   g.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
   g.setAttribute("color",new T.Float32BufferAttribute(col,3));
-  g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();
+  g.setIndex(indices);computeNormals(g);g.computeBoundingSphere();
   const sand=new T.Mesh(g,material);
   sand.name="raked-court";
   // Preserve the continuous ground underneath for walking and picking.

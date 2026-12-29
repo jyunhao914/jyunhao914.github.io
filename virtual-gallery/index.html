@@ -16,11 +16,11 @@
       // Generated filenames only. Source mode also lets a local editor
       // inspect the original modules without a build or a network service.
       const visitFiles={
-        "app": "visit-app.min.js?v=0b654028d4fe",
-        "lobby": "visit-lobby.min.js?v=4cd853e2f599",
+        "app": "visit-app.min.js?v=c480b1cabade",
+        "lobby": "visit-lobby.min.js?v=0269fd748088",
         "guide": "visit-guide.min.js?v=b2eebebdc512",
-        "gallery": "visit-gallery.min.js?v=a36d93cff410",
-        "display": "visit-display.min.js?v=0ed5c49a5650",
+        "gallery": "visit-gallery.min.js?v=046b5f151681",
+        "display": "visit-display.min.js?v=ac24e75d460c",
         "shared": "visit-shared.min.js?v=b6596be6982c"
       };
       const source=preview || params.get("modules")==="source";
@@ -40,13 +40,14 @@
         if(!source && file.startsWith("visit-"))
           link.onerror=()=>window.dispatchEvent(new Event("visitorloaderror"));
         document.head.append(link);
+        return link;
       }
       // Resolve the small daylight dependency chain alongside the park.
       // The background can then appear while the larger 3D modules load.
       if(entry && !sports && params.get("view")!=="works"){
         preload("museum-environment.js?v=daylight71");
         preload("museum-daylight.js?v=daylight71");
-        preload("arrival-light.js?v=court189");
+        preload("arrival-light.js?v=light191");
       }
       if(!source){
         preload(visitFiles.app,true);
@@ -58,13 +59,15 @@
         preload("vendor/three.core.js");preload("vendor/three.module.js");
         if(!source)preload(visitFiles.display);
         if(entry){
-          const plate=document.createElement("link");
-          plate.rel="preload";plate.as="image";plate.crossOrigin="anonymous";
-          plate.href="./materials/arrival-mips.webp?v=fast167";
-          document.head.append(plate);
-          import("./arrival-mips.js?v=pass190").then(m=>m.primeFinishes()).catch(()=>{});
-          preload(source?"lobby.js?v=pass190":visitFiles.lobby);
-        }else preload(source?"gallery.js?v=pass190":visitFiles.gallery);
+          // Let the parser finish the main scene before spending bandwidth
+          // on the surface atlas. Construction still requests it on first use
+          // on browsers that don't report modulepreload completion.
+          const scene=preload(source?"lobby.js?v=light191":visitFiles.lobby);
+          preload("arrival-mips.js?v=light191");
+          scene.addEventListener("load",()=>{
+            import("./arrival-mips.js?v=light191").then(m=>m.primeFinishes()).catch(()=>{});
+          },{once:true});
+        }else preload(source?"gallery.js?v=light191":visitFiles.gallery);
       }
     })();
   </script>
@@ -516,11 +519,11 @@
       captureEarlyNavigation(document.getElementById("lobbyStage"),document.getElementById("hallEntrance"));
     })();
   </script>
-  <script type="module" src="arrival-light.js?v=court189"></script>
+  <script type="module" src="arrival-light.js?v=light191"></script>
   <script type="module" src="environment-menu.js?v=menu170"></script>
   <script type="module">
     const main=document.getElementById("visitorEntry");
     if(main)import(main.href).catch(()=>window.dispatchEvent(new Event("visitorloaderror")));
-    else import("./app.js?v=pass190");
+    else import("./app.js?v=light191");
   </script>
 </html>

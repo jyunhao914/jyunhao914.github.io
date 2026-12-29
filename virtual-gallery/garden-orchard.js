@@ -1,3 +1,4 @@
+import {computeNormals} from "./geometry-normals.js?v=light191";
 import {treeSway} from "./garden-occlusion.js?v=forest186";
 import {orchardHarvest} from "./orchard-harvest.js?v=pick134";
 // Each planting is one indexed mesh. Local +Z faces the promenade on
@@ -1179,7 +1180,7 @@ export function gardenOrchard(T,root,{materials,textures,ground,barrier,barriers
     const geometry=new T.BufferGeometry();
     for(const [name,values,n] of [["position",xyz,3],["uv",uv,2],["color",rgb,3],["bend",flex,1],["botanical",parts,1]])
       geometry.setAttribute(name,new T.Float32BufferAttribute(values,n));
-    geometry.setIndex(index);geometry.computeVertexNormals();geometry.computeBoundingSphere();
+    geometry.setIndex(index);computeNormals(geometry);geometry.computeBoundingSphere();
     // A duplicated UV seam must not split the highlights or darken
     // half of a fruit. Also weld the coincident ends of each pole.
     const normal=geometry.attributes.normal,w=V(),n=V();

@@ -43,7 +43,7 @@ try{
       await page.waitForTimeout(520);
       const {src,width,height,gl,at}=await page.evaluate(()=>{
         const c=document.querySelector("#lobbyStage canvas");
-        return {src:c.toDataURL("image/webp",.70),width:c.width,height:c.height,
+        return {src:c.toDataURL("image/webp",.60),width:c.width,height:c.height,
           gl:c.getContext("webgl2").getError(),at:document.querySelector(".garden-focus")?.value};
       });
       assert.equal(at,"前庭上空");

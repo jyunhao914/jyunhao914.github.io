@@ -1,3 +1,4 @@
+import {computeNormals} from "./geometry-normals.js?v=light191";
 import {treeSway} from "./garden-occlusion.js?v=forest186";
 
 // The beds are deliberately asymmetric. A loose drift of sedge and small
@@ -111,7 +112,7 @@ export function vergeFlowers(T,root,materials,daylight,sample,stoneGap,pathCente
   geo.setAttribute("position",new T.Float32BufferAttribute(pos,3));
   geo.setAttribute("color",new T.Float32BufferAttribute(rgb,3));
   geo.setAttribute("bend",new T.Float32BufferAttribute(bend,1));
-  geo.setIndex(indices);geo.computeVertexNormals();
+  geo.setIndex(indices);computeNormals(geo);
   const mat=new T.MeshStandardMaterial({roughness:.72,vertexColors:true,side:T.DoubleSide});
   mat.onBeforeCompile=s=>{
     const {parkWind,gardenRay,gardenSunPower,gardenSun,gardenAmbient}=daylight.uniforms;

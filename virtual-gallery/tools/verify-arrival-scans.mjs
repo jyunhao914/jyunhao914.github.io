@@ -95,6 +95,24 @@ try{
       if(!late)await task;
       queue.dispose();await task;
     }
+    // Leaving while a shared texture is loading must not kick off any
+    // fallback in a dying document. Restore the two maps with one transfer.
+    window.createImageBitmap=bitmap;
+    const held=finishQueue(renderer);
+    let canceled=0,retries=0;
+    window.fetch=(_,opts)=>new Promise((resolve,reject)=>{
+      opts.signal.addEventListener("abort",()=>{canceled++;reject(opts.signal.reason);});
+    });
+    const current=[true,false].map(flipY=>held.load({flipY},url,unexpected,unexpected));
+    window.dispatchEvent(new Event("beforeunload"));
+    window.dispatchEvent(new Event("pagehide"));
+    window.fetch=async()=>{retries++;return new Response(blob);};
+    await new Promise(resolve=>setTimeout(resolve,30));
+    if(canceled!==1 || retries)throw Error("a material request escaped suspension");
+    window.dispatchEvent(new Event("pageshow"));
+    await Promise.all(current);
+    held.dispose();
+    if(retries!==1)throw Error("restored two maps without sharing their response");
     const failed=finishQueue(renderer);
     let failures=0,permanent=0;
     window.fetch=async()=>{permanent++;return new Response(null,{status:404})};

@@ -1,3 +1,4 @@
+import {computeNormals} from "./geometry-normals.js?v=light191";
 import {district,lakeRadius} from "./garden-districts.js?v=ground183";
 import {waterExposure,waterResponse,waterView,waterOptics,waterCurrent,waterBed} from "./water-response.js?v=land159";
 // All dimensions in garden metres. The porch sill is local z=0.
@@ -65,7 +66,7 @@ export function lawnGeometry(T) {
     uv.setXY(i,x/1.67,z/1.67);
   }
   g.setAttribute("color",new T.BufferAttribute(new Float32Array(p.count*3).fill(1),3));
-  g.computeVertexNormals();
+  computeNormals(g);
   return g;
 }
 

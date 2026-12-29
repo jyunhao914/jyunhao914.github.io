@@ -1,6 +1,39 @@
 import {readingSurface} from "./art-surface.js?v=pass190";
 import * as T from "./vendor/three.module.js";
 
+// Passive inspection has one high-resolution slot. A side ray can find a
+// narrow scroll, but grazing another picture must not evict a visible scan.
+export function nearbyArtworks(hit){
+  const ray=new T.Raycaster(),aim=new T.Vector2();
+  const bounds=new T.Box3(),view=new T.Frustum(),vp=new T.Matrix4();
+  ray.far=1.9;
+  let pending;
+  function reset(){pending=undefined;}
+  function sample(camera,active,now){
+    let next,centered=false;
+    for(const x of [0,-.34,.34]){
+      ray.setFromCamera(aim.set(x,0),camera);
+      const entry=hit(ray);
+      if(typeof entry?.a?.loadOriginal==="function"){
+        next=entry;centered=x===0;break;
+      }
+    }
+    if(active && !centered && bounds.setFromObject(active.face).distanceToPoint(camera.position)<2.35){
+      view.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      if(view.intersectsBox(bounds))next=active;
+    }
+    // First arrival is immediate. Across a seam, require a stable new aim
+    // before switching, and give a missed work longer before releasing it.
+    if(active && active!==next){
+      if(pending?.from!==active || pending.to!==next)pending={from:active,to:next,since:now};
+      if(now-pending.since<(next?300:500))return active;
+    }
+    reset();
+    return next;
+  }
+  return {sample,reset,get pending(){return !!pending;}};
+}
+
 export function artworkDetails(host,renderer,invalidate,signal) {
   let current=null,pending=null;
   // Only one small preview is speculative. Transfer its request and object URL

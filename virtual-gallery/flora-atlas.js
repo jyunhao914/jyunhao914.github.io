@@ -1,7 +1,7 @@
 // Seeded canvas foliage is available during the first frame and if the
 // connection drops. Replace pixels in place so depth, wind and reflection
 // passes share one atlas, and never resize an allocated WebGL texture.
-export function paintFlora(texture,key,invalidate,tiles=0){
+export function paintFlora(texture,key,invalidate){
   const image=new Image(),canvas=texture.image;
   const release=()=>{
     image.onload=image.onerror=null;
@@ -13,15 +13,18 @@ export function paintFlora(texture,key,invalidate,tiles=0){
     release();
     const c=canvas.getContext("2d");
     c.save();c.resetTransform();
-    if(tiles){
-      // The three broadleaf cells in the upper left and lower left
-      // coexist with the tree builder's species-specific silhouette maps.
-      c.beginPath();
-      for(let i=0;i<tiles;i++)c.rect(i%2*canvas.width/3,(i>>1)*canvas.height/2,canvas.width/3,canvas.height/2);
-      c.clip();
+    if(key==="bough"){
+      // Two mature boughs share the upper left cell. Leave the adjacent
+      // short oak tips, maples and cypress intact after the scan arrives.
+      const w=canvas.width/3,h=canvas.height/2,x=image.width/3,y=image.height/2;
+      c.clearRect(0,0,w,canvas.height);
+      c.drawImage(image,0,0,x*2,y,0,0,w,h);
+      c.drawImage(image,0,y,x,y,0,h,w,h);
+    }else{
+      c.globalCompositeOperation="copy";
+      c.drawImage(image,0,0,canvas.width,canvas.height);
     }
-    c.globalCompositeOperation="copy";
-    c.drawImage(image,0,0,canvas.width,canvas.height);c.restore();
+    c.restore();
     texture.needsUpdate=true;
     invalidate?.();
   };

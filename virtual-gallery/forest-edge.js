@@ -1,3 +1,4 @@
+import {computeNormals} from "./geometry-normals.js?v=light191";
 // A drift starts where leaf mould accumulates below a real crown. Ferns
 // emerge in its damper centre, arching sedges along the brighter margins.
 // Keep the small scale tied to the same triangulated surface as the lawn.
@@ -301,7 +302,7 @@ export function forestEdge(T,root,{materials,daylight,lightField,trees,beds,barr
     geometry.setAttribute("position",new T.Float32BufferAttribute(g.xyz,3));
     geometry.setAttribute("color",new T.Uint8BufferAttribute(g.rgb.map(v=>Math.round(v*255)),3,true));
     geometry.setAttribute("blade",new T.Int8BufferAttribute(g.blade.map(v=>Math.round(v*127)),4,true));
-    geometry.setIndex(g.index);geometry.computeVertexNormals();geometry.computeBoundingSphere();
+    geometry.setIndex(g.index);computeNormals(geometry);geometry.computeBoundingSphere();
     const normals=geometry.attributes.normal.array;
     geometry.setAttribute("normal",new T.Int8BufferAttribute(normals.map(v=>Math.round(v*127)),3,true));
     geometry.boundingSphere.radius+=.25;

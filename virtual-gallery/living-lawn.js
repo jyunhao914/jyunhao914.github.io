@@ -1,7 +1,7 @@
 import {feedingGround} from "./dovecote-site.js?v=path178";
-import {forestEdge} from "./forest-edge.js?v=gate173";
-import {vergeFlowers} from "./flora-understory.js?v=forest186";
-import {paintFlora} from "./flora-atlas.js?v=clear153";
+import {forestEdge} from "./forest-edge.js?v=light191";
+import {vergeFlowers} from "./flora-understory.js?v=light191";
+import {paintFlora} from "./flora-atlas.js?v=light191";
 import {districtPath,lakeRadius} from "./garden-districts.js?v=ground183";
 // The underlayer is resolved at a fixed scale irrespective of how many
 // foreground blades a device draws. Each seed lays down a few tapering

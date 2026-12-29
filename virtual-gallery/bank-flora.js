@@ -1,3 +1,4 @@
+import {computeNormals} from "./geometry-normals.js?v=light191";
 import {treeSway} from "./garden-occlusion.js?v=forest186";
 
 // Use the actual two triangles of lawnGeometry. The analytical channel
@@ -91,7 +92,7 @@ export function bankFlora(T,root,{materials,daylight,ground,trees}){
     const g=new T.BufferGeometry();
     for(const [key,n] of [["position",3],["color",3],["bend",1],["strand",2]])
       g.setAttribute(key,new T.Float32BufferAttribute(bed[key],n));
-    g.setIndex(bed.index);g.computeVertexNormals();g.computeBoundingSphere();
+    g.setIndex(bed.index);computeNormals(g);g.computeBoundingSphere();
     g.boundingSphere.radius+=.14;
     const mesh=new T.Mesh(g,mat);
     mesh.name=name;mesh.userData.decorative=true;

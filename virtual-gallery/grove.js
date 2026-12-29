@@ -1,7 +1,8 @@
+import {computeNormals} from "./geometry-normals.js?v=light191";
 import {mountainHeight,mountainFloor} from "./mountain-land.js?v=cliff185";
 import {buildHighlands,weatherOverTerrain} from "./highlands.js?v=sky161";
 import {leafBlades} from "./leaf-blades.js?v=court154";
-import {paintFlora} from "./flora-atlas.js?v=clear153";
+import {paintFlora} from "./flora-atlas.js?v=light191";
 import {district} from "./garden-districts.js?v=ground183";
 import {inClearing,verge,ridge} from "./ridge-habitat.js?v=light138";
 import {treeSway} from "./garden-occlusion.js?v=forest186";
@@ -11,7 +12,58 @@ function generator(seed){
   return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
 }
 
-function sprays(T){
+// The forecourt splits long outer branches into shoots only a few
+// decimetres long. A full scanned bough on each one would shrink hundreds
+// of leaves down to dots. Build two open tips with the same leaves that
+// grow in relief next to them. The full-sized boughs share the first cell.
+function oakTips(ctx,size,blades){
+  const rnd=generator(61809),cell=blades.width/3;
+  for(let variant=0;variant<2;variant++){
+    ctx.save();
+    const scale=size/448;
+    ctx.setTransform(.5*scale,0,0,scale,(1+.5*variant)*size,0);
+    ctx.beginPath();ctx.rect(4,4,440,440);ctx.clip();
+    ctx.lineCap="round";
+    const tips=[];
+    function twig(x,y,u,v,w){
+      ctx.strokeStyle=w>5?"#756043":"#93815b";
+      ctx.lineWidth=w;
+      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke();
+    }
+    function sprout(x,y,angle,len,span){
+      const width=len*(.43+.28*rnd()),height=len*span;
+      const reach=Math.sin(angle),rise=Math.cos(angle);
+      const roomX=(reach<0?x:448-x)-6,roomY=(rise<0?448-y:y)-6;
+      const fit=Math.min(1,roomX/(Math.abs(reach)*height+.22*width),roomY/(Math.abs(rise)*height+.23*width));
+      tips.push([x,y,angle,width*fit,height*fit]);
+    }
+    let x=224,y=448;
+    for(let i=0;i<7;i++){
+      const sign=i%2===variant?1:-1;
+      const u=224+24*Math.sin(i*.92+variant*3),v=388-i*46-22*rnd();
+      twig(x,y,u,v,9.2-.84*i);x=u;y=v;
+      const w=(.6+.4*Math.sin((i+1)*.48))*(.73+.48*rnd());
+      const ax=x+sign*(52+44*rnd())*w,ay=y-(8+44*rnd())*w;
+      const bx=x+sign*(82+58*rnd())*w,by=ay-(22+57*rnd())*w;
+      twig(x,y,ax,ay,5.9);twig(ax,ay,bx,by,4.6);
+      sprout(ax,ay,sign*(1.19+1.35*rnd()),118,.82+.40*rnd());
+      sprout(bx,by,sign*(.41+1.05*rnd()),107,.89+.23*rnd());
+      sprout(bx,by,sign*(-.74+.91*rnd()),106,.73+.32*rnd());
+      if(i%2!==variant)sprout(x,y,sign*(1.11+.83*rnd()),121,.73+.32*rnd());
+      if(i%3===variant)sprout(ax,ay,sign*(.2+.22*rnd()),116,.84+.25*rnd());
+    }
+    sprout(x,y,.19-.47*variant,103,.89);
+    for(const [u,v,a,w,h] of tips){
+      ctx.save();ctx.translate(u,v);ctx.rotate(a);
+      // The bottom row, left cell of the blade atlas starts at its petiole.
+      ctx.drawImage(blades,0,cell,cell,cell,-w*.5,-h,w,h);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+}
+
+function sprays(T,blades){
   const canvas=document.createElement("canvas"),size=448,rand=generator(40919);
   canvas.width=size*3;canvas.height=size*2;
   const ctx=canvas.getContext("2d");
@@ -34,9 +86,10 @@ function sprays(T){
     ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+dx*.79,y+dy*.79);
     ctx.strokeStyle="rgba(255,238,178,.37)";ctx.lineWidth=.85;ctx.stroke();
   }
-  for(let tile=0;tile<4;tile++){
-    ctx.setTransform(1,0,0,1,(tile%2)*size,(tile>>1)*size);
-    const point=tile===3,mid=size*.5,lean=(rand()-.5)*90;
+  for(let tile=0;tile<3;tile++){
+    const width=tile===2?1:.5;
+    ctx.setTransform(width,0,0,1,(tile%2)*size*width,(tile>>1)*size);
+    const mid=size*.5,lean=(rand()-.5)*90;
     let px=mid,py=size-3;
     for(let j=0;j<15;j++){
       const t=(j+rand()*.65)/15,sign=j%2?1:-1;
@@ -50,16 +103,17 @@ function sprays(T){
         const s=(k+.2+rand()*.72)/6,bx=x+s*(u-x),by=y+s*(v-y);
         const tx=bx+sign*(7+rand()*24),ty=Math.max(32,Math.min(size-37,by+(k%2?1:-1)*(19+rand()*39)));
         stem(bx,by,tx,ty,1);
-        const n=point?12:6+Math.round(rand()*5);
+        const n=6+Math.round(rand()*5);
         for(let i=0;i<n;i++){
           const f=(i+rand()*.4)/n,c=bx+f*(tx-bx),d=by+f*(ty-by);
           const a=Math.atan2(ty-by,tx-bx)+(i%2?1:-1)*(.45+rand()*.92);
-          const len=(point?33:18+tile*6)*(.58+.6*rand());
-          leaf(c,d,a,len,point?.098:.334-tile*.037,value*(.71+.61*f));
+          const len=(18+tile*6)*(.58+.6*rand());
+          leaf(c,d,a,len,.334-tile*.037,value*(.71+.61*f));
         }
       }
     }
   }
+  oakTips(ctx,size,blades);
   // Fine, flattened branchlets of the cypress carry two ranks of narrow,
   // tapering needles. Keep each pinna attached to a continuous rachis.
   ctx.setTransform(1,0,0,1,size,size);
@@ -284,13 +338,13 @@ export function woodlandYear(root){
 }
 function treeMaterials(T,root,materials,daylight,parkShadows){
   if(shared.has(root))return shared.get(root);
-  const atlas=sprays(T);
+  const detail=leafBlades(T);
+  const atlas=sprays(T,detail.image);
   const leaves=new T.MeshBasicMaterial({map:atlas,alphaTest:.36,vertexColors:true,side:T.DoubleSide});
   leaves.addEventListener("dispose",()=>atlas.dispose());
   const bark=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
   const cork=corkTile(T);
   bark.addEventListener("dispose",()=>cork.dispose());
-  const detail=leafBlades(T);
   const individual=new T.MeshBasicMaterial({map:detail,alphaTest:.28,vertexColors:true,side:T.DoubleSide});
   individual.addEventListener("dispose",()=>detail.dispose());
   materials.push(leaves,bark,individual);
@@ -656,7 +710,11 @@ function* screenCrown({frame,crown,blades},compact,checkpoint){
       const y=2+Math.round(((p[a+1]+p[b+1]+p[c+1])/3-y0)*scale);
       const z=2+Math.round(((p[a+2]+p[b+2]+p[c+2])/3-z0)*scale);
       const area=(p[b]-p[a])*(p[c+2]-p[a+2])-(p[b+2]-p[a+2])*(p[c]-p[a]);
-      volume[x+y*stride+z*nx]+=weight*Math.abs(area);
+      // The upper middle cell is an open tip. Use its smaller leaf
+      // area for the skylight screen and leave other species unchanged.
+      const uv=ids[i]*2,u=g.uv[uv];
+      const tip=g===crown && u>1/3 && u<2/3 && g.uv[uv+1]>.5;
+      volume[x+y*stride+z*nx]+=weight*Math.abs(area)*(tip?.74:1);
     }
     yield* checkpoint();
   }
@@ -830,7 +888,8 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
     const start=g.idx.length;
     // Short shoots near the trunk carry smaller leaf pairs. Keep the width
     // proportional so the leaflet pattern never smears sideways.
-    width=Math.min(width,tip.distanceTo(base)*(tile<3?1.07:1.22));
+    const length=tip.distanceTo(base);
+    width=Math.min(width,length*(tile<3?1.07:1.22));
     // Thin alternate growth tips independently of the planting stream.
     // The stem stays attached and both wind and depth see the same fan.
     const curl=Math.sin(base.x*34.06+tip.y*17.82+tip.z*9.36);
@@ -838,7 +897,13 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
     const axis=tip.clone().sub(base).normalize();
     const side=axis.clone().cross(up).normalize().applyAxisAngle(axis,roll);
     const arch=axis.clone().cross(side).multiplyScalar(width*(tile>3?.09+random()*.083:.11+random()*.18));
-    const left=tile>3?2:tile%2,bottom=1-(tile>3?tile-4:tile>>1),flip=random()<.5;
+    const flip=random()<.5;
+    // The shorter forks use one of two tip cuts. Keep the base at
+    // the stem centre and a gutter between the half-width cells.
+    const bud=entryTrees && tile<3 && length<.74;
+    const left=tile>3?2:tile%2,bottom=bud?1:1-(tile>3?tile-4:tile>>1);
+    const u=bud?1.25+(curl<0?0:.5):tile<2?.25+tile*.5:left+.5;
+    const extent=(flip?-1:1)*(bud || tile<2?.243:.498);
     const rows=tile>3?3:fine?2:1;
     // Bend each shoot asymmetrically without changing the pivot at the
     // bud. Keep the distant crown on the same four triangles.
@@ -867,7 +932,7 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       const brightness=(.51+.65*f)*(.88+random()*.22)*(tile<=3?1.+curl*.16:1.);
       vertex(g,p,coat,tone*brightness,flex+(tipFlex-flex)*f);
       g.n.push(normal.x,normal.y,normal.z);
-      g.uv.push((left+.5+i*(flip?-.498:.498))/3,(bottom+.003+f*.994)*.5);
+      g.uv.push((u+i*extent)/3,(bottom+.003+f*.994)*.5);
       if(i>-1 && row){
         const n=g.bend.length-1;
         g.idx.push(n-4,n-1,n-3,n-3,n-1,n);
@@ -1671,7 +1736,7 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
         }
       }else{
         geo.setAttribute("woodAxis",new T.Float32BufferAttribute(g.uv,3));
-        geo.computeVertexNormals();
+        computeNormals(geo);
       }
       geo.computeBoundingSphere();geo.boundingSphere.radius+=.45;
       const mesh=new T.Mesh(geo,g===crown?leaves:g===blades?individual:bark);
@@ -1723,7 +1788,7 @@ export function* buildGroveStages(T,root,{materials,textures,daylight,parkShadow
   const checkpoint=groveBudget();
   const {plant,finishStages,spray,section,palette,lowBranch,limb}=treeBuilder(T,root,materials,daylight,parkShadows);
   // Keep the needle and palmate cutouts, including their actual stems.
-  paintFlora(shared.get(root).leaves.map,"bough",invalidate,3);
+  paintFlora(shared.get(root).leaves.map,"bough",invalidate);
   const occupied=[];
   // Reserve the gaps behind the adult for the wider track of its calf.
   const reserved=(x,z)=>avenueClearing(x,z)||inRavine(x,z)||district(x,z)>0||inClearing(x,z)||(Math.abs(x)<17 && z< -81 && z> -100);
@@ -2343,7 +2408,7 @@ function* foothills(T,root,materials,textures,daylight,ground,soil,invalidate,ch
   }
   geom.setAttribute("position",new T.Float32BufferAttribute(positions,3));
   geom.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
-  geom.setIndex(faces);geom.computeVertexNormals();
+  geom.setIndex(faces);computeNormals(geom);
   const cover=woodedRelief(T,geom);
   textures.push(cover);
   yield* checkpoint();

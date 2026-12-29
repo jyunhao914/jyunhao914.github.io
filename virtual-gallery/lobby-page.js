@@ -262,7 +262,7 @@ export function lobbyPage(enterRoom,prepareRoom,recordZone,music,preparedRoom,op
           stage.dispatchEvent(new Event("discardnavigation"));
         }
       }
-      const {loadLobby}=await import("./lobby.js?v=pass190").catch(error=>{
+      const {loadLobby}=await import("./lobby.js?v=light191").catch(error=>{
         // Older browsers may ignore modulepreload and only report the
         // missing module here. Keep the existing retry UI in source mode.
         if(active && version===generation)window.dispatchEvent(new Event("visitorloaderror"));

@@ -118,20 +118,41 @@ async function scanTransfer(url,signal){
 // Apply at most one large scan per animation frame. A burst of cached
 // responses must not force a synchronous upload of the entire estate.
 export function finishQueue(renderer){
-  const requests=new Map(),controller=new AbortController();
-  const {signal}=controller;
+  const requests=new Map();
+  let controller=new AbortController(),suspended,resume;
   let pending=[],frame=0,active=false,paused=false,closed=false;
   // Prevent dozens of concurrent full scans from starving one another.
   // The lawn and the shared panorama are visible throughout the grounds.
   const waiting=[];
   let inFlight=0;
+  // WebKit can reject both network and blob: URLs during navigation.
+  // Stop before it tears down this document. A back/forward cache restore
+  // keeps uploaded textures and only repeats interrupted work.
+  function interrupt(){
+    if(closed || suspended)return;
+    suspended=new Promise(resolve=>{resume=resolve;});
+    cancelAnimationFrame(frame);frame=0;
+    controller.abort();
+    for(const item of waiting.splice(0))item.reject(controller.signal.reason);
+    requests.clear();
+  }
+  function restore(){
+    if(!suspended || closed)return;
+    controller=new AbortController();
+    suspended=null;
+    resume();resume=null;
+    schedule();
+  }
+  window.addEventListener("beforeunload",interrupt);
+  window.addEventListener("pagehide",interrupt);
+  window.addEventListener("pageshow",restore);
   // Finish responses already in flight, but never drain the outdoor
   // download queue behind a gallery. Bound the decoded backlog as well.
   function pump(){
-    while(!paused && !closed && inFlight<4 && pending.length<7 && waiting.length)
+    while(!paused && !closed && !suspended && inFlight<4 && pending.length<7 && waiting.length)
       waiting.shift().start();
   }
-  function transfer(url){
+  function transfer(url,signal){
     if(!paused && /\/(?:garden-grass|garden-canopy)\.webp(?:\?|$)/.test(url))return scanTransfer(url,signal);
     return new Promise((resolve,reject)=>{
       const start=()=>{
@@ -146,7 +167,7 @@ export function finishQueue(renderer){
     });
   }
   function schedule(){
-    if(active && !closed && pending.length && !frame)frame=requestAnimationFrame(flush);
+    if(active && !closed && !suspended && pending.length && !frame)frame=requestAnimationFrame(flush);
   }
   function flush(){
     frame=0;
@@ -177,31 +198,40 @@ export function finishQueue(renderer){
       });
     },
     async load(texture,url,loaded,failed){
-      if(closed)return;
-      // Concurrent uses of a surface can have different flip settings and
-      // lifetimes. Share only the transfer, not the resulting bitmaps.
-      if(!requests.has(url)){
-        const request=transfer(url).finally(()=>requests.delete(url));
-        requests.set(url,request);
-      }
-      let image;
-      try{
-        const blob=await requests.get(url);
-        if(closed)return;
-        image=await scanPixels(blob,texture,signal);
-      }catch(error){
-        if(!closed)failed?.(error);
+      while(!closed){
+        if(suspended){await suspended;continue;}
+        const {signal}=controller;
+        // Share bytes, never the per-texture orientation or bitmap lifetime.
+        if(!requests.has(url)){
+          const request=transfer(url,signal).finally(()=>{
+            if(requests.get(url)===request)requests.delete(url);
+          });
+          requests.set(url,request);
+        }
+        let image;
+        try{
+          const blob=await requests.get(url);
+          if(signal.aborted)continue;
+          image=await scanPixels(blob,texture,signal);
+        }catch(error){
+          if(signal.aborted)continue;
+          failed?.(error);
+          return;
+        }
+        if(closed){image.close?.();return;}
+        pending.push({texture,image,loaded});
+        schedule();
         return;
       }
-      if(closed){image.close?.();return;}
-      pending.push({texture,image,loaded});
-      schedule();
     },
     start(){active=true;paused=false;pump();schedule();},
     pause(){active=false;paused=true;cancelAnimationFrame(frame);frame=0;},
     dispose(){
-      closed=true;cancelAnimationFrame(frame);controller.abort();
-      for(const item of waiting.splice(0))item.reject(signal.reason);
+      window.removeEventListener("beforeunload",interrupt);
+      window.removeEventListener("pagehide",interrupt);
+      window.removeEventListener("pageshow",restore);
+      interrupt();
+      closed=true;resume?.();
       for(const entry of pending)entry.image.close?.();
       pending.length=0;
     }

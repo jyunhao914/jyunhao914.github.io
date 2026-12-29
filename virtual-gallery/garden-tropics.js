@@ -1,5 +1,6 @@
+import {computeNormals} from "./geometry-normals.js?v=light191";
 import {treeSway} from "./garden-occlusion.js?v=forest186";
-import {paintFlora} from "./flora-atlas.js?v=clear153";
+import {paintFlora} from "./flora-atlas.js?v=light191";
 // The glasshouse has six raised beds. All the trunks and underplanting sit
 // inside those existing footprints, with the cross aisles clear for visitors.
 export function glasshousePlants(T,root,{materials,textures,invalidate,daylight,lamps},raisedBeds){
@@ -70,7 +71,7 @@ export function glasshousePlants(T,root,{materials,textures,invalidate,daylight,
       if(mat.map)g.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
       else g.setAttribute("surface",new T.Float32BufferAttribute(uv,2));
       if(name==="glasshouse-palm-and-fern")g.setAttribute("bend",new T.Float32BufferAttribute(flex,1));
-      g.setIndex(idx);g.computeVertexNormals();
+      g.setIndex(idx);computeNormals(g);
       if(!mat.transparent)nightLight(g);
       const o=new T.Mesh(g,mat);
       o.name=name;o.raycast=()=>{};garden.add(o);materials.push(mat);

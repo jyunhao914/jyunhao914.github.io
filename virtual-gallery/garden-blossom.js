@@ -1,3 +1,4 @@
+import {computeNormals} from "./geometry-normals.js?v=light191";
 import {treeSway} from "./garden-occlusion.js?v=forest186";
 import {parterre} from "./garden-districts.js?v=ground183";
 // Flowering walks, in the same local metres as the paths. The blossom atlas
@@ -271,7 +272,7 @@ export function blossomTrees(T,root,kit){
     if(data.uv.length)g.setAttribute("uv",new T.Float32BufferAttribute(data.uv,2));
     g.setAttribute("color",new T.Float32BufferAttribute(data.rgb,3));
     if(data.bend.length)g.setAttribute("bend",new T.Float32BufferAttribute(data.bend,1));
-    g.setIndex(data.idx);g.computeVertexNormals();
+    g.setIndex(data.idx);computeNormals(g);
     if(data.normals)g.setAttribute("normal",new T.Float32BufferAttribute(data.normals,3));
     if(mat===blossoms||mat===details){
       g.computeBoundingSphere();g.boundingSphere.radius+=.22;
@@ -1113,7 +1114,7 @@ export function flowerBed(T,root,{materials},plots,bloomLight){
     const g=new T.BufferGeometry();
     g.setAttribute("position",new T.Float32BufferAttribute(p,3));
     g.setAttribute("color",new T.Float32BufferAttribute(rgb,3));
-    g.setIndex(idx);g.computeVertexNormals();
+    g.setIndex(idx);computeNormals(g);
     if(bloomLight){
       const bend=new Float32Array(p.length/3);
       for(let j=0;j<bend.length;j++)bend[j]=.62*Math.max(0,p[j*3+1]-.15)**2;

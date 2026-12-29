@@ -4,7 +4,7 @@ import {roomGlass} from "./gallery-glass.js?v=light142";
 import {endWallRuns,passageHeight,passageWidth} from "./gallery-passage.js?v=walk120";
 import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=pass190";
 import {roomClimate} from "./room-climate.js?v=light187";
-import {roomJoinery,aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=light187";
+import {roomJoinery,aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=light191";
 import {roomBounce} from "./gallery-bounce.js?v=light187";
 import * as T from "./vendor/three.module.js";
 import {benchSupport} from "./space-scene.js?v=light187";
@@ -91,6 +91,20 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
           #include <aomap_fragment>`);
       };
     };
+  }
+  // daylightTerm already includes aperture visibility, PCF, the surface
+  // cosine and Lambert's 1/PI. Recover irradiance for the dielectric lobe.
+  // Widen the reflected sun under translucent glass. The same board relief
+  // and polish used for the room reflection steer this moving highlight.
+  function solarSheen(diffuser){
+    return `
+      if(daylightTerm.r>0.){
+        PhysicalMaterial finish=material;
+        finish.roughness=sqrt(min(1.,pow2(finish.roughness)+${diffuser?".084":".019"}));
+        vec3 source=mat3(viewMatrix)*sunDir;
+        reflectedLight.directSpecular+=PI*daylightTerm*BRDF_GGX(source,geometryViewDir,normal,finish);
+      }
+    `;
   }
   const climate=roomClimate(T,invalidate);
   daylight.outdoorWind=climate.wind;
@@ -387,7 +401,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
             float lampOffset=(${height.toFixed(3)}-roomPoint.y-.53)/1.22;
             float grazing=max(0.,-worldNormal.x)*exp(-lampOffset*lampOffset)*
               smoothstep(0.,1.2,edge.y);
-            reflectedLight.indirectDiffuse+=diffuseColor.rgb*(daylightTerm+windowRGB*skyLevel*windowBounce*.78+
+            reflectedLight.indirectDiffuse+=diffuseColor.rgb*(mix(windowRGB,vec3(.66,.83,1.),.46)*skyLevel*windowBounce*.78+
               vec3(1.,.87,.74)*grazing*.16);
             float vertical=1.-abs(worldNormal.y);
             float reveal=max(0.,${(height-.11).toFixed(4)}-roomPoint.y);
@@ -420,11 +434,17 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
             }
             ${aperture}
             reflectedLight.indirectDiffuse+=diffuseColor.rgb*(vec3(1.,.93,.87)*wash*${design?(design.wash/150).toFixed(3):".44"}+
-              daylightTerm);
+              ${fitted?"vec3(0.)":"daylightTerm"});
           `}
           ${mesh===floor && aisle?aisle("roomPoint"):""}
           ${diffuseField?.glsl||""}
           ${fitted?roomFinish({...layout,wall:!horizontal,ceiling:ceilings.includes(mesh)}):""}
+          ${fitted && !ceilings.includes(mesh)?`
+            // Openings light the plaster directly. The dimming of the
+            // diffuse return at the cornice does not intercept that ray.
+            reflectedLight.directDiffuse+=diffuseColor.rgb*daylightTerm;
+            ${mesh===floor?solarSheen(!study):""}
+          `:""}
           `);
         diffuseField?.install(shader);
         if(mesh===floor && (fitted||design?.floor==="木地板"))
@@ -550,6 +570,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
         vec3 roomPoint=galleryPoint,worldNormal=worldN;
         ${aperture}
         ${mesh===floor?`
+        ${solarSheen(true)}
         // Cool diffuse fill from both long roof slots and the garden.
         // Leave the direct solar term warm and in the real shadow map.
         float across=abs(galleryPoint.x)-3.;

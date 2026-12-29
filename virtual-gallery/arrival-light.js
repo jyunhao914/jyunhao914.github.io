@@ -26,7 +26,7 @@ subscribeDaylight(light=>{
   const blend=(hour-start)/(end-start);
   // Save the second transfer around a keyframe and during stable daylight.
   // Keep the gradual transition around sunrise and sunset.
-  const single=from===to || blend<.12 || blend>.88 || (start===9 && end===14);
+  const single=from===to || blend<.12 || blend>.88 || (start>=9 && end<=16.5);
   const base=single && blend>.5?to:from;
   stage.dataset.daylightPhase=light.phase;
   // The woodland link faces away from the building in the arrival stills.
@@ -34,7 +34,7 @@ subscribeDaylight(light=>{
   for(const format of ["wide","portrait"]){
     const url=name=>{
       const plate=overcast ? "overcast-"+name+"-"+format : name==="morning" ? format : name+"-"+format;
-      return 'url("'+new URL("./materials/arrival-"+plate+".webp?v=court189",import.meta.url).href+'")';
+      return 'url("'+new URL("./materials/arrival-"+plate+".webp?v=light191",import.meta.url).href+'")';
     };
     stage.style.setProperty("--arrival-base-"+format,url(base));
     stage.style.setProperty("--arrival-next-"+format,single ? "none" : url(to));

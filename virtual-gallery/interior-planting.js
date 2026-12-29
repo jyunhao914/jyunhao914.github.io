@@ -1,4 +1,4 @@
-import {planterAtlas} from "./flora-atlas.js?v=clear153";
+import {planterAtlas} from "./flora-atlas.js?v=light191";
 // Project the foliage into a coarse local light volume. Each blade contributes
 // its area once regardless of tessellation. Propagate the ceiling aperture
 // downwards, widening the penumbra with distance. Bake into vertex tint once,

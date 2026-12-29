@@ -247,6 +247,14 @@ export function roomFinish({study,w,l,height,wall,ceiling,apertureX,halfPaneX,ha
     float footing=max(0.,roomPoint.y-.08);
     vec3 warmLED=vec3(1.,.79,.56);
     ${wall?`
+      // The ceiling and the floor both screen part of the diffuse
+      // hemisphere. A vertical surface sees the cool upper half through
+      // the glazing, while low under the rail the warm floor dominates.
+      float floorView=exp(-footing*1.85);
+      float upperView=exp(-soffit*1.49);
+      float diffuseAccess=1.-.24*floorView-.31*upperView;
+      vec3 whitePoint=mix(vec3(.72,.86,1.),vec3(1.,.84,.68),floorView);
+      reflectedLight.indirectDiffuse*=diffuseAccess*mix(vec3(1.),whitePoint,skyLevel*.75)*.66;
       float atCorner=max(0.,corner-.061);
       float contact=1.-.55*exp(-footing*23.)-.31*exp(-footing*3.25);
       float slotAO=1.-.81*exp(-soffit*9.5);
@@ -284,7 +292,7 @@ export function roomFinish({study,w,l,height,wall,ceiling,apertureX,halfPaneX,ha
           float rebate=max(0.,roomPoint.x+${f(w)});
           float paneBounce=exp(-rebate*.44)*exp(-abs(roomPoint.y-2.29)*.84);
           wallLight+=windowRGB*skyLevel*(.033+1.52*paneBounce);
-          reflectedLight.indirectDiffuse*=.76;
+          reflectedLight.indirectDiffuse*=.79;
         }
       `:`
         float along=abs(worldNormal.x)>.5?roomPoint.z:roomPoint.x;
@@ -364,6 +372,9 @@ export function roomFinish({study,w,l,height,wall,ceiling,apertureX,halfPaneX,ha
         reflectedLight.indirectDiffuse*=(1.-joint)*(1.-min(.72,soffitShade));
       `}
     `:`
+      // The floor receives the hemisphere through the ceiling. Reserve
+      // the distinct light reflected by the lamps and open windows.
+      reflectedLight.indirectDiffuse*=.69;
       float seamAO=.48+.52*smoothstep(.012,.24,inward);
       float pathLight=exp(-inward*8.7)*smoothstep(.012,.052,inward);
       reflectedLight.indirectDiffuse+=diffuseColor.rgb*warmLED*pathLight*3.35;

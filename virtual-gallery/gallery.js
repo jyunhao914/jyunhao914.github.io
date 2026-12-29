@@ -4,10 +4,10 @@ import {walkingRhythm,floorSeconds,floorProgress} from "./walking-rhythm.js?v=at
 import {galleryMirror} from "./gallery-glass.js?v=light142";
 import {contactLight} from "./contact-light.js?v=light138";
 import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=walk156";
-import {galleryLighting} from "./gallery-lighting.js?v=studio145";
+import {galleryLighting} from "./gallery-lighting.js?v=light191";
 import {galleryPassage,passageLength,passageWidth,passageHeight} from "./gallery-passage.js?v=walk120";
 import {drawingRatio,indoorResolution} from "./rendering.js?v=pass190";
-import {roomPlanting} from "./interior-planting.js?v=pass190";
+import {roomPlanting} from "./interior-planting.js?v=light191";
 import {footsteps} from "./soundscape.js?v=call186";
 import {circulation} from "./space-model.js?v=museum98";
 import {furnishing} from "./space-scene.js?v=light187";
@@ -16,7 +16,7 @@ import {hangingSystem} from "./gallery-hanging.js?v=room158";
 import {makeLabel,refreshLabel,placeLabels} from "./wall-label.js?v=estate119";
 import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-camera.js?v=estate119";
 import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
-import {artworkDetails} from "./art-detail.js?v=pass190";
+import {artworkDetails,nearbyArtworks} from "./art-detail.js?v=light191";
 import {mountFields} from "./mount-fields.js?v=touch100";
 import {mobileControls} from "./mobile-controls.js?v=touch157";
 import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=entry175";
@@ -24,7 +24,7 @@ import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
 import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=pass190";
-import { architecture } from "./architecture.js?v=pass190";
+import { architecture } from "./architecture.js?v=light191";
 import { createFloorReflection } from "./lobby-floor-reflection.js?v=speed165";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
@@ -889,6 +889,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     ray.setFromCamera(new T.Vector2(2*(point.x-rect.left)/rect.width-1,1-2*(point.y-rect.top)/rect.height),cam);
   }
   function zoomAnchor(point,rect) {
+    cancelProximity();
     detailBookmark=null;
     if(reading && travel)takeOverApproach();
     travel=null;
@@ -1233,6 +1234,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     if(travel && reading)syncReadingTrack(cam.position);
     travel=null;
     zoomed=true;
+    inspectDue=true;
   }
   function setEyeLevel(value) {
     if(!Number.isFinite(value))return;
@@ -1268,7 +1270,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     const length=Math.hypot(x,z);
     if(!length)return;
     const steps=Math.ceil(length/.09),dx=x/steps,dz=z/steps;
-    walked=true;
+    inspectDue=true;
     for(let i=0;i<steps && !disposed && !returning;i++){
       const p=cam.position;
       const next=onMove ? resolveStep(p,p.x+dx,p.z+dz)
@@ -1298,12 +1300,13 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       const distance=dt*walkMetres*speed;
       walkAxes(side*distance,forward*distance);
     } else {
-      cam.rotation.y+=(Number(action==="左轉")-Number(action==="右轉"))*dt*rotationRate;
-      cam.rotation.x=T.MathUtils.clamp(cam.rotation.x+(Number(action==="抬頭")-Number(action==="低頭"))*dt*.40,-1.2,1.2);
+      turn((Number(action==="左轉")-Number(action==="右轉"))*dt*rotationRate,
+        (Number(action==="抬頭")-Number(action==="低頭"))*dt*.40);
     }
   }
   let spaceHeld=false;
   function turn(yaw,pitch) {
+    if(yaw || pitch)inspectDue=true;
     cam.rotation.y+=yaw;
     cam.rotation.x=T.MathUtils.clamp(cam.rotation.x+pitch,-1.2,1.2);
   }
@@ -1318,10 +1321,16 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   function blocked(x, z) {
     return walking.blocked(x,z);
   }
-  let walked=false,nextDetailCheck=0,detailMissAt;
-  const detailBounds=new T.Box3(),detailView=new T.Frustum(),detailVP=new T.Matrix4();
-  const inspectRay=new T.Raycaster(),nearAim=new T.Vector2();
+  let inspectDue=false,nextDetailCheck=0;
   const deferredWorks=works.some(a=>typeof a.loadOriginal==="function");
+  const proximity=nearbyArtworks(caster=>{
+    const data=visibleHit(targets,caster)?.object.userData;
+    if(data?.picture)return mounted.get(data.a.id);
+  });
+  function cancelProximity(){
+    inspectDue=false;
+    proximity.reset();
+  }
   function resolveStep(pos,x,z) {
     x=T.MathUtils.clamp(x,-halfWidth+.4,halfWidth-.4);
     if(inPassage(pos))x=T.MathUtils.clamp(x,passage.x-jamb,passage.x+jamb);
@@ -1448,7 +1457,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     remember();
     hideWaypoints();
     endTour();
-    walked=false;detailMissAt=undefined;details.clear();
+    cancelProximity();details.clear();
     blur();
     zoomed=false;
     travel=null;
@@ -1683,7 +1692,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     }
     if (travel && tour?.state!=="paused") {
       if(!travel.look){
-        walked=true;
+        inspectDue=true;
         // Limit the ground covered after a missed frame, on straight
         // routes as well as bends. Compiling a new finish may otherwise
         // skip a full stride. Reduced-motion hops stay instantaneous.
@@ -1739,34 +1748,22 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       cam.position.y=Math.min(cam.position.y,clearance(cam.position));
     }
     if (!travel) marker.visible = false;
-    if(deferredWorks && !onMove && now>=nextDetailCheck && (walked || details.active)){
-      nextDetailCheck=now+175;
-      cam.updateMatrixWorld();
-      if((walked || detailMissAt!=null) && guide<0 && !travel){
-        walked=false;
-        let nearby;
-        inspectRay.far=1.9;
-        for(const x of [0,-.34,.34]){
-          inspectRay.setFromCamera(nearAim.set(x,0),cam);
-          const hit=visibleHit(targets,inspectRay);
-          if(hit?.object.userData.picture){nearby=mounted.get(hit.object.userData.a.id);break;}
-        }
-        // A narrow scroll can fall between all three rays. Keep the
-        // current original while its edge is still close and on screen.
-        const active=details.active;
-        if(active && !nearby && detailBounds.setFromObject(active.face).distanceToPoint(cam.position)<2.35){
-          detailView.setFromProjectionMatrix(detailVP.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
-          if(detailView.intersectsBox(detailBounds))nearby=active;
-        }
-        if(active && !nearby){
-          detailMissAt??=now;
-          if(now-detailMissAt>=500){details.clear();detailMissAt=undefined;}
-        }else{
-          detailMissAt=undefined;
+    if(deferredWorks && !onMove){
+      // A deliberate selection or zoom owns the detail slot. Only recheck
+      // free navigation once the final camera position has been reached.
+      const automatic=guide<0 && !travel && !tour && !wheelZoom && !pinch;
+      if(!automatic)cancelProximity();
+      if(now>=nextDetailCheck && (inspectDue || details.active || proximity.pending)){
+        nextDetailCheck=now+175;
+        cam.updateMatrixWorld();
+        if(automatic && (inspectDue || proximity.pending)){
+          inspectDue=false;
+          const active=details.active;
+          const nearby=proximity.sample(cam,active,now);
           if(nearby!==active)details.choose(nearby,false);
         }
+        details.update(cam);
       }
-      details.update(cam);
     }
     const stride=rhythm.frame(ms/1000,!onMove&&!tour&&!reading&&
       (!travel||!travel.look||travel.returning),preferences.naturalWalk&&!reducedMotion.matches);
@@ -2045,6 +2042,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     cam.updateProjectionMatrix();cam.updateMatrixWorld(true);
     const index=works.findIndex(a=>a.id===p.work);
     if(index>=0)selectWork(index,true);
+    else inspectDue=true;
     return true;
   }
   function inspectLabel(i) {
@@ -2211,7 +2209,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
         blocked(p.x,p.z) || !walking.route(cam.position,p))return false;
       endTour();remember();stopInspection();navigate(new T.Vector3(p.x,cam.position.y,p.z));return true;
     },
-    freeWalk(){endTour();stopInspection();wheelZoom=travel=null;details.clear();canvas.focus({preventScroll:true});},
+    freeWalk(){endTour();stopInspection();wheelZoom=travel=null;cancelProximity();details.clear();canvas.focus({preventScroll:true});},
     setQuality(mode){
       if(mode!==quality)governor.reset();
       quality=mode;lastAdjust=-Infinity;

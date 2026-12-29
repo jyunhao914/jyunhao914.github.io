@@ -1,5 +1,5 @@
 import {prepareCoats} from "./fauna-texels.js?v=pass190";
-import {finishQueue,previewClouds} from "./arrival-mips.js?v=pass190";
+import {finishQueue,previewClouds} from "./arrival-mips.js?v=light191";
 import {walkingRhythm,floorSeconds,floorProgress,supportedHeight} from "./walking-rhythm.js?v=atrium162";
 import {parkFar} from "./highlands.js?v=sky161";
 import {contactLight} from "./contact-light.js?v=light138";
@@ -23,11 +23,11 @@ import { mobileControls } from "./mobile-controls.js?v=touch157";
 import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visitor-controls.js?v=entry175";
 import {buildingAcoustics} from "./building-acoustics.js?v=audio166";
 import {footsteps,wildlifeSound,leaveGarden,leaveRidge,ridgeCall} from "./soundscape.js?v=call186";
-import { buildGroundsInStages } from "./museum-grounds.js?v=pass190";
+import { buildGroundsInStages } from "./museum-grounds.js?v=light191";
 import {gardenTour} from "./garden-tour.js?v=court189";
 import {createFloorReflection} from "./lobby-floor-reflection.js?v=speed165";
 import { applyPavilionBake } from "./pavilion-bake.js?v=court189";
-import { buildLobbyInStages } from "./lobby-interior.js?v=pass190";
+import { buildLobbyInStages } from "./lobby-interior.js?v=light191";
 import {westWindow} from "./pavilion-envelope.js?v=light187";
 
 import {gardenLighting} from "./garden-lighting.js?v=retry185";
@@ -61,11 +61,14 @@ export async function loadLobby(host,doors,onEnter,options,current){
   const steps=assembleLobby(host,doors,onEnter,options);
   // WebKit clamps nested zero-delay timers. A posted task still yields to
   // input/rendering, without adding a timer delay to every small batch.
-  const channel=globalThis.scheduler?.yield ? null : new MessageChannel();
+  // Periodically use a normal task. A long chain of prioritized continuations
+  // can otherwise starve the worker that prepares surface data for first paint.
+  const channel=new MessageChannel();
+  let slices=0;
   try{
     let part;
     while(!(part=steps.next()).done){
-      if(channel)await new Promise(resolve=>{
+      if(!globalThis.scheduler?.yield || ++slices%12===0)await new Promise(resolve=>{
         channel.port1.onmessage=()=>resolve();
         channel.port2.postMessage(null);
       });
@@ -77,8 +80,8 @@ export async function loadLobby(host,doors,onEnter,options,current){
     }
     return part.value;
   }finally{
-    channel?.port1.close();
-    channel?.port2.close();
+    channel.port1.close();
+    channel.port2.close();
   }
 }
 function* assembleLobby(host, doors, onEnter, options = {}) {
@@ -810,24 +813,41 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
   // Start linking permanent materials while the CPU builds small moving
   // objects. Do not prepare provisional signs, incomplete geometry, or
   // temporary arcade walls that may change when the catalogue arrives.
-  const linked=new WeakSet();
+  const linked=new WeakSet(),reflected=new WeakSet();
+  const reflectionBounds=new T.Sphere();
+  function behindGlazing(o){
+    if(!o.frustumCulled)return false;
+    const g=o.boundingSphere===undefined?o.geometry:o;
+    if(!g.boundingSphere)g.computeBoundingSphere();
+    reflectionBounds.copy(g.boundingSphere).applyMatrix4(o.matrixWorld);
+    const {x,z}=reflectionBounds.center,r=reflectionBounds.radius;
+    // Allow for the sloping upper glass and the west return.
+    return z+r<=2 && z-.34*x+Math.hypot(1,.34)*r<=4 && (Math.abs(x)-r>=10 || z+r<=-6);
+  }
   function* primeLandscape(root){
     releaseBake=applyPavilionBake(T,scene,invalidate);
     if(!renderer.extensions.has("KHR_parallel_shader_compile"))return;
-    const batch=new T.Group();
+    const batch=new T.Group(),meshes=[],mirrors=[];
+    root.updateWorldMatrix(true,true);
     for(const child of scene.children){
       child.traverse(o=>{
         if(!o.material || !o.geometry || o.parent===interior.signGroup)return;
-        batch.children.push(o);
+        meshes.push(o);
+        if(child!==root || !behindGlazing(o))mirrors.push(o);
       });
     }
-    const meshes=batch.children;
-    // Keep each link submission short enough for the browser to take input.
-    while(meshes.length){
-      batch.children=meshes.splice(0,140);
-      renderer.compile(batch,camera,scene);
-      for(const mesh of batch.children)linked.add(mesh);
-      yield;
+    // Submit the common reflection variants while there is still CPU work
+    // left to overlap with linking. No camera choice is assumed here.
+    for(const queue of [meshes,mirrors]){
+      const mirror=queue===mirrors;
+      const ready=mirror?reflected:linked;
+      while(queue.length){
+        batch.children=queue.splice(0,88);
+        if(mirror)linearPrograms(batch);
+        else renderer.compile(batch,camera,scene);
+        for(const mesh of batch.children)ready.add(mesh);
+        yield;
+      }
     }
   }
   const floorQueue=[];
@@ -850,7 +870,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     }
     const {x,z}=camera.position;
     const front=zone==="grounds" && tour?.air && Math.abs(x)<10 && z>20;
-    const screen=new T.Group(),reflection=new T.Group(),sphere=new T.Sphere();
+    const screen=new T.Group(),reflection=new T.Group();
     if(front)scene.updateMatrixWorld();
     for(const child of scene.children){
       // The temporary corridor goes away when the directory arrives.
@@ -861,18 +881,9 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
         if(o.parent===interior.signGroup && options.directoryState==="loading")return;
         // These are short-lived draw lists. Keep the live scene parents.
         if(!linked.has(o))screen.children.push(o);
-        if(front && child===grounds.root && o.frustumCulled){
-          const g=o.boundingSphere===undefined?o.geometry:o;
-          if(!g.boundingSphere)g.computeBoundingSphere();
-          sphere.copy(g.boundingSphere).applyMatrix4(o.matrixWorld);
-          const {x,z}=sphere.center,r=sphere.radius;
-          // Allow for the sloping upper glass and the west return.
-          if(z+r<=2 && z-.34*x+Math.hypot(1,.34)*r<=4 && (Math.abs(x)-r>=10 || z+r<=-6)){
-            floorQueue.push(o);
-            return;
-          }
-        }
-        reflection.children.push(o);
+        if(reflected.has(o))return;
+        if(front && child===grounds.root && behindGlazing(o))floorQueue.push(o);
+        else reflection.children.push(o);
       });
     }
     renderer.compile(screen,camera,scene);

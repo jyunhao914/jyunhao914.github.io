@@ -196,11 +196,9 @@ function ambientVisibility(T,size,fixtures,compact){
     vec4 localTransfer=texture2D(ambientVisibility,aoStrip/vec2(${f(span)},${f(total)})+vec2(.5,0.));
     float vis=localTransfer.a;
     reflectedLight.indirectDiffuse+=localTransfer.rgb*diffuseColor.rgb*smoothstep(-.6,-.1,roomAxis.y)*1.38;
-    float facingKey=max(0.,dot(roomAxis,gallerySun));
-    float galleryDarkening=(1.-galleryShadow)*(.27*facingKey);
     // Fill falls off below the track and toward the floor-wall junction.
     float skirting=(1.-abs(roomAxis.y))*exp(-max(0.,ambientPoint.y)*2.25);
-    reflectedLight.indirectDiffuse*=vis*(1.-galleryDarkening)*(1.-.28*skirting);
+    reflectedLight.indirectDiffuse*=vis*(1.-.28*skirting);
     reflectedLight.indirectSpecular*=mix(1.,vis,.66);
     reflectedLight.directDiffuse*=mix(1.,vis,.32);
   `};
@@ -240,19 +238,22 @@ export function galleryLighting(T,scene,renderer,building,size,fixtures,compact,
     renderer.shadowMap.needsUpdate=true;
     invalidate();
   }
+  // The shadow camera covers the entire room and the planted light well.
+  // Only rays through the aperture can carry that shadow. A mullion or
+  // light track cannot darken the indirect fill behind an opaque ceiling,
+  // the reflected lamps, or a sealed room at night.
   const begin=T.ShaderChunk.lights_fragment_begin.replace(
     /directLight\.color \*= ([^;]+getShadow\( directionalShadowMap[^;]+);/,
-    "directLight.color *= (galleryShadow = $1);");
+    "galleryShadow = $1;");
   for(const mat of building.receivers){
     const compile=mat.onBeforeCompile,key=mat.customProgramCacheKey();
     mat.customProgramCacheKey=()=>key+"-gallery-shadow";
     mat.onBeforeCompile=function(shader,renderer){
       compile.call(this,shader,renderer);
       shader.uniforms.ambientVisibility={value:ao.map};
-      shader.uniforms.gallerySun=sun;
       shader.vertexShader="varying vec3 ambientPoint;\n"+shader.vertexShader.replace("#include <project_vertex>",
         "#include <project_vertex>\nambientPoint=(modelMatrix*vec4(transformed,1.)).xyz;");
-      shader.fragmentShader="varying vec3 ambientPoint;uniform sampler2D ambientVisibility;uniform vec3 gallerySun;\n"+shader.fragmentShader
+      shader.fragmentShader="varying vec3 ambientPoint;uniform sampler2D ambientVisibility;\n"+shader.fragmentShader
         .replace("#include <lights_fragment_begin>","float galleryShadow=1.;\n"+begin)
         .replaceAll("sunRGB*sunLevel","sunRGB*sunLevel*galleryShadow")
         .replace("#include <aomap_fragment>","#include <aomap_fragment>\n"+ao.fragment);
