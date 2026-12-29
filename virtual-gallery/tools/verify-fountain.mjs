@@ -26,7 +26,9 @@ try{
         window.basin={r,s,c,T,frames:(window.basin?.frames||0)+1};
     };
   },base);
-  await page.goto(base+"?v=water155&entry=grounds&view=fountain",{waitUntil:"domcontentloaded"});
+  const url=new URL(base);
+  url.searchParams.set("entry","grounds");url.searchParams.set("view","fountain");
+  await page.goto(url.href,{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.basin?.frames>3&&!document.querySelector(".garden-opening"),null,{timeout:55000});
   await page.waitForFunction(()=>document.querySelector(".garden-focus")?.selectedOptions[0]?.text==="噴泉池畔");
   const stats=await page.evaluate(()=>{
@@ -60,7 +62,7 @@ try{
       }
     }
     const oldTarget=r.getRenderTarget(),power=pool.gardenSunPower.value,t=pool.parkWind.value.w;
-    const size=160,rt=new T.WebGLRenderTarget(size,size);
+    const size=160,rt=new T.WebGLRenderTarget(size,size),wind=pool.parkWind.value.clone();
     water.background=new T.Color(0);
     function take(light,time){
       pool.gardenSunPower.value=light;
@@ -79,11 +81,35 @@ try{
         if(lit[i]>sky[i]+3)highlight++;
         if(Math.abs(lit[i]-moved[i])>6)change++;
       }
-      return {shared,streams:streams.map(set=>set.size),maxLift,miss,visible,highlight,change,
+      // Isolate the continuous water, viewed from the side. A drift
+      // of detached point sprites must not conceal an empty upper jet.
+      rig.children.forEach(mesh=>{mesh.visible=mesh.name===jets.name;});
+      pool.parkWind.value.set(.8,-.6,.42,0);
+      const pixels=new Uint8Array(4*size*size),crown=[];
+      for(const nozzle of pool.jets.value){
+        const h=nozzle.z;
+        const side=new T.OrthographicCamera(-.55,.55,h+.043,.043,.1,4);
+        side.position.copy(rig.position).add(new T.Vector3(nozzle.x,0,nozzle.y+2));
+        let total=0,core=0;
+        for(const time of [1.69,4.52,10.26,10.53,11.12,12.14,18.25,21.81]){
+          pool.parkWind.value.w=time;
+          r.render(water,side);
+          r.readRenderTargetPixels(rt,0,0,size,size,pixels);
+          // Across the upper 76–96% of the water column, compare the
+          // central 12 cm with the whole fan including its outer edges.
+          for(let y=122;y<154;y++)for(let x=0;x<size;x++){
+            const value=pixels[(y*size+x)*4+1];
+            if(Math.abs(x+.5-size/2)*1.1/size<.06)core+=value;
+            total+=value;
+          }
+        }
+        crown.push(core/total);
+      }
+      return {shared,streams:streams.map(set=>set.size),maxLift,miss,visible,highlight,change,crown,
         reflected:pool.waterWeight.value,gl:r.getContext().getError()};
     }finally{
       r.setRenderTarget(oldTarget);rt.dispose();
-      pool.gardenSunPower.value=power;pool.parkWind.value.w=t;
+      pool.gardenSunPower.value=power;pool.parkWind.value.copy(wind);
     }
   });
   console.log(engine,stats);
@@ -92,6 +118,7 @@ try{
   assert.ok(stats.shared.every(Boolean));
   assert.ok(stats.reflected>.95);
   assert.ok(stats.visible>90 && stats.highlight>15 && stats.change>30);
+  assert.ok(stats.crown.every(v=>v>.55 && v<.95),"jet needs a continuous centre and a dispersed edge");
   assert.equal(stats.gl,0);
   assert.deepEqual(errors,[]);
   await page.getByRole("button",{name:"從這裡散步"}).click();

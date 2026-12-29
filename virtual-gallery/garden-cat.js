@@ -70,17 +70,19 @@ export function* catStages(T, { materials, textures, coat, floor=()=>0, coats })
   const wet = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.375 });
   const glints = new T.MeshStandardMaterial({ vertexColors:true, roughness:.19 });
   const gaze = new T.Vector4(), focus=new T.Vector3(), inverseHead=new T.Quaternion();
-  // Skin and cornea have different microstructures. Quantities below
-  // use undeformed local millimetres, even when the eyelids are closed.
+  // The sliding eyelids crop the iris. A squint should not shrink the
+  // pupil or pull the reflection down with the edge of the skin.
   wet.onBeforeCompile=shader=>{
     shader.uniforms.felineGaze={value:gaze};
     const varyings="varying vec3 anatomy, reflectedSky; varying vec2 lensOffset;\n";
     shader.vertexShader=varyings+shader.vertexShader.replace("#include <project_vertex>", `
       #include <project_vertex>
-      anatomy=position;
+      // Lens coordinates are head-relative. The rest ordinate follows
+      // the aperture separately so shadows can move with the upper lid.
+      anatomy=position.y > -10. ? vec3(transformed.xy,position.y) : position;
       // The highlight belongs to the cornea rather than the moving iris.
       // Reflect the actual viewing ray in a smooth cap under each lid.
-      vec2 lensXY=(position.xy-vec2(sign(position.x)*22.,-.4))/vec2(14.,13.7);
+      vec2 lensXY=(anatomy.xy-vec2(sign(position.x)*22.,-.4))/vec2(14.,13.7);
       vec3 cap=normalize(vec3(lensXY,sqrt(max(.05,1.-dot(lensXY,lensXY)))));
       vec3 eyeRay=isOrthographic ? vec3(0.,0.,1.) : normalize(-mvPosition.xyz);
       vec3 ray=reflect(-eyeRay,normalize(mat3(modelViewMatrix)*cap));
@@ -125,7 +127,7 @@ export function* catStages(T, { materials, textures, coat, floor=()=>0, coats })
           // The upper lid shades the recessed iris, not the reflection
           // on the cornea. The canthi catch a narrower band of shadow.
           vec2 orbital=vec2(anatomy.x-centre.x,anatomy.y);
-          float lid=orbital.y-.11*side*orbital.x+.020*orbital.x*orbital.x;
+          float lid=anatomy.z-.11*side*orbital.x+.020*orbital.x*orbital.x;
           float overhang=smoothstep(.35,6.5,lid);
           iris*=mix(vec3(1.),vec3(.29,.37,.39),overhang);
           iris*=1.-.22*smoothstep(6.,10.3,abs(orbital.x));
@@ -141,11 +143,11 @@ export function* catStages(T, { materials, textures, coat, floor=()=>0, coats })
           diffuseColor.rgb*=1.+(.18-.35*smoothstep(.16,.55,pores))*mask;
           // Pigment follows the recessed leather, with darker inner
           // corners. No raised dots on the silhouette of the nose.
-          float x=abs(anatomy.x)-4.62;
-          float y=anatomy.y+17.42-.36*x+.12*x*x;
-          float dist=length(vec2(.46*x,y/max(.32,1.03-.18*x)));
+          float x=abs(anatomy.x)-4.81;
+          float y=anatomy.y+17.61-.46*x+.092*x*x;
+          float dist=length(vec2(.41*x,y/max(.27,1.26-.25*x)));
           float rim=smoothstep(.61,1.23+pixel*.66,dist);
-          diffuseColor.rgb*=mix(vec3(.062,.043,.056),vec3(1.),rim);
+          diffuseColor.rgb*=mix(vec3(.039,.023,.034),vec3(1.),rim);
         }
       `).replace("#include <opaque_fragment>", `
         if(anatomy.y > -10.) {
@@ -157,7 +159,7 @@ export function* catStages(T, { materials, textures, coat, floor=()=>0, coats })
           // the lids. One broad glimmer breaks up into finer reflections.
           float horizon=.34+.065*sin(13.*r.x+7.*r.z)+.054*sin(29.*r.z+16.*r.x)+.033*sin(51.*r.x+21.*r.z);
           float sheen=smoothstep(horizon-.075,horizon+.084,r.y);
-          float attenuation=(.15+.85*daylight)*smoothstep(-5.,1.7,anatomy.y)*(1.-smoothstep(4.4,8.2,anatomy.y));
+          float attenuation=(.15+.85*daylight)*smoothstep(-5.,1.7,anatomy.z)*(1.-smoothstep(4.4,8.2,anatomy.z));
           float dapple=.4+.25*sin(19.*r.x+6.*r.z)+.2*sin(32.*r.z-13.*r.x)+.15*sin(76.*r.x+31.*r.z);
           vec3 sky=vec3(.069,.105,.135)*(.045+sheen*(.46+.54*dapple));
           float sparkle=0.;
@@ -401,7 +403,7 @@ export function* catStages(T, { materials, textures, coat, floor=()=>0, coats })
     const ear=side!==0;
     const {index,attributes}=shell.geometry;
     const {position,normal,color,uv}=attributes;
-    const rows=ear?18:48,cols=ear?24:60;
+    const rows=ear?18:faceRows,cols=ear?24:faceColumns;
     // Separate the furnishing seed from the baked guard hair sequence.
     const baseSeed=seed;
     seed=7531+(ginger?173:0)+side*1481;
@@ -683,9 +685,15 @@ export function* catStages(T, { materials, textures, coat, floor=()=>0, coats })
     const pinch = bell((ax - 28) / 6.3, (y + 25) / 10);
     const crease = bell(x / 15, (y - mouthLine(x)) / 1.98);
     const cheek = bell((ax - 36) / 17, (y + 9) / 13);
-    const bridge = bell(x / 10, (y + 11.7) / 14.7);
-    return z + v * (9.18 * bridge + 11.9 * pad + 4.53 * cheek + 3.63 * ridge + 2.87 * chinTip
-      - 3.96 * socket - 3.34 * pinch - 1.47 * crease - 1.5 * bell(x / 4, (y + 29) / 7));
+    const bridge = bell(x / 10.9, (y + 11.7) / 14.7);
+    // A small raised nasal plane blends into the paired whisker pads.
+    // The upper lip sits below their fullest point, with a recessed
+    // medial groove rather than a straight cut across the chin.
+    const dorsum=bell(x/9.45,(y+12.2)/6.41);
+    const lobe=bell((ax-12.6)/11.15,(y+24.8+.087*ax)/9.12);
+    return z + v * (9.5 * bridge + 2.38*dorsum + 12.2 * pad + 2.83*lobe
+      + 3.15 * cheek + 3.94 * ridge + 3.83 * chinTip
+      - 3.96 * socket - 4.48 * pinch - 1.96 * crease - 1.45 * bell(x / 4, (y + 28) / 6.5));
   }
   function frontZ(x, y) {
     return skin(x, y, Math.sqrt(max(0, 1 - (x / facialProfile(y, 0)) ** 2)));
@@ -740,7 +748,7 @@ export function* catStages(T, { materials, textures, coat, floor=()=>0, coats })
       for (const dot of whiskerRoots[x > 0 ? 1 : 0])
         recess += bell((x - dot.x) / 1.42, (y - dot.y) / .84);
     }
-    const split = bell(x / 1.38, (y + 29) / 7.1);
+    const split = bell(x / 1.84, (y + 28) / 7.1);
     const wing=bell(x/11,(y+20.8)/4.89);
     const flecks=.34*sin(.83*x+.46*y)+.31*cos(.94*y-.42*x)+.35*sin(.6*z-.8*x);
     const inner=bell(x/9,(y+7)/11);
@@ -764,10 +772,10 @@ export function* catStages(T, { materials, textures, coat, floor=()=>0, coats })
       .lerp(fur,r*.39*noseBand)
       .lerp(cream,.53*r*cheekTuft)
       .lerp(lip,.61*r*wing)
-      .lerp(lip, r * min(.89, .86 * recess + .39 * split + .74 * fold))
+      .lerp(lip, r * min(.89, .94 * recess + .63 * split + .82 * fold))
       .multiplyScalar(1 - r * (.29 * bell(ax / 11, (y + 23) / 8) + .33 * pinch)
         - .23 * ramp((-y - 36) / 13)+.093*flecks-.235*m
-        -.23*r*liner-.25*wing*r);
+        -.34*r*liner-.32*wing*r);
   }
   paintFur(128, skullPoint, maskPigment);
   if(coats?.paint)coats.paint(coat,pixels,seed,markings);
@@ -776,9 +784,28 @@ export function* catStages(T, { materials, textures, coat, floor=()=>0, coats })
   // sequence for the rig and whiskers even with the painter off-thread.
   for(let k=0;k<57000*5;k++)random();
   yield;
-  mask.rings(48, 60, skullPoint, maskPigment);
+  const faceRows=48,faceColumns=60;
+  mask.rings(faceRows, faceColumns, skullPoint, maskPigment);
   const head=mask.mesh("tabby mask");
   undercoat(head);
+  // The analytical muzzle is smoother than the actual 60-column mesh.
+  // Seat follicles and the lip crease on its triangles, interpolating
+  // across the same diagonal as rings() even on the other cheek.
+  function padZ(x,y){
+    const p=head.geometry.attributes.position.array;
+    const row=(56-y)*faceRows/110,top=Math.floor(row),t=row-top;
+    const stride=3*(faceColumns+1),mid=stride*top+3*faceColumns/2;
+    let a=mid;
+    const lo=mid-3*12,hi=mid+3*12;
+    const column=i=>p[i]*(1-t)+p[i+stride]*t;
+    while(a>lo && column(a)<x)a-=3;
+    while(a<hi && column(a+3)>x)a+=3;
+    const diagonal=p[a+3]*(1-t)+p[a+stride]*t;
+    const dz=p[a+5]*(1-t)+p[a+stride+2]*t;
+    const i=x>diagonal?a:a+3;
+    const width=column(i)-diagonal;
+    return abs(width)<1e-7?dz:dz+(column(i+2)-dz)*(x-diagonal)/width;
+  }
   // The two mystacial pads slide forward together before a sniff. Use
   // the same field for skin, whisker roots, fine hairs and nasal leather.
   // Fade out before the lip line so opening the jaw remains independent.
@@ -840,7 +867,7 @@ export function* catStages(T, { materials, textures, coat, floor=()=>0, coats })
   eyes.position.y = 6;
   // The medial corner slopes down to the tear duct. Keep the same
   // boundary for both halves of the lid and the underlying cornea.
-  const lidHeight=(u,v,s)=>(v>0?7.94:7.74)*v*(1-.33*u*u)
+  const lidHeight=(u,v,s)=>(v>0?8.78:8.26)*v*(1-.24*u*u)
     +1.1*s*u-1.46*ramp((-s*u-.58)/.42)+.36*u*u;
   const iris = part(eyes, wet),
     light = part(eyes, glints),
@@ -933,10 +960,10 @@ export function* catStages(T, { materials, textures, coat, floor=()=>0, coats })
         return [x, y - 6, frontZ(x,y)-.28+(v>0?2.22:1.77)*sin(t*1.91)];
       },
       (x, y, z, t, u, v) => {
-        const tint = v > 0 ? dark.clone().lerp(lip, 0.94) : cream.clone().lerp(fur, 0.77);
-        tint.lerp(fur,(1-ramp(t*2.2))*.81);
+        const tint = v > 0 ? lip.clone().lerp(pupil,.68) : lip.clone().lerp(dark,.36);
+        tint.lerp(fur,(1-ramp(t*2.6))*.54);
         return tint.lerp(pupil,.94*ramp((t-.18)*1.88))
-          .lerp(chin,(v<0?.21:.04)*bell((t-.65)/.18,(u-.23*s)/.54));
+          .lerp(chin,(v<0?.09:.02)*bell((t-.65)/.18,(u-.23*s)/.54));
       },
     );
     // A narrow wet meniscus under the lower lid catches grazing light.
@@ -948,18 +975,18 @@ export function* catStages(T, { materials, textures, coat, floor=()=>0, coats })
       const tier=i%3,j=Math.floor(i/3);
       const {x,y}=whiskerRoots[s>0?1:0][i];
       const spread=3.2*(random()-.5),rise=3.4*(random()-.5);
-      const z=frontZ(x,y);
-      const length=(43+random()*34+4*j+spread)*(1-.111*tier);
+      const z=padZ(x,y);
+      const length=(45+random()*26+4.7*j+spread)*(1-.117*tier);
       const bend=sin(13*i+7*s)+.5*cos(5*i-6*s);
       const tint=cream.clone().lerp(chin,.13+.19*cos(7*i));
-      skull.oval(x,y,z+.06,.29,.23,.27,dark,0,6);
+      skull.oval(x,y,z+.03,.56,.43,.34,lip,0,6);
       whiskers.push({start:skull.count(),s,bend,tier});
       skull.rings(6,4,(t,u,v)=>{
         const radius=(.219+.055*sin(14*i))*(1-.89*t);
         return [
           x+s*length*t,
-          y+(22-9.5*tier+11*bend+rise+1.58*j)*t-(13+8*tier+3.7*bend)*t*t+u*radius,
-          z+(17+5*bend)*t-(22+6*j+8*bend)*t*t+v*radius*s,
+          y+(19-6.9*tier+7*bend+rise+1.95*j)*t-(14+7.5*tier+2.3*bend)*t*t+u*radius,
+          z+(22+6*bend)*t-(22+6*j+8*bend)*t*t+v*radius*s,
         ];
       },(x,y,z,t)=>tint.clone().lerp(fur,.51*(1-ramp(4*t))).multiplyScalar(.96+.3*t));
     }
@@ -983,7 +1010,7 @@ export function* catStages(T, { materials, textures, coat, floor=()=>0, coats })
       (t, u, v) => {
         const x = s * 18 * t,
           y = mouthLine(x);
-        return [x, y + u * .47 * (1 - t), frontZ(x, y) + .81 + v * s * .34 * (1 - t)];
+        return [x, y + u * .47 * (1 - t), padZ(x, y) + .33 + v * s * .39 * (1 - t)];
       },
       lip,
     );
@@ -991,13 +1018,17 @@ export function* catStages(T, { materials, textures, coat, floor=()=>0, coats })
   // The nose leather wraps around a pair of recessed nostrils,
   // separated by a fine cleft that continues towards the upper lip.
   detail.rings(15,20,(t,u,v)=>{
-    const w=Math.min(1,1.19*Math.pow(1-t,.73))*ramp(t*7.1);
-    const x=8.63*u*w,y=-13.36-10.05*t-1.11*u*u+1.57*bell((abs(x)-4.4)/2.5,(t-.18)*7);
+    const w=Math.min(1,1.19*Math.pow(1-t,.76))*ramp(t*5.4);
+    const x=9.36*u*w,y=-12.54-11.93*t-1.17*u*u+1.41*bell((abs(x)-4.4)/2.5,(t-.21)*7);
     const lobe=bell((abs(x)-4.81)/2.3,(y+17.4)/2.4);
     const groove=bell(x/.78,(y+20)/4);
-    const wing=abs(x)-4.62;
-    const nostril=bell(wing/2.01,(y+17.42-.36*wing)/1.07);
-    return [x,y,71.35+5.68*v*w+.68*lobe-.63*groove-1.17*nostril*max(0,v)];
+    const wing=abs(x)-4.81;
+    const nostril=bell(wing/2.25,(y+17.61-.46*wing+.092*wing*wing)/1.31);
+    // Seat the wings on the same triangles as the fur. Tuck the back
+    // half inward, with the raised nostril rim proud of the bridge.
+    const rise=w*v*(4.92+.82*ramp((t-.12)*3));
+    const relief=1.24*lobe-.43*groove-1.93*nostril*max(0,v);
+    return [x,y,padZ(x,y)-.67+rise+relief];
   },(x,y,z,t,u,v)=>{
     const ridge=.52*ramp((y+21)*.26);
     const fleck=.051*(sin(9*x+14*y)+cos(15*x-4*y));
@@ -1007,14 +1038,14 @@ export function* catStages(T, { materials, textures, coat, floor=()=>0, coats })
   });
   for(const s of [-1,1]){
     // The inset lining stays inside the wing, including at grazing angles.
-    detail.oval(s*4.58,-17.44,73.84,1.58,.92,.61,color(0x412527),s*.59,12);
+    detail.oval(s*4.77,-17.61,padZ(4.77,-17.61)+.56,1.62,1.03,.62,color(0x34201e),s*.63,12);
   }
   detail.rings(
     10,
     6,
     (t, u, v) => {
-      const y = -22 - 12.4 * t;
-      return [u * .14, y, frontZ(0, y) + .26 + v * .21];
+      const y = -19.9 - 13.74 * t;
+      return [u * (.18+.14*t), y, padZ(0,y) + .16 + v * .21];
     },
     lip,
   );
@@ -1674,8 +1705,8 @@ export function* catStages(T, { materials, textures, coat, floor=()=>0, coats })
     const slowBlink = settle * ramp(1 - abs(beat - 2.24) / (beat < 2.24 ? .81 : 1.13));
     // The resting upper lid shades the iris. Tracking opens the lids
     // slightly between blinks, while a full blink still seals the eye.
-    const relaxed=.185+.038*sin(.91*t+.24)-.083*attention-.041*walking;
-    const close=1-(1-max(lid,slowBlink))*(1-relaxed-.14*squint-.076*voice-.12*settle);
+    const relaxed=.142+.038*sin(.91*t+.24)-.083*attention-.034*walking;
+    const close=1-(1-max(lid,slowBlink))*(1-clamp(relaxed+.14*squint-.076*voice-.12*settle));
     for(const weights of closing)weights[0]=close;
     for (const animate of legs) animate(bob,lean);
     wag(t,walking,trot,attention,greeting,still);

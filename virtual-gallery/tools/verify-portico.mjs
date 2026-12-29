@@ -6,6 +6,8 @@ const [base,engine="chromium"]=process.argv.slice(2),mobile=engine==="webkit";
 const browser=mobile?await webkit.launch():await chromium.launch({channel:"chrome"});
 try{
   const page=await browser.newPage(mobile?devices["iPhone 13"]:{viewport:{width:1230,height:805}});
+  page.setDefaultTimeout(80000);
+  await page.route("**/media/music/**",r=>r.abort());
   const errors=[];
   page.on("pageerror",e=>errors.push(e.message));
   page.on("console",msg=>{
@@ -29,8 +31,17 @@ try{
       window.traces.push({z:c.position.z-s.getObjectByName("museum-grounds").position.z,gap:Math.abs(leaf.position.x)-.6});
     };
   },base);
-  await page.goto(base+"?entry=grounds&v=fold150",{waitUntil:"domcontentloaded"});
-  await page.waitForFunction(()=>window.survey && window.passes && !document.querySelector(".garden-opening"));
+  const url=new URL(base);
+  url.searchParams.set("entry","grounds");
+  await page.goto(url.href,{waitUntil:"domcontentloaded"});
+  await page.waitForFunction(()=>window.survey && !document.querySelector(".garden-opening"));
+  // The public entrance now starts above the court. Land on the path
+  // before testing the on-foot door shortcut and the passage sensor.
+  if(await page.locator("#lobbyStage[data-overview]").count()){
+    await page.locator(".garden-go").click();
+    await page.waitForFunction(()=>!document.querySelector("#lobbyStage[data-overview]")&&survey.c.position.y<2);
+  }
+  await page.waitForFunction(()=>window.passes>0);
   const qa=await page.evaluate(async ({base,mobile})=>{
     const {canopyReflection,pavilionProfile}=await import(new URL("museum-glazing.js?v=atrium162",base));
     const {gardenDoors}=await import(new URL("entrance-doors.js?v=fold150",base));

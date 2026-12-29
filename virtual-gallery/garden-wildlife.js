@@ -1,7 +1,7 @@
 import {turfPressure} from "./living-lawn.js?v=stone193";
 import {animalFinish} from "./fauna-finish.js?v=motion194";
 import {wildlifeLevel} from "./soundscape.js?v=call186";
-import {catStages} from "./garden-cat.js?v=pass190";
+import {catStages} from "./garden-cat.js?v=court196";
 import {makeOwl} from "./garden-owl.js?v=pass190";
 
 // Walk each side of a path and round the ends, using the distance along

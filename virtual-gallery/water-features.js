@@ -90,15 +90,21 @@ export function runningWater(T,root,{daylight,materials}){
   for(const [jet,[x,z,h]] of sprays.entries()){
     const height=Math.sqrt(2*9.81*h),v=.21+.1*h,streams=[];
     for(let i=0;i<18;i++){
-      const a=i*tau/18,dx=Math.cos(a),dz=Math.sin(a),lift=height*(.79+.22*rand()),pace=v*(.48+1.04*rand());
-      streams.push({lift,pace});
-      const span=.016+.025*rand(),first=p.length/3;
+      // The inner shear layer keeps a fast, narrower core. Water leaving
+      // the outside of the aerator entrains air and spreads into lower
+      // lobes. Keep the speed distribution shared with the falling drops.
+      const a=i*tau/18,dx=Math.cos(a),dz=Math.sin(a);
+      const core=(i+jet)%3===0;
+      const lift=height*(core ? .91+.11*rand() : .76+.19*rand());
+      const pace=v*(core ? .14+.35*rand() : .73+.81*rand()),ring=core ? .015 : .032;
+      streams.push({lift,pace,ring});
+      const span=.018+.026*rand(),first=p.length/3;
       // Sample the early jet densely. Stretching a whole vertical
       // ribbon between sparse points makes laminar stripes up the plume.
       for(let j=0;j<=28;j++){
         // The returning spray already uses individual droplets. End the
         // sheet at the crest so it cannot draw angular loops against sky.
-        const f=j/28,t=f*lift/9.81,r=.032+pace*t;
+        const f=j/28,t=f*lift/9.81,r=ring+pace*t;
         for(const side of [-1,1]){
           // A strand fans with its neighbours, then contracts into drops
           // over the crest.
@@ -121,7 +127,7 @@ export function runningWater(T,root,{daylight,materials}){
       const a=(nearest+(lane-nearest)*(spread ? 1.54 : .76))*tau/18,dx=Math.cos(a),dz=Math.sin(a);
       const lift=strand.lift+height*(rand()-.49)*(spread ? .23 : .098);
       const pace=strand.pace+v*(rand()-.34)*(spread ? 1.21 : .58);
-      mist(x+dx*.032,.047,z+dz*.032,dx*pace,lift,dz*pace,.011+rand()*.016,.047);
+      mist(x+dx*strand.ring,.047,z+dz*strand.ring,dx*pace,lift,dz*pace,.011+rand()*.016,.047);
     }
     for(let i=0;i<390;i++){
       const parent=firstDrop+4*i,age=motion[4*parent+3];
@@ -259,7 +265,7 @@ export function runningWater(T,root,{daylight,materials}){
         vec3 rim=current(vec2(4.*veil.y+17.*k,age*94.)+filament.xy*1.8);
         vec3 grain=current(vec2(8.*veil.y+12.*k,age*193.)+rim.xy*2.8);
         float ridge=abs(veil.y+.69*(rim.y-.5)+.25*(grain.z-.5));
-        float core=(1.-smoothstep(.11,.66,f))*(1.-ridge);
+        float core=(1.-smoothstep(.20,.81,f))*(1.-ridge);
         // Let pockets open in the sheet as air entrainment breaks the
         // water into threads. Thin curved edges catch a narrow highlight.
         float beads=smoothstep(.26,.76,.51*filament.y+.49*rim.z);
@@ -271,14 +277,17 @@ export function runningWater(T,root,{daylight,materials}){
         vec3 view=normalize(world-cameraPosition);
         // Small transparent voids, then glints on the curved air/water
         // boundary. Their spacing follows the launch, not the camera.
-        float breakup=smoothstep(.18,.72,f);
-        opacity*=mix(.56+.69*grain.g,smoothstep(.29,.72,.61*grain.g+.39*rim.y),breakup);
+        float breakup=smoothstep(.29,.86,f);
+        // Break up the film at a different height on each strand. Keep
+        // a backlit veil between strong glints near the crest.
+        float neck=.47*grain.g+.32*rim.y+.21*filament.y;
+        opacity*=mix(.63+.71*grain.g,.16+1.32*smoothstep(.29,.72,neck),breakup);
         // Folds in translucent sheets reflect alternating dark and bright
         // bands before they break up. Keep the lips of these folds sharp.
         float facet=.52*rim.x+.28*filament.z+.30*grain.b+.15*ridge;
         float gloss=smoothstep(.66,.99,facet);
         float foam=(.13+.59*filament.x+.28*beads)*(.67+.74*smoothstep(.37,.78,facet));
-        opacity+=thread*breakup*(1.-smoothstep(.64,.98,f))*smoothstep(.60,.82,facet)*.68;
+        opacity+=thread*breakup*smoothstep(.53,.83,facet)*.83;
         // A corrugated cylindrical film reflects a narrow streak of sky
         // and a darker patch of garden on either side. Break it up with
         // entrained air instead of a constant milk-white filament.
@@ -296,7 +305,8 @@ export function runningWater(T,root,{daylight,materials}){
                         dot(gardenRay,view),world.y);
         c*=.43+.66*air+.48*sky;
         opacity*=.74+.58*sky+.78*flash;
-        gl_FragColor=vec4(c,min(.89,opacity*(1.-smoothstep(.57,.99,f))));
+        float tip=f+.14*(filament.z-.5);
+        gl_FragColor=vec4(c,min(.93,opacity*(1.-smoothstep(.71,1.,tip))));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -432,10 +442,14 @@ export function runningWater(T,root,{daylight,materials}){
         vec4 v=projectionMatrix*modelViewMatrix*vec4(speed.xyz+vec3(wind.x,-9.81*t,wind.y),0.);
         float w=max(.01,gl_Position.w);
         vec2 velocity=(v.xy-gl_Position.xy*v.w/w)*.5*screenSize/w;
-        float span=min(13.,(.010+.003*descent)*length(velocity));
         float jet=position.x<0.?1.:0.;
+        // A single exposure stretches the fast drops into fine filaments.
+        // Near the camera the largest beads resolve first. Keep the lens
+        // diameter distribution when the projected width reaches the cap.
+        float bead=smoothstep(.010,.027,size.y);
+        float span=min(13.+jet,(.010+.003*descent+.003*jet)*length(velocity));
         float width=clamp(size.y*(.23+(.028+.039*jet)*descent)*screenSize.y*projectionMatrix[1][1]/w,
-                         1.,3.6+.9*jet);
+                         1.,3.6+jet*(2.9*bead-2.1));
         gl_PointSize=width+span;
         streak=vec4(normalize(vec2(velocity.x,-velocity.y)+vec2(.001)),gl_PointSize/width,jet);
       }`,
@@ -449,9 +463,13 @@ export function runningWater(T,root,{daylight,materials}){
         float rim=smoothstep(.01,.15,dot(q,q));
         float glimmer=smoothstep(.59,.84,sparkle+.12*(q.x-q.y));
         vec3 c=aeration(.44+.54*rim+.32*sparkle,glimmer,optics.x,optics.y);
-        float lens=smoothstep(.06,.22,abs(q.y)+.19*q.x);
-        c*=mix(1.,.59+.72*lens+.52*glimmer,streak.w);
-        float alpha=.18+.49*sparkle+.20*glimmer+streak.w*(.01+.06*sparkle+.12*glimmer);
+        float lens=smoothstep(.04,.28,abs(q.y)+.19*q.x);
+        // The crown refracts a dark core and a pair of bright edges.
+        // A glint sliding over the leading edge breaks up the streak.
+        vec2 spot=q-vec2(.17+.13*sparkle,.20);
+        float flash=1.-smoothstep(.003,.036,dot(spot,spot));
+        c*=mix(1.,.54+1.06*lens+.63*glimmer+1.9*flash,streak.w);
+        float alpha=.18+.49*sparkle+.20*glimmer+streak.w*(.08+.10*sparkle+.22*glimmer+.65*flash);
         gl_FragColor=vec4(c,min(1.,alpha*weight));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -534,6 +552,18 @@ export function runningWater(T,root,{daylight,materials}){
         float jet=crown.z;
         float brightness=clamp(.38+.13*jet+dot(n,vec2(.36,.21)),.05,1.);
         float alpha=(crest+.4*echo)*energy*min(.72+.09*jet,(.0028+.002*jet)/blur)*brightness;
+        // A falling drop leaves a short-lived bright, aerated trail
+        // inside the expanding front. It shares the parent's actual
+        // impact position rather than a ring around the fountain.
+        if(jet>.5 && crown.x<.5 && radius<.13){
+          float tangle=sin(740.*radial.x+110.*radius)*cos(600.*radial.y-63.*radius);
+          float front=1.-smoothstep(-.008,.005,d+.003*tangle);
+          float pocket=front*smoothstep(-.068,-.018,d);
+          float shimmer=1.-smoothstep(.001,.005,abs(d+.014+.006*tangle));
+          float wash=(.16+.19*tangle)*pocket+.43*shimmer;
+          alpha+=max(0.,wash)*energy*(1.-smoothstep(.04,.13,radius))*
+                 (1.-smoothstep(.004,.012,blur));
+        }
         if(crown.x>.5){
           float rim=smoothstep(1.66,1.97,crown.x);
           float edge=abs(dot(n,gardenRay.xz));

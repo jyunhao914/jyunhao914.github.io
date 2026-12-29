@@ -8,6 +8,7 @@ const mobile=engine==="webkit";
 const browser=mobile?await webkit.launch():await chromium.launch({channel:"chrome"});
 try{
   const page=await browser.newPage({...(mobile?devices["iPhone 13"]:{viewport:{width:1220,height:758}}),timezoneId:"Asia/Taipei"});
+  await page.route("**/media/music/**",r=>r.abort());
   const errors=[];
   page.on("pageerror",e=>errors.push(e.message));
   page.on("console",m=>{
@@ -27,11 +28,30 @@ try{
       if(floor?.material.aoMap?.image?.width===2048)window.porch={root,r,T,floor};
     };
   },base);
-  await page.goto(new URL("?entry=grounds&view=forecourt",base).href,{waitUntil:"domcontentloaded"});
+  const url=new URL(base);
+  url.searchParams.set("entry","grounds");
+  url.searchParams.set("view","forecourt");
+  await page.goto(url.href,{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.porch&&!document.querySelector(".garden-opening"),null,{timeout:80000});
   const result=await page.evaluate(()=>{
     const {root,r,T,floor}=porch;
-    const {position,uv1}=floor.geometry.attributes;
+    const {position,uv,uv1,jointWidth}=floor.geometry.attributes;
+    // Every flagstone is one top and four returns. Test both vertices at
+    // every fold, including the oblique outer edge of the bend.
+    let folds=0,broken=0;
+    for(let i=0;i<position.count;i++){
+      if(Math.abs(jointWidth.getY(i)-.004)>.00001)continue;
+      for(let edge=0;edge<4;edge++){
+        folds++;
+        for(let end=0;end<2;end++){
+          const top=i+(edge+end)%4,side=i+4+4*edge+end;
+          if(position.getX(top)!==position.getX(side)||position.getZ(top)!==position.getZ(side)||
+            uv.getX(top)!==uv.getX(side)||uv.getY(top)!==uv.getY(side)||
+            jointWidth.getX(side)!==jointWidth.getX(top))broken++;
+        }
+      }
+      i+=19;
+    }
     const probe=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0),0,2);
     const tiles=new Set();
     let sites=0,overlap=0,missing=0,offLevel=0,uncharted=0;
@@ -71,9 +91,33 @@ try{
       return luma/81;
     };
     const pools=[-3.6,-1.2,1.2,3.6].flatMap(x=>[1.12,2.88].map(z=>sample(x,z)));
-    return {sites,missing,overlap,offLevel,uncharted,triangles:tiles.size,pools,walk:sample(-.96,6.72),gl:r.getContext().getError()};
+    return {sites,missing,overlap,offLevel,uncharted,triangles:tiles.size,pools,walk:sample(-.96,6.72),folds,broken,gl:r.getContext().getError()};
   });
+  // Isolate daylight across the last baked course. No direct lights in
+  // this scene, so a large drop comes from losing sky fill at the atlas edge.
+  await page.clock.setFixedTime(new Date("2026-05-15T14:10:00+08:00"));
+  const light=await page.evaluate(()=>{
+    window.dispatchEvent(new Event("pageshow"));
+    const {root,r,T,floor}=porch;
+    const scene=new T.Scene(),copy=new T.Mesh(floor.geometry,floor.material);
+    copy.matrixAutoUpdate=false;copy.matrix.copy(floor.matrixWorld);scene.add(copy);
+    const cam=new T.OrthographicCamera(-1.3,1.3,.16,-.16,.05,4);
+    cam.up.set(0,0,-1);cam.position.set(-.24,2,root.position.z+4.578);cam.lookAt(-.24,0,root.position.z+4.578);
+    const rt=new T.WebGLRenderTarget(520,64),pixels=new Uint8Array(520*64*4),saved=r.getRenderTarget();
+    try{
+      r.setRenderTarget(rt);r.render(scene,cam);r.readRenderTargetPixels(rt,0,0,520,64,pixels);
+    }finally{r.setRenderTarget(saved);rt.dispose()}
+    const strip=y=>{
+      let sum=0;
+      for(let j=y;j<y+14;j++)for(let x=0;x<520;x++)sum+=pixels[4*(520*j+x)+1];
+      return sum/(520*14);
+    };
+    return [strip(9),strip(41)];
+  });
+  console.log(engine,"sky fill at last chart",light);
   console.log(engine,result);
+  assert(light.every(l=>l>10)&&Math.abs(light[0]-light[1])<5);
+  assert(result.folds>=160 && result.broken===0);
   assert.equal(result.gl,0);
   for(const name of ["missing","overlap","offLevel","uncharted"])assert.equal(result[name],0,name);
   assert(result.triangles>=12);

@@ -1,7 +1,7 @@
 import {parkFar} from "./highlands.js?v=sky161";
 import {waterExposure,waterResponse,waterView,waterOptics,waterCurrent} from "./water-response.js?v=land159";
 import {gardenShader} from "./garden-lighting.js?v=retry185";
-import {sprays,jetFlow} from "./water-features.js?v=court189";
+import {sprays,jetFlow} from "./water-features.js?v=court196";
 // Pool and façade geometry share metres. Trace the first opaque architectural
 // surface in the reflected direction, then composite any glass in front of it.
 export function waterMaterial(T, panorama, front, halfWidth, daylight) {
@@ -182,7 +182,11 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         float radius=.032+pace*rise;
         float spread=.032+pace*fall;
         float skirt=exp(-2.5*abs(core/radius-.87));
-        float volume=(.74*exp(-core*core/(radius*radius))+.57*skirt)*(1.-smoothstep(.46,1.,f));
+        // Fast inner filaments reach the crown, while the slower
+        // outer skirt opens and falls earlier.
+        float narrow=.015+.33*pace*rise;
+        float column=exp(-core*core/(narrow*narrow))*(1.-smoothstep(.70,1.06,f));
+        float volume=.52*column+(.57*exp(-core*core/(radius*radius))+.50*skirt)*(1.-smoothstep(.43,.94,f));
         float veil=exp(-1.6*abs(mist/spread-.84))*(1.-smoothstep(.64,1.15,f));
         float pulse=pressure(parkWind.w-rise,float(i));
         float density=smoothstep(.0,.034,t)*((.96+.10*pulse)*volume+.26*veil)*grain;
@@ -215,7 +219,7 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         float breakUp=smoothstep(.34,.85,.39*grain.z+.32*fleck.x+.38*beads.y);
         vec2 nozzleOffset=local.xz-jets[0].xy;
         vec2 mirror=vec2(0.);
-        float foam=0.,light=0.,stir=0.,collar=0.,jump=0.;
+        float foam=0.,light=0.,stir=0.,collar=0.,jump=0.,entrained=0.;
         for(int i=0;i<3;i++){
           vec2 nozzle=local.xz-jets[i].xy;
           if(dot(nozzle,nozzle)<dot(nozzleOffset,nozzleOffset))nozzleOffset=nozzle;
@@ -232,13 +236,24 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
           // Pressure at launch changes the fall time and landing radius.
           // Eddies drift radially away from each point of re-entry.
           vec2 radial=delta/max(.04,radius);
-          float pump=pressure(tide-flight,float(i));
-          // Adjacent streams have different exit speeds. Shear the
-          // bubble field outwards from the wet footprint instead of
-          // lighting a continuous ring at one fixed distance.
-          vec3 boil=current(4.7*radial+vec2(9.*radius-1.64*tide,3.7*radius-.67*tide)+.73*grain.yz);
-          float band=radius-landing*(.90+.024*pump+.61*(boil.z-.5));
-          float rim=exp(-6.4*abs(band+.12*chop.x))*(.31+1.32*boil.x);
+          float rim=0.;
+          // Bubbles swept down by the two returning families of
+          // drops penetrate below the crests. Rays through that layer
+          // scatter light back, especially at oblique angles.
+          if(radius<1.24){
+            vec3 boil=current(4.7*radial+vec2(9.*radius-1.64*tide,3.7*radius-.67*tide)+.73*grain.yz);
+            float pump=pressure(tide-flight,float(i));
+            float outer=landing*(.99+.024*pump+.75*(boil.z-.5));
+            float inner=.015+.37*(landing-.032)+.072*(boil.y-.5);
+            float band=radius+.12*chop.x;
+            float lobes=.27+1.26*boil.x;
+            float skirt=exp(-8.6*abs(band-outer))*lobes;
+            float core=exp(-13.*abs(band-inner))*(.49+.47*boil.g);
+            float fringe=1.-smoothstep(.88,1.24,radius);
+            rim=(skirt+.56*core)*fringe;
+            float submerged=length(delta-.064*eye.xz)-outer;
+            entrained+=max(0.,1.-6.8*submerged*submerged)*fringe*lobes;
+          }
           // Phase speed follows gravity-wave dispersion. Short capillary
           // crests broaden, then vanish as they approach the pixel pitch.
           float crest=coarse*(.078*sin(phase)+.04*cos(trail))+fine*.029*sin(trail*1.8+3.*fleck.z);
@@ -294,12 +309,17 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
           }
         }
         beam*=1.-.75*min(1.,shade);
-        vec2 causticP=sunPoint*8.+.64*sin(4.7*sunPoint.yx+vec2(.94,-1.37)*tide)+.32*grain.xy;
-        float grid=sin(1.13*causticP.x+.96*sin(causticP.y+.83*tide))+
-                   cos(1.21*causticP.y+.82*sin(.97*causticP.x-1.07*tide));
-        float caustic=grid+.31*cos(.71*causticP.x+.87*causticP.y-.82*tide);
+        // Trace two intersecting wave trains over the bed. Each fold
+        // narrows to a bright cusp at the overlap. Capillaries disturb
+        // the projected caustic more strongly near the falling spray.
+        vec2 train=sunPoint*11.+.86*sin(6.3*sunPoint.yx+vec2(.94,-1.37)*tide)
+          +(.33+.78*stir)*(grain.xy-.5);
+        vec2 fork=sin(mat2(.46,.74,-.74,.46)*train+vec2(.79,-1.36)*tide);
+        vec2 fold=sin(train+1.16*fork.yx+vec2(.43,-.69)*tide);
+        vec2 ridge=abs(vec2(fold.x+fold.y+.36*fork.x, fork.x-fork.y+.51*fold.y));
+        vec2 line=exp(-vec2(12.,16.)*ridge);
         float contact=(.36+.64*smoothstep(.0,.15,wall))*(1.-.7*collar);
-        float focus=exp(-10.*abs(caustic))*fine*(.16+1.58*grain.y);
+        float focus=(line.x+.49*line.y+2.9*line.x*line.y)*fine*(.29+1.69*grain.y);
         // Joints continue down the pool walls and hold their width even
         // at the corner. Tile variation stays fixed in basin coordinates.
         vec2 tile=bed;
@@ -353,6 +373,8 @@ export function waterMaterial(T, panorama, front, halfWidth, daylight) {
         }
         // Long paths through the water lose warmer wavelengths first.
         bottom*=exp(-vec3(.71,.24,.16)*depth);
+        float air=clamp(entrained*(.027+.12*grain.g+.13*fleck.r),0.,.42);
+        bottom=mix(bottom,white*vec3(.42,.66,.69),air*(.49+.48*exposure.x));
         // Warm uplights are recessed in the basin, so their reflection
         // decays towards the top of the spray as on the visible jets.
         vec3 jetColor=vec3(.66,.79,.89)*gardenAmbient+

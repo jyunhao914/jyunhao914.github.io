@@ -102,7 +102,7 @@ function screens(T,renderer,root,atrium){
   const eye=new T.Vector3(),pv=new T.Matrix4(),f=new T.Frustum();
   let frame=-1,lastCamera;
   function prepare(camera,scene){
-    if(camera.isArrayCamera || !camera.isPerspectiveCamera || renderer.getRenderTarget() || !root.visible || root.parent!==scene ||
+    if(camera.isArrayCamera || !camera.isPerspectiveCamera || renderer.getRenderTarget() || root.parent!==scene ||
        !scene?.visible || scene.overrideMaterial || renderer.clippingPlanes.length)return false;
     if(lastCamera===camera&&frame===renderer.info.render.frame)return active.length!==0;
     frame=renderer.info.render.frame;lastCamera=camera;
@@ -128,20 +128,37 @@ function screens(T,renderer,root,atrium){
       active.push(wall);
     }
     active.sort((a,b)=>b.score-a.score);
-    if(active.length>12)active.length=12;
+    if(active.length>28)active.length=28;
     return active.length!==0;
   }
-  // Verify the *entire* outer envelope lies behind one solid face and
-  // strictly inside all four sight planes. Never combine partial coverage.
-  function hidden({min:l,max:h}){
-    check:for(const wall of active){
+  // Broad phase per draw. Only walls whose shadow volume intersects
+  // the parent box need to be tested for the individual tiles. Stay
+  // strictly inside one solid face, never join two partial occluders.
+  const crossing=[];
+  function classify({min:l,max:h}){
+    crossing.length=0;
+    next:for(const wall of active){
+      if(farthest(wall.face,h,l)>=-.05)continue;
+      let inside=farthest(wall.face,l,h)<-.05;
+      for(let j=0;j<4;j++){
+        const plane=wall.sides[j];
+        if(farthest(plane,h,l)>=-.05)continue next;
+        if(farthest(plane,l,h)>=-.05)inside=false;
+      }
+      if(inside)return true;
+      crossing.push(wall);
+    }
+    return false;
+  }
+  function hidden({min:l,max:h},subset=active){
+    check:for(const wall of subset){
       if(farthest(wall.face,l,h)>=-.05)continue;
       for(let j=0;j<4;j++)if(farthest(wall.sides[j],l,h)>=-.05)continue check;
       return true;
     }
     return false;
   }
-  return {prepare,hidden};
+  return {prepare,hidden,classify,crossing};
 }
 
 // The same geometry is also used by the separate sun and sky scenes.
@@ -168,13 +185,50 @@ export function gardenSightlines(T,renderer,root,grass){
   // queue so the depth buffer can reject pixels already covered by land.
   if(sky)sky.renderOrder=24;
   const barriers=screens(T,renderer,root,atrium),world=new T.Box3();
-  const cut=[];
+  // A narrow maple or shrub can still contain tens of thousands of
+  // individual leaves, even when the entire crown fits in one tile.
+  const cut=[],single=new WeakMap(),offset=new T.Vector3();
+  const furniture=new Set(["lower-handrail","gallery-handrail","upper-celadon","upper-bronze-fold",
+    "upper-linen","ceramic-and-foliage","pier-metal-letters","pier-direction-letters"]);
+  const herd=new WeakSet();
+  root.getObjectByName("prehistoric-ridge")?.traverse(o=>{
+    if(o.isMesh && !o.isSkinnedMesh && !o.isInstancedMesh && !o.material.transparent)herd.add(o);
+  });
+  const span=new T.Box3();
+  function bounds(point){
+    let entry=single.get(point);
+    if(!entry || entry.version!==point.version){
+      const box=new T.Box3().setFromBufferAttribute(point);
+      single.set(point,entry={box,version:point.version});
+    }
+    return entry.box;
+  }
+  function hiddenSingle(g,o){
+    const point=g.attributes.position;
+    if(o.isInstancedMesh || o.isSkinnedMesh || !point || o.material.displacementMap)return false;
+    const targets=g.morphAttributes.position;
+    span.copy(bounds(point));
+    if(targets?.length){
+      // Each herd member uses different, sometimes negative joint
+      // weights. Enclose every possible vertex of this exact pose.
+      if(!g.morphTargetsRelative || !o.morphTargetInfluences)return false;
+      for(let i=0;i<targets.length;i++){
+        const weight=o.morphTargetInfluences[i];
+        if(!Number.isFinite(weight))return false;
+        if(!weight)continue;
+        const {min,max}=bounds(targets[i]);
+        span.min.addScaledVector(weight>0?min:max,weight);
+        span.max.addScaledVector(weight>0?max:min,weight);
+      }
+    }
+    span.applyMatrix4(o.matrixWorld).expandByScalar(furniture.has(o.name) ? .08 : herd.has(o) ? .16 : .68);
+    return barriers.hidden(span);
+  }
+
   function draw(camera,scene,g,mat,o,group){
     const chunks=meshes.get(g);
-    if(o.name==="ceramic-and-foliage" && barriers.prepare(camera,scene)){
-      if(!g.boundingBox)g.computeBoundingBox();
-      if(barriers.hidden(world.copy(g.boundingBox).applyMatrix4(o.matrixWorld).expandByScalar(.3)))return;
-    }
+    if(!chunks && (furniture.has(o.name) || meshes.has(g) || herd.has(o)) &&
+       barriers.prepare(camera,scene) && hiddenSingle(g,o))return;
     if(!chunks || group || mat.wireframe || g.index!==chunks.index || g.attributes.position!==chunks.point ||
        chunks.point.version!==chunks.version || chunks.index.version!==chunks.indexVersion ||
        g.drawRange.start || Number.isFinite(g.drawRange.count) || camera.isArrayCamera)
@@ -192,16 +246,32 @@ export function gardenSightlines(T,renderer,root,grass){
       if(farthest(plane,box.min,box.max)<0)return;
       if(farthest(plane,box.max,box.min)<0)cut.push(plane);
     }
-    if(!land&&barriers.prepare(camera,scene)&&barriers.hidden(world.copy(box).applyMatrix4(o.matrixWorld)))return;
-    if(!cut.length)return previous.apply(this,arguments);
-    let runs=0;
+    // Large valley grids are broken up by the frustum. In the park,
+    // a window can expose just a few cells even with the whole bed in
+    // the field of view. Most plant batches use just a translation.
+    let occlude=false;
+    const m=o.matrixWorld.elements;
+    if(!land && barriers.prepare(camera,scene) && m[0]===1&&m[5]===1&&m[10]===1&&
+        !m[1]&&!m[2]&&!m[4]&&!m[6]&&!m[8]&&!m[9]){
+      offset.setFromMatrixPosition(o.matrixWorld);
+      if(barriers.classify(world.copy(box).translate(offset)))return;
+      occlude=barriers.crossing.length>0;
+    }
+    if(!cut.length && !occlude)return previous.apply(this,arguments);
+    let runs=0,previousEdge=-Infinity,contiguous=false;
     next:for(let i=0;i<tiles.length;i++){
       const cell=tiles[i],{min,max}=cell.box;
       for(let j=0;j<cut.length;j++)if(farthest(cut[j],min,max)<0)continue next;
+      // Do not reconnect runs already separated by a large frustum
+      // gap, even if blocking another tile saved a draw elsewhere.
+      if(cell.start-previousEdge>2700)contiguous=false;
+      previousEdge=cell.end;
+      if(occlude && barriers.hidden(world.copy(cell.box).translate(offset),barriers.crossing))continue;
       // A fresh draw costs more than a small gap of invisible triangles.
       // Join short gaps. Never approximate a visible tile as invisible.
-      if(runs && cell.start-last[runs-1]<=2700)last[runs-1]=cell.end;
+      if(runs && contiguous && cell.start-last[runs-1]<=9000)last[runs-1]=cell.end;
       else {first[runs]=cell.start;last[runs]=cell.end;runs++;}
+      contiguous=true;
     }
     for(let i=0;i<runs;i++){
       range.start=first[i];range.count=last[i]-first[i];

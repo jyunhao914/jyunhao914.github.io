@@ -47,7 +47,7 @@ try{
       this.renderBufferDirect=draw;
       render.apply(this,arguments);
       const after=this.info.render.triangles,b=pixels();
-      let changed=0,peak=0,samples=0;
+      let changed=0,peak=0,samples=0,invalid=0;
       const crop=camera.userData.floorAperture?.elements;
       for(let y=0;y<h;y++)for(let x=0;x<w;x++){
         // Pixels outside this window cannot be sampled by the floor.
@@ -55,12 +55,16 @@ try{
                   Math.abs(((y+.5)*2/h-1)*crop[5]+crop[13])>=1))continue;
         const i=4*(y*w+x);
         const diff=Math.max(Math.abs(a[i]-b[i]),Math.abs(a[i+1]-b[i+1]),Math.abs(a[i+2]-b[i+2]));
-        if(diff>2)changed++;
+        // NaN > 2 is false. Non-finite mirror samples contaminate the
+        // following mip levels even if *both* draws give the same NaN.
+        if(!Number.isFinite(diff))invalid++;
+        else if(diff>2)changed++;
         peak=Math.max(peak,diff);samples++;
       }
-      window.readings.push({pass,samples,changed,peak,before,after,gl:gl.getError()});
+      window.readings.push({pass,samples,changed,invalid,peak,before,after,gl:gl.getError()});
     };
   }
+  await p.route("**/media/music/**",route=>route.abort());
   await p.route("**/garden-sightlines.js*",async route=>{
     const response=await route.fetch();
     const body=(await response.text()).replace("renderer.renderBufferDirect=draw;",x=>x+"("+probe+")(renderer,draw,previous,T);");
@@ -68,8 +72,9 @@ try{
   });
   p.setDefaultTimeout(65000);
   let mirror=false;
-  for(const view of ["front","tabby","forecourt","karesansui","ridge"]){
-    await p.goto(base+"?modules=source&v=atrium162&entry=grounds"+(view==="front"?"":"&view="+view),{waitUntil:"domcontentloaded"});
+  for(const view of ["front","lobby","tabby","forecourt","fountain","karesansui","ridge"]){
+    const route=view==="lobby"?"lobby":view==="front"?"grounds":"grounds&view="+view;
+    await p.goto(base+"?modules=source&entry="+route,{waitUntil:"domcontentloaded"});
     await p.waitForFunction(()=>window.measureTicks>=12&&!document.querySelector(".garden-opening"));
     if(view==="ridge")await p.selectOption(".garden-focus",{label:"暴龍"});
     await p.evaluate(()=>{window.measureTicks=0;});
@@ -81,10 +86,11 @@ try{
     await p.waitForFunction(()=>window.measureTicks>6);
     const readings=await p.evaluate(()=>window.readings);
     console.log(engine,view,JSON.stringify(readings));
-    assert(readings.some(r=>r.pass==="display"&&r.after<r.before));
+    assert(readings.some(r=>r.pass==="display"&&r.after<r.before),"no savings in "+view);
     for(const t of readings){
       if(t.pass!=="display")mirror=true;
       assert(t.samples>0&&t.gl===0&&t.after<=t.before);
+      assert.equal(t.invalid,0,"non-finite values in "+view+" "+t.pass);
       assert.equal(t.changed,0,"visible surface missing in "+view+" "+t.pass);
     }
   }

@@ -13,7 +13,9 @@ export function facadeStone(shader,bed,surface){
       // Until each layer is resident keep the underlying limestone.
       float readyFace=smoothstep(.012,.12,cutFace.g);
       float reliefWeight=smoothstep(.012,.11,ridges.b);
-      float planeStone=1.-abs(normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition))).y);
+      // The face direction belongs to the stone. Pitching the camera
+      // or viewing the block in the floor must not change its grain.
+      float planeStone=1.-abs(inverseTransformDirection(nonPerturbedNormal,viewMatrix).y);
       float faceWeight=(.42+.58*planeStone)*readyFace;
       float strata=dot(cutFace,vec3(.22,.64,.14));
       float quartz=smoothstep(.57,.82,strata);
@@ -25,7 +27,7 @@ export function facadeStone(shader,bed,surface){
       float pinhole=(1.-smoothstep(.19,.46,poreValue))*readyFace;
       vec2 poreSlope=texture2D(normalMap,poreCoord).rg-.5;
       vec2 cutEdge=min(cutRun.xy,cutRun.zw);
-      float setback=min(cutEdge.x,cutEdge.y);
+      float setback=max(0.,min(cutEdge.x,cutEdge.y));
       float seamShade=.098*exp(-setback*73.)+.042*exp(-setback*17.);
       vec3 clay=mix(vec3(1.035,.986,.933),vec3(.986,1.01,1.024),quartz);
       float veinLight=clamp(.995+1.37*(strata-.563),.62,1.27);

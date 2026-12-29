@@ -6,8 +6,8 @@ import {mountainClouds} from "./mountain-clouds.js?v=peak172";
 import {lookout} from "./garden-stops.js?v=forest186";
 import {finishMap} from "./arrival-mips.js?v=motion194";
 import {rakeCourt} from "./raked-court.js?v=stone193";
-import {facadeStone} from "./facade-stone.js?v=hall180";
-import {gardenSightlines} from "./garden-sightlines.js?v=pass190";
+import {facadeStone} from "./facade-stone.js?v=court196";
+import {gardenSightlines} from "./garden-sightlines.js?v=court196";
 import {pathFoundation} from "./path-foundation.js?v=feet188";
 import {mountMuseumName} from "./pier-lettering.js?v=pass190";
 import {gardenOrchard} from "./garden-orchard.js?v=light191";
@@ -20,22 +20,22 @@ import {boulevard} from "./boulevard.js?v=court189";
 import {openPark,lakeRadius} from "./garden-districts.js?v=ground183";
 import {buildWings} from "./garden-wings.js?v=light191";
 import {ridgeStages,ridgeShade} from "./ridge-life.js?v=pass190";
-import {wildlifeStages} from "./garden-wildlife.js?v=motion194";
+import {wildlifeStages} from "./garden-wildlife.js?v=court196";
 import {waterResponse} from "./water-response.js?v=land159";
 import {gardenOcclusion} from "./garden-occlusion.js?v=forest186";
 import {buildEnvelope} from "./pavilion-envelope.js?v=light187";
 import {gardenCourts} from "./garden-courts.js?v=stone193";
-import {runningWater} from "./water-features.js?v=court189";
-import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=light191";
+import {runningWater} from "./water-features.js?v=court196";
+import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=court196";
 import {buildGroveStages,woodlandYear} from "./grove.js?v=light191";
 import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=stone193";
-import {buildSculptures} from "./sculpture-garden.js?v=light191";
+import {buildSculptures} from "./sculpture-garden.js?v=court196";
 import {gardenDoors} from "./entrance-doors.js?v=fold150";
-import {parkTreeStages,parkBirds} from "./park-life.js?v=light191";
-import {plantBanks} from "./forecourt.js?v=stone193";
+import {parkTreeStages,parkBirds} from "./park-life.js?v=court196";
+import {plantBanks} from "./forecourt.js?v=court196";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=retry185";
-import {waterMaterial,waterMirror} from "./museum-water.js?v=court189";
+import {waterMaterial,waterMirror} from "./museum-water.js?v=court196";
 import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=court189";
 
 // The two rows of recessed lamps share their coordinates with the light
@@ -208,9 +208,12 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     // In the near field, resolve the eased arris in metres. At
     // distance integrate it over a pixel rather than flashing a line.
     const radius=m===timber||m.userData.uprightOak?".0035":m===bronze?".0015":m===fascia?".004":".006";
-    s.vertexShader="attribute vec4 edgeRun;varying vec4 cutRun;\n"+
+    // With MSAA, a sliver can cover just one sub-sample of the
+    // mirror pixel. Never extrapolate edge distances from a pixel
+    // centre beyond the edge and across the perspective horizon.
+    s.vertexShader="attribute vec4 edgeRun;centroid varying vec4 cutRun;\n"+
       s.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\ncutRun=edgeRun;");
-    s.fragmentShader="varying vec4 cutRun;\n"+s.fragmentShader.replace("#include <normal_fragment_maps>",`
+    s.fragmentShader="centroid varying vec4 cutRun;\n"+s.fragmentShader.replace("#include <normal_fragment_maps>",`
       #include <normal_fragment_maps>
       float radiusCut=${radius};
       vec2 dxRun=dFdx(cutRun.xy),dyRun=dFdy(cutRun.xy);
@@ -235,7 +238,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
       Object.assign(s.uniforms,daylight.uniforms);
       s.uniforms.leafLight={value:canopy};
       s.uniforms.parkShadows=parkShadows;
-      s.vertexShader="varying vec3 groundPoint;\n"+s.vertexShader.replace("#include <worldpos_vertex>",
+      s.vertexShader="centroid varying vec3 groundPoint;\n"+s.vertexShader.replace("#include <worldpos_vertex>",
         "#include <worldpos_vertex>\ngroundPoint=(modelMatrix*vec4(transformed,1.)).xyz;");
       if(dressed.has(m)||m.userData.dressed)softenEdges(s,m);
       if(m===timber) {
@@ -288,31 +291,34 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
         `);
       }
       if(m===pale){
-        s.vertexShader="attribute vec2 jointWidth;varying vec2 mortarWidth;\n"+
+        s.uniforms.pavingBed={value:bed};
+        s.vertexShader="attribute vec2 jointWidth;centroid varying vec2 mortarWidth;\n"+
           s.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nmortarWidth=jointWidth;");
-        s.fragmentShader="varying vec2 mortarWidth;\n"+s.fragmentShader;
-        // Fine inclusions and a brushed finish across the whole run. Sample
-        // two scales with a different cut per stone, fading at pixel scale.
+        s.fragmentShader="uniform sampler2D pavingBed;centroid varying vec2 mortarWidth;\n"+s.fragmentShader;
+        // Cross-cut the portico's limestone. Rotate the fine normal back
+        // into the stone tangent frame so pits and highlights stay paired.
         s.fragmentShader=s.fragmentShader.replace("#include <normal_fragment_maps>",`
           #include <normal_fragment_maps>
-          vec2 fineUv=mat2(.79,.613,-.613,.79)*vMapUv*6.1;
+          mat2 stoneRotation=mat2(.79,.613,-.613,.79);
+          vec2 fineUv=stoneRotation*vMapUv*6.1;
           float flecks=texture2D(map,fineUv).r;
-          vec2 chip=texture2D(normalMap,fineUv).rg*2.-1.;
+          vec2 chip=(texture2D(normalMap,fineUv).rg*2.-1.)*stoneRotation;
           float inclusion=1.-smoothstep(.07,.5,flecks);
-          vec2 bandUv=vMapUv*vec2(1.9,18.4);
-          vec2 cut=texture2D(normalMap,bandUv).rg*2.-1.;
-          vec2 jointPixel=max(vec2(.0005),fwidth(cutRun.xy));
+          float bedLight=texture2D(pavingBed,vMapUv*vec2(.89,1.33)).g;
+          float stratum=clamp(bedLight-.557,-.25,.19)*smoothstep(.005,.11,bedLight);
+          vec2 jointPixel=max(vec2(.0005),mix(fwidth(cutRun.xy),fwidth(cutRun.zw),step(cutRun.zw,cutRun.xy)));
           vec2 jointDistance=min(cutRun.xy,cutRun.zw);
-          vec2 patina=exp(-98.*jointDistance)/(1.+58.*jointPixel);
+          vec2 patina=exp(-72.*jointDistance)/(1.+43.*jointPixel);
           float worn=max(patina.x,patina.y);
-          float spread=.91+.15*flecks-.13*inclusion-.11*worn;
+          float spread=.82+.34*flecks-.14*inclusion-.18*worn+1.13*stratum;
           // Box-filter a narrow band around the cut. Its integrated width
           // stays constant even when the pixel footprint crosses both sides.
           vec2 mortar=clamp(.5+(.5*mortarWidth-jointDistance)/jointPixel,
             vec2(0.),min(vec2(1.),mortarWidth/jointPixel));
-          diffuseColor.rgb*=spread*(1.-.68*max(mortar.x,mortar.y));
-          normal=normalize(normal+tbn*vec3((.27+.31*inclusion)*chip+.09*cut,0.));
-          roughnessFactor=clamp(roughnessFactor+.14*inclusion+.05*worn,.38,.996);
+          float grout=max(mortar.x,mortar.y);
+          diffuseColor.rgb*=max(.34,spread)*(1.-.77*grout);
+          normal=normalize(normal+tbn*vec3((.27+.31*inclusion)*chip,0.));
+          roughnessFactor=clamp(roughnessFactor+.16*inclusion+.16*worn+.29*grout-.09-.36*stratum,.32,.996);
         `);
       }
       if(m===ashlar){
@@ -365,7 +371,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
       }
       const wetStone=m===pale || m===concrete || m===ashlar;
       const porch=m===pale||m===ashlar||m===timber||m===bronze;
-      s.fragmentShader=(wetStone?gardenShader+waterResponse:gardenUniformGLSL)+(porch?porticoLighting:"")+"varying vec3 groundPoint;uniform sampler2D leafLight,gardenSurroundings,parkShadows;\n"+s.fragmentShader.replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
+      s.fragmentShader=(wetStone?gardenShader+waterResponse:gardenUniformGLSL)+(porch?porticoLighting:"")+"centroid varying vec3 groundPoint;uniform sampler2D leafLight,gardenSurroundings,parkShadows;\n"+s.fragmentShader.replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
         vec3 p=groundPoint-vec3(0.,0.,${d.toFixed(3)});
         vec2 tilt=gardenRay.xz/max(.15,gardenRay.y);
         vec2 atLeaves=p.xz+tilt*max(0.,6.8-p.y);
@@ -449,6 +455,13 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
             // Blender resolves sky and paving separately on each side of the
             // blade. Modulate these form factors with the live sun and weather.
             vec2 aperture=1.-texture2D(aoMap,vAoMapUv).gb;
+            ${m===pale?`
+              // The last charted paving course ends at z=4.578. Match
+              // its sky fill before tapering into the open garden light.
+              float openCourt=(1.-smoothstep(4.53,7.45,p.z))*(1.-smoothstep(1.68,2.58,abs(p.x+.25)));
+              aperture.x=mix(aperture.x,.55*openCourt,
+                smoothstep(3.58,4.51,p.z)*smoothstep(.88,.99,faceNormal.y));
+            `:""}
             vec3 skyFill=mix(vec3(.57,.73,.98),vec3(.88,.92,1.),gardenWeather.x)*gardenAmbient;
             vec3 bounceTint=mix(vec3(1.),gardenSun,.52)*vec3(1.,.89,.74);
             vec3 reflectedSun=bounceTint*gardenSunPower*(.49+.83*max(0.,gardenRay.y));
@@ -510,7 +523,8 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
           float px=i==0?- ${w.toFixed(3)}-5.06:${w.toFixed(3)}+.97;
           float pz=.34*px-1.76+1.91;
           float cone=.17+.23*clamp(p.y,0.,4.8);
-          pierWash+=exp(-pow((p.x-px)/cone,2.))*exp(-3.*abs(p.z-pz)-.32*max(0.,p.y));
+          float radial=(p.x-px)/cone;
+          pierWash+=exp(-radial*radial)*exp(-3.*abs(p.z-pz)-.32*max(0.,p.y));
         }
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.57,.29)*(guide*.85+pierWash*1.12)*gardenNight;
         vec2 toLamp=vec2(abs(p.x)-4.897,p.z-3.414);
@@ -549,6 +563,21 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
             reflectedLight.directDiffuse+=lamp*diffuseColor.rgb*(pool*6.2+bounce)*occlusion;
             reflectedLight.indirectSpecular+=lamp*(.027+.12*grazing)*line*
               (1.-.78*roughnessFactor)*occlusion;
+            ${m===pale?`
+              // A broad reflection of the nearest recessed fixture breaks
+              // up on the coarse grain and fades behind its cutoff.
+              vec3 bounced=reflect(normalize(groundPoint-cameraPosition),exteriorN);
+              vec2 ceiling=p.xz+bounced.xz*((3.604-p.y)/max(.25,bounced.y));
+              vec2 along=abs(vec2(${downlights.join(",")})-abs(ceiling.x));
+              vec2 across=abs(vec2(${rows.join(",")})-ceiling.y);
+              vec2 delta=vec2(min(along.x,along.y),min(across.x,across.y));
+              float shine=1.-roughnessFactor;
+              float footprintLight=exp(-dot(delta,delta)/(.11+3.2*roughnessFactor*roughnessFactor));
+              float cutoff=smoothstep(.34,.87,bounced.y);
+              float reach=(1.-smoothstep(4.8,7.68,p.z))*(1.-smoothstep(4.47,5.55,ax));
+              reflectedLight.indirectSpecular+=lamp*down*occlusion*(1.-film)*shine*shine*reach*
+                (.041+.73*footprintLight*cutoff);
+            `:""}
           }
         `:""}
         float apron=exp(-.13*abs(p.x)*abs(p.x)-.30*abs(p.z-.32));
@@ -585,7 +614,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
               float t=(.64+.34*p.x-p.z)/dz;vec3 hit=p+r*t;
               if(t>0. && hit.y>4.72 && hit.y<8.6 && hit.x>-${w.toFixed(3)}-8.25 && hit.x<${w.toFixed(3)}+2.05)reflected*=.19;
             }
-            float fresnel=.06+.72*pow(1.-max(0.,dot(eye,wn)),4.);
+            float fresnel=.06+.72*pow(1.-clamp(dot(eye,wn),0.,1.),4.);
             outgoingLight=mix(outgoingLight*(1.-wet*.23),reflected,wet*fresnel*.76);
             outgoingLight+=impacts.z*wet*gardenAmbient*vec3(.070,.081,.093);
           }
@@ -628,8 +657,9 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
   for(const side of [-1,1])block(bedding,side*3.48,-.119,1.83,3.04,.148,3.634);
   function flagstone(z0,z1,u0,u1,tone,wing=0) {
     const data=batch(pale),first=data.p.length/3;
-    // Independent quarry cuts retain the same scale and grain direction.
+    // Independent quarry cuts from the same bed, laid with aligned grain.
     const stoneU=2.3*Math.sin(z0*12.7+u0*4.3),stoneV=3.1*Math.cos(z0*7.2+u0*5.4);
+    const scale=(1+.025*stoneU)/1.88,warm=.005*stoneV;
     const endZ=wing?Math.min(3.66,z1):z1;
     for(const [z,u] of [[z0,u0],[endZ,u0],[endZ,u1],[z0,u1]]) {
       // Slice the side aprons on the exact chord of the laid stone.
@@ -641,9 +671,9 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
       const x0=wing<0?-5.02:centre+(wing>0?.5:u0-.5)*width;
       const x1=wing>0?5.02:centre+(wing<0?-.5:u1-.5)*width;
       const x=u===u0?x0:x1;
-      data.p.push(x,-.001,z);data.n.push(0,1,0);data.uv.push(x/1.88+stoneU,z/1.88+stoneV);
+      data.p.push(x,-.001,z);data.n.push(0,1,0);data.uv.push(x*scale+stoneU,z*scale+stoneV);
       joint(data,x-x0,z-z0,x1-x,endZ-z,.004,.004);
-      data.color.push(tone,tone,tone);
+      data.color.push(tone+warm,tone,tone-warm);
     }
     data.idx.push(first,first+1,first+2,first,first+2,first+3);
     // A 45 mm dressed edge makes the raised walk meet the lawn and pond.
@@ -654,7 +684,12 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
       const ox=az-bz,oz=bx-ax,length=Math.hypot(ox,oz),side=data.p.length/3;
       for(const [x,y,z,u] of [[ax,-.001,az,0],[bx,-.001,bz,length],[bx,-.049,bz,length],[ax,-.049,az,0]]){
         data.p.push(x,y,z);data.n.push(ox/length,0,oz/length);
-        data.uv.push(stoneU+u/1.88,stoneV+y/1.88);data.color.push(tone*.92,tone*.92,tone*.92);
+        // Unfold the riser around the actual oblique edge. This keeps
+        // both mineral grain and mortar continuous around the nosing.
+        const turn=(-.001-y)/length;
+        data.uv.push(stoneU+(x+ox*turn)*scale,stoneV+(z+oz*turn)*scale);
+        data.color.push((tone+warm)*.92,tone*.92,(tone-warm)*.92);
+        joint(data,u,y+.049,length-u,-.001-y,.004,0);
       }
       data.idx.push(side,side+2,side+1,side,side+3,side+2);
     }
