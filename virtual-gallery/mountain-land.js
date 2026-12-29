@@ -1,4 +1,23 @@
 import {mountainPeaks} from "./mountain-peaks.js?v=peak172";
+import {weatherOverTerrain} from "./highlands.js?v=sky161";
+// Keep the wooded slope, trunks and individual leaf clusters in the same
+// air. Otherwise a dark, clear crown over a sunlit misty forest floor can
+// look disconnected even where its roots are buried in the exact triangle.
+export const forestAir=`
+  vec4 woodlandAir(float depth,vec3 point,vec4 weather,vec3 sky,float night){
+    float range=max(0.,depth-18.);
+    float hollow=1.-smoothstep(11.,46.,point.y);
+    // Moist air collects in the folds beyond the exposed meadow.
+    float flank=mix(39.,point.x<0.?54.:82.,smoothstep(-74.,-51.,point.z));
+    float inland=max(abs(point.x)-flank,max(-point.z-103.,point.z-32.));
+    float distanceFog=mix(.33,1.,smoothstep(-3.,22.,inland));
+    float mist=smoothstep(47.,130.,depth)*hollow;
+    float density=distanceFog*(range*(.00137+range*.0000025)+mist*(.072+.38*weather.y));
+    float haze=1.-exp(-density);
+    vec3 air=mix(sky,vec3(.58,.68,.74),.19*(1.-night));
+    return vec4(air*vec3(.42,.57,.73),haze*.94);
+  }
+`;
 // Local metres relative to the garden entrance. The water surface, trail,
 // walkable floor and terrain use one profile so adjacent pieces meet.
 const {abs,min,max,sin,cos,hypot}=Math;
@@ -71,6 +90,16 @@ export function mountainHeight(x,z){
     const shoulder=smooth((w-76)/15)*smooth((84-n)/14);
     h+=strength*(cut*(1.21+.72*shoulder)+shoulder*(6.3*fold(w*.086,n*.073)-3.7));
   }
+  // The old north cutoff exposed a 2:1 straight diagonal across the
+  // valley. Carve short spurs before cutting the trail. The final outer
+  // limit still joins the buried skirt with no gap below the trees.
+  if(n>106 && n<127 && w<89){
+    const edge=smooth((n-106)/6)*smooth((127-n)/6)*smooth((89-w)/11);
+    const spur=fold(w*.19+.014*n,n*.095);
+    const gully=fold(w*.48-n*.13,n*.16);
+    h=min(h,(131-n)*2-4-edge*(1.08+5.3*spur+1.68*gully));
+    h-=edge*(.37+1.49*gully);
+  }
   // Clear the sight line over the pool between the short lookout
   // spur and the foot of the falls.
   if(x> -60 && x< -49 && z> -75 && z< -63){
@@ -113,7 +142,7 @@ export function mountainHeight(x,z){
   return min(h,(128-w)*1.8-4,(n-44)*2.5-4,(w-33)*1.2-4,(131-n)*2-4);
 }
 
-function escarpment(T,root,materials,stone,textures){
+function escarpment(T,root,materials,stone,textures,daylight){
   const p=[],uv=[],colour=[],index=[],n=184,m=169;
   const moss=new T.Color(0x70895a),shale=new T.Color(0xb6b7b1),tone=new T.Color();
   for(let j=0;j<=m;j++)for(let i=0;i<=n;i++){
@@ -191,6 +220,15 @@ function escarpment(T,root,materials,stone,textures){
   const shaleMap=textures.find(t=>t.name==="shale-color.webp") || stone;
   const lichenMap=textures.find(t=>t.name==="lichen-color.webp") || stone;
   rock.onBeforeCompile=s=>{
+    const {gardenSky,gardenWeather,gardenNight}=daylight.uniforms;
+    Object.assign(s.uniforms,{gardenSky,gardenWeather,gardenNight});
+    weatherOverTerrain(s,gardenWeather);
+    s.fragmentShader=forestAir+"uniform vec3 gardenSky;uniform vec4 gardenWeather;uniform float gardenNight;\n"+
+      s.fragmentShader.replace("#include <opaque_fragment>",`
+        vec4 ridgeAir=woodlandAir(length(vViewPosition),rockP,gardenWeather,gardenSky,gardenNight);
+        outgoingLight=mix(outgoingLight,ridgeAir.rgb,ridgeAir.a);
+        #include <opaque_fragment>
+      `);
     s.uniforms.mountainShale={value:shaleMap};
     s.uniforms.mountainLichen={value:lichenMap};
     s.vertexShader="varying vec3 rockP,rockN;\n"+s.vertexShader.replace("#include <begin_vertex>",
@@ -322,7 +360,7 @@ function boardwalk(T,group,materials,grain,night){
 }
 
 export function mountainPark(T,root,{daylight,materials,floors,stone,grain,textures=[]}){
-  escarpment(T,root,materials,stone,textures);
+  escarpment(T,root,materials,stone,textures,daylight);
   const p=[],index=[];
   function span(x,y,z,u,v,len,rise,r){
     const k=p.length/3;

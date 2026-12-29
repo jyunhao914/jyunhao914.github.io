@@ -5,8 +5,19 @@ import {gardenShader} from "./garden-lighting.js?v=retry185";
 // follows an oblique line while the upper roof rises gently towards the lawn.
 export function pavilionProfile(width) {
   const left=-width-8.25,right=width+2.05;
-  return {left,right,depth:5.20,face:x=>.34*x+.64,
-    base:()=>4.72,top:x=>7.46+1.36*(x-left)/(right-left)};
+  const face=x=>.34*x+.64,top=x=>7.46+1.36*(x-left)/(right-left);
+  // Both material batches use this setting-out. The order of the
+  // boards also matches the baked occlusion chart for the timber.
+  function* blades(){
+    const pitch=(right-left)/13;
+    for(const i of [0,1,2,3,10,11,12]){
+      for(let k=0;k<7;k++){
+        const x=left+pitch*(i+(k+.5)/7);
+        yield {x,z:face(x)+.166,head:top(x)};
+      }
+    }
+  }
+  return {left,right,depth:5.20,face,base:()=>4.72,top,blades};
 }
 // The parent group is centred on the south wall: local +z faces the garden.
 // The grounds own the shared panorama, the materials array and all child geometries.
@@ -392,7 +403,7 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,stone
   block(lead,0,4.36,frontOfCourt,2*clearance,.064,.06);
   // The upper gallery is lifted clear of the recessed ground-floor glazing.
   // Its black folded fascia and pale concrete blades stay distinct in silhouette.
-  const pavilion=pavilionProfile(w), back=pavilion.depth;
+  const pavilion=cap,back=pavilion.depth;
   const {left:L,right:R,base:low,top,face}=pavilion;
   const black=finish({color:0x202624,metalness:.36,roughness:.48});
   const edge=finish({color:0x424946,metalness:.40,roughness:.44});
@@ -461,6 +472,30 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,stone
     strip(edge,left,right,x=>point(x,front),x=>point(x,front,thickness));
     strip(black,left,right,x=>point(x,rear),x=>point(x,rear,thickness));
     for(const x of [left,right])polygon(piece(black),[point(x,rear),point(x,front),point(x,front,thickness),point(x,rear,thickness)]);
+  }
+  // Fold the sill around the exposed slab edge. The top flash is
+  // pitched away from the glazing and ends in a dark recessed drip.
+  // Keep the curtain wall stops inside the rake of the upper eave.
+  const profile=(mat,base,dy,dz,dy2,dz2,overhang)=>{
+    strip(mat,L-overhang,R+overhang,
+      x=>[x,base(x)+dy,face(x)+dz],x=>[x,base(x)+dy2,face(x)+dz2]);
+  };
+  profile(black,low,.396,.021,.35,.024,.031);
+  profile(flashing,low,.35,.024,.325,.357,.321);
+  profile(metal,low,.325,.357,.268,.357,.321);
+  profile(black,low,.268,.357,.276,.319,.321);
+  profile(black,low,.071,.323,.002,.337,.321);
+  profile(flashing,low,.002,.337,-.006,.30,.321);
+  profile(black,top,-.069,.041,-.065,.023,.018);
+  profile(metal,top,-.069,.041,.0,.045,.018);
+  profile(flashing,top,.054,.395,.052,.438,.401);
+  profile(metal,top,.052,.438,.029,.438,.401);
+  profile(black,top,.029,.438,.03,.398,.401);
+  // Each oak blade is held off the drained sill by a pair of metal
+  // saddles. Their profile follows the same setting-out as the screen.
+  for(const {x,z,head} of pavilion.blades()){
+    block(metal,x,low(x)+.353,z,.101,.084,.262);
+    block(metal,x,head-.042,z,.101,.084,.262);
   }
   // The eastern return contains a structural core from grade to the roof.
   // It overlaps the occupied ground-floor wing and supports the rear of the gallery.
@@ -630,13 +665,22 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,stone
       float headShade=exp(-trim.w*5.4);
       float footShade=exp(-trim.y*12.);
       float cloud=mix(.82,1.,gardenAmbient);
-      vec3 coated=vec3(.006,.012,.014)+min(value,.82)*vec3(.026,.046,.050)
-        +exterior*mix(vec3(.23,.276,.302),vec3(.54,.60,.63),grazing);
-      coated*=.91+.06*sin(88.*pane)+.08*smoothstep(5.,7.6,world.y);
-      coated*=1.-.44*headShade-.31*footShade;
+      // The daylight side of a low-emissivity unit is several stops
+      // brighter than the recessed exhibition. Take the exposure from
+      // the actual garden ray. The unlit coating gives way to the brass
+      // behind the glass as the outdoor illumination falls at dusk.
+      float daylight=(1.-gardenNight)*smoothstep(.04,.62,gardenAmbient);
+      float skyReturn=smoothstep(.02,.4,value);
+      float rayLength=1.52*inversesqrt(1.52*1.52-1.+incidence*incidence);
+      float thickness=rayLength*(1.+.126*sin(23.73*pane));
+      vec3 tint=exp(-vec3(.45,.175,.083)*thickness);
+      vec3 coated=exterior*tint*mix(.395,.82,grazing);
+      coated+=vec3(.003,.009,.012)+min(value,.82)*vec3(.012,.034,.048);
+      coated*=1.-.48*headShade-.37*footShade;
       float windowBay=step(3.5,pane)*step(pane,9.5)*step(.82,faceNormal.z);
-      float alpha=mix(.81,.46,gardenNight)+.16*grazing-windowBay*(.30-.055*gardenNight)*(1.-grazing);
-      coated*=1.+windowBay*.33;
+      float depth=mix(.54,.89,daylight)+.058*skyReturn*daylight;
+      float transmission=windowBay*mix(.31,.086,daylight)*(1.-.64*skyReturn*daylight);
+      float alpha=mix(depth-transmission,.954,grazing);
       float sunDisc=pow(clamp(dot(gardenRay,r),0.,1.),540.);
       coated+=gardenSun*gardenSunPower*sunDisc*(.29+.79*grazing)*(1.-.92*headShade);
       float trail=clamp(film.z,0.,1.);
@@ -662,6 +706,11 @@ export function buildFacade(T,root,{width,depth=5.9,panorama,timberTexture,stone
       if(j>0)strip(black,a,b,x=>[x,h(x,j/rows)-.013,face(x)+.019],x=>[x,h(x,j/rows)+.013,face(x)+.019]);
     }
     block(black,a,(top(a)+low(a)+.30)/2,face(a)+.037,.046,top(a)-low(a)-.30,.135);
+    // The intermediate backing bar terminates at the glazing plane.
+    // Cap it outside both the flush and 10 mm offset panes so its edge
+    // cannot break through the glass as the camera moves across the bay.
+    const mid=(a+b)*.5,hMid=top(mid)-low(mid)-.46;
+    block(metal,mid,low(mid)+.395+hMid/2,face(mid)+.024,.041,hMid,.054);
     // The garden path also sees the north face of the glazed pavilion.
     // Seal its sloping head and return the mullions around the corner.
     const rear=(x,high)=>[x,high?roofAt(x,-back):low(x)+.32,face(x)-back];

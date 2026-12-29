@@ -167,6 +167,12 @@ function understory(T,atlas,daylight,parkShadows){
       vec3 field=texture2D(bedShade,(position.xz+vec2(64.,83.))/128.).rgb;
       vec3 hue=gardenLeaf/max(.06,dot(gardenLeaf,vec3(.21,.72,.07)));
       vec3 pigment=mix(color,hue*dot(color,vec3(.21,.72,.07)),.29*step(.25,uv.y));
+      // The evergreen azaleas set bronze buds in the colder months.
+      // The corollas use the opaque upper atlas row, as do their leaves.
+      if(uv.y>.75 && color.r>1.36*color.g && color.b>.155*color.r){
+        float bloom=smoothstep(.005,.12,gardenLeaf.g-gardenLeaf.r);
+        pigment=mix(vec3(.117,.124,.036)*color.r,color,bloom);
+      }
       pigment=mix(pigment,vec3(.61,.65,.62),gardenWeather.z*.55*normal.y);
       vec3 eye=normalize(cameraPosition-(modelMatrix*vec4(position,1.)).xyz);
       float through=pow(max(0.,dot(-eye,gardenRay)),4.);
@@ -838,6 +844,59 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
       else rosette(px,pz,.21+.34*rand(),false);
     }
   }
+  // Satsuki beside the pool and the raised bank of the stone court.
+  // A staggered flush grows on the outside of each evergreen mound.
+  // Apex, whorl and throat use the same position and wind weight.
+  function azalea(x,z,h,blush){
+    if(!soil(x,z,h*.54)||raked(x,z))return;
+    const y=ground(x,z),p=plot(x,z);
+    const phase=bud()*turn,tint=bud()<.43?0x506934:0x556e41;
+    const n=mobile?14:22;
+    for(let j=0;j<n;j++){
+      const t=(j+bud())/n,a=phase+j*2.399+.56*bud(),c=cos(a),s=sin(a);
+      const run=h*(.59+.29*bud())*sqrt(1-t*t);
+      const rise=h*(.42+.64*t)*(.88+.21*bud());
+      const flex=.037*rise,shade=.66+.46*t+.21*bud();
+      const X=x+c*run,Y=y-.026+rise,Z=z+s*run;
+      shoot(p,x,y-.06,z,a,run*.93,rise,h*(.27+.11*bud()),.12*h,
+        j%3,tint,shade);
+      // Each tip ends in glossy oval leaves turning out from the stem.
+      leafPairs(p,x,y-.026,z,a,run,rise,tint,2);
+      if(bud()<.31+.11*cos(phase+2*a))continue;
+      const pitch=.96*t+.43*bud(),slant=sin(pitch),up=cos(pitch);
+      const size=.031+.016*bud(),spin=turn*bud();
+      const warm=blush+.08*bud();
+      const stage=(u,v,w,nx,ny,l)=>{
+        const along=w*up-v*slant;
+        p.positions.push(X+size*(along*c-u*s),Y+size*(slant*w+v*up),Z+size*(along*s+u*c));
+        const axis=up-ny*slant,norm=1/Math.hypot(1,nx,ny);
+        p.normals.push((axis*c-nx*s)*norm,(slant+ny*up)*norm,(axis*s+nx*c)*norm);
+        p.colour.push(1.54*l,l*warm,l*(warm+.083));
+        p.uv.push(.17,.918);
+        p.bend.push(flex+size*w*.031);
+      };
+      // Five joined lobes form the flared bell. Curl the rim of
+      // each petal independently around the pale inner throat.
+      const base=p.bend.length;
+      stage(0,0,0,0,0,.23);
+      for(let i=0;i<10;i++){
+        const q=spin+i*PI/5,dx=cos(q),dy=sin(q);
+        const l=shade*(.83+.36*bud()),span=i%2?.93+.15*bud():.61+.14*bud();
+        stage(dx*.41,dy*.41,.68,-dx*.98,-dy*.98,l*(dy>.47?.48:.7));
+        stage(dx*span,dy*span,.9+.31*bud(),dx*.23,dy*.23,l*(i%2?1.3:.79));
+        const f=base+1+2*i,g=base+1+2*((i+1)%10);
+        p.faces.push(base,f,g,f,f+1,g,g,f+1,g+1);
+      }
+    }
+    roots.push([x,z,h*1.27,h*.89]);
+  }
+  for(const [x,z,h,blush] of [
+    [4.15,5.03,.51,.21],[4.66,5.12,.66,.18],[5.16,5.38,.46,.46],
+    [8.16,7.58,.81,.29],[8.52,8.18,.56,.18],[8.34,8.76,.39,.34],
+    [8.44,10.53,.59,.61],[8.85,11.44,.74,.55],[8.69,12.09,.39,.7],
+    [-9.87,7.64,.58,.52],[-9.89,8.13,.78,.22],[-9.9,8.77,.58,.17],
+    [-5.02,4.45,.49,.28],[-4.29,4.46,.58,.38],[-3.74,4.61,.37,.61]
+  ])azalea(x,z,h,blush);
   // Small spleenwort colonies grow from the damp seams, not from
   // the combed gravel. Seat each crown directly on the moss mesh.
   const bed=root.getObjectByName("raked-court");

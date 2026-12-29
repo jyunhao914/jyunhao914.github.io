@@ -121,7 +121,7 @@ function tintSward(turf){
     const x=position.getX(i),z=position.getZ(i);
     const mix=Math.max(0,Math.min(1,(position.getY(i)+.2)*10));
     const age=(strawAge(x,z)-.48)*mix;
-    color.setXYZ(i,1+.61*age,1+.27*age,1-.18*age);
+    color.setXYZ(i,1+.85*age,1+.42*age,1-.21*age);
   }
   color.needsUpdate=true;
 }
@@ -161,6 +161,14 @@ export function groundCover(shader,woodland,depth,footing){
     vec2 samplePos=bed+vec2(0.,19.);
     float mulch=texture2D(parkShadows,.5+samplePos/128.).r*(1.-smoothstep(55.,64.,max(abs(samplePos.x),abs(samplePos.y))));
     float floorMix=clamp(wild*.24+mulch*.78+.21*variation.y-.24*variation.x,0.,1.);
+    // Follow the same irregular crown neighbourhoods used by the blades
+    // below. Tap the grit channel at texel centres, at the planting scale,
+    // so the lawns keep their patchy growth from the elevated approach.
+    vec2 cells=vec2(1.53*bed.x+.87*bed.y,1.91*bed.y-.96*bed.x);
+    vec2 eased=floor(cells)+smoothstep(vec2(0.),vec2(1.),fract(cells));
+    float straw=textureLod(sward,(eased+.5)/vec2(textureSize(sward,0)),0.).a-.5;
+    float oldGrass=clamp(1.11*straw+.12*(grain-1.)+.10*variation.y,-.52,.54);
+    turf*=1.+vec3(.65,.29,-.1)*oldGrass*(1.-wild);
     turf*=mix(1.,.86+.13*variation.x,wild);
     vec3 floorColor=leaves*mix(vec3(.47,.5,.33),vec3(.26,.56,.51),fertility)*mix(1.,.84,wild);
     turf=mix(turf*mix(1.,grain,.77),floorColor,floorMix);

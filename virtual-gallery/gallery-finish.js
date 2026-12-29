@@ -111,7 +111,7 @@ export function architecturalTrim(T,scene,w,l,h,study,aperture,passage){
 // and terminate at the same jambs as the plaster. A long scroll gallery
 // gets more bays, never a new material or a draw call per piece of timber.
 export function roomJoinery(T,scene,{w,l,height:h,passage,study,vault,custom,openingWidth,bayPitch,bays},map){
-  const stock=[],halfTurn=Math.PI/2;
+  const stock=[],diffusers=[],halfTurn=Math.PI/2;
   // Local X always follows the tree fibres. Tilt the stock around Z for
   // uprights and for the ribs following the two parabolic vaults.
   function rail(x,y,z,length,width,depth,shade=1,side=false,tilt=0){
@@ -139,6 +139,13 @@ export function roomJoinery(T,scene,{w,l,height:h,passage,study,vault,custom,ope
     }
     // Ranma. A deeper central mullion divides each six-light panel.
     const panels=Math.max(2,Math.round(2*end/1.82)),pitch=2*end/panels;
+    // Recess a continuous opal sheet behind each six-light transom. The
+    // plaster face is 60 mm from the wall axis, the lattice starts at 66 mm.
+    // Leave the vaulted room's original unlit oak moulding alone.
+    if(!vault)for(let i=0;i<panels;i++){
+      const u=-end+(i+.5)*pitch,v=sign*(wall-.063);
+      diffusers.push([side?v:u,high-panel/2,side?u:v,side?-sign*halfTurn:sign>0?Math.PI:0,pitch]);
+    }
     run(0,high,.075,end*2,.05,.027,1.14);
     run(0,high-panel,.077,end*2,.042,.032,1.06);
     run(0,high-panel-.031,.068,end*2,.015,.015,.48);
@@ -198,6 +205,30 @@ export function roomJoinery(T,scene,{w,l,height:h,passage,study,vault,custom,ope
     // grilles clear, including when a long room changes the bay count.
     for(const x of [-w*.55,0,w*.55])for(const side of [-1,1])
       rail(x+side*.14,h-.113,0,2*l-.58,.114,.06,1.1,true);
+  }
+  if(diffusers.length){
+    const opal=new T.MeshBasicMaterial({color:0xffdfb8});
+    opal.onBeforeCompile=shader=>{
+      shader.vertexShader="varying vec2 panelUV;\n"+shader.vertexShader.replace(
+        "#include <begin_vertex>", "#include <begin_vertex>\n panelUV=uv;");
+      shader.fragmentShader="varying vec2 panelUV;\n"+shader.fragmentShader.replace("#include <color_fragment>",`
+        #include <color_fragment>
+        // The edge channels and clips behind the lattice attenuate the
+        // diffuser, and the LED tape feeds it from the upper rail.
+        float rebate=min(panelUV.x,1.-panelUV.x);
+        float aperture=min(panelUV.y,1.-panelUV.y);
+        float clip=abs(fract(6.*panelUV.x+.5)-.5);
+        float openArea=(1.-.46*exp(-rebate*38.))*(1.-.25*exp(-clip*14.));
+        diffuseColor.rgb*=openArea*(.58+.74*panelUV.y)*smoothstep(.012,.29,aperture);
+      `);
+    };
+    const sheet=new T.InstancedMesh(new T.PlaneGeometry(1,1),opal,diffusers.length);
+    const matrix=new T.Matrix4(),scale=new T.Vector3();
+    for(const [i,[x,y,z,yaw,pitch]] of diffusers.entries())
+      sheet.setMatrixAt(i,matrix.makeRotationY(yaw).scale(scale.set(pitch,panel,1)).setPosition(x,y,z));
+    sheet.name="exhibition-trim";
+    sheet.computeBoundingSphere();
+    scene.add(sheet);
   }
   const finish=new T.MeshStandardMaterial({map,roughness:.59});
   finish.customProgramCacheKey=()=>"ash-joinery";
@@ -267,7 +298,7 @@ export function roomFinish({study,w,l,height,wall,ceiling,apertureX,halfPaneX,ha
       float floorView=exp(-footing*1.85);
       float upperView=exp(-soffit*1.49);
       float diffuseAccess=1.-.24*floorView-.31*upperView;
-      vec3 whitePoint=mix(vec3(.72,.86,1.),vec3(1.,.84,.68),floorView);
+      vec3 whitePoint=mix(vec3(.84,.91,1.),vec3(1.,.84,.68),floorView);
       reflectedLight.indirectDiffuse*=diffuseAccess*mix(vec3(1.),whitePoint,skyLevel*.75)*.66;
       float atCorner=max(0.,corner-.061);
       float contact=1.-.55*exp(-footing*23.)-.31*exp(-footing*3.25);
@@ -338,10 +369,12 @@ export function roomFinish({study,w,l,height,wall,ceiling,apertureX,halfPaneX,ha
       float cornerFade=exp(-atCorner*.82);
       reflectedLight.indirectDiffuse*=1.-.21*lower-.17*cornerFade;
       wallLight+=vec3(.12,.082,.045)*lower*(1.-cornerFade);
+      // The lower rail shades the wall just below the diffuser, then a
+      // longer, lower energy shoulder from light scattered off the cove.
       float coveDistance=abs(soffit-${f(study?.16:.315)});
-      wallLight+=vec3(1.,.81,.57)*1.6*exp(-coveDistance*6.);
+      wallLight+=vec3(1.,.76,.48)*(2.08*exp(-coveDistance*6.)+.30*exp(-coveDistance*1.55));
       reflectedLight.indirectDiffuse+=diffuseColor.rgb*wallLight;
-      float woodJoint=min(abs(footing-.172),abs(soffit-${f(study?.248:.49)}));
+      float woodJoint=min(abs(footing-.172),abs(soffit-${f(study?.265:.508)}));
       float roomAO=(.37+.63*contact)*slotAO*cornerAO*(1.-.46*exp(-woodJoint*39.));
       reflectedLight.indirectDiffuse*=roomAO;
       reflectedLight.directDiffuse*=roomAO;
@@ -460,12 +493,14 @@ export function mineralCoat(T,shader,wall,custom=false){
     float sweep=texture2D(map,coatTurn*undercoatUV*.26+vec2(.12,.07),2.25).r;
     float glaze=clamp(sweep-texture2D(map,coatTurn*undercoatUV*.26+vec2(.12,.07),6.).r,-.11,.11);
     float grit=clamp(.98*sand+.77*lime+.66*strokes+.44*patina+.32*fleck+.81*glaze,-.18,.18);
-    diffuseColor.rgb=diffuse*(${wall?".808+grit":".76+.48*grit"});
+    // A skim coat fills the deep pores. Retain the broad float marks
+    // and high frequency relief without turning the walls into granite.
+    diffuseColor.rgb=diffuse*(${wall?".888+.53*grit+.25*glaze":".76+.48*grit"});
   `;
   const relief=`
     vec2 coatSlope=mineral.xy-vec2(.5078);
     vec2 baseSlope=binder.xy-vec2(.5078);
-    vec2 slopes=coatSlope*2.46+baseSlope*coatTurn*1.63;
+    vec2 slopes=coatSlope*1.76+baseSlope*coatTurn*1.14;
     // At distances where individual lime grains disappear the surface still
     // scatters light. Transfer unresolved slope detail to roughness.
     float footprint=max(length(dFdx(vMapUv)),length(dFdy(vMapUv)));
@@ -491,7 +526,7 @@ export function mineralCoat(T,shader,wall,custom=false){
       #include <aomap_fragment>
       float graze=1.-saturate(dot(normal,normalize(vViewPosition)));
       // Separate the cool plaster in shade from the warm pool of each track lamp.
-      reflectedLight.indirectDiffuse*=vec3(.57,.655,.79);
+      reflectedLight.indirectDiffuse*=vec3(.69,.737,.82);
       // Eggshell paint has a soft specular tail at grazing angles.
       vec3 sheen=(reflectedLight.indirectDiffuse+reflectedLight.directDiffuse)*(.27*graze*graze);
       reflectedLight.indirectSpecular+=sheen;
@@ -572,7 +607,7 @@ export function satinFloor(shader,wood,main,fitted=true){
     // Flat sawn faces differ a little in colour, along-grain scattering
     // and pitch. Smooth the variation away below the projected board width.
     float tone=(lot.z-.5)*(1.-smoothstep(.025,.12,aa.x));
-    diffuseColor.rgb*=timber*(vec3(.90,1.23,1.59)+tone*vec3(.28,.31,.39))*(1.-.68*joint);
+    diffuseColor.rgb*=timber*(vec3(1.14,1.49,1.87)+tone*vec3(.47,.59,.63))*(1.-.68*joint);
   `;
   const marble=`
     vec2 slabSize=vec2(1.45,.91);

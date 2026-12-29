@@ -1,18 +1,18 @@
 import {layFeedingGround} from "./dovecote-site.js?v=path178";
-import {mountainPark,mountainHeight,mountainFloor} from "./mountain-land.js?v=cliff185";
-import {mountainFalls} from "./mountain-falls.js?v=stone193";
+import {mountainPark,mountainHeight,mountainFloor} from "./mountain-land.js?v=real199";
+import {mountainFalls} from "./mountain-falls.js?v=real199";
 import {mountainRoad} from "./mountain-road.js?v=peak172";
 import {mountainClouds} from "./mountain-clouds.js?v=peak172";
 import {lookout} from "./garden-stops.js?v=forest186";
 import {finishMap} from "./arrival-mips.js?v=motion194";
 import {rakeCourt} from "./raked-court.js?v=stone193";
-import {facadeStone} from "./facade-stone.js?v=court196";
+import {facadeStone} from "./facade-stone.js?v=real199";
 import {gardenSightlines} from "./garden-sightlines.js?v=court196";
 import {pathFoundation} from "./path-foundation.js?v=feet188";
 import {mountMuseumName} from "./pier-lettering.js?v=pass190";
 import {gardenOrchard} from "./garden-orchard.js?v=light191";
 import {gardenFlock} from "./garden-flock.js?v=motion194";
-import {gardenDeer} from "./garden-deer.js?v=rake197";
+import {gardenDeer} from "./garden-deer.js?v=real199";
 import {gardenInsects} from "./garden-insects.js?v=feet188";
 import {blossomTrees} from "./garden-blossom.js?v=light191";
 import {southGate,onPavement} from "./south-gate.js?v=hall180";
@@ -20,23 +20,23 @@ import {boulevard} from "./boulevard.js?v=court189";
 import {openPark,lakeRadius} from "./garden-districts.js?v=ground183";
 import {buildWings} from "./garden-wings.js?v=light191";
 import {ridgeStages,ridgeShade} from "./ridge-life.js?v=pass190";
-import {wildlifeStages} from "./garden-wildlife.js?v=rake197";
+import {wildlifeStages} from "./garden-wildlife.js?v=real199";
 import {waterResponse} from "./water-response.js?v=land159";
 import {gardenOcclusion} from "./garden-occlusion.js?v=forest186";
 import {buildEnvelope} from "./pavilion-envelope.js?v=light187";
-import {gardenCourts} from "./garden-courts.js?v=stone193";
+import {gardenCourts} from "./garden-courts.js?v=real199";
 import {runningWater} from "./water-features.js?v=court196";
 import {gardenWalk,gardenShade,ground,inStream,lawnGeometry} from "./perimeter-garden.js?v=court196";
-import {buildGroveStages,woodlandYear} from "./grove.js?v=light191";
-import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=rake197";
+import {buildGroveStages,woodlandYear} from "./grove.js?v=real199";
+import {meadow,groundCover,lawnSurface} from "./living-lawn.js?v=real199";
 import {buildSculptures} from "./sculpture-garden.js?v=court196";
 import {gardenDoors} from "./entrance-doors.js?v=fold150";
-import {parkTreeStages,parkBirds} from "./park-life.js?v=court196";
-import {plantBanks} from "./forecourt.js?v=court196";
+import {parkTreeStages,parkBirds} from "./park-life.js?v=real199";
+import {plantBanks} from "./forecourt.js?v=real199";
 import {gardenWeather} from "./garden-weather.js?v=pace122";
 import {gardenShader,gardenUniformGLSL} from "./garden-lighting.js?v=retry185";
 import {waterMaterial,waterMirror} from "./museum-water.js?v=court196";
-import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=court189";
+import {buildFacade,canopyReflection,pavilionProfile} from "./museum-glazing.js?v=real199";
 
 // The two rows of recessed lamps share their coordinates with the light
 // calculation. Keep the bay symmetric about the entrance and the middle
@@ -321,9 +321,28 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
           vec2 mortar=clamp(.5+(.5*mortarWidth-jointDistance)/jointPixel,
             vec2(0.),min(vec2(1.),mortarWidth/jointPixel));
           float grout=max(mortar.x,mortar.y);
-          diffuseColor.rgb*=max(.34,spread)*(1.-.77*grout);
-          normal=normalize(normal+tbn*vec3((.27+.31*inclusion)*chip,0.));
-          roughnessFactor=clamp(roughnessFactor+.16*inclusion+.16*worn+.29*grout-.09-.36*stratum,.32,.996);
+          // Use the laid edge distances at the actual stone folds. The
+          // smooth path is only a selector between the outer and inner
+          // edges, so the moisture front follows the slant-cut nosing.
+          float bank=paving.x-.28+2.65*smoothstep(1.,14.,paving.z);
+          float halfRun=2.43-1.115*smoothstep(1.,8.,paving.z);
+          float sideCut=mix(cutRun.x,cutRun.z,step(0.,bank));
+          float lawnEdge=smoothstep(3.65,3.82,paving.z)*
+            (1.-smoothstep(.1,.29,abs(abs(bank)+sideCut-halfRun)));
+          float sidewalk=smoothstep(.002,.26,sideCut);
+          float salt=clamp(.45+2.7*stratum+.64*(flecks-.46),0.,1.);
+          float dampLine=lawnEdge*(1.-smoothstep(.006,.065+.18*salt,sideCut));
+          float staining=dampLine*(.41+.51*salt)+lawnEdge*(1.-sidewalk)*.19;
+          float polish=(1.-smoothstep(.25,.98,abs(bank)))*(.56+.44*pore);
+          // Mineral pores and grains at grazing angles. Blend their
+          // relief out together with the scan at subpixel scale.
+          vec3 sedimentTint=mix(vec3(.897,.917,.945),vec3(1.044,1.038,1.019),salt);
+          float faceWear=1.-.26*polish;
+          diffuseColor.rgb*=max(.34,spread)*sedimentTint*(1.-.81*grout)*
+            (1.-staining*vec3(.32,.29,.26))*(1.-.11*worn);
+          normal=normalize(normal+tbn*vec3((.38+.45*inclusion)*chip*faceWear,0.));
+          roughnessFactor=clamp(roughnessFactor+.16*inclusion+.16*worn+.29*grout-.09-.36*stratum
+            -.096*polish-.09*dampLine,.32,.996);
         `);
       }
       if(m===ashlar){
@@ -434,7 +453,7 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
           vec3 grainNormal=inverseTransformDirection(normal,viewMatrix);
           float screen=step(4.91,p.y),outer=abs(grainNormal.z);
           float linearGlow=exp(-2.2*abs(p.y-5.05));
-          float top=7.46+.06267*(p.x+13.95);
+          float top=7.46+1.36*(p.x+${(w+8.25).toFixed(3)})/${(2*w+10.30).toFixed(3)};
           float eave=exp(-3.1*max(0.,top-p.y));
           float wash=mix(.65+exp(-max(0.,3.68-p.y)*1.88),.39+linearGlow*2.3+eave,screen);
           if(abs(p.x)<5.59 && p.z>.0 && p.z<3.64 && p.y<3.71){
@@ -485,8 +504,40 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
           vec3 outside=mix(vec3(.45,.36,.27),vec3(.64,.8,1.),smoothstep(-.35,.46,reflectedView.y));
           reflectedLight.indirectSpecular+=court*outside*gardenAmbient*(1.-gardenNight)*
             (.027+.24*graze)*(1.-.78*roughnessFactor);
+          ${m===timber?`
+            // Sky and ground are visible from the exposed tip of each
+            // fin. Inside the gap, adjacent blades progressively replace
+            // that illumination with a softer amber return.
+            if(p.y>5.03){
+              float reach=smoothstep(.045,.28,p.z-.34*p.x-.64);
+              float toe=exp(-max(0.,p.y-5.11)*10.);
+              float under=exp(-max(0.,top-.084-p.y)*6.);
+              float opening=.22+.78*max(reach,.86*outer);
+              float visibility=opening*(1.-.62*under-.54*toe);
+              vec3 reflectedOak=vec3(.25,.119,.041)*gardenAmbient;
+              reflectedLight.indirectDiffuse=mix(diffuseColor.rgb*reflectedOak,
+                reflectedLight.indirectDiffuse,visibility);
+              float polish=pow(max(0.,1.-abs(reflectedView.y)),3.)*(1.-roughnessFactor);
+              reflectedLight.indirectSpecular+=outside*gardenAmbient*visibility*
+                (.016+.14*graze+.041*polish)*(.53+.47*latewood);
+              reflectedLight.directDiffuse*=1.-.25*under-.14*toe;
+            }
+          `:""}
         `:""}
         ${m===ashlar?`
+          // The stone piers lose skylight beneath the soffit. A broad
+          // return from the warm court reaches the lower inside reveals.
+          if(abs(p.x)<7.6 && p.z>-.02 && p.z<3.32 && p.y<4.73){
+            float clearance=abs(p.x)<5.58?3.60:4.72;
+            float gap=max(.0,clearance-p.y);
+            float overhang=1.-.29*exp(-gap*2.6)-.34*exp(-gap*15.);
+            float jambShade=smoothstep(.24,3.36,p.z);
+            float sideFacing=max(0.,-sign(p.x)*exteriorN.x);
+            float lowBounce=exp(-max(.0,p.y)*1.28)*sideFacing;
+            reflectedLight.indirectDiffuse*=overhang*(.84+.16*jambShade);
+            reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.83,.64)*
+              gardenSunPower*lowBounce*(.09+.34*jambShade);
+          }
           // The limestone at the head of the pool faces the sky reflected
           // in the water. Trace the incoming sun via the level surface and
           // clip the moving caustic to the actual opening inside the rim.
@@ -664,7 +715,10 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
     const data=batch(pale),first=data.p.length/3;
     // Independent quarry cuts from the same bed, laid with aligned grain.
     const stoneU=2.3*Math.sin(z0*12.7+u0*4.3),stoneV=3.1*Math.cos(z0*7.2+u0*5.4);
-    const scale=(1+.025*stoneU)/1.88,warm=.005*stoneV;
+    const scale=(1+.064*stoneU)/1.88,warm=.0075*stoneV;
+    // Two neighbouring blocks share a course but come from different
+    // depths of the quarry. No change to the surveyed bake coordinates.
+    tone*=.987+.031*stoneU+.010*stoneV;
     const endZ=wing?Math.min(3.66,z1):z1;
     for(const [z,u] of [[z0,u0],[endZ,u0],[endZ,u1],[z0,u1]]) {
       // Slice the side aprons on the exact chord of the laid stone.
@@ -726,11 +780,9 @@ export function* buildGroundsInStages(T,scene,{halfWidth:w,halfDepth:d,renderer,
   // Tapered timber screens flank the clear upper gallery. Each blade has a
   // deep return, set clear of the pressure caps to cast a real reveal at an angle.
   const bay=(bar.right-bar.left)/13;
-  for(const i of [0,1,2,3,10,11,12]){
-    for(let k=0;k<7;k++){
-      const x=bar.left+bay*(i+(k+.5)/7),top=bar.top(x)-.025;
-      block(timber,x,(top+5.04)/2,bar.face(x)+.166,.086,top-5.04,.244,.84+rand()*.23,true);
-    }
+  for(const {x,z,head} of bar.blades()){
+    const top=head-.025;
+    block(timber,x,(top+5.04)/2,z,.086,top-5.04,.244,.84+rand()*.23,true);
   }
   for(let i=0;i<13;i++){
     const x=bar.left+bay*(i+.5);

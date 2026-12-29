@@ -28,11 +28,21 @@ export function facadeStone(shader,bed,surface){
       vec2 poreSlope=texture2D(normalMap,poreCoord).rg-.5;
       vec2 cutEdge=min(cutRun.xy,cutRun.zw);
       float setback=max(0.,min(cutEdge.x,cutEdge.y));
-      float seamShade=.098*exp(-setback*73.)+.042*exp(-setback*17.);
+      float seamShade=.128*exp(-setback*73.)+.065*exp(-setback*17.);
+      // Slabs from the same quarry have different concentrations of
+      // oxidised minerals along the bedding. Index the cut from the
+      // tone assigned at batching, never from the moving eye.
+      float oxide=.5;
+      #ifdef USE_COLOR
+        oxide=smoothstep(.92,1.05,vColor.r);
+      #endif
+      vec3 bedTone=mix(vec3(.94,.988,1.055),vec3(1.042,.998,.914),oxide);
+      float inclusions=1.-smoothstep(.28,.54,strata);
+      bedTone*=mix(vec3(1.),vec3(.91,.79,.68),inclusions*(.28+.54*oxide));
       vec3 clay=mix(vec3(1.035,.986,.933),vec3(.986,1.01,1.024),quartz);
-      float veinLight=clamp(.995+1.37*(strata-.563),.62,1.27);
+      float veinLight=clamp(.975+1.92*(strata-.563),.57,1.29);
       float pit=clamp(.81*pinhole+.73*occlusionStone,0.,1.);
-      diffuseColor.rgb*=mix(vec3(1.),clay*veinLight*(1.-.28*pit),faceWeight)*(1.-seamShade);
+      diffuseColor.rgb*=mix(vec3(1.),clay*bedTone*veinLight*(1.-.36*pit),faceWeight)*(1.-seamShade);
       vec2 microRelief=(ridges.rg-.5)*vec2(.56,.92)+poreSlope*(.24+.55*pinhole);
       normal=normalize(normal+tbn*vec3(microRelief*reliefWeight*faceWeight,0.));
       roughnessFactor=clamp(roughnessFactor+faceWeight*

@@ -1,5 +1,5 @@
 import {computeNormals} from "./geometry-normals.js?v=light191";
-import {mountainHeight,mountainFloor} from "./mountain-land.js?v=cliff185";
+import {mountainHeight,mountainFloor,forestAir} from "./mountain-land.js?v=real199";
 import {buildHighlands,weatherOverTerrain} from "./highlands.js?v=sky161";
 import {leafBlades} from "./leaf-blades.js?v=court154";
 import {paintFlora} from "./flora-atlas.js?v=light191";
@@ -224,24 +224,6 @@ function sprays(T,blades){
   return tex;
 }
 
-// Keep the wooded slope, trunks and individual leaf clusters in the same
-// air. Otherwise a dark, clear crown over a sunlit misty forest floor can
-// look disconnected even where its roots are buried in the exact triangle.
-const forestAir=`
-  vec4 woodlandAir(float depth,vec3 point,vec4 weather,vec3 sky,float night){
-    float range=max(0.,depth-18.);
-    float hollow=1.-smoothstep(11.,46.,point.y);
-    // Moist air collects in the folds beyond the exposed meadow.
-    float flank=mix(39.,point.x<0.?54.:82.,smoothstep(-74.,-51.,point.z));
-    float inland=max(abs(point.x)-flank,max(-point.z-103.,point.z-32.));
-    float distanceFog=mix(.33,1.,smoothstep(-3.,22.,inland));
-    float mist=smoothstep(47.,130.,depth)*hollow;
-    float density=distanceFog*(range*(.00137+range*.0000025)+mist*(.072+.38*weather.y));
-    float haze=1.-exp(-density);
-    vec3 air=mix(sky,vec3(.58,.68,.74),.19*(1.-night));
-    return vec4(air*vec3(.42,.57,.73),haze*.94);
-  }
-`;
 // A repeatable bark height field. Each long, irregular plate owns its
 // own pigment. Dark fissures are the gap to the next plate, not a second
 // unrelated colour texture. A single small tile serves the whole park.
@@ -490,7 +472,16 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
           vec3 matting=mix(vec3(.031,.043,.014),vec3(.139,.171,.058),clamp(edge+.8*grit,0.,1.));
           aged=mix(aged,matting*(.89+.38*shell-.37*wet),moss*.85);
           aged*=1.+.48*grit*fine;
-          diffuseColor.rgb=mix(diffuseColor.rgb,aged,.26+.74*closeUp);
+          // The deep furrows in a mature bole are still resolvable after
+          // the fine cork has mipmapped away. Wrap the broad grain around
+          // the axis too, so neither a seam nor a screen-space pattern can
+          // travel across the trunk as the visitor turns.
+          float ridges=grain(vec2(uv.x*8.,uv.y*1.67)+.54*bend,8.*wrapCount);
+          float channel=smoothstep(.47,.78,ridges+.21*(plate.g-.5)+.16*(crust-.5));
+          float ridgeWeight=strength*(1.-smoothstep(.034,.165,scale));
+          float furrow=ridgeWeight*(.42*(damp-.5)+.55*(ridges-.37)-.66*channel);
+          aged*=max(.3,1.+furrow);
+          diffuseColor.rgb=mix(diffuseColor.rgb,aged,.26+.74*max(closeUp,.81*ridgeWeight));
         `).replace("#include <normal_fragment_maps>",`
           #include <normal_fragment_maps>
           // Relief in metres. Limit the slope near silhouettes, where
@@ -498,7 +489,7 @@ function treeMaterials(T,root,materials,daylight,parkShadows){
           float relief=closeUp*(.0014+.0032*strength)*(shell-.61*cracks+
             .47*flakes*fine+.14*moss+.04*patina);
           relief+=closeUp*mature*(swelling*.004-wound*.003);
-          relief+=.00023*lenticel;
+          relief+=.00023*lenticel+.010*furrow;
           relief=relief*(1.-shoot*.94)+.00036*closeUp*(bud-.5);
           vec3 dx=dFdx(stemView),dy=dFdy(stemView);
           vec3 sx=cross(dy,normal),sy=cross(normal,dx);
@@ -811,14 +802,19 @@ export function treeBuilder(T,root,materials,daylight,parkShadows,forecourt=fals
       if(!left)left=axis.clone().cross(Math.abs(axis.y)>.9?east:up).normalize();
       else left.addScaledVector(axis,-left.dot(axis)).normalize();
       const across=left.clone().cross(axis);
+      // Unequal columns run from the root buttresses up to the fork.
+      // They weaken with height rather than rotating at each subdivision.
+      const buttress=forecourt && sides>=13 ?
+        (1-T.MathUtils.smoothstep(distance/radius,1.3,12)) : 0;
       for(let k=0;k<sides;k++){
         const a=tau*k/sides,groove=Math.sin(5*a+phase+.36*i)+.36*Math.sin(9*a-phase);
-        const r=radius*(1+.075*groove);
+        const ridge=buttress*(.68*Math.cos(3*a+phase)+.49*Math.sin(4*a-phase+.24*i));
+        const r=radius*(1+.075*groove+.18*ridge);
         const p=scratchPoint.copy(point).addScaledVector(left,r*Math.cos(a)).addScaledVector(across,r*Math.sin(a));
         const seam=join && i<3;
         const value=seam?(i===0?.61:i===1?.81:1):1;
         const variation=seam&&i>0?.5+.5*Math.sin(a*8.23+phase):textureRandom();
-        vertex(g,p,wood,value*(.82+groove*.065+.12*variation),flex);
+        vertex(g,p,wood,value*(.78+groove*.113+.17*variation+.19*ridge),flex);
         // Local cylindrical coordinates remain continuous over the seam
         // and keep bark furrows aligned with leaning, tapered limbs.
         const ring=joints[0][1];
@@ -2404,6 +2400,25 @@ function* foothills(T,root,materials,textures,daylight,ground,soil,invalidate,ch
       if(grade>2.64)continue;
       base.set(x,y-.55,z);
       plant(base,sapling,stature*(1-.20*grade)*(.84+.32*sapling()),.3+.43*sapling());
+    }
+  }
+  // The far switchback sits below a weathered spur. Fir groups root
+  // on the milder grades on either side of its bare shale ribs. Keep
+  // this independent of the seed stream for the summit and the trail.
+  const spur=generator(57523);
+  for(let i=0;i<23;i++){
+    const cx=-43-i*1.43,cz=-109.2-5.7*spur();
+    const h=2.9+3.6*spur();
+    for(let j=0;j<(mobile?4:6);j++){
+      const x=cx+(spur()-.5)*5.2,z=cz+(spur()-.5)*5.9;
+      const y=mountainHeight(x,z);
+      if(y<5||mountainFloor(x,z,-3.5)!==null)continue;
+      const dx=mountainHeight(x+.32,z)-mountainHeight(x-.32,z);
+      const dz=mountainHeight(x,z+.32)-mountainHeight(x,z-.32);
+      const grade=Math.hypot(dx,dz);
+      if(grade>1.68)continue;
+      base.set(x,y-.52,z);
+      plant(base,spur,h*(1-.22*grade)*(.82+.32*spur()),.38+.43*spur());
     }
   }
   geom.setAttribute("position",new T.Float32BufferAttribute(positions,3));

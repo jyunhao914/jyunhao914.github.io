@@ -156,10 +156,16 @@ export function stoneFinishes(T,{texture,materials,daylight,parkShadows}){
               // tracing a uniform outline around the entire walking face.
               float pocket=texture2D(crust,pStone.xz*.79+vec2(.12,.53)).g;
               island+=.12*sin(5.*rockPos.x+8.3*rockPos.z)+1.7*pocket;
-              float moss=smoothstep(.40,.61,island)*smoothstep(.17,.64,rim);
+              float moss=smoothstep(.29,.53,island)*smoothstep(.20,.67,rim);
               vec3 mineral=diffuseColor.rgb*vec3(.83,.91,1.02)*clamp(.84+1.7*grains+.41*strata,.56,1.51);
               vec3 growth=vec3(.068,.094,.027)*clamp(.44+6.2*grains+1.4*cool,.53,1.93);
-              diffuseColor.rgb=mix(mineral,growth,.87*moss)*(1.-.35*wetEdge);
+              // Exposed cleavage planes are much lighter than a wet,
+              // broken rim. Flecks of quartz follow the mineral scan.
+              float quartz=smoothstep(.128,.23,speck+.22*grains);
+              float cleft=smoothstep(.009,.042,value+.24*grains);
+              mineral*=mix(vec3(.61,.65,.69),vec3(1.14,1.09,1.01),cleft);
+              mineral+=quartz*vec3(.088,.081,.072);
+              diffuseColor.rgb=mix(mineral,growth,.86*moss)*(1.-.36*wetEdge);
               wet=max(wet,.48*wetEdge*(1.-moss));
             `:""}
           `}

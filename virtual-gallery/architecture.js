@@ -4,7 +4,7 @@ import {roomGlass} from "./gallery-glass.js?v=light142";
 import {endWallRuns,passageHeight,passageWidth} from "./gallery-passage.js?v=walk120";
 import {buildVestibule,lightCourt} from "./gallery-vestibule.js?v=pass190";
 import {roomClimate} from "./room-climate.js?v=light187";
-import {roomJoinery,aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=motion194";
+import {roomJoinery,aisleLights,architecturalTrim,roomFinish,mineralCoat,archLight,satinFloor} from "./gallery-finish.js?v=real199";
 import {roomBounce} from "./gallery-bounce.js?v=light187";
 import * as T from "./vendor/three.module.js";
 import {benchSupport} from "./space-scene.js?v=light187";
@@ -52,7 +52,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
       }`;
   }
   const palettes = {
-    calligraphy: [0xada899, 0xaea996, 0xb0ab9c, 0xa5a592],
+    calligraphy: [0xbab4a7, 0xbcb4a6, 0xbcb6aa, 0xb5aea1],
     ink: [0x70776a, 0x8e8978, 0x74786e, 0x8b8375],
   };
   const colors = palettes[theme];
@@ -212,11 +212,38 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
     };
   }
   const vestibule=passage ? buildVestibule(scene,passage,texture,textures) : null;
-  function endWalls(w,l,height,build){
+  function endWalls(w,l,height,palette,finish,install){
     for(const side of [-1,1]){
-      const head=passage?.side===side?passageHeight:0;
-      if(head)endWallRuns(passage,side,w,(x,width)=>build(side,x,head/2,l*side,width,head));
-      build(side,0,(height+head)/2,l*side,w*2,height-head);
+      // One continuous reveal instead of butting the return faces of
+      // three boxes together. The internal faces left a dotted occlusion
+      // seam at lintel height, especially when viewed across the study.
+      let geometry;
+      const half=height/2;
+      if(passage?.side===side){
+        const left=passage.x-passageWidth/2,right=passage.x+passageWidth/2;
+        const top=passageHeight-half;
+        const outline=new T.Shape();
+        outline.moveTo(-w,-half);outline.lineTo(-w,half);
+        outline.lineTo(w,half);outline.lineTo(w,-half);
+        outline.lineTo(right,-half);outline.lineTo(right,top);
+        outline.lineTo(left,top);outline.lineTo(left,-half);
+        outline.closePath();
+        geometry=new T.ExtrudeGeometry(outline,{depth:.12,bevelEnabled:false});
+        geometry.translate(0,0,-.06);
+        // Match the opposite wall's box UVs in the baked vault. Flat
+        // galleries use metric coordinates applied later by facing().
+        const {position,normal,uv}=geometry.attributes;
+        for(let i=0;i<position.count;i++){
+          const z=position.getZ(i);
+          const u=Math.abs(normal.getX(i))>.5?z:-side*position.getX(i);
+          const v=Math.abs(normal.getY(i))>.5?z:position.getY(i);
+          uv.setXY(i,.5+u/(2*w),.5+v/height);
+        }
+      }else geometry=new T.BoxGeometry(2*w,height,.12);
+      const material=new T.MeshStandardMaterial({color:palette?.[side>0?1:0]??0xfffcf0,...finish});
+      const mesh=new T.Mesh(geometry,material);
+      mesh.position.set(0,half,side*l);mesh.receiveShadow=true;
+      scene.add(mesh);install(mesh,side);
     }
   }
   if(passage?.court)lightCourt(scene,passage,texture,daylight);
@@ -266,9 +293,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
         panel(0,.102,a,b);panel(sun.head,height,a,b);
       }else panel(0,height,-l,l);
     }
-    endWalls(w,l,height,(side,x,y,z,width,h)=>{
-      walls.push(box(scene,width,h,.12,tones[side>0?1:0],x,y,z,plaster));
-    });
+    endWalls(w,l,height,tones,plaster,mesh=>walls.push(mesh));
     walls.forEach(wall => facing(wall,design?.period||1.08));
     if (study) {
       walls.push(studyWindows(scene, texture, gardenDetail, plaster, wood, tones[2], w, l, height, lightBays, bayPitch, openingWidth,daylight,uniformHeader,outside,climate));
@@ -672,7 +697,7 @@ export function architecture(scene, box, renderer, theme = "", halfWidth = 6, ha
   function wall(x, y, z, w, h, d, face) {
     return bake(box(scene, w, h, d, colors?.[face - 1] ?? 0xfffcf0, x, y, z, cream), face);
   }
-  endWalls(6,7,5.26,(side,x,y,z,width,h)=>wall(x,y,z,width,h,.12,side>0?2:1));
+  endWalls(6,7,5.26,colors,cream,(mesh,side)=>bake(mesh,side>0?2:1));
   wall(6, 2.63, 0, 0.12, 5.26, 14, 4);
   // A real wall opening with a deep reveal and exterior parapet.
   const start = -6.55,
