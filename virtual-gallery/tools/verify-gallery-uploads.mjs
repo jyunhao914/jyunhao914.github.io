@@ -198,6 +198,26 @@ try{
   await page.waitForFunction(()=>item.face.userData.detailState==="ready");
   assert.ok(await page.evaluate(()=>window.originalBlocked));
   assert.deepEqual(await page.evaluate(()=>checkDetail()),[2,3,"ready","artwork-original-overview"]);
+  // Some decoders leave their promise unsettled even after src is removed.
+  // The reading slot must recover without a tap or a full original request.
+  await page.evaluate(()=>{
+    reader.clear();
+    const decode=HTMLImageElement.prototype.decode;
+    window.tries=0;
+    window.fullBefore=originals;
+    item.a.loadReading=async()=>{
+      tries++;
+      if(tries===1)HTMLImageElement.prototype.decode=function(){
+        HTMLImageElement.prototype.decode=decode;
+        return new Promise(()=>{});
+      };
+      return face.userData.a.preview;
+    };
+    reader.choose(item,false);
+  });
+  await page.waitForFunction(()=>item.face.userData.detailState==="reading",null,{timeout:13000});
+  assert.deepEqual(await page.evaluate(()=>[tries,originals-fullBefore,item.face.material.map.name]),
+    [2,0,"artwork-reading-overview"]);
   await page.evaluate(()=>{detailLife.abort();item.face.geometry.dispose();item.face.material.dispose();});
   await page.evaluate(()=>{window.Worker=undefined;return openGallery("ink-hall",true);});
   await page.waitForFunction(()=>face?.material.map?.image?.height>2000);

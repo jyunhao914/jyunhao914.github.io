@@ -499,7 +499,7 @@ function mountedPreview(host,a,allow3D=false){
       }
       toggle.disabled=true;
       try{
-        const {gallery}=await import("../gallery.js?v=light191");
+        const {gallery}=await import("../gallery.js?v=read192");
         if(!host.isConnected)return;
         const stage=document.createElement("div");
         stage.id="stage";host.prepend(stage);
@@ -1622,7 +1622,7 @@ function layout(keepScene=false) {
         showDeskRulers();
       };
       let t = token;
-      import(isLobby?"./lobby-editor.js?v=light191":"../gallery.js?v=light191")
+      import(isLobby?"./lobby-editor.js?v=light191":"../gallery.js?v=read192")
         .then(({ gallery }) => {
           if (t !== token) return;
           viewer = gallery(

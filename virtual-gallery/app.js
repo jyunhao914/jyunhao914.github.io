@@ -689,7 +689,7 @@ let collectionReady=false;
 const doors=[];
 let incomingDoor;
 function loadRoomRenderer(show) {
-  return show?.id==="cinema"?import("./cinema.js?v=zen179"):import("./gallery.js?v=light191");
+  return show?.id==="cinema"?import("./cinema.js?v=zen179"):import("./gallery.js?v=read192");
 }
 // Reuse a small public wall response only for its own directory revision.
 // A directory refresh creates new row objects, so stale arrivals cannot replace new shows.

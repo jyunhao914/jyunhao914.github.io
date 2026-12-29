@@ -16,10 +16,10 @@
       // Generated filenames only. Source mode also lets a local editor
       // inspect the original modules without a build or a network service.
       const visitFiles={
-        "app": "visit-app.min.js?v=c480b1cabade",
+        "app": "visit-app.min.js?v=ac7da123b54f",
         "lobby": "visit-lobby.min.js?v=0269fd748088",
         "guide": "visit-guide.min.js?v=b2eebebdc512",
-        "gallery": "visit-gallery.min.js?v=046b5f151681",
+        "gallery": "visit-gallery.min.js?v=62b5af2219cd",
         "display": "visit-display.min.js?v=ac24e75d460c",
         "shared": "visit-shared.min.js?v=b6596be6982c"
       };
@@ -67,7 +67,7 @@
           scene.addEventListener("load",()=>{
             import("./arrival-mips.js?v=light191").then(m=>m.primeFinishes()).catch(()=>{});
           },{once:true});
-        }else preload(source?"gallery.js?v=light191":visitFiles.gallery);
+        }else preload(source?"gallery.js?v=read192":visitFiles.gallery);
       }
     })();
   </script>
@@ -524,6 +524,6 @@
   <script type="module">
     const main=document.getElementById("visitorEntry");
     if(main)import(main.href).catch(()=>window.dispatchEvent(new Event("visitorloaderror")));
-    else import("./app.js?v=light191");
+    else import("./app.js?v=read192");
   </script>
 </html>

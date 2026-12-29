@@ -175,13 +175,23 @@ export function artworkDetails(host,renderer,invalidate,signal) {
     if(buffered)pending=null;
     const controller=buffered?.controller||new AbortController();item.readingController=controller;
     const image=new Image();image.decoding="async";image.crossOrigin="anonymous";
-    controller.signal.addEventListener("abort",()=>image.removeAttribute("src"),{once:true});
-    const timer=setTimeout(()=>controller.abort(),20000);
+    // Removing src does not guarantee that every decoder settles its
+    // promise. Unblock both waits on cancellation, including a route change.
+    const cancelled=new Promise(resolve=>{
+      controller.signal.addEventListener("abort",()=>{
+        image.removeAttribute("src");
+        resolve(null);
+      },{once:true});
+    });
+    // Allow one early recovery for a stalled passive preview. Keep the
+    // longer allowance for deliberate selections and the retry on slow links.
+    const timer=setTimeout(()=>controller.abort(),item.passive && !item.retriedReading?8000:20000);
     try{
-      const url=await (buffered?.url || item.entry.a.loadReading(controller.signal));
+      const url=await Promise.race([buffered?.url || item.entry.a.loadReading(controller.signal),cancelled]);
       if(!url){controller.abort();return;}
       if(controller.signal.aborted)return;
-      image.src=url;await image.decode();
+      image.src=url;
+      await Promise.race([image.decode(),cancelled]);
       if(current!==item || controller.signal.aborted || item.overview)return;
       let pixels=image;
       const scale=Math.min(1,limit.overview/Math.max(image.naturalWidth,image.naturalHeight));
