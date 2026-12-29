@@ -3,49 +3,99 @@ import * as T from "./vendor/three.module.js";
 // Satin bronze carrier, replaceable warm white stock. The index follows the tour order.
 const width=.366, height=.183;
 const cm=value=>+(value*100).toFixed(2);
+// The paper is opaque. Make the stock once instead of issuing tens of
+// thousands of canvas commands for each card, including every re-numbering.
+let sheet;
+function cottonStock(){
+  if(sheet)return sheet;
+  const tile=document.createElement("canvas");
+  tile.width=tile.height=256;
+  const ctx=tile.getContext("2d"),pixels=ctx.createImageData(256,256);
+  let seed=751;
+  const random=()=>(seed=seed*16807%2147483647)/2147483647;
+  for(let i=0;i<pixels.data.length;i+=4){
+    const n=10*(random()+random()-1);
+    pixels.data[i]=249+n;pixels.data[i+1]=247+n;
+    pixels.data[i+2]=237+n;pixels.data[i+3]=255;
+  }
+  ctx.putImageData(pixels,0,0);
+  // Short, uneven fibres in a slightly warm, pressed rag paper.
+  for(const colour of ["#775d4024","#ffffff9a"]){
+    ctx.strokeStyle=colour;
+    ctx.beginPath();
+    for(let i=0;i<840;i++){
+      const x=256*random(),y=256*random(),dx=random()*7-3,dy=random()*4-2;
+      ctx.moveTo(x,y);ctx.quadraticCurveTo(x+dx*.4,y+dy*.7-.6,x+dx,y+dy);
+    }
+    ctx.stroke();
+  }
+  return sheet=tile;
+}
+
+const heading=size=>'600 '+size+'px "Songti TC", "Noto Serif TC", "PMingLiU", Georgia, serif';
+function titleRows(ctx,title,available){
+  ctx.font=heading(100);
+  if(!title.includes("\n") && ctx.measureText(title).width<=available/.68)return [title];
+  if(title.includes("\n")){
+    const [first,...rest]=title.split("\n");
+    return [first,rest.join(" ")];
+  }
+  // Aim for two balanced lines, keeping words, values with units and
+  // bracketed punctuation together. Long filenames often have no spaces.
+  const chars=Array.from(title);
+  let best=Infinity,at=0;
+  ctx.font=heading(54);
+  for(let i=1;i<chars.length;i++){
+    const left=chars.slice(0,i).join("").trimEnd(),w=ctx.measureText(left).width;
+    if(w>available && at)break;
+    const right=chars.slice(i).join("").trimStart(),r=ctx.measureText(right).width;
+    const word=/[A-Za-z0-9]/.test(chars[i-1]) && /[A-Za-z0-9]/.test(chars[i]);
+    const bad=/[《「（〈【『]/.test(chars[i-1]) || /[》」）〉】』、，。！？：；]/.test(chars[i]);
+    const cost=Math.max(w,r)+(word?130:0)+(bad?200:0)+Math.max(0,r-available)*5;
+    if(cost<best){best=cost;at=i;}
+  }
+  return [chars.slice(0,at).join("").trimEnd(),chars.slice(at).join("").trimStart()];
+}
+
 function paint(stock,art,number,font,lines) {
   const ctx=stock.getContext("2d");
-  ctx.fillStyle="#faf8ef";
-  ctx.fillRect(0,0,960,480);
-  let seed=751;
-  for(let i=0;i<34000;i++){
-    seed=(seed*16807)%2147483647;
-    ctx.fillStyle=seed%2?"#59493210":"#ffffff55";
-    ctx.fillRect(seed%960,(seed>>10)%480,2,1);
-  }
-  ctx.fillStyle="#705638";
-  ctx.textAlign="right";
-  ctx.font="500 "+(number>99?55:68)+"px Georgia, serif";
-  ctx.fillText(String(number).padStart(2,"0"),892,117,120);
-  ctx.textAlign="left";
-  const title=String(art.title || art.category || art.type || "").trim();
-  const author=art.artist || art.type;
-  const heading=size=>"600 "+size+'px "Songti TC", "Noto Serif TC", "PMingLiU", serif';
-  ctx.fillStyle="#172322";
-  let size=97;
-  ctx.font=heading(size);
-  while(size>57 && ctx.measureText(title).width>678)ctx.font=heading(--size);
-  const wrapped=ctx.measureText(title).width>678 || /[\r\n]/.test(title);
-  size=wrapped?57:size;
-  ctx.font=heading(size);
-  lines(ctx,title,62,wrapped?96:132,678,size+12,2);
-  ctx.fillStyle="#303c39";
-  ctx.font=font(54,450);
-  lines(ctx,author,65,wrapped?256:227,832,60,wrapped?1:2);
-  ctx.fillStyle="#b5a486";
-  ctx.fillRect(65,318,830,2);
-  ctx.fillStyle="#6e5433";
-  ctx.fillRect(65,316,62,6);
-  ctx.fillStyle="#35403c";
-  const dims=cm(art.width)+" × "+cm(art.height)+" cm";
-  ctx.font=font(43,500);
-  ctx.textAlign="right";
-  ctx.fillText(dims,895,414,529);
-  const left=790-Math.min(529,ctx.measureText(dims).width);
-  ctx.textAlign="left";
+  ctx.fillStyle=ctx.createPattern(cottonStock(),"repeat");
+  ctx.fillRect(0,0,stock.width,stock.height);
+  const title=(String(art.title||"").trim() || art.category || art.type || "").replace(/\s*[\r\n]+\s*/g,"\n");
+  const author=String(art.artist || art.type || "").trim();
   const medium=art.category || art.mount || art.type || "";
-  ctx.font=font(44,500);
-  if(medium!==author)lines(ctx,medium,65,414,left,46,1);
+  // The tour index stays in its own column irrespective of title length.
+  ctx.textAlign="right";
+  ctx.fillStyle="#694a28";
+  ctx.font="500 "+(number>99?56:70)+"px Georgia, serif";
+  ctx.fillText(String(number).padStart(2,"0"),904,115,126);
+  ctx.fillStyle="#97764b";
+  ctx.fillRect(841,145,61,5);
+  ctx.textAlign="left";
+  const max=693,rows=titleRows(ctx,title,max),wrap=rows.length>1;
+  ctx.font=heading(100);
+  const width=Math.max(...rows.map(row=>ctx.measureText(row).width));
+  const size=T.MathUtils.clamp(Math.floor(max*100/width),wrap?54:68,wrap?73:108);
+  ctx.font=heading(size);
+  ctx.fillStyle="#101f1e";
+  for(let i=0;i<rows.length;i++)lines(ctx,rows[i],54,wrap?104+i*87:145,max,86,1);
+  ctx.fillStyle="#253532";
+  const tall=!wrap && author.length>13;
+  ctx.font=font(tall?51:60,550);
+  if(art.artist || author!==title)lines(ctx,author,56,wrap?285:tall?225:253,847,60,tall?2:1);
+  ctx.fillStyle="#b6a583";
+  ctx.fillRect(56,334,848,3);
+  ctx.fillStyle="#fffdf5";
+  ctx.fillRect(56,337,848,2);
+  ctx.fillStyle="#23312d";
+  const dims=art.width>0&&art.height>0?cm(art.width)+" × "+cm(art.height)+" cm":"";
+  ctx.font=font(49,550);
+  ctx.textAlign="right";
+  ctx.fillText(dims,904,420,524);
+  const left=dims?810-Math.min(524,ctx.measureText(dims).width):848;
+  ctx.textAlign="left";
+  ctx.font=font(51,550);
+  if(medium!==author&&medium!==title)lines(ctx,medium,56,420,left,54,1);
 }
 
 // Fold a single chamfered carrier around the paper. The opening avoids
@@ -73,11 +123,20 @@ export function makeLabel(art,number,font,lines,textures) {
   stock.width=960; stock.height=480;
   paint(stock,art,number,font,lines);
   const map=new T.CanvasTexture(stock);
-  map.colorSpace=T.SRGBColorSpace;
-  map.anisotropy=4;
+  // Filter printed ink coverage before converting the stock to linear
+  // light. On a small or slanting card the usual linear mip averages can
+  // wash a black hairline almost completely into the white paper.
+  map.colorSpace=T.NoColorSpace;
+  map.anisotropy=8;
   textures.push(map);
   const face=new T.Mesh(new T.PlaneGeometry(width,height),
-    new T.MeshStandardMaterial({map,roughness:.86,emissive:0xffffff,emissiveMap:map,emissiveIntensity:.065}));
+    new T.MeshStandardMaterial({map,roughness:.92,emissive:0xffffff,emissiveIntensity:.065}));
+  face.material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`
+      diffuseColor*=sRGBTransferEOTF(texture2D(map,vMapUv));
+      totalEmissiveRadiance*=diffuseColor.rgb;
+    `);
+  };
   face.name="museum-label";
   face.userData.a=art;
   face.userData.number=number;

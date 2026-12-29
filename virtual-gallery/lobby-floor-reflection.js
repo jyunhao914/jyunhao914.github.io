@@ -218,7 +218,12 @@ export function createFloorReflection(T,renderer,scene,floor,invalidate,{
     }
     return true;
   }
-  return {render,dispose(){
+  return {render,withoutMirror(draw){
+    const state=enabled.value;
+    enabled.value=0;
+    try{return draw();}
+    finally{enabled.value=state;}
+  },dispose(){
     if(disposed)return;
     disposed=true;clearTimeout(pending);
     enabled.value=0;

@@ -12,8 +12,8 @@ import {footsteps} from "./soundscape.js?v=call186";
 import {circulation} from "./space-model.js?v=museum98";
 import {furnishing} from "./space-scene.js?v=light187";
 import {rollSurface,artworkSource,paperFinish} from "./art-surface.js?v=pass190";
-import {hangingSystem} from "./gallery-hanging.js?v=motion194";
-import {makeLabel,refreshLabel,placeLabels} from "./wall-label.js?v=estate119";
+import {hangingSystem} from "./gallery-hanging.js?v=room198";
+import {makeLabel,refreshLabel,placeLabels} from "./wall-label.js?v=room198";
 import {tourFraming,artworkSequence,playArtworkSequence,glide} from "./tour-camera.js?v=estate119";
 import {exhibitionOrder,stillArtwork} from "./tour-composition.js?v=tour80";
 import {artworkDetails,nearbyArtworks} from "./art-detail.js?v=read192";
@@ -23,9 +23,9 @@ import {dragRate,elevationKeys,keyboardPace,preferences,walkMetres} from "./visi
 import {floorWaypoints} from "./viewing-points.js?v=control79";
 import {roomSize} from "./room-size.js?v=touch100";
 import * as T from "./vendor/three.module.js";
-import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=motion194";
-import { architecture } from "./architecture.js?v=motion194";
-import { createFloorReflection } from "./lobby-floor-reflection.js?v=speed165";
+import {mountRenderer, disposeMount, mountCorner} from "./mount-render.js?v=room198";
+import { architecture } from "./architecture.js?v=room198";
+import { createFloorReflection } from "./lobby-floor-reflection.js?v=room198";
 import { subscribeDaylight } from "./museum-daylight.js?v=daylight71";
 import { publicRenderer } from "./public-renderer.js?v=return66";
 export function gallery(host, works, onPick, onMove, onRead = () => {}, tools, portalEntry = false, reuseCanvas = false, connection = null) {
@@ -105,7 +105,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   cam.far = Math.max(80,4*(halfWidth+halfDepth));
   cam.rotation.order = "YXZ";
   const station=new T.Vector3(0,1.65,2), entranceLook=new T.Vector3(0,1.65,-5);
-  let queueProbe, lastAtmosphere;
+  let queueProbe, lastAtmosphere, skyIntensity=0, probeMix=0;
   const sun=sunroomPlan(works,size,design);
   const uploads=publicVisit ? galleryUploads(renderer,signal,compact,works[0]) : null;
   const building = architecture(scene, box, renderer, theme, halfWidth, halfDepth, roomHeight,()=>{
@@ -167,7 +167,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     const atmosphere=[light.phase,light.season,light.weather].join("/");
     if(lastAtmosphere && atmosphere!==lastAtmosphere)queueProbe?.();
     lastAtmosphere=atmosphere;
-    scene.environmentIntensity=.22 + .08*light.ambientPower;
+    skyIntensity=.22 + .08*light.ambientPower;
+    scene.environmentIntensity=skyIntensity*T.MathUtils.smoothstep(probeMix,0,1);
     renderer.shadowMap.needsUpdate=true;
     invalidateReflection();
   });
@@ -199,6 +200,9 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     // The lost context has already destroyed the old cube and its framebuffers.
     // Never dispose those GPU handles in the replacement context.
     reflection=null;
+    capture=null;
+    probeLit=false;
+    probeMix=scene.environmentIntensity=0;
     renderer.shadowMap.needsUpdate=true;
     invalidateReflection();
     probeQueued=true;
@@ -207,7 +211,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   const ready=new Promise(resolve=>{markDrawn=resolve;});
   // Present the architecture as soon as it draws. Artwork resolves independently.
   const surfaces=Promise.race([building.previewReady,building.ready]);
-  let reflection, disposed=false;
+  let reflection,capture,probeLit=false,disposed=false;
   signal.addEventListener("abort",()=>{disposed=true;},{once:true});
   surfaces.then(()=>{if(!disposed){surfaceReady=true;invalidateReflection();}});
   let probeTimer,probeQueued=false;
@@ -242,26 +246,48 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       pmrem.dispose();
     }
   }
+  // A single six-direction capture used to block the first pause in a
+  // walk. Keep the previous lighting live until all six faces are ready.
   function captureEnvironment() {
-    if (disposed || renderer.getContext().isContextLost()) return;
-    probeQueued=false;
-    const cube = new T.WebGLCubeRenderTarget(compact?64:128, {type:T.HalfFloatType});
-    const pmrem = new T.PMREMGenerator(renderer);
+    const target=renderer.getRenderTarget(),face=renderer.getActiveCubeFace();
+    const level=renderer.getActiveMipmapLevel(),xr=renderer.xr.enabled;
+    let pmrem;
     try {
-      const probe = new T.CubeCamera(.08,cam.far,cube);
-      probe.position.set(0,1.7,0);
-      floorReflection.render(cam,false,0);
-      probe.update(renderer,scene);
+      if(!capture){
+        probeQueued=false;
+        const cube=new T.WebGLCubeRenderTarget(compact?64:128,{type:T.HalfFloatType,generateMipmaps:false});
+        const probe=new T.CubeCamera(.08,cam.far,cube);
+        capture={cube,probe,index:0};
+        probe.position.set(0,1.7,0);
+        probe.updateMatrixWorld();
+        probe.coordinateSystem=renderer.coordinateSystem;
+        probe.updateCoordinateSystem();
+      }
+      const {cube,probe,index}=capture;
+      renderer.xr.enabled=false;
+      if(index<6){
+        renderer.setRenderTarget(cube,index);
+        floorReflection.withoutMirror(()=>renderer.render(scene,probe.children[index]));
+        capture.index++;
+        return;
+      }
+      pmrem=new T.PMREMGenerator(renderer);
       const next=pmrem.fromCubemap(cube.texture);
       scene.environment=next.texture;
       reflection?.dispose();
       reflection=next;
+      probeLit=true;
+      cube.dispose();
+      capture=null;
       invalidateReflection();
     } catch(error) {
+      capture?.cube.dispose();
+      capture=null;
       console.warn("展廳環境反射無法載入",error);
     } finally {
-      cube.dispose();
-      pmrem.dispose();
+      renderer.setRenderTarget(target,face,level);
+      renderer.xr.enabled=xr;
+      pmrem?.dispose();
     }
   }
   building.ready.then(()=>{
@@ -706,7 +732,10 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
   cam.updateMatrixWorld();
   uploads?.start(cam);
   let arrivalArtworkReady=true,artworkTimer;
-  if (portalEntry) {
+  // A direct link may draw the paper backing one frame before its
+  // thumbnail decodes. Give the first visible preview a short head start
+  // without waiting for every wall, a reading image or an original.
+  if (portalEntry || publicVisit) {
     const visibleArtwork=Array.from(mounted.values()).filter(({g,artworkReady})=>{
       if(!artworkReady)return false;
       const projected=g.position.clone().project(cam);
@@ -715,7 +744,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     if(visibleArtwork.length) {
       arrivalArtworkReady=false;
       const revealArtwork=()=>{arrivalArtworkReady=true;clearTimeout(artworkTimer);};
-      artworkTimer=setTimeout(revealArtwork,500);
+      artworkTimer=setTimeout(revealArtwork,portalEntry?500:180);
       Promise.race(visibleArtwork.map(entry=>entry.artworkReady)).then(revealArtwork);
     }
   }
@@ -1547,7 +1576,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
     spaceHeld=false;
   };
   window.addEventListener("blur", blur, {signal});
-  let ro = new ResizeObserver(() => {
+  function syncSize(){
     if(disposed)return;
     wheelZoom=null;
     let w = host.clientWidth,
@@ -1597,7 +1626,8 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
         cam.lookAt(entranceLook);
       }
     }
-  });
+  }
+  const ro=new ResizeObserver(syncSize);
   ro.observe(host);
   const frameMeter=document.getElementById("frameMeter");
   let elapsed=0,frames=0;
@@ -1776,7 +1806,12 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
         for(const check of rolls)check();
       }
       uploads?.present(now,now===stillSince);
-      if(probeQueued && (onMove || now-stillSince>430))captureEnvironment();
+      if((probeQueued || capture) && (onMove || now-stillSince>430))captureEnvironment();
+      if(probeLit && probeMix<1){
+        probeMix=Math.min(1,probeMix+Math.min(.04,dt)/.56);
+        scene.environmentIntensity=skyIntensity*T.MathUtils.smoothstep(probeMix,0,1);
+        invalidateReflection();
+      }
       const cameraChanged=!cam.position.equals(reflectedPosition)||!cam.quaternion.equals(reflectedRotation);
       const movingArtwork=animated.length || videos.some(video=>video.readyState>=2&&!video.paused);
       if(surfaceReady)glassReflection?.render(cam,reflectionDirty || (movingArtwork && now-lastReflection>=42),now);
@@ -1804,6 +1839,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       if(travel)travel.duration=950;
     }
   }
+  if(!onMove)syncSize();
   walkIn();
   prepareProbe();
   renderer.setAnimationLoop(renderFrame);
@@ -2323,18 +2359,21 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       connection=next;
       if(passage)passage.arcade=next;
       returning=false;
+      syncSize();
       resetView();
       history.length=0;
       if(passage && connection?.walking && !reducedMotion.matches){
         cam.position.set(passage.x,1.6,passage.side*(halfDepth+passageLength-.39));
         cam.lookAt(passage.x,1.55,0);
         cam.updateMatrixWorld();
-        walkIn();
       }
       // A suspended canvas can be blank after a resize or tab switch.
       // Wait for a real new frame before fading away the lobby.
       this.ready=new Promise(resolve=>{markDrawn=resolve;});
       this.setPaused(false);
+      // Resuming clears stale input, including any unfinished floor walk.
+      // Start this visit's doorway walk only after that reset.
+      walkIn();
     },
     setPaused(paused) {
       if(disposed)return;
@@ -2374,6 +2413,7 @@ function buildGallery(host,works,{onPick,onMove,onRead,tools,portalEntry,connect
       contactPass?.dispose();
       glassReflection?.dispose();
       floorReflection.dispose();
+      capture?.cube.dispose();
       reflection?.dispose();
       renderer.setAnimationLoop(null);
       ro.disconnect();

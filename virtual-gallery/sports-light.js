@@ -1,5 +1,5 @@
 import {localDaylight} from "./museum-daylight.js?v=daylight71";
-import {createFloorReflection} from "./lobby-floor-reflection.js?v=speed165";
+import {createFloorReflection} from "./lobby-floor-reflection.js?v=room198";
 
 // The play camera can cross the near wall. Keep the light field tied to
 // the court, never the view direction. Dimensions are metres from the game

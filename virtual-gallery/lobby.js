@@ -13,7 +13,7 @@ import {buildAuditorium} from "./auditorium.js?v=zen179";
 import {connectWalk,below,lowerLevel} from "./lower-walk.js?v=zen179";
 import {lowerStairs as descent} from "./lower-stairs.js?v=zen179";
 import {drawingRatio,motionBudget,indoorResolution,atriumDust} from "./rendering.js?v=pace195";
-import {hangLobby} from "./lobby-art.js?v=motion194";
+import {hangLobby} from "./lobby-art.js?v=room198";
 import {wallPoint} from "./lobby-walls.js?v=pass190";
 import {corridor} from "./lobby-corridor.js?v=light187";
 import {stairs} from "./lobby-stairs.js?v=light187";
@@ -25,7 +25,7 @@ import {buildingAcoustics} from "./building-acoustics.js?v=audio166";
 import {footsteps,wildlifeSound,leaveGarden,leaveRidge,ridgeCall} from "./soundscape.js?v=call186";
 import { buildGroundsInStages } from "./museum-grounds.js?v=rake197";
 import {gardenTour} from "./garden-tour.js?v=court189";
-import {createFloorReflection} from "./lobby-floor-reflection.js?v=speed165";
+import {createFloorReflection} from "./lobby-floor-reflection.js?v=room198";
 import { applyPavilionBake } from "./pavilion-bake.js?v=motion194";
 import { buildLobbyInStages } from "./lobby-interior.js?v=motion194";
 import {westWindow} from "./pavilion-envelope.js?v=light187";
@@ -196,7 +196,7 @@ function* assembleLobby(host, doors, onEnter, options = {}) {
     setPointerHighlight(null);
     canvas.style.cursor = "grab";
   }
-  let centre,centreUrl="./sports-centre.js?v=call186";
+  let centre,centreUrl="./sports-centre.js?v=room198";
   // The door opens on pointerup. Suppress the subsequent iOS tap on the
   // newly exposed sport button beneath the visitor's finger.
   canvas.addEventListener("touchend",event=>{

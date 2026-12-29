@@ -28,20 +28,25 @@ try{
       sessionStorage.setItem("museum.environment.v1",JSON.stringify({weather:"晴朗",season:"春季"}));
       const {Scene}=await import(new URL("vendor/three.module.js",base));
       const after=Scene.prototype.onAfterRender;
-      let first;
+      let first,faces=0;
       Scene.prototype.onAfterRender=function(renderer,scene,camera){
         after.apply(this,arguments);
+        if(camera.parent?.type==="CubeCamera" && renderer.domElement.parentElement?.id==="stage")faces++;
         if(renderer.getRenderTarget() || renderer.domElement.parentElement?.id!=="stage" ||
           !camera.isPerspectiveCamera || renderer.info.render.calls<3)return;
         const programs=renderer.info.programs.length;
         if(!window.startup){
           first=scene.environment;
           window.startup={warm:Boolean(first?.isPMREMTexture),initial:programs,yaw:camera.rotation.y,
-            parallel:renderer.extensions.has("KHR_parallel_shader_compile")};
+            parallel:renderer.extensions.has("KHR_parallel_shader_compile"),burst:0,faces:0,ramp:[]};
         }
         const run=window.startup;
+        run.burst=Math.max(run.burst,faces);
+        run.faces+=faces;
+        faces=0;
         run.turned=Math.abs(camera.rotation.y-run.yaw);
         run.refreshed=Boolean(scene.environment?.isPMREMTexture && scene.environment!==first);
+        if(run.refreshed && run.ramp.at(-1)!==scene.environmentIntensity)run.ramp.push(scene.environmentIntensity);
         run.programs=programs;
       };
     },base);
@@ -57,8 +62,11 @@ try{
       assert(moving.warm,"the first presented frame must already use the final room lighting format");
       assert(!moving.refreshed,"don't capture all six faces during the first turn");
       await page.keyboard.up("ArrowLeft");
-      await page.waitForFunction(()=>startup.refreshed);
-      const {programs,initial,parallel}=await page.evaluate(()=>startup);
+      await page.waitForFunction(()=>startup.refreshed && startup.ramp.at(-1)>=.21);
+      const {programs,initial,parallel,burst,faces,ramp}=await page.evaluate(()=>startup);
+      assert.equal(burst,1,"spread the six environment faces across display frames");
+      assert(faces>=6 && ramp.length>=6 && ramp[0]<.02,"complete the cube before easing in indirect light");
+      assert(ramp.every((n,i)=>!i || Math.abs(n-ramp[i-1])<.06),"no single-frame brightness jump");
       if(parallel)assert(programs<1.5*initial,"avoid rebuilding all materials when full scans arrive");
       assert.deepEqual(errors,[]);
       console.log("PASS",engine,hall,{initial,programs});

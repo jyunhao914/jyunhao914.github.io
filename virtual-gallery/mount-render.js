@@ -1142,7 +1142,7 @@ export function mountRenderer(renderer,onTextureLoad,westWindow,room,uploads) {
 
   // Project the front edge onto the wall from the actual spot. No shadow
   // textures or scene-wide shadow updates while dragging a grouped hanging.
-  function align(group,a,ceiling,source) {
+  function align(group,a,ceiling,source,pinDepth=.016) {
     group.userData.recessLamp?.value.set(source.x,source.y,source.z,Math.min(1,(a.power??17)/14));
     const s=group.userData.spec,shadow=group.getObjectByName("mount-contact"),cast=group.getObjectByName("mount-cast");
     const wallZ=-.07-(a.z||0),lift=Math.max(0,s.frontZ-wallZ);
@@ -1175,7 +1175,7 @@ export function mountRenderer(renderer,onTextureLoad,westWindow,room,uploads) {
     const rise=Math.min(.162,s.scrollWidth*.149,ceiling-a.y-s.head-.073);
     rig.visible=rise>.036 && Math.abs(a.rotate||0)<.1 && lift<.22;
     if(!rig.visible)return;
-    const pin=rig.getObjectByName("scroll-pin"),tip=new T.Vector3(0,s.head+rise,wallZ+.016);
+    const pin=rig.getObjectByName("scroll-pin"),tip=new T.Vector3(0,s.head+rise,wallZ+pinDepth);
     pin.position.copy(tip);
     pin.scale.y=.032;
     const cord=rig.getObjectByName("braided-cord");

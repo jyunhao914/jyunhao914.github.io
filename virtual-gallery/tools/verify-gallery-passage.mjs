@@ -54,8 +54,8 @@ try{
       const works=shows.find(s=>s.id===door.showId).works.filter(a=>a.room===room);
       window.pass=galleryPassage(works);window.returns=0;
       if(room===crowded)check(Math.abs(pass.x)>1,"door must be offset");
-      window.guide=gallery(document.querySelector("main"),works,()=>{},undefined,()=>{},undefined,false,true,
-        {walking:true,exit(){window.returns++;},plan,door});
+      window.connection={walking:true,exit(){window.returns++;},plan,door};
+      window.guide=gallery(document.querySelector("main"),works,()=>{},undefined,()=>{},undefined,false,true,connection);
       await guide.ready;
     };
     window.progress=()=>guide.pose().z*pass.side-pass.size.depth;
@@ -85,6 +85,16 @@ try{
     await tap(height/2);
     await page.waitForFunction(()=>window.returns>0);
     assert.equal(await page.evaluate(()=>window.returns),1);
+    // Walk back through the same door without rebuilding the room. A
+    // parked renderer should resume beyond the jamb, not in the corridor.
+    await page.evaluate(async()=>{
+      if(!guide.park())throw Error("cannot park gallery");
+      guide.reenter({...connection,exit(){window.returns++;}});
+      if(progress()<.3)throw Error("missing approach from the arcade");
+      await guide.ready;
+    });
+    await page.waitForFunction(()=>progress()<-.65,null,{timeout:4000});
+    assert.equal(await page.evaluate(()=>window.returns),1,"walk-in triggered another exit");
     await page.evaluate(()=>guide.dispose());
     console.log(engine,room,"PASS");
   }

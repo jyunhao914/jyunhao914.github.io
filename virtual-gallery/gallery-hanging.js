@@ -102,7 +102,13 @@ export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
   const rail=pool("gallery-picture-rail",bar,{...steel,color:0x817d6f},8);
   const track=pool("gallery-light-track",bar,dark,12+n*2);
   const posts=pool("gallery-track-stems",cylinder,dark,128+8*n);
-  const socket=pool("rail-slider",bar,brass,wires);
+  // The lower ash runner stands 33 mm off the finished plaster. Seat the
+  // 32 mm pin ahead of that face, with the collet on its forward shoulder.
+  const pinDepth=.050,cableZ=pinDepth+.010;
+  const stud=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),Math.PI/2);
+  const socket=pool("rail-slider",()=>turned([[0,-.5],[.30,-.5],[.37,-.43],
+    [.37,-.23],[.30,-.21],[.30,-.12],[.43,-.10],[.48,-.04],[.48,.02],
+    [.425,.04],[.425,.11],[.48,.13],[.48,.39],[.40,.50],[0,.50]],18),brass,wires);
   const cable=pool("picture-wire",cylinder,{...steel,emissive:0x888a83,emissiveIntensity:.33},wires);
   cable.material.onBeforeCompile=cableShader;
   // Spread the shadow across a narrow strip. A solid rectangular
@@ -117,7 +123,7 @@ export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
   const shade=pool("picture-wire-penumbra",penumbra,{color:0x1c1916,transparent:true,
     vertexColors:true,opacity:.17,depthWrite:false},wires);
   const ferrule=pool("picture-gripper",gripperGeometry,{...steel,roughness:.28},wires*2);
-  const hook=pool("picture-hook",bar,brass,wires);
+  const hook=pool("picture-hook",bar,brass,wires*2);
   // Aluminium extrusion with a rolled lip, two retaining grooves and a
   // rear heat sink. The front is open up to the reflector, never capped.
   const hood=()=>turned([[.432,-.5],[.478,-.5],[.5,-.489],[.5,-.188],[.467,-.182],
@@ -255,7 +261,7 @@ export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
       });
       // The rail end can constrain a head. Align the local cast with the
       // final position, or with the shared centre of a multiple-head array.
-      align?.(mount,a,railY,count===1?light.position:origin);
+      align?.(mount,a,railY,count===1?light.position:origin,pinDepth);
     }
     adjacentBeams(T,entries);
     for(const [wall,e] of ranges){
@@ -267,8 +273,9 @@ export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
     }
   }
   function run(wall,length,lo,hi) {
-    put(rail,wall,0,railY,.016,length,.036,.032);
-    put(track,wall,0,railY-.012,.032,length,.009,.004);
+    put(rail,wall,0,railY,.036,length,.036,.072);
+    put(track,wall,0,railY-.012,.073,length,.009,.004);
+    put(track,wall,0,railY-.018,cableZ,length,.002,.013);
     // Butt the sections into a cast connector, clear of the power slot.
     const corners=[];
     for(const side of [-1,1]){
@@ -309,10 +316,10 @@ export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
     if(y>=high || Math.abs(x)>wallLength(wall)/2-.01)return;
     // The collet bears on the crown of the scroll pin. Recessing it in
     // the centre would cut through both the polished face and the cord.
-    const grip=y+(scroll ? .023:.012);
+    const grip=y+(scroll ? .023:.022);
     const base=Math.min(high-.005,grip);
-    put(socket,wall,x,railY-.019,.025,.031,.032,.031);
-    put(cable,wall,x,(base+high)/2,.026,.0024,high-base,.0024);
+    put(socket,wall,x,railY-.026,cableZ,.028,.020,.028);
+    put(cable,wall,x,(base+high)/2,cableZ,.0024,high-base,.0024);
     // Project the wire onto the wall from the nearest active lens.
     // For a vertical wire this is a scaled vertical segment with a
     // constant penumbra. Project in wall coordinates, even on a return.
@@ -322,14 +329,22 @@ export function hangingSystem(scene,theme,halfWidth,halfDepth,ceiling,entries) {
       if(distance<nearest){nearest=distance;source=light;}
     }
     if(source){
-      const slope=(.026-.0018)/Math.max(.12,source.z-.026);
+      const slope=(cableZ-.0018)/Math.max(.12,source.z-cableZ);
       const low=base+(base-source.y)*slope,top=Math.min(railY,high+(high-source.y)*slope);
       if(top>low)put(shade,wall,x+(x-source.x)*slope,(low+top)/2,.0018,
         .006+.092*slope,top-low,1);
     }
-    put(ferrule,wall,x,grip,.026,.014,.027,.014);
-    put(ferrule,wall,x,railY-.039,.026,.013,.013,.013);
-    if(!scroll)put(hook,wall,x,y,(z+.026)/2,.011,.009,Math.max(.01,Math.abs(z-.026)+.006));
+    put(ferrule,wall,x,grip,cableZ,.014,.027,.014);
+    put(ferrule,wall,x,railY-.039,cableZ,.013,.013,.013);
+    if(scroll){
+      // Support the back of the raised pin on a through-stud.
+      put(posts,wall,x,y,.018,.014,.036,.014,stud);
+    }else{
+      // Bridge above the top edge, turning down only at the rear. Even
+      // a thin board must not have a visible hook across its front face.
+      put(hook,wall,x,y+.007,(z+cableZ)/2,.011,.005,Math.abs(z-cableZ)+.006);
+      put(hook,wall,x,y-.003,z-.005,.011,.021,.005);
+    }
   }
   function update(align) {
     for(const mesh of batches.values())mesh.count=0;

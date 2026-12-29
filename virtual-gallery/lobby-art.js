@@ -1,9 +1,9 @@
 import {galleryUploads} from "./gallery-uploads.js?v=pass190";
 import * as T from "./vendor/three.module.js";
-import {cableShader,gripperGeometry} from "./gallery-hanging.js?v=motion194";
-import {mountRenderer,disposeMount} from "./mount-render.js?v=motion194";
+import {cableShader,gripperGeometry} from "./gallery-hanging.js?v=room198";
+import {mountRenderer,disposeMount} from "./mount-render.js?v=room198";
 import {artworkSource,paperFinish} from "./art-surface.js?v=pass190";
-import {makeLabel,placeLabels,refreshLabel} from "./wall-label.js?v=estate119";
+import {makeLabel,placeLabels,refreshLabel} from "./wall-label.js?v=room198";
 import {wallByName,wallPoint} from "./lobby-walls.js?v=pass190";
 
 const font=(size,weight)=>weight+" "+size+"px system-ui, sans-serif";
