@@ -25,7 +25,9 @@ function turbulence(T,rand){
     bytes[b]=255*field[p];
     bytes[b+1]=slope(field[j*n+(i+1)%n]-field[j*n+(i+n-1)%n]);
     bytes[b+2]=slope(field[((j+1)%n)*n+i]-field[((j+n-1)%n)*n+i]);
-    bytes[b+3]=255*rand();
+    // A lightly dithered spare channel for shoreline contact. This is
+    // sampled in pool coordinates, independent of the travelling ripples.
+    bytes[b+3]=8*rand();
   }
   const tex=new T.DataTexture(bytes,n,n);
   tex.wrapS=tex.wrapT=T.RepeatWrapping;
@@ -41,7 +43,7 @@ export function mountainFalls(T,root,{daylight,materials,textures,height}){
   group.name="mountain-cascade";root.add(group);textures.push(noise);
   const {gardenSky,gardenRay,gardenSun,gardenSunPower,gardenNight,gardenAmbient}=daylight.uniforms;
   const uniforms={...T.UniformsUtils.clone(T.UniformsLib.fog),gardenSky,gardenRay,gardenSun,gardenSunPower,gardenNight,gardenAmbient,
-    field:{value:noise},seconds:clock};
+    field:{value:noise},seconds:clock,nearDetail:{value:1}};
   const vertex=`
     vec3 p=position;
     vLocal=p;
@@ -56,7 +58,7 @@ export function mountainFalls(T,root,{daylight,materials,textures,height}){
     const shared=`
       varying vec3 vLocal,vEye;
       varying vec4 vData;
-      uniform float seconds;
+      uniform float seconds,nearDetail;
       uniform sampler2D field;
     `;
     const material=new T.ShaderMaterial({
@@ -123,10 +125,31 @@ export function mountainFalls(T,root,{daylight,materials,textures,height}){
   function surface(){
     const p=[-62,10,-67],d=[0,0,0,0],idx=[];
     const sections=84,cols=8,rows=64;
+    // Subdivide just the sector under the impact. The two end triangles
+    // remain fans so that neither bank has a T junction or an alpha seam.
+    let prev;
     for(let i=0;i<=sections;i++){
       const angle=mix(left.angle,right.angle+tau,i/sections);
-      p.push(-62+7.6*cos(angle),10,-67+5.8*sin(angle));d.push(0,0,0,0);
-      if(i)idx.push(0,i+1,i);
+      const rings=cos(angle)<-.56?10:0;
+      const spoke=[0];
+      for(let j=0;j<=rings;j++){
+        const r=rings?.35+.65*j/rings:1;
+        const x=7.6*r*cos(angle),z=5.8*r*sin(angle);
+        const fall=hypot(x+5-.32*sin(z*2.2),max(0,abs(z)-1.76));
+        const lift=j!==rings?max(0,1-fall/2.55)**2:0;
+        spoke.push(p.length/3);
+        p.push(-62+x,10,-67+z);d.push(0,0,-lift,0);
+      }
+      if(i){
+        const n=spoke.length-1,m=prev.length-1;
+        if(n===m)for(let j=1;j<=n;j++){
+          idx.push(prev[j-1],spoke[j],prev[j]);
+          if(j>1)idx.push(prev[j-1],spoke[j-1],spoke[j]);
+        }
+        else if(n===1)for(let j=1;j<=m;j++)idx.push(prev[j-1],spoke[1],prev[j]);
+        else for(let j=1;j<=n;j++)idx.push(spoke[j-1],spoke[j],prev[1]);
+      }
+      prev=spoke;
     }
     for(let j=0;j<=rows;j++){
       const f=j/rows,blend=min(1,f*9);
@@ -155,16 +178,17 @@ export function mountainFalls(T,root,{daylight,materials,textures,height}){
       vec2 outward=delta/max(.18,radius);
 
       vec4 roll=texture2D(field,vec2(impact.y*.41,radius*.4-seconds*.35)+.12*sin(impact.xy));
-      vec2 ripple=outward*sin(radius*13.-seconds*6.7+8.*roll.r)*wake;
+      float crest=radius*13.-seconds*6.7+5.*roll.r;
+      vec2 ripple=outward*(sin(crest)+.42*sin(1.73*crest+impact.y*.9))*wake;
       vec2 run=vec2(vData.y*1.4,vData.z-seconds*1.38);
       vec4 current=texture2D(field,run*vec2(.58,.27));
       vec4 wave=texture2D(field,at*.37+seconds*vec2(-.072,.025));
       vec4 detail=texture2D(field,at.yx*1.23-seconds*.11);
-      vec2 slope=mix((wave.gb-.5)*(.35+wake)+.09*ripple,(current.gb-.5)*.74,stream)
-                 +(detail.bg-.5)*.21;
+      vec2 slope=mix((wave.gb-.5)*(.30+wake)+.115*ripple,(current.gb-.5)*.74,stream)
+                 +(detail.bg-.5)*(.19+.13*wake);
       vec3 up=normalize(vec3(slope.x,1.,slope.y)+stream*vData.w*vec3(.24,0.,.32));
       vec3 ray=reflect(-eye,up);
-      float fresnel=.06+.83*pow(1.-max(0.,dot(up,eye)),4.);
+      float fresnel=.024+.945*pow(1.-max(0.,dot(up,eye)),4.2);
       float bank=mix(length((at+vec2(62.,67.))/vec2(7.6,5.8)),abs(vData.y),stream);
       float shade=1.-smoothstep(.57,1.1,bank)*.65;
       // Reflect the opposite cliff, the bright plume and the strip of sky
@@ -174,21 +198,38 @@ export function mountainFalls(T,root,{daylight,materials,textures,height}){
       float veil=cliff*(1.-smoothstep(.3,3.2,abs(hit.z+67.)));
       vec3 reflection=mix(vec3(.033,.069,.056)*diffuse,gardenSky,
                        (1.-cliff)*smoothstep(.01,.68,ray.y));
-      reflection+=diffuse*(.48*veil+.046*wave.r);
-      vec3 bed=mix(vec3(.012,.099,.092),vec3(.092,.174,.123),.67*stream+.7*wave.r);
+      // Reflect the bright falling channels with dark gaps in between.
+      // Their footprint in the reflection widens towards the observer.
+      float channels=texture2D(field,vec2(hit.z*.59,(hit.y+seconds*7.)*.046)).r;
+      reflection+=diffuse*((.14+.66*smoothstep(.29,.63,channels))*veil+.043*wave.r);
+      vec3 bed=mix(vec3(.011,.052,.048),vec3(.071,.162,.126),.62*stream+.62*wave.r);
       bed+=sun*.08*pow(detail.r*1.27,4.);
       rgb=mix(bed*shade*diffuse,reflection,fresnel);
       rgb+=sun*2.8*pow(max(0.,dot(gardenRay,ray)),170.);
       float rim=radius+.76*(.54-wave.r)+1.25*(.5-roll.r)+.38*(.51-detail.r);
-      float froth=1.-smoothstep(.22,1.88,rim);
-      float lace=roll.r+.58*(detail.r-.49)+.24*(wave.g-.5);
-      float filigree=(1.-smoothstep(.75,3.65,rim))*smoothstep(.5,.7,lace);
-      float flecks=smoothstep(.33,.71,detail.a*.38+detail.r*.67);
+      float froth=1.-smoothstep(.1,1.72,rim);
+      float lace=roll.r+.60*(detail.r-.49)+.24*(wave.g-.5)+.065*sin(crest);
+      float filigree=(1.-smoothstep(.35,4.26,rim))*smoothstep(.51,.72,lace);
+      float flecks=smoothstep(.33,.71,detail.b*.38+detail.r*.67);
       float wash=mix(.13,flecks,.75)*wake;
       float whitewater=smoothstep(.52,.77,current.r+.32*(detail.r-.5)+.09*abs(vData.y));
-      float bubbles=mix(froth*(.65+.32*flecks)+filigree*.71+wash*.2,.84*whitewater,stream);
-      rgb=mix(rgb,(diffuse+.33*sun)*(.28+.39*detail.r+.39*roll.r+.17*detail.a),clamp(bubbles,0.,1.));
-    `);
+      float bubbles=mix(froth*(.44+.36*flecks)+filigree*.73+wash*.2,.84*whitewater,stream);
+      float contact=texture2D(field,(at+vec2(72.,82.))/32.).a;
+      float fringe=smoothstep(.27,.76,contact)*(1.-smoothstep(.79,1.,contact));
+      bubbles+=fringe*smoothstep(.49,.75,detail.r+.12*sin(crest))*(.22+.44*stream);
+      rgb=mix(rgb,(diffuse+.28*sun)*(.17+.48*detail.r+.45*roll.r+.18*detail.g),clamp(bubbles,0.,1.));
+      rgb*=1.-.73*smoothstep(.04,1.,contact);
+    `,{motion:`
+      vec3 p=position;
+      if(data.z<0.){
+        vec2 at=p.xz+vec2(67.);
+        float distanceOut=length(vec2(at.x,max(0.,abs(at.y)-1.76)));
+        vec4 surge=texture2D(field,vec2(at.y*.35,distanceOut*.41-seconds*.35));
+        p.y-=data.z*(.22+.61*(surge.r-.38)+.17*surge.g);
+      }
+      vLocal=p;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+    `});
   }
   surface();
 
@@ -208,9 +249,23 @@ export function mountainFalls(T,root,{daylight,materials,textures,height}){
       triangles.push(unique.get(key));
     }
     stone.dispose();
+    // Project the wet footprint of each stone into a 32 m square. The
+    // filtered edge supplies contact shadow, meniscus and flecks of foam.
+    function footprint(x,z,rx,rz){
+      const pixels=noise.image.data,cx=(x+72)*4-.5,cz=(z+82)*4-.5;
+      const dx=rx*4+.73,dz=rz*4+.73;
+      for(let j=max(0,Math.ceil(cz-dz*1.5));j<=min(127,cz+dz*1.5);j++){
+        for(let i=max(0,Math.ceil(cx-dx*1.5));i<=min(127,cx+dx*1.5);i++){
+          const radius=hypot((i-cx)/dx,(j-cz)/dz);
+          const index=(j*128+i)*4+3;
+          pixels[index]=max(pixels[index],min(255,(1.42-radius)*283));
+        }
+      }
+    }
     function lump(x,y,z,rx,ry,rz,wet=10){
       const phi=rand()*tau,tilt=(rand()-.5)*.55,value=.64+rand()*.68;
       if(wet<10&&mountainFloor(x,z,-max(rx,rz)*1.45)!==null)return;
+      if(abs(y-wet)<ry)footprint(x,z,rx,rz);
       const first=p.length/3;
       for(const k of triangles)indices.push(k+first);
       for(let i=0;i<vertices.length;i+=3){
@@ -219,7 +274,11 @@ export function mountainFalls(T,root,{daylight,materials,textures,height}){
         const dx=(a*k+b*tilt)*rx,dz=c*k*rz;
         const h=(max(-.78,min(.81,b+.15*a-.12*c))*k+.06*sin(a*5+c*4+phi));
         p.push(x+dx,y+h*ry,z+dz+dx*.2*sin(phi));
-        d.push(value,h,wet,phi);
+        // Store the worn stone normal, weighted by albedo, in the spare
+        // components. The +2 distinguishes stones from the sheer cliff.
+        const nx=a/rx,ny=(b-.11*a+.1*c)/ry,nz=c/rz;
+        const scale=value/hypot(nx,ny,nz);
+        d.push(nx*scale,ny*scale,wet,2+nz*scale);
       }
     }
     // Continuous relief following the actual escarpment. Vertical joints
@@ -283,27 +342,36 @@ export function mountainFalls(T,root,{daylight,materials,textures,height}){
     seed=nextSeed;
     mesh("wet-cliff-and-bank-stones",p,d,indices,`
       vec3 normal=normalize(cross(dFdx(vLocal),dFdy(vLocal)));
+      float value=vData.x;
+      if(vData.w>.5){
+        vec3 worn=vec3(vData.xy,vData.w-2.);
+        value=length(worn);
+        normal=normalize(mix(normal,worn/max(.01,value),.68));
+      }
+      // Cross-cut the strata. Sampling only the bedding plane smears
+      // every grain into stripes on faces nearly parallel to its axis.
       vec2 st=vec2(vLocal.z+vLocal.x*.83,vLocal.y-.12*vLocal.z+.16*vLocal.x);
+      vec2 cut=vec2(vLocal.x-.82*vLocal.z,vLocal.z+.32*vLocal.y);
       vec4 crack=texture2D(field,st*.29);
-      vec4 grain=texture2D(field,st*vec2(1.45,2.34)+crack.r*.3);
+      vec4 grain=texture2D(field,cut*vec2(1.63,2.22)+crack.r*.3);
       vec4 layer=texture2D(field,st*vec2(.16,.94)+crack.r*.14);
-      vec4 chips=texture2D(field,st*vec2(3.29,3.9)+layer.r*.52);
+      vec4 chips=texture2D(field,st*vec2(3.29,3.9)+layer.r*.52+grain.r*.15);
       normal=normalize(normal+vec3(grain.gb-.5,crack.g-.5)*.51+(chips.rgb-.5)*.47);
       float sky=max(0.,normal.y),top=smoothstep(-.8,.74,vData.y);
       float wet=max(1.-smoothstep(0.,.45,vLocal.y-vData.z),
                     1.-smoothstep(1.,5.,abs(vLocal.z+67.)+crack.r*2.));
-      float moss=smoothstep(.48,.69,crack.r+.14*sky+.26*(grain.a-.5));
-      float strata=.25+.65*layer.r+.46*grain.r+.32*grain.a;
-      float fault=abs(layer.r+.22*crack.r+.13*grain.r-.69);
+      float moss=smoothstep(.48,.69,crack.r+.13*sky+.20*(grain.g-.5)+.15*(chips.g-.5));
+      float strata=.25+.65*layer.r+.46*grain.r+.32*grain.b;
+      float fault=abs(.8*layer.r+.22*crack.r+.27*grain.r-.63);
       strata*=.67+.4*smoothstep(.001,.044,fault);
-      strata*=.72+.49*crack.r+.27*chips.a;
-      strata*=(1.-.7*smoothstep(.57,.72,layer.r))*(.67+.69*chips.r);
+      strata*=.72+.49*crack.r+.27*chips.g;
+      strata*=(1.-.59*smoothstep(.57,.72,layer.r+.26*(grain.r-.49)))*(.55+.93*chips.r);
       vec3 base=mix(vec3(.167,.158,.14),vec3(.068,.105,.045),moss);
-      base*=strata*vData.x*(1.-.42*wet)*(.47+.53*top);
+      base*=strata*value*(1.-.51*wet)*(.47+.53*top);
       rgb=base*(diffuse*(.39+.35*sky)+sun*max(0.,dot(normal,gardenRay)));
       vec3 ray=reflect(-eye,normal);
       float open=smoothstep(.04,.7,ray.y);
-      float film=wet*(1.-moss*.5)*smoothstep(.33,.55,grain.r);
+      float film=wet*(1.-moss*.5)*smoothstep(.31,.55,grain.r+.19*(chips.r-.5));
       rgb+=gardenSky*film*(.045+.23*pow(1.-max(0.,dot(eye,normal)),3.))*open;
       rgb+=sun*.52*film*pow(max(0.,dot(gardenRay,ray)),53.);
     `);
@@ -344,24 +412,31 @@ export function mountainFalls(T,root,{daylight,materials,textures,height}){
       float u=vData.x,age=vData.y,phase=vData.z;
       float travel=age-seconds;
       float broken=smoothstep(.25,2.5,age);
-      // Domain warp is carried with the flow, with a much smaller shear
-      // across its width. Avoid aligned periodic bands on adjacent jets.
+      // Short coherent packets leave the edge together. As drag breaks
+      // them apart, coarse curls and then fine bubbles overtake the strands.
       vec2 uv=vec2(u*.31+phase,travel*vData.w);
       vec4 fold=texture2D(field,uv*vec2(.71,.32)+phase);
       uv.x+=(fold.r-.5)*(.13+.21*broken);
-      uv.y+=fold.g*.029;
-      vec4 froth=texture2D(field,uv);
-      vec4 thread=texture2D(field,uv*vec2(4.37,1.43)+froth.r*.11);
-      vec4 fines=texture2D(field,uv*vec2(13.21,2.82)+thread.r*.19);
+      uv.y+=fold.g*.029+.13*broken*(fold.r-.5);
+      vec4 froth=texture2D(field,uv*vec2(.74,2.16));
+      float packet=smoothstep(.24,.70,froth.r+.27*(froth.g-.5));
+      float loosen=broken*(.54+.42*packet);
+      vec2 churn=loosen*vec2(.9,1.24)*(froth.rg-.5);
+      vec4 thread=texture2D(field,uv*vec2(4.37,3.64)+froth.r*.11+churn);
+      vec4 fines=texture2D(field,uv*vec2(12.21,7.82)+thread.r*.41+churn);
       float edge=abs(u)+(.5-fold.r)*.67+(.52-froth.r)*(.52+.87*broken);
-      edge+=.39*(.5-thread.r)+.31*(.53-fines.r);
+      edge+=.39*(.5-thread.r)+.31*(.53-fines.r)+.49*broken*(.56-packet);
       float aerated=smoothstep(-.09,.72,age+.38*(froth.r-.48));
-      float density=.38*thread.r+.25*fines.r+.25*froth.r+.12*fold.r;
+      float density=.32*thread.r+.21*fines.r+.31*froth.r+.16*fold.r;
+      density+=.19*broken*(packet-.54)+.06*(phase*.159-.5);
       float strand=smoothstep(.24+.11*broken,.59,density+.07*(fines.g-.5));
       float rim=1.-smoothstep(.22,1.,edge);
       opacity=rim*mix(.96,.07+.93*strand,aerated)*(1.-.19*broken);
       opacity*=mix(1.,smoothstep(.23,.51,density+.17*(fines.b-.42)),broken);
       opacity*=1.-smoothstep(.88,1.,abs(u));
+      // Join the rising spray gradually; a hard cut at water height
+      // leaves an implausibly straight line when seen from near the bank.
+      opacity*=.55+.45*smoothstep(9.8,10.65,vLocal.y+.94*(froth.r-.52));
       float under=smoothstep(.21,.52,density-.071*edge);
       float bend=smoothstep(.22,.78,density+froth.g*.14-.09);
       float foam=smoothstep(.28,.69,density+.081*(thread.g-.54)+.065*age);
@@ -369,17 +444,17 @@ export function mountainFalls(T,root,{daylight,materials,textures,height}){
       rgb=mix(body,vec3(.78,.88,.91),foam*(.42+.58*aerated));
       float facing=clamp(.59+.31*u*gardenRay.z+.49*(froth.g-.5)+.16*sin(phase),0.,1.);
       float shadow=.53+.41*smoothstep(.16,.78,fold.r)+.18*under;
-      rgb*=mix(.71,1.19,bend)*shadow*(diffuse*.87+sun*(.08+facing*.46));
+      rgb*=mix(.62,1.09,bend)*shadow*(diffuse*.91+sun*(.08+facing*.42));
       rgb+=sun*.36*pow(max(0.,fines.b),6.)*strand;
     `,{alpha:true,motion:`
       vec3 p=position;
       float t=max(0.,data.y);
       float travel=data.y-seconds;
-      vec2 bend=texture2D(field,vec2(data.z,travel*.34)).rr-.5;
+      vec2 bend=texture2D(field,vec2(data.z,travel*.34)).rg-.5;
       vec2 flutter=texture2D(field,vec2(data.z+data.x*.14,travel*.81)).rb-.5;
-      // The impact footprint is fixed by the launch velocity. Limit the
-      // laterally dispersed spray to the separate droplet layer.
-      p.xz+=(bend*.67+flutter*.11)*t*(1.-smoothstep(2.1,2.62,t));
+      // The launch velocity fixes the mean footprint. Shear and the
+      // outward drift of the entrained air broaden it towards the pool.
+      p.xz+=(bend*.58+flutter*.28)*t+vec2(.04*data.x,.025*data.x)*t*t;
       vLocal=p;
       gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
     `});
@@ -402,14 +477,14 @@ export function mountainFalls(T,root,{daylight,materials,textures,height}){
     for(let i=0;i<405;i++){
       const mist=i<55,phase=rand(),heading=tau*rand();
       const life=mist?2.8+rand()*2.4:.21+rand()*.81;
-      const radius=mist?.59+1.13*rand():.012+.046*rand();
+      const radius=mist?.76+1.36*rand():.01+.041*rand();
       const jet=jets[i%jets.length];
       const x=jet.x+jet.run+(rand()-.5)*.56,z=jet.z+jet.spread+(rand()-.5)*jet.width*2;
       quad(x,10,z,phase,heading,life,radius);
     }
     const plantSeed=seed;
     seed=oldSeed;
-    for(let i=0;i<1104;i++){
+    for(let i=0;i<809;i++){
       const jet=jets[i%jets.length];
       const x=jet.x,z=jet.z+jet.width*(rand()-.5)*1.8;
       const drift=.55+2.45*rand();
@@ -423,12 +498,13 @@ export function mountainFalls(T,root,{daylight,materials,textures,height}){
       if(vData.w>.5){
         vec4 vapor=texture2D(field,vFlow*.37+vData.y+seconds*vec2(.014,-.057));
         float puff=1.-smoothstep(.12,1.,radius+(.51-vapor.r)*.76);
-        float erode=1.-smoothstep(.70,.98,radius);
-        opacity=puff*erode*.23*sin(3.14159*vData.x)*(.39+vapor.r);
+        float erode=1.-smoothstep(.69,.98,radius);
+        opacity=puff*erode*.16*sin(3.14159*vData.x)*(.50+vapor.r);
       }else{
         float glint=smoothstep(.55,.97,sin(vData.y*82.+vData.x*21.));
         opacity=(.41+.36*glint)*(1.-smoothstep(.04,.96,radius))*sin(3.14159*vData.x);
       }
+      opacity*=nearDetail;
       rgb=(diffuse+.19*sun)*vec3(.83,.94,1.);
     `,{alpha:true,extra:corners,motion:`
       vec3 p=position;
@@ -440,15 +516,15 @@ export function mountainFalls(T,root,{daylight,materials,textures,height}){
         vData.x=age;
         p.xz+=data.yz*t;
         p.y-=4.905*t*t;
-        extent=-size*vec2(1.,1.+age*3.5);
+        extent=-size*vec2(1.+age*.25,1.+age*2.2);
       }else{
         float age=fract(seconds/data.z+data.x),t=age*data.z;
         vData.x=age;
         vec2 dir=vec2(cos(data.y),sin(data.y));
         if(size>.5){
-          p.xz+=dir*t*.46+vec2(.47,.071)*t;
-          p.y+=t*(.74+.32*dir.y);
-          size*=.81+.72*age;
+          p.xz+=dir*t*.57+vec2(.47,.071)*t;
+          p.y+=t*(1.27+.62*dir.y);
+          size*=.62+1.29*age;
           extent=vec2(size);
         }else{
           p.xz+=(dir*1.88+vec2(1.15,0.))*t;
@@ -508,7 +584,7 @@ export function mountainFalls(T,root,{daylight,materials,textures,height}){
       float lobe=fract(v*13.-u*.78);
       float split=smoothstep(.04,.14,lobe)*(1.-smoothstep(.57,.99,lobe));
       float detail=1.-smoothstep(12.,29.,length(vEye));
-      if(vData.w>.5&&u>mix(.81,.13+.93*split,detail))discard;
+      if(u>nearDetail*(vData.w>.5?mix(.81,.13+.93*split,detail):1.))discard;
       vec3 green=mix(vec3(.028,.059,.016),vec3(.136,.217,.056),v);
       green+=vec3(.04,.06,.018)*(1.-smoothstep(0.,.14,u));
       rgb=green*(.85*diffuse+.47*sun)*vData.z*(.59+.31*u+.16*split);
@@ -525,7 +601,9 @@ export function mountainFalls(T,root,{daylight,materials,textures,height}){
     const dx=eye.x-root.position.x+64,dz=eye.z-root.position.z+67;
     const distance=dx*dx+dz*dz+(eye.y-19)**2;
     group.visible=distance<170*170;
-    plume.visible=plants.visible=distance<80*80;
+    // Fade sub-pixel spray and leaf edges before culling their draws.
+    uniforms.nearDetail.value=min(1,max(0,(80*80-distance)/(80*80-64*64)));
+    plume.visible=plants.visible=uniforms.nearDetail.value>0;
     if(group.visible&&!reduced&&previous!==undefined)clock.value+=min(100,max(0,now-previous))*.001;
     previous=now;
   };

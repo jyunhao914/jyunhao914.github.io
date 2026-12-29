@@ -16,8 +16,8 @@
       // Generated filenames only. Source mode also lets a local editor
       // inspect the original modules without a build or a network service.
       const visitFiles={
-        "app": "visit-app.min.js?v=ac7da123b54f",
-        "lobby": "visit-lobby.min.js?v=0269fd748088",
+        "app": "visit-app.min.js?v=eafff5654e73",
+        "lobby": "visit-lobby.min.js?v=e721b593291f",
         "guide": "visit-guide.min.js?v=b2eebebdc512",
         "gallery": "visit-gallery.min.js?v=62b5af2219cd",
         "display": "visit-display.min.js?v=ac24e75d460c",
@@ -62,7 +62,7 @@
           // Let the parser finish the main scene before spending bandwidth
           // on the surface atlas. Construction still requests it on first use
           // on browsers that don't report modulepreload completion.
-          const scene=preload(source?"lobby.js?v=light191":visitFiles.lobby);
+          const scene=preload(source?"lobby.js?v=stone193":visitFiles.lobby);
           preload("arrival-mips.js?v=light191");
           scene.addEventListener("load",()=>{
             import("./arrival-mips.js?v=light191").then(m=>m.primeFinishes()).catch(()=>{});
@@ -524,6 +524,6 @@
   <script type="module">
     const main=document.getElementById("visitorEntry");
     if(main)import(main.href).catch(()=>window.dispatchEvent(new Event("visitorloaderror")));
-    else import("./app.js?v=read192");
+    else import("./app.js?v=stone193");
   </script>
 </html>

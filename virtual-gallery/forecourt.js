@@ -838,6 +838,22 @@ export function plantBanks(T,root,materials,daylight,ground,trees,parkShadows,te
       else rosette(px,pz,.21+.34*rand(),false);
     }
   }
+  // Small spleenwort colonies grow from the damp seams, not from
+  // the combed gravel. Seat each crown directly on the moss mesh.
+  const bed=root.getObjectByName("raked-court");
+  if(bed)for(const [x,z,h,phase] of [
+    [4.91,8.14,.17,.86],[4.76,8.056,.086,2.45],[5.232,8.358,.118,2.06],
+    [5.76,8.685,.086,.86],[6.14,8.34,.144,2.41],[5.713,11.223,.18,-2.3],
+    [5.824,11.146,.093,-1.44],[6.27,10.995,.131,2.63],[7.159,10.246,.15,-1.14]
+  ]){
+    const y=bed.support(x,z,ground(x,z)),p=plot(x,z);
+    const count=mobile?4:6;
+    for(let i=0;i<count;i++){
+      const t=i/count,a=i*2.4+phase;
+      frond(p,x,y-.014,z,a,h*(1.22-t),h*(.34+.53*t),h*.154,
+        h*(.21+.16*cos(a)),i%2?0x76964a:0x658939,.82+.22*sin(a),.57*sin(i+phase));
+    }
+  }
   for(const p of plots.values()){
     const g=new T.BufferGeometry();
     // Unit normals do not require a full floating-point component.

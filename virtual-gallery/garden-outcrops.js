@@ -117,6 +117,19 @@ export function stoneFinishes(T,{texture,materials,daylight,parkShadows}){
               float spray=1.-smoothstep(.014,.27,dist-pore);
               float edge=1.-smoothstep(-.262,-.159,p.y-pore);
               wet=max(wet,max(edge,.93*spray));
+            }else{
+              // On the sheltered face, damp follows fractures up from
+              // the moss. On exposed ridges, oxide and pale feldspar
+              // follow the scan rather than a repeating stripe texture.
+              float foot=1.-smoothstep(.01,.162,rockPos.y+.045*strata-.046*(1.-fissure));
+              float iron=smoothstep(.009,.065,mineral.r-mineral.b)*smoothstep(.023,.091,bloom);
+              float spar=smoothstep(.15,.27,grey+.048*strata+.14*micro);
+              hue*=mix(vec3(.84,.905,.978),vec3(1.142,.963,.811),iron);
+              body*=mix(.94,1.28,spar)*(.84+.23*cavity);
+              lichen*=.53+.42*coolFace;
+              wet=max(wet,.63*foot);
+              moss=max(moss,foot*smoothstep(.38,.88,growth));
+              hue=mix(hue,vec3(.37,.59,.204),moss*foot);
             }
             vec3 stoneBody=body*1.63*hue*(.31+.69*cavity)*(.55+.45*fissure)*(.97+1.39*strata)*granules;
             diffuseColor.rgb=mix(stoneBody,vec3(.21,.216,.157)*granules,.57*lichen)*(.69+.31*smoothstep(-.09,.06,rockPos.y));

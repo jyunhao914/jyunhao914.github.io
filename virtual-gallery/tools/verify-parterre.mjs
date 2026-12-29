@@ -55,6 +55,28 @@ try{
       if(g.instanceCount>=a.count)throw Error("clover buffer full");
       return Array.from({length:g.instanceCount},(_,i)=>[a.getX(i),a.getY(i),a.getZ(i)].join());
     }
+    // A triangle may not bridge two blades when the age-dependent strips
+    // use different numbers of segments. Keep the original per-seed budget.
+    const patch=root.getObjectByName("grass-blades").geometry;
+    const {blade,position,tone}=patch.attributes;
+    const tips=Array.from({length:blade.count},(_,i)=>blade.getX(i)).filter(t=>t===1).length;
+    if(position.count!==tips*5 || patch.index.count!==tips*9)throw Error("blade budget");
+    for(let i=0;i<patch.index.count;i+=3){
+      const [a,b,c]=patch.index.array.subarray(i,i+3);
+      if(Math.max(a,b,c)>=position.count || tone.getX(a)!==tone.getX(b) || tone.getX(a)!==tone.getX(c))
+        throw Error("disconnected grass blade");
+      const tri=new T.Triangle().setFromAttributeAndIndices(position,a,b,c);
+      if(!(tri.getArea()>1e-8))throw Error("collapsed blade");
+    }
+    // Recycling a plot must reproduce its heights, colour and orientation
+    // for both the distant cutouts and the blades visible up close.
+    const dense=root.getObjectByName("nearby-grasses").children.reduce((a,b)=>
+      a.geometry.instanceCount>b.geometry.instanceCount?a:b);
+    const traits=[dense,...dense.children].flatMap(({geometry:g})=>
+      ["clump","straw"].map(k=>{
+        const current=()=>g.attributes[k].array.subarray(0,4*g.instanceCount);
+        return {current,initial:current().slice()};
+      }));
     const seeds=plotSeeds(),first=anchors(leaves),flowers=anchors(heads);
     const offSoil=first.filter(x=>!seeds.has(x)),freeHeads=flowers.filter(x=>!first.includes(x));
     move(new T.Vector3(-20,1.6,8));
@@ -66,9 +88,15 @@ try{
     if(leaves.visible || heads.visible)throw Error("clover still drawn from above");
     move(new T.Vector3(40,1.6,-24.5));
     if(!leaves.visible || !heads.visible || anchors(leaves).join()!==first.join())throw Error("clover moved");
-    return {stones:stones.length,blocked,profiles,fringes,clover:first.length,flowers:flowers.length,
+    for(const {current,initial} of traits){
+      const after=current();
+      if(initial.length!==after.length || !initial.every((v,i)=>v===after[i]))
+        throw Error("grass changed after returning");
+    }
+    return {tips,stones:stones.length,blocked,profiles,fringes,clover:first.length,flowers:flowers.length,
       offSoil,freeHeads,throughSeat};
   },base);
+  assert.equal(result.tips,mobile?10:16);
   assert(result.clover>0 && result.flowers>0 && result.flowers<result.clover);
   assert.deepEqual([...result.offSoil,...result.freeHeads,...result.throughSeat],[]);
   assert.equal(result.stones,86);

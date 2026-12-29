@@ -1,5 +1,5 @@
 import {sikaTexels} from "./fauna-texels.js?v=pass190";
-import {turfPressure} from "./living-lawn.js?v=light191";
+import {turfPressure} from "./living-lawn.js?v=stone193";
 import {animalFinish} from "./fauna-finish.js?v=fibre153b";
 // Sika deer. Metres, +X from tail to nose, +Y toward the withers.
 const {sin,cos,PI,max,min,hypot,atan2,abs,sqrt}=Math,tau=2*PI;
@@ -55,6 +55,14 @@ function mirror(x,y,z){
   return -x+.029*cos(17*z)-.47*abs(z)
     -3.4*(y-.746)**2+.006*cos(95*y+24*z);
 }
+// A sika's markings are not mirror images. Distort the shared atlas in
+// skin coordinates, using the same continuous field over the moving hip.
+function freckles(u,v,z,stag,young){
+  if(v<=.17||v>=.972||u>=.62)return v;
+  const offset=(stag?0:young?2.5:-2)+1.6*ramp((-z-.04)/.116);
+  const drift=.022*sin(23*u+offset)+.011*cos(48*u-4*v+offset);
+  return v+drift*ramp((.62-u)*9)*ramp((.972-v)*10)*ramp((v-.17)*8);
+}
 function coloration(g,stag,young){
   // If the optional guard-hair pack is unavailable the baked does
   // still share source arrays. Never tint a sibling's surface.
@@ -69,7 +77,8 @@ function coloration(g,stag,young){
     const white=ramp((edge-.424)/.049)*ramp((.882-y)/.052);
     const black=ramp((edge-.372)/.053)*ramp((.918-y)/.066);
     const neck=ramp((u-.47)/.23)*(1-.47*ramp((u-.796)/.122));
-    const crest=ramp((v-.927)/.055)*ramp((.043-abs(z))/.025)*ramp((.79-u)/.19);
+    const fringe=.004*sin(193*x+58*z)+.003*cos(95*x-81*z);
+    const crest=ramp((v-.85)/.09)*ramp((.049+fringe-abs(z))/.038)*ramp((.83-u)/.16);
     const brisket=ramp((.23-v)*5.4)*ramp((u-.554)/.13);
     const shank=ramp((.613-y)*10)*ramp((.3-x)*6);
     const pale=.67*white+.122*brisket+.165*shank;
@@ -84,13 +93,21 @@ function coloration(g,stag,young){
     const lift=.017*haunch+.022*scapula-tuck*flank;
     const dx=-.034*haunch*(x+.418)/.013-.044*scapula*shoulder/.071+2*tuck*flank*(x+.195)/.015;
     const dy=-.034*haunch*(y-.708)/.018-.044*scapula*((y-.737)/.018-.38*shoulder/.071)+2*tuck*flank*(y-.734)/.012;
-    const n=g.attributes.normal,nz=n.getZ(i),nx=n.getX(i)-side*dx*nz,ny=n.getY(i)-side*dy*nz;
+    // A fuller topline follows the longissimus behind the withers.
+    // Deform both the coat and its normal field, fading to zero before
+    // the neck morphs and leaving the underside and leg roots alone.
+    const a=(x+.093)/.189,b=(y-.911)/.128;
+    const loin=(young?.013:.023)*Math.exp(-a*a-b*b);
+    p.setY(i,y+loin);
+    const n=g.attributes.normal,nz=n.getZ(i);
+    const ny=(n.getY(i)-side*dy*nz)/(1-2*loin*b/.128);
+    const nx=n.getX(i)-side*dx*nz+ny*2*loin*a/.189;
     const scale=1/(hypot(nx,ny,nz)||1);
     n.setXYZ(i,nx*scale,ny*scale,nz*scale);
     p.setZ(i,z+side*lift);
     // A deeper saddle behind the shoulder and pale lower flanks.
     const saddleShade=ramp((v-.44)*3.1)*ramp((.65-u)*10);
-    const muscle=1-.24*flank+.17*scapula-.115*saddleShade;
+    const muscle=1-.28*flank+.13*scapula+.11*haunch-.115*saddleShade;
     const shade=muscle*(1-.74*black)*(1-.59*crest)*(1-(stag?.35:.13)*neck);
     // Soften the baked shadow of the skull where it leaves the neck
     // as the deer turns its head, keeping the nape darker than the jaw.
@@ -105,14 +122,24 @@ function coloration(g,stag,young){
     const red=c.getX(i)*shade+pale*1.95+pollShade;
     const green=(c.getY(i)*shade+pale*4.78+pollShade)*(1-.43*jaw);
     const blue=(c.getZ(i)*shade+pale*9.04+pollShade)*(1-.69*jaw);
-    c.setXYZ(i,red+collar*(grain*silk-red),
-      green*(1-.32*arm)+collar*(grain*silk*(1+.32*jaw)-green),
-      blue*(1-.49*arm)+collar*(grain*silk*(1+.165*jaw)-blue));
+    // Guard hairs deepen to umber over the mature buck's mane. The
+    // buff bib and the brighter belly come through the shorter coat.
+    const ruff=ramp((u-.484)/.22)*(1-.6*ramp((u-.764)/.13));
+    const throat=ramp((u-.672)/.125)*ramp((.4-v)/.295);
+    const mane=ruff*(stag?.59:young?.14:.276)*(.69+.31*ramp(v*1.6));
+    const belly=ramp((.25-x)*7)*ramp((x+.385)*9)*ramp((.635-.074*x+fringe-y)/.088);
+    const sideLine=abs(y-.646+.063*x-.24*x*x-fringe);
+    const band=ramp((.038-sideLine)/.03)*ramp((x+.42)*8)*ramp((.23-x)*7);
+    const buff=(.42*belly+(young?.245:.135)*band+.256*throat)*(1-white);
+    const umber=stag?.84:young?1.085:1.02;
+    c.setXYZ(i,(red+collar*(grain*silk-red))*umber*(1-.92*mane)+buff,
+      (green*(1-.32*arm)+collar*(grain*silk*(1+.32*jaw)-green))*(1-.66*mane)+buff*2.37,
+      (blue*(1-.49*arm)+collar*(grain*silk*(1+.165*jaw)-blue))*(1-.39*mane)+buff*4.28);
     // Individual spot rows in the same atlas, echoed by the leg hairs.
     // Offset broken chains on the left flank, too. A bilateral copy
     // is particularly noticeable on a turn past the animal.
     const offset=(stag?0:young?.041:-.028)+.015*ramp((-z-.04)/.116);
-    uv.setX(i,u+offset*ramp((.72-u)*8)*ramp(u*8));
+    uv.setXY(i,u+offset*ramp((.72-u)*8)*ramp(u*8),freckles(u,v,z,stag,young));
   }
 }
 function bendNeck(T,g){
@@ -345,8 +372,8 @@ function sika(T,stag,fur,hide,ground,stocking,young,face,horn){
     [-.109,-.156,0,.011,.02],[-.106,-.172,0,.002,.003]
   ];
   const tufts=20,roots=[];
-  loft(brushRows,(u,v,j)=>c.set(0x422219)
-    .lerp(C(0x955533),ramp((u+.89)*2.1))
+  loft(brushRows,(u,v,j)=>c.set(stag?0x332319:0x442419)
+    .lerp(C(stag?0x70462c:0x955533),ramp((u+.89)*2.1))
     .lerp(C(0xe5d4b5),ramp((u+.16+.18*sin(14*v+j*.64)+.27*ramp((j-6)*.36))*1.86)),tufts);
   let tailSeed=stag?1973:young?23:117;
   const random=()=>(tailSeed=tailSeed*16807%2147483647)/2147483647;
@@ -390,15 +417,15 @@ function sika(T,stag,fur,hide,ground,stocking,young,face,horn){
     // hock, cannon, fetlock and paired, splayed toes.
     const leg=fore?[
       [.203,.917,.024,.017],[.247,.839,.114,.088],[.305,.745,.14,.119],
-      [.327,.648,.129,.12],[.273,.565,.103,.093],[.294,.49,.059,.054],
+      [.327,.648,.129,.12],[.284,.565,.106,.093],[.289,.49,.065,.056],
       [.336,.42,.043,.035],[.352,.361,.029,.027],[.356,.32,.035,.031],
       [.355,.289,.029,.026],[.352,.252,.023,.022],[.35,.166,.019,.018],
       [.348,.122,.023,.021],[.347,.105,.029,.026],[.35,.086,.025,.022],
       [.359,.066,.024,.023],[.373,.044,.024,.023]
     ]:[
       [-.448,.937,.018,.021],[-.425,.888,.122,.081],[-.413,.803,.163,.105],
-      [-.409,.694,.158,.105],[-.403,.59,.118,.087],[-.389,.513,.092,.069],
-      [-.396,.472,.072,.056],[-.435,.416,.053,.043],[-.478,.364,.037,.031],
+      [-.409,.694,.158,.105],[-.395,.59,.13,.092],[-.385,.513,.096,.07],
+      [-.396,.472,.074,.059],[-.435,.416,.054,.043],[-.478,.364,.037,.031],
       [-.493,.331,.041,.032],[-.49,.300,.030,.026],[-.486,.266,.025,.022],
       [-.48,.214,.021,.019],[-.47,.144,.020,.019],[-.467,.112,.026,.023],
       [-.467,.101,.031,.027],[-.458,.078,.026,.022],[-.442,.046,.026,.024]
@@ -408,10 +435,15 @@ function sika(T,stag,fur,hide,ground,stocking,young,face,horn){
     const legColor=(u,v,j)=>{
       const [,y]=leg[j];
       const dark=ramp((.32-y)/.25)*.45+.16*ramp((.44-y)*8)*ramp((u+.25)*1.36);
-      c.set(stag?0x875839:0x996b48).lerp(C(0x472e24),dark)
+      c.set(stag?0x705037:0x996b48).lerp(C(0x472e24),dark)
         .lerp(C(0xe7bd8b),.34*ramp((.45-y)*7)*ramp((-s*v-.16)*2.1))
         .lerp(C(0x442817),.56*Math.exp(-(((y-joint)/.043)**2))*ramp((u+.9)*.83))
         .lerp(C(0x492a1c),.48*ramp((.123-y)*21));
+      // Pale, shorter hairs turn inward at the hock. The extensor
+      // tendons catch a narrow band of light above the dark fetlock.
+      const tendon=ramp((.37-y)*9)*ramp((y-.107)*15);
+      c.lerp(C(0xc39970),ramp((u-.43)/.49)*tendon*.37)
+        .lerp(C(0x42352b),ramp((-u-.38)/.62)*tendon*.58);
       return c;
     };
     // Preserve the cannon length from carpus or hock to the fetlock.
@@ -421,7 +453,9 @@ function sika(T,stag,fur,hide,ground,stocking,young,face,horn){
     loft(leg.map(row=>{
       const [,y,w,d]=row;
       const X=y<joint&&y>ankle[1]?axisX(knee)-boneX*(joint-y)/boneY:axisX(row);
-      const medial=fore?.039*ramp((y-.493)/.305):.066*ramp((y-.496)/.242);
+      // Carry the upper leg at the rim of the pelvis, withdrawing
+      // gradually under the saddle instead of ending below the belly.
+      const medial=fore?.057*ramp((y-.462)/.241):.064*ramp((y-.52)/.233);
       return [X,y,z-s*medial,w,d];
     }),legColor,14,V(0,-1,0));
     for(const k of [-1,1]){
@@ -1048,7 +1082,11 @@ export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightFi
     shader.fragmentShader="varying float sheen;\n"+shader.fragmentShader
       .replace("#include <roughnessmap_fragment>",`
         #include <roughnessmap_fragment>
-        roughnessFactor=mix(roughnessFactor,.11,sheen);
+        // Reuse the filtered hide sample for the pebbled muzzle. The
+        // smooth cornea has a higher moisture value and stays clear.
+        float cornea=smoothstep(.67,.97,sheen);
+        float pore=clamp((sampledDiffuseColor.r-.78)*3.,-1.,1.)*(1.-cornea);
+        roughnessFactor=mix(roughnessFactor,.11+.21*pore,sheen);
       `).replace("#include <lights_fragment_end>",`
         #include <lights_fragment_end>
         vec3 N=inverseTransformDirection(normal,viewMatrix);
@@ -1056,7 +1094,9 @@ export function gardenDeer(T,root,{materials,textures,ground,barriers=[],lightFi
         float sky=smoothstep(-.06,.26,R.y)*(.48+.52*smoothstep(.15,.48,R.y));
         float pin=pow(max(0.,dot(reflect(-normalize(vViewPosition),normal),normalize(vec3(.35,.64,.69)))),104.);
         float light=length(ambientLightColor)+.9*length(irradiance);
-        reflectedLight.indirectSpecular+=vec3(.89,.92,1.)*sheen*sheen*(.04*sky+pin*.65)*min(1.,light);
+        vec3 horizon=mix(vec3(.19,.22,.13),vec3(.72,.85,1.),sky);
+        vec3 highlight=horizon*sky*(.039+.044*cornea)+vec3(.89,.92,1.)*pin*(.53+.31*pore);
+        reflectedLight.indirectSpecular+=highlight*sheen*sheen*min(1.,light);
       `);
   };
   lightField?.receive(face,false);
@@ -1372,7 +1412,7 @@ function legCoat(T,animal,legs,segments,stocking,stag,young){
           const U=row.fore?.49+.56*lateral:.15+.51*lateral;
           const t=k*tau/n;
           const offset=(stag?0:young?.041:-.028)+.015*ramp((-Z-.04)/.116);
-          mantle.setXYZ(i,U+offset*ramp((.72-U)*8)*ramp(U*8),level,ramp((level+.055)/.235));
+          mantle.setXYZ(i,U+offset*ramp((.72-U)*8)*ramp(U*8),freckles(U,level,Z,stag,young),ramp((level+.055)/.235));
           uv.setXY(i,.29*row.t+.076*sin(t),.55*cos(t)+.17*sin(t));
           const match=ramp((v-(row.fore?.399:.455))/.16);
           const pigmentBase=stag?.792:young?1.18:1.035;
@@ -1386,10 +1426,12 @@ function legCoat(T,animal,legs,segments,stocking,stag,young){
           const black=ramp((edge-.372)/.053)*ramp((.918-v)/.066);
           const thigh=ramp((row.t-1)/2)*ramp((7-row.t)/2.8);
           const warm=pigmentBase*(1-(row.fore?.058:.21)*thigh)+(row.fore?.21:.078)*pale;
+          const mane=row.fore?ramp((U-.484)/.22)*(stag?.44:young?.1:.2):0;
           for(let j=0;j<3;j++){
             const pigment=((1-u)*C[(row.b+k)*3+j]+u*C[(row.c+k)*3+j])*bright;
             const base=pigment/(j===0?.287:j===1?.115:.043);
-            const tint=warm+(j===0?0:j===1?1.14:2.61)*pale;
+            const tint=warm*(j===0?(stag?.84:young?1.085:1.02)*(1-.92*mane):j===1?1-.66*mane:1-.39*mane)
+              +(j===0?0:j===1?1.14:2.61)*pale;
             colour.array[3*i+j]=(base+(tint-base)*match)*(1-.74*black)+white*(j===0?1.95:j===1?4.78:9.04);
           }
         }
@@ -1469,8 +1511,8 @@ function groom(T,head,stag,young){
   let seed=stag?432:young?976:815;
   const rand=()=>(seed=seed*16807%2147483647)/2147483647;
   const dark=C(0x31231d),buff=C(0xe9caa2),cream=C(0xffeed0),black=C(0x1a1310);
-  const umber=C(stag?0x74442c:young?0x98623e:0x8e5a38);
-  const tawny=C(stag?0x985d36:0xb47d54),ash=C(0x665247);
+  const umber=C(stag?0x5d4734:young?0x97623e:0x875737);
+  const tawny=C(stag?0x8f653e:0xb47d54),ash=C(0x665247);
   const patch=(a,b)=>Math.exp(-(a*a+b*b));
   function point(x,y,z,color,u,v,hair=0,wet=0){
     const i=pos.length/3;
@@ -1522,6 +1564,7 @@ function groom(T,head,stag,young){
     const [,hi,lo,w]=sample(cranium,i+(x-cranium[i][0])/(cranium[i+1][0]-cranium[i][0]));
     return depth(x,y,w*sqrt(max(0,1-((y-lo)/(hi-lo)*2-1)**2)));
   }
+  const lipHeight=x=>-72-18*ramp((x-152)/70)+3*ramp((x-223)/32)+8*ramp((x-254)/28);
   const rows=cranium.length-1;
   for(let j=0;j<=rows*4;j++){
     const [X,hi,lo,w]=sample(cranium,j/4);
@@ -1531,16 +1574,17 @@ function groom(T,head,stag,young){
       const brow=patch((x-79)/39,(y-50+.22*(x-82))/12);
       const socket=patch((x-81)/34,(y-22)/21);
       const cheek=patch((x-86)/38,(y+5)/15);
-      const tear=patch((x-111)/15,(y-8+.86*(x-111))/5);
-      const lipY=-72-18*ramp((x-152)/70)+3*ramp((x-223)/32)+8*ramp((x-254)/28);
+      const tear=patch((x-111)/21,(y-8+.71*(x-111))/5.5);
+      const bridge=patch((x-181)/64,(y-18+.39*(x-181))/28);
+      const lipY=lipHeight(x);
       const lip=ramp((x-132)/44)*ramp((276-x)/17);
       const line=Math.exp(-(((y-lipY)/3.4)**2))*lip;
       const chin=ramp((lipY+23-y)/21)*ramp((x-81)/70);
       const mask=ramp((x-157)/54)*ramp((18-y)/52);
       const pad=ramp((x-223-12*abs(v)-.31*abs(y+58))/11)*ramp((y+86)/13);
-      const nostril=patch((x-267)/11,(y+53+.36*(x-267))/6.2)*ramp((abs(v)-.27)/.32);
+      const nostril=patch((x-266)/13,(y+53+.43*(x-266))/6.8)*ramp((abs(v)-.23)/.33);
       const flare=patch((x-265)/15,(y+53+.36*(x-267))/9)*ramp((abs(v)-.25)/.34);
-      z+=s*(3.8*flare-9*nostril-3.1*line);
+      z+=s*(4.6*flare-12*nostril-4.1*line);
       x+=-3.9*nostril-1.3*pad*patch(z/4,(y+71)/19);
       if(young)z*=1-.16*ramp((x-147)/86);
       const hairline=ramp((y-32)/55)*ramp((100-x)/93);
@@ -1551,19 +1595,42 @@ function groom(T,head,stag,young){
       const colour=umber.clone().lerp(tawny,.5*ramp((-y+19)/40))
         .lerp(ash,.55*hairline).lerp(dark,.47*patch((x-137)/79,(y-26)/41))
         .lerp(buff,min(1,.5*brow+.65*cheek+.42*ramp((-y-39)/62)))
-        .lerp(cream,.37*mask+.42*chin).lerp(dark,min(1,.99*socket+.67*tear))
+        .lerp(cream,.27*mask+.64*chin).lerp(dark,min(1,.99*socket+.27*bridge))
         .lerp(ash,.76*ramp((44-x)/86))
         .lerp(cream,.22*browLine+.26*maskEdge)
-        .lerp(black,.91*line).lerp(C(0x292125),pad).lerp(C(0x080607),min(1,nostril*2.4));
+        .lerp(black,.89*tear).lerp(black,.99*line).lerp(C(0x322e2c),pad)
+        .lerp(C(0x080607),min(1,nostril*2.4));
       colour.lerp(umber,.78*collar).multiplyScalar((1-.35*nostril+.34*nostrilEdge)*
         (.865+.22*rand())*(1-.37*patch(x/47,(y-88)/20))*(1+(young?.31:.12)*collar));
-      const i=point(x,y,z,colour,x-.24*y,y+.18*x-.35*abs(z),pad>.3||line>.6?0:1,pad*.61);
+      const i=point(x,y,z,colour,x-.24*y,y+.18*x-.35*abs(z),pad>.3||line>.6?0:1,pad*(.53+.118*sin(y*12+x*7+abs(z))));
       const chew=lip*ramp((lipY+8-y)/17);
       delta(i,3,-4.1*chew,-7.2*chew,5.6*chew);
     }
     if(j)band(64);
   }
   for(const s of [-1,1]){
+    // Short tactile hairs follow the upper lip and the moving jaw.
+    // They taper from a buried root into a curved, three-sided filament.
+    for(let j=0;j<26;j++){
+      const chin=j>=16,k=j%8;
+      const x=(chin?182:203)+5.4*k+2.6*sin(5*j+s);
+      const lipY=lipHeight(x);
+      const y=lipY+(chin?-10:j<8?9:15)+1.7*sin(3*j+s);
+      const z=portraitDepth(x,y)*(young?1-.16*ramp((x-147)/86):1)-1.8;
+      const len=(young?.71:1)*(16+8*cos(4*j+s)+4*sin(7*j));
+      const colour=chin||k%3===1?buff:ash;
+      const chew=ramp((lipY+8-y)/17)*ramp((x-132)/44);
+      for(let h=0;h<=2;h++){
+        const t=h*.5,w=.26*(1-.97*t);
+        for(let l=0;l<3;l++){
+          const a=l*tau/3;
+          const i=point(x+.53*len*t+w*cos(a),y-len*t*(chin?.81:.32*t)+w*sin(a),
+            s*(z+len*t*(chin?.59:1)),colour,x,y);
+          delta(i,3,-4.1*chew,-7.2*chew,5.6*chew);
+        }
+        if(h)band(3,s<0);
+      }
+    }
     // Tapered lids enclosing a curved cornea. The lower lid follows a
     // little way on a blink. Both corners remain anchored to the skull.
     const eyeWidth=young?26:24;
@@ -1572,13 +1639,13 @@ function groom(T,head,stag,young){
       for(let k=0;k<48;k++){
         const a=k*tau/48,u=cos(a),v=sin(a);
         const x=81+eyeWidth*r*u;
-        const dy=r*v*(1-.24*u*u)*(v<0?15:16);
-        const y=23-.032*(x-81)+dy;
+        const dy=r*v*(1-.39*u*u)*(v<0?13.8:16.4);
+        const y=23-.079*(x-81)+dy;
         const lid=ramp((r-.89)/.13);
         const iris=ramp((.845-r)/.1);
-        const z=portraitDepth(x,y)+12*(1-r*r)+3.8*ramp(1-abs(r-1)/.25);
-        const pupil=patch((x-81)/17,dy/5);
-        const colour=C(0x744225).lerp(black,.52+.47*v)
+        const z=portraitDepth(x,y)+9.2*(1-r*r)+3.8*ramp(1-abs(r-1)/.25);
+        const pupil=patch((x-81)/19,dy/6);
+        const colour=C(0x744225).lerp(black,.53+.41*v+.052*cos(19*a))
           .lerp(C(0x08070a),ramp((pupil-.26)/.28))
           .lerp(C(0x100b0a),ramp((r-.64)/.18))
           .lerp(ash,.42*lid).lerp(dark,.24*lid);
@@ -1594,9 +1661,9 @@ function groom(T,head,stag,young){
     // Short upper lashes follow the edge of the moving lid.
     for(let j=0;j<19;j++){
       const a=.42+j*.13,u=cos(a),v=sin(a),x=81+eyeWidth*u;
-      const dy=v*(1-.24*u*u)*16,y=23-.032*(x-81)+dy;
+      const dy=v*(1-.39*u*u)*16.4,y=23-.079*(x-81)+dy;
       const z=portraitDepth(x,y)+3.8;
-      const w=.39+.21*rand(),len=(6+8*rand())*(.5+.5*v);
+      const w=.46+.25*rand(),len=(7+9*rand())*(.5+.5*v);
       const h=point(x-w,y,s*z,black,x,y);
       point(x+w,y,s*z,black,x,y);
       point(x+.5*len*u-1,y+.29*len,s*(z+len),black,x,y);
@@ -1618,8 +1685,8 @@ function groom(T,head,stag,young){
         const x=X+curl-.19*r*u;
         const z=Z-r*u*.56+curl*.34;
         const rim=ramp((abs(u)-.66)/.29);
-        const hair=patch((t-.55)/.36,(u-.29)/.52);
-        const colour=facing?C(0x5b3527).lerp(cream,min(1,hair*.72+.24*rim+.09*rand())):
+        const hair=patch((t-.58)/.35,(u-.24)/.53);
+        const colour=facing?C(0x52342b).lerp(cream,min(1,hair*.61+.18*rim+.11*rand())):
           umber.clone().lerp(ash,.35+.22*u);
         colour.lerp(dark,min(1,.82*ramp((t-.76)/.23)+.68*rim)).multiplyScalar(.69+.31*ramp(t*5));
         const i=point(x,y,s*z,colour,t*223,r*u,facing?3:2);
@@ -1655,8 +1722,8 @@ function groom(T,head,stag,young){
           const p=centre.clone().addScaledVector(e,cos(a)*r).addScaledVector(f,sin(a)*r)
             .lerp(centre,-.11*grain*(burr?1.7:1));
           const colour=C(0x513a2d).lerp(ash,.62)
-            .lerp(buff,.73*tip+.13*ramp((y-114)/273)+.16*pearl)
-            .multiplyScalar((.83+.43*grain+.15*rand())*(.66+.34*ramp((y-80)/84)));
+            .lerp(buff,.79*tip+.08*ramp((y-114)/273)+.135*pearl)
+            .multiplyScalar((.74+.50*grain+.29*rand())*(.66+.34*ramp((y-80)/84)));
           point(p.x,p.y,p.z,colour,y*1.2,k*15);
         }
         if(j)band(20);

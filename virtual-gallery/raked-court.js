@@ -100,14 +100,19 @@ export function rakeCourt(T,soil,material,compact){
         for(const [u,v,w,d,peak] of clumps){
           const r2=((x-u)/w)**2+((z-v)/d)**2;
           if(r2>1.44)continue;
-          const l=peak*Math.sqrt(Math.max(0,1-r2+.12*crinkle))-.01;
+          // A domed centre, then a shallow apron. A cut hemisphere
+          // leaves a vertical cliff where the moss meets the gravel.
+          const q=Math.max(0,1-r2+.094*crinkle);
+          const l=peak*q*(1.69-.69*q)-.008;
           // Soft union, preserving the cracks between small domes.
           const near=Math.max(0,.018-Math.abs(l-h));
           h=Math.max(l,h)+near*near/.072;
         }
         if(!i||!j||i===nx||j===nz)h=-.01;
-        h+=.003*crinkle+.003*(rand()-.5);
-        row.push(point(x,z,h,.70+.30*smooth(h,.012,.059)+.07*crinkle,true));
+        const bud=cos(x*47+sin(33*z))*sin(z*39-x*16);
+        h+=.003*crinkle+.0027*bud+.003*(rand()-.5);
+        const rim=smooth(h,.002,.043);
+        row.push(point(x,z,h,.62+.44*rim+.13*crinkle+.12*bud,true));
       }
       if(column)strip(column,row);
       column=row;
@@ -118,14 +123,22 @@ export function rakeCourt(T,soil,material,compact){
     [5.76,8.54,.39,.387,.076],[5.94,7.68,.37,.38,.089],[4.84,8.20,.395,.21,.063],
     [4.67,7.87,.184,.26,.087],[5.19,7.39,.44,.17,.063],[4.87,8.45,.26,.199,.044],
     [4.56,8.30,.102,.111,.039],[4.86,8.61,.11,.064,.053],[5.38,8.82,.167,.064,.051],
-    [6.22,8.12,.25,.33,.061],[5.71,7.38,.29,.149,.051]
+    [6.22,8.12,.25,.33,.061],[5.71,7.38,.29,.149,.051],
+    [4.98,7.99,.37,.27,.172],[5.26,8.24,.246,.215,.16],[5.58,8.4,.25,.235,.132],
+    [4.79,8.15,.173,.135,.104],[4.70,8.26,.12,.10,.064],[4.61,8.04,.091,.16,.061],
+    [5.04,8.49,.194,.147,.10],[5.3,8.56,.13,.17,.094],[5.75,8.74,.108,.163,.079],
+    [4.84,8.40,.112,.115,.086],[4.75,8.53,.087,.062,.041],[4.58,8.42,.066,.048,.027],
+    [5.104,8.7,.123,.092,.043],[5.03,8.76,.052,.04,.028],[5.27,8.67,.06,.077,.049]
   ]);
   bank(4.89,8.14,7.23,12.58,[
     [6.18,11.58,.86,.61,.124],[5.58,11.74,.423,.425,.105],[5.32,11.42,.30,.22,.059],
     [5.42,11.22,.204,.215,.092],[5.7,11.12,.412,.232,.068],[6.31,11.19,.49,.44,.096],
     [6.96,11.6,.15,.216,.051],[5.59,12.14,.174,.113,.058],[6.08,12.16,.276,.145,.073],
     [7.06,9.31,.42,.43,.066],[7.31,9.69,.42,.58,.072],[7.45,10.34,.448,.529,.099],
-    [7.62,7.97,.426,.595,.082],[7.37,8.53,.31,.269,.046],[6.84,9.56,.197,.177,.058]
+    [7.62,7.97,.426,.595,.082],[7.37,8.53,.31,.269,.046],[6.84,9.56,.197,.177,.058],
+    [5.81,11.32,.306,.24,.167],[6.12,11.13,.246,.22,.141],[5.57,11.56,.24,.24,.129],
+    [5.4,11.11,.103,.083,.065],[5.26,11.17,.074,.054,.045],[5.67,11.01,.136,.11,.074],
+    [5.8,11.04,.061,.082,.049],[6.24,10.97,.12,.125,.089],[7.16,10.26,.19,.25,.107]
   ]);
   // The curved boundaries and tree wells leave most of the rectangular
   // sampling domain unused. Pack referenced vertices in place. Even the
@@ -164,17 +177,20 @@ export function rakeCourt(T,soil,material,compact){
     for(let z=near;z<=far;z++)for(let x=left;x<=right;x++){
       const cell=x+128*z;
       if(!cells.has(cell))cells.set(cell,[]);
-      cells.get(cell).push(k);
+      // The visibility pass later reorders triangles in the GPU index
+      // buffer. Keep stable vertex IDs here, not offsets into that buffer.
+      cells.get(cell).push(indices[k],indices[k+1],indices[k+2]);
     }
   }
-  for(const [k,list] of cells)cells.set(k,new Uint32Array(list));
+  const VertexIds=g.index.array.constructor;
+  for(const [k,list] of cells)cells.set(k,new VertexIds(list));
   sand.support=(x,z,h)=>{
     if(x<1.6||x>8.9||z<5||z>14)return h;
     const list=cells.get(indicesAt(x,z));
     if(!list)return h;
-    const q=g.attributes.position.array,tri=g.index.array;
-    for(const i of list){
-      const a=3*tri[i],b=3*tri[i+1],c=3*tri[i+2];
+    const q=g.attributes.position.array;
+    for(let i=0;i<list.length;i+=3){
+      const a=3*list[i],b=3*list[i+1],c=3*list[i+2];
       const dx=x-q[a],dz=z-q[a+2],ux=q[b]-q[a],uz=q[b+2]-q[a+2],vx=q[c]-q[a],vz=q[c+2]-q[a+2];
       const det=uz*vx-ux*vz,u=dz*vx-dx*vz,v=dx*uz-dz*ux;
       if(det>0&&u>=0&&v>=0&&u+v<=det)

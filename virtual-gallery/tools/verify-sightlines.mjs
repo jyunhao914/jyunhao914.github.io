@@ -68,7 +68,7 @@ try{
   });
   p.setDefaultTimeout(65000);
   let mirror=false;
-  for(const view of ["front","tabby","forecourt","ridge"]){
+  for(const view of ["front","tabby","forecourt","karesansui","ridge"]){
     await p.goto(base+"?modules=source&v=atrium162&entry=grounds"+(view==="front"?"":"&view="+view),{waitUntil:"domcontentloaded"});
     await p.waitForFunction(()=>window.measureTicks>=12&&!document.querySelector(".garden-opening"));
     if(view==="ridge")await p.selectOption(".garden-focus",{label:"暴龍"});

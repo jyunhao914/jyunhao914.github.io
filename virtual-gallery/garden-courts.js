@@ -1,7 +1,7 @@
 import {buildSlabs} from "./garden-slabs.js?v=land159";
 import {buildShingle} from "./garden-shingle.js?v=cliff185";
 import {stoneShade} from "./garden-footing.js?v=stone124";
-import {outcropBatch,stoneFinishes} from "./garden-outcrops.js?v=cliff185";
+import {outcropBatch,stoneFinishes} from "./garden-outcrops.js?v=stone193";
 
 // Reset the scale between the long gallery and the trees: a gravel court at
 // the threshold, a recirculating cascade and a covered seat across the brook.
@@ -45,22 +45,49 @@ export function gardenCourts(T,root,{materials,texture,textures,daylight,limesto
       `);
   };
   const {boulders,river,slabs}=stoneFinishes(T,{texture,materials,daylight,parkShadows});
-  const place=outcropBatch(T,batch(boulders));
+  const stones=batch(boulders),place=outcropBatch(T,stones);
+  const occluders=[];
+  function setStone(id,x,y,z,w,h,d,angle,slope,tone){
+    // Projected radius and centre of the exposed part of each outcrop.
+    const r2=w*d*.64;
+    occluders.push({start:stones.p.length,x,y:y+h*.29,z,r2:Math.min(r2,h*h*.45)});
+    place(id,x,y,z,w,h,d,angle,slope,tone);
+  }
   for(const [id,x,z,w,h,d,angle,slope,tone] of [
-    [4,5.56,8.02,.52,.79,.49,.38,.10,1.04],[2,5.01,7.71,.44,.39,.32,.53,.27,.81],
+    [4,5.56,8.02,.52,.79,.49,.38,.10,1.04],[2,5.01,7.71,.44,.407,.338,.36,-.13,.81],
     [0,5.55,8.62,.39,.23,.315,-1.32,.08,.88],[5,6.12,11.59,.64,.61,.46,-.10,-.26,.96],
     [4,5.56,11.81,.32,.32,.26,-.41,-.15,.93],[2,6.43,11.08,.47,.28,.31,-1.03,.02,1.05],
     [2,7.46,10.41,.41,.45,.45,2.12,.18,1.01],[5,7.71,7.91,.42,.31,.64,2.24,.23,.87]
   ]){
-    place(id,x,ground(x,z)-h*.006,z,w,h,d,angle,slope,tone);
+    setStone(id,x,ground(x,z)-h*.091,z,w,h,d,angle,slope,tone);
     barrier(x,z,w*1.84,d*1.84,h);
   }
   // Submerged toe stones break up the sand at the foot of the tall groups.
-  for(const [id,x,z,w,h,d,r] of [[2,5.00,8.31,.22,.175,.18,-1.1],
+  for(const [id,x,z,w,h,d,r] of [[2,5.07,8.29,.247,.203,.205,-.94],
     [1,5.96,8.02,.245,.185,.34,.25],[5,5.17,8.55,.176,.164,.167,.94],[4,4.72,7.94,.136,.094,.164,.42],
     [0,6.08,8.26,.18,.107,.165,-.36],[1,6.35,11.97,.322,.18,.19,1.44],
     [4,5.36,11.36,.29,.17,.23,1.52]]){
-    place(id,x,ground(x,z),z,w,h,d,r,0,.8);
+    setStone(id,x,ground(x,z)-h*.06,z,w,h,d,r,0,.8);
+  }
+  // Bake soft interreflection loss into the existing stone colours.
+  // Only adjacent masses in the surface normal's hemisphere block light.
+  // This also shades the underside where it meets the raised moss.
+  const {p,n,color}=stones;
+  for(let j=0;j<occluders.length;j++){
+    const own=occluders[j],end=occluders[j+1]?.start??p.length;
+    const near=occluders.filter(o=>o!==own&&(o.x-own.x)**2+(o.z-own.z)**2<1.8);
+    for(let i=own.start;i<end;i+=3){
+      let lost=0;
+      for(const o of near){
+        const dx=o.x-p[i],dy=o.y-p[i+1],dz=o.z-p[i+2];
+        const d2=dx*dx+dy*dy+dz*dz;
+        const facing=Math.max(0,dx*n[i]+dy*n[i+1]+dz*n[i+2]);
+        lost+=facing*o.r2/((d2+.3*o.r2)*Math.sqrt(d2+.001));
+      }
+      const groundShade=1-.48*(1-T.MathUtils.smoothstep(p[i+1],-.018,.15))*(.68-.32*n[i+1]);
+      const sky=groundShade/(1+1.48*lost);
+      color[i]*=sky;color[i+1]*=sky;color[i+2]*=sky;
+    }
   }
   const pebbles=buildShingle(T,batch(river),ground);
   let profileId=0;

@@ -22,7 +22,10 @@ try{
       window.survey={s,c,r,T};
     };
   },base);
-  await page.goto(new URL("?v=atrium162&entry=grounds&view=karesansui",base).href,{waitUntil:"domcontentloaded"});
+  const url=new URL(base);
+  url.searchParams.set("entry","grounds");
+  url.searchParams.set("view","karesansui");
+  await page.goto(url.href,{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.survey && !document.querySelector(".garden-opening"));
   assert.equal(await page.locator(".garden-focus").inputValue(),"枯山水石庭");
   const stats=await page.evaluate(()=>{
@@ -51,11 +54,24 @@ try{
       if(i>1 && h<last && last>=prev)crests++;
       prev=last;last=h;
     }
-    return {hits,moss,maxError,rise:high-low,crests,
+    // Check both sides of the two main stone groups. Only the court
+    // uses baked inter-stone occlusion; the other scans line the stream.
+    const stone=s.getObjectByName("garden-outcrops").geometry.attributes;
+    let feet=0,sky=0,footLight=0,skyLight=0;
+    for(let i=0;i<stone.position.count;i++){
+      const y=stone.position.getY(i),z=stone.position.getZ(i),light=stone.color.getX(i);
+      if(!Number.isFinite(light)||light<=0)throw Error("invalid rock shading");
+      if(z<0)continue;
+      if(y>0 && y<.085 && stone.normal.getY(i)<0){feet++;footLight+=light;}
+      if(y>.22 && stone.normal.getY(i)>.35){sky++;skyLight+=light;}
+    }
+    return {hits,moss,maxError,rise:high-low,crests,feet,sky,
+      underside:footLight/feet,shoulder:skyLight/sky,
       minNormal:n.array.reduce((a,v,i)=>i%3===1?Math.min(a,v):a,1),
       triangles:g.index.count/3,eye:c.position.toArray(),gl:r.getContext().getError()};
   });
   console.log(engine,stats);
+  assert(stats.feet>10&&stats.sky>10&&stats.underside<.7*stats.shoulder);
   assert(stats.triangles<(phone?41000:82000)&&stats.minNormal>0);
   assert(stats.hits>60&&stats.moss>5&&stats.maxError<.0001);
   assert(stats.crests>=7&&stats.crests<=14&&stats.rise>.008&&stats.rise<.023);
