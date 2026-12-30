@@ -1,5 +1,5 @@
 import {roost} from "./dovecote-site.js?v=path178";
-import {bankSoil} from "./bank-flora.js?v=nature200";
+import {bankSoil} from "./bank-flora.js?v=plant201";
 import {districtPath,district} from "./garden-districts.js?v=ground183";
 import {herd,ridge} from "./ridge-habitat.js?v=light138";
 import {shrubSway} from "./garden-occlusion.js?v=nature200";

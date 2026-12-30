@@ -1,7 +1,7 @@
 import {sportsRoof,conservatory} from "./district-roofs.js?v=retry185";
 import {waterView,waterOptics,waterCurrent,waterResponse,waterExposure,waterBed} from "./water-response.js?v=nature200";
-import {glasshousePlants} from "./garden-tropics.js?v=nature200";
-import {flowerBed} from "./garden-blossom.js?v=nature200";
+import {glasshousePlants} from "./garden-tropics.js?v=plant201";
+import {flowerBed} from "./garden-blossom.js?v=plant201";
 import {gardenShader} from "./garden-lighting.js?v=retry185";
 
 // Frame the real stand of trees through a circular opening. The screen

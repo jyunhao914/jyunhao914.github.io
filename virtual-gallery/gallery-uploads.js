@@ -231,8 +231,9 @@ export function galleryUploads(renderer,signal,compact,work,wake){
     active.clear();
     slots=downloaded.length=finished.length=0;
   }
-  let parked=false;
+  let parked=false,leaving=false;
   function pause(value){
+    value=leaving || value;
     if(paused===value)return;
     paused=value;
     if(paused)suspend();
@@ -241,6 +242,17 @@ export function galleryUploads(renderer,signal,compact,work,wake){
       reconnect();
     }
   }
+  // WebKit can reject newly started requests after beforeunload, while
+  // a last animation frame still advances the room. Suspend on departure,
+  // and resume only the active room on a back/forward cache restore.
+  function depart(){leaving=true;pause(true);}
+  window.addEventListener("beforeunload",depart,{signal});
+  window.addEventListener("pagehide",depart,{signal});
+  window.addEventListener("pageshow",()=>{
+    if(!leaving)return;
+    leaving=false;
+    pause(parked || renderer.getContext().isContextLost());
+  },{signal});
   const canvas=renderer.domElement;
   canvas.addEventListener("webglcontextlost",()=>pause(true),{signal});
   canvas.addEventListener("webglcontextrestored",()=>pause(parked),{signal});

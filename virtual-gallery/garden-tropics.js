@@ -50,10 +50,13 @@ export function glasshousePlants(T,root,{materials,textures,invalidate,daylight,
   }
   // Both flower-bed levels store their vertices in garden coordinates.
   // They share a single material; use the same dimmer on either side of the cut.
-  for(const {object} of raisedBeds.levels){
-    nightLight(object.geometry);
-    object.material.onBeforeCompile=lightFromPath;
-  }
+  for(const {object} of raisedBeds.levels)nightLight(object.geometry);
+  const bedMaterial=raisedBeds.levels[0].object.material;
+  const bladeDetail=bedMaterial.onBeforeCompile;
+  bedMaterial.onBeforeCompile=(shader,renderer)=>{
+    bladeDetail.call(bedMaterial,shader,renderer);
+    lightFromPath(shader);
+  };
   function batch(){
     const p=[],rgb=[],uv=[],idx=[];
     function add(v,c,b=1,u=0,t=0){
@@ -162,37 +165,115 @@ export function glasshousePlants(T,root,{materials,textures,invalidate,daylight,
   });
 
   paintFlora(atlas,"fronds",invalidate);
-  // A curved rachis supports two folded halves. The edges droop independently
-  // as a frond rolls and tapers toward its outer end.
+  // Keep the original planting and seed stream. Small-scale irregularities
+  // are independent of bed positions, trunk forks and the basket anchors.
+  const coarse=globalThis.matchMedia?.("(pointer:coarse)").matches;
+  let shootSeed=65913;
+  const variation=()=>((shootSeed=(Math.imul(shootSeed,1664525)+1013904223)>>>0)/4294967296);
+  const scratch=new V(),axis=new V(),across=new V(),normal=new V();
+  // Palm pinnae diverge from a common, bowed rachis. Make each one a
+  // separate tapered ribbon so the crown reads from below and in profile.
+  // Both edges meet the same shaft station, with matching wind weights.
+  function palmLeaf(base,a,len,rise,sag,width,c,phase,roll){
+    // Keep long fronds dense even where the tip hangs vertically.
+    const steps=(coarse?11:15)+Math.round(Math.hypot(len,rise)*5.2);
+    const point=new V();
+    let previous;
+    for(let j=0;j<=steps;j++){
+      // Space the pinnae more tightly as the rachis curves down.
+      const u=j/steps,t=u+.044*sin(PI*u),angle=a+t*roll*.33;
+      point.set(base.x+len*t*cos(angle),base.y+rise*t+sag*t*(1-t),base.z+len*t*sin(angle));
+      const turn=t*roll*.33;
+      axis.set(len*(cos(angle)-turn*sin(angle)),rise+sag*(1-2*t),len*(sin(angle)+turn*cos(angle))).normalize();
+      across.set(-axis.z,0,axis.x).normalize().applyAxisAngle(axis,.32*roll+.17*sin(4*t+phase));
+      normal.crossVectors(across,axis);
+      const flexion=t*t*.126,span=.011-.009*t;
+      const m=flex.length;
+      for(const sign of [-1,1]){
+        flex.push(flexion);
+        leaves.add(scratch.copy(point).addScaledVector(across,sign*span),0xa5b15d,.65+.39*t,
+          .875+sign*.006,.4+t*.3);
+      }
+      if(j)leaves.quad(previous,previous+1,m,m+1);
+      previous=m;
+      if(!j)continue;
+      for(const side of [-1,1]){
+        const fan=.49+.49*t+.25*variation();
+        const reach=width*(.44+.66*sin(t*PI))*(.84+.36*variation());
+        const flutter=.14*sin(phase+4.2*j+side)+.23*variation();
+        const hinge=.35-.51*t+.29*variation();
+        const load=.26+.41*variation()+.13*t;
+        const pigment=(.72+.51*variation())*(.74+.36*t);
+        const chord=(coarse?.045:.036)*(.76+.39*variation())*(1.04-.17*t);
+        const sections=coarse?2:3;
+        for(let k=0;k<=sections;k++){
+          const f=k/sections,tip=f*f;
+          const w=chord*(k===0?.31:k===sections?.025:1);
+          const lift=reach*(hinge*f-load*tip);
+          const lateral=side*reach*f*(1.16-.47*t);
+          const v=flex.length;
+          for(const edge of [-1,1]){
+            scratch.copy(point).addScaledVector(across,lateral-.25*edge*side*w)
+              .addScaledVector(axis,f*reach*fan+w*edge)
+              .addScaledVector(normal,lift+edge*w*flutter);
+            // Gravity bends the free end independently of the rib's roll.
+            scratch.y-=.24*tip*reach;
+            flex.push(flexion+.022*tip);
+            leaves.add(scratch,c,pigment*(.74+.53*f+.13*edge*sin(phase+3*f)),.875+edge*.048,.24+.53*f);
+          }
+          if(k)leaves.quad(v-2,v-1,v,v+1);
+        }
+      }
+    }
+  }
+
   function frond(slot,base,a,len,rise,sag,width,c,n=7){
     const roll=noise()*.94;
     const phase=detail()*tau,shade=.91+detail()*.18;
-    const ripple=slot===2?.061:slot===3?.035:.028;
-    const wax=slot===2,lateral=slot===0?.24:.14;
+    if(slot===0)return palmLeaf(base,a,len,rise,sag,width,c,phase,roll);
+    const wax=slot===2,fern=slot===1;
+    // Rotate the entire cross section about the growing midrib. The
+    // old vertical offset pinched the blade flat on near-vertical shoots.
+    const curl=roll*(wax?.72:.54),angle0=(variation()-.5)*(fern?.6:1.06);
+    const groove=(wax?.26:.13)+variation()*.18;
+    const cols=wax?(coarse?5:7):3;
+    if(wax)n=coarse?12:18;
+    const split=wax&&rise<.42 && sin(phase*5)>-.53 ? Math.round(n*(.51+.21*cos(phase*4))):-1;
+    const splitSide=sin(phase)>0?1:-1;
+    const center=new V();
     for(let j=0;j<=n;j++){
-      const t=j/n;
-      const center=shift(base,a+t*roll*.49,len*t,rise*t+sag*t*(1-t));
-      const fold=sin(3.7*t+phase)*.16+.057*sin(12.3*t+a);
-      // A gradual twist along the midrib opens the older leaves toward the light.
-      // The palm and heliconia have tapered petioles, never a square hinge.
-      const openness=Math.min(1,.11+4.5*t)*(.83+.17*sin(PI*t));
-      const torsion=roll*(.43+.65*t)+.22*sin(a+t*4.1)+fold;
-      // Share the transverse frame and wind weight across this folded strip.
-      // Only its two edges need a curvature sample; the rib is the centre.
-      const angle=a+PI/2+t*roll*.39,dx=cos(angle),dz=sin(angle);
-      const wave=ripple*sin(13*t+phase),light=shade*(.62+.53*t+.24*sin(t*PI));
-      const bend=(slot===0?.145:wax?.09:.049)*t*t;
-      for(let i=-1;i<=1;i++){
-        const surface=width*openness*(1+i*wave);
-        const p=i===0?center:sample.set(center.x+i*surface*dx,
-          center.y+surface*(torsion*i-(slot<2?.44:.22)+lateral*sin(9*t+a+2*i)+ripple*sin(22*t+phase+i)),
-          center.z+i*surface*dz);
+      const t=j/n,arc=sin(PI*t),angle=a+curl*t;
+      const dx=cos(angle),dz=sin(angle);
+      const y=rise*t+sag*t*(1-t);
+      center.set(base.x+dx*len*t,base.y+y,base.z+dz*len*t);
+      axis.set((dx-dz*t*curl)*len,rise+sag*(1-2*t),(dz+dx*t*curl)*len).normalize();
+      const tilt=angle0+roll*(t-.41)+.17*sin(phase+4.7*t);
+      across.set(-axis.z,0,axis.x).normalize().applyAxisAngle(axis,tilt);
+      normal.crossVectors(across,axis);
+      // The waxy blades carry their own silhouette, including a pointed
+      // tip and uneven shoulders, independent of the scanned fern cutout.
+      const shape=sin(PI*pow(t,1+.21*sin(phase)));
+      const open=width*(wax?.013+.92*pow(Math.max(0,shape),.57+.16*cos(phase)):
+        Math.min(1,.09+(fern?5:4.3)*t)*(.81+.23*arc));
+      const bend=(wax?.091:.049)*t*t;
+      const light=shade*(.55+.52*t+.29*arc);
+      for(let k=0;k<cols;k++){
+        const i=k*2/(cols-1)-1,d=Math.abs(i);
+        const wave=sin(15*t+phase+2.43*i)+.46*sin(28*t+phase-2.7*i);
+        const drop=fern?-.43*d*d:groove*d*(1-1.22*t)-.15*d*d;
+        const scar=j===split&&i===splitSide;
+        const edge=scar?.81:1;
+        const curlEdge=wax?d*d*d*(-.116+.133*wave+.049*i+.14*sin(phase+7*t)):0;
+        const drift=sin(7*t+phase+2*i)*.087;
+        sample.copy(center).addScaledVector(across,open*i*edge*(1+drift+.041*d*wave))
+          .addScaledVector(normal,open*(drop+curlEdge+(wax?.041:.082)*d*d*wave))
+          .addScaledVector(axis,open*d*d*(.077*wave+.09*i*cos(phase)));
         flex.push(bend);
-        // The atlas has a narrow transparent gutter beneath the petiole.
-        // Begin on the painted midrib so every stem meets the live blade.
-        const vi=leaves.add(p,c,light*(i===0?1.18:1.02),
-          (slot+.5+.493*i)/4,.024+t*.967);
-        if(j&&i>-1)leaves.quad(vi-4,vi-3,vi-1,vi);
+        const u=wax?.625+.074*i*(.51+.49*shape):(slot+.5+.493*i)/4;
+        const colour=scar?0x86804a:c;
+        const vi=leaves.add(sample,colour,light*(1.12-.126*d+.06*i*sin(phase+3*t)),
+          u,wax?.18+t*.63:.024+t*.967);
+        if(j&&k)leaves.quad(vi-cols-1,vi-cols,vi-1,vi);
       }
     }
   }
@@ -293,11 +374,23 @@ export function glasshousePlants(T,root,{materials,textures,invalidate,daylight,
   }
   function heliconia(base,s){
     for(let i=0;i<10;i++){
-      const a=2.41*i+.45*sin(base.x+base.z),h=s*(.26+.46*rnd());
-      const tip=shift(base,a,s*(.12+.075*sin(a+base.x)),h);
-      stem([base,tip],[.018,.012],0x48722f);
-      frond(2,tip,a,(.32+.38*rnd())*s,s*(.25+.52*rnd()),1.13*s,.13*s,
-        i%2?0x6e9b6c:0x48826a,8);
+      // Heliconias send up alternating ranks on several pseudostems.
+      // Young furled leaves sit above the outer, weight-bearing leaves.
+      const rank=i%3,stage=i/9;
+      const offset=rank*2.4+.45*sin(base.x+base.z);
+      const a=offset+(i%2?PI:0)+.88*(variation()-.5);
+      const h=s*(.24+.28*rnd()+.31*stage);
+      const joint=shift(base,offset,.072*s,.24*h);
+      const tip=shift(joint,a,s*(.065+.143*(1-stage)),h*.76);
+      const knee=shift(joint,a,.039*s,h*.41);
+      const layout=seed;
+      stem([base,joint,knee,tip],[.021,.018,.012,.0075],0x68813a);
+      seed=layout;
+      for(let k=0;k<10;k++)rnd();
+      const reach=s*(.48+.37*rnd())*(1.2-.73*stage);
+      const rise=s*(-.23+.39*rnd()+.98*stage);
+      const hue=stage>.88?0x94ab53:variation()>.5?0x66884e:0x4c7951;
+      frond(2,tip,a,reach,rise,s*(1.5-.96*stage),s*(.123+.064*variation()),hue);
     }
     for(let j=0;j<2;j++){
       const a=PI*j+s+.63*sin(base.x*2.9+j+base.z);
@@ -452,7 +545,27 @@ export function glasshousePlants(T,root,{materials,textures,invalidate,daylight,
     shader.vertexShader="attribute float bend; uniform vec4 parkWind;\n"+shader.vertexShader
       .replace("#include <begin_vertex>","#include <begin_vertex>\n"+treeSway);
     shader.fragmentShader="uniform float gardenSunPower; uniform vec3 gardenRay,gardenSun;\n"+shader.fragmentShader;
-    shader.fragmentShader=shader.fragmentShader.replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
+    // Keep the normalised pigment separate from the lighting baked
+    // into the scan. Otherwise its transverse ribs read like corrugations.
+    shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`#include <map_fragment>
+      float bladeMask=step(.5,vMapUv.x)*(1.-step(.75,vMapUv.x));
+      float distRib=abs(vMapUv.x-.625);
+      float longitudinal=(vMapUv.y-.18)/.63;
+      float stem=(1.-smoothstep(.0003,.0028+fwidth(distRib),distRib))
+        *(1.-smoothstep(.004,.022,fwidth(distRib)));
+      float slope=(longitudinal-1.65*distRib-5.*distRib*distRib)*194.;
+      slope+=.87*sin(slope*.34)+.48*sin(slope*.22)+step(.625,vMapUv.x);
+      float vein=pow(.5+.5*cos(slope),8.)*(1.-smoothstep(.7,3.6,fwidth(slope)));
+      vec3 pigment=vec3(.55,.57,.56)+vec3(.134,.117,.062)*vein;
+      pigment+=vec3(.64,.42,.115)*stem*(1.-.63*longitudinal);
+      // Use the stored blade width for edge wear. Filter small veinlets
+      // and the pale apical taper before they turn into distant flicker.
+      float margin=smoothstep(.048,.074,distRib/(.51+.49*sin(3.14159*clamp(longitudinal,0.,1.))));
+      float fine=slope*3.13+.8*sin(472.*distRib+slope*.3);
+      pigment*=1.+.047*sin(fine)*(1.-smoothstep(.6,3.,fwidth(fine)));
+      pigment+=vec3(.28,.127,-.045)*(margin*.68+smoothstep(.9,1.,longitudinal));
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*pigment,.79*bladeMask);
+    `).replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
       vec3 N=inverseTransformDirection(normal,viewMatrix);
       float through=max(0.,-dot(N,gardenRay));
       vec3 eye=normalize(vViewPosition);
@@ -465,7 +578,8 @@ export function glasshousePlants(T,root,{materials,textures,invalidate,daylight,
         (ambientLightColor*vec3(.25,.21,.15)+sun*gardenSunPower*(.06+through*.64)*vec3(.9,1.,.67));
       float sky=max(0.,N.y);
       vec3 gloss=sun*gardenSunPower*pow(spec,27.)*.13+ambientLightColor*(.018+.053*edge*edge)*sky;
-      reflectedLight.indirectDiffuse+=gloss*(.26+.58*wax+.16*rib)*vColor.g*(1.-.93*gardenNight);
+      vec3 veil=ambientLightColor*(.013+.025*edge*edge)*(.4+.6*sky)*bladeMask;
+      reflectedLight.indirectDiffuse+=(gloss*(.26+.58*wax+.16*rib)*vColor.g+veil)*(1.-.93*gardenNight);
     `);
   };
   leaves.finish("glasshouse-palm-and-fern",leafMat);

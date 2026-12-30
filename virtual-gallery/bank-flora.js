@@ -49,7 +49,7 @@ export function bankFlora(T,root,{materials,daylight,ground,trees}){
       float across=abs(tissue.x);
       float detail=1.-smoothstep(.048,.41,fwidth(tissue.x));
       float fibres=.04*cos(across*23.+tissue.y)+.03*cos(across*51.);
-      float midrib=.31*exp(-24.*across);
+      float midrib=.22*exp(-27.*across);
       float margin=.27*smoothstep(.92,1.,across);
       diffuseColor.rgb*=1.+detail*blade*(fibres+midrib+margin);
       // Fine radial lines and a softly scalloped edge on iris falls.
@@ -63,11 +63,32 @@ export function bankFlora(T,root,{materials,daylight,ground,trees}){
         float worn=smoothstep(.78,1.,r+.058*cos(17.*angle)+.031*cos(33.*angle));
         diffuseColor.rgb*=mix(vec3(1.),vec3(1.25,.95,.64),worn*detail);
       }else if(tissue.y< -1.5){
-        float t=-tissue.y-2.;
-        float a=tissue.x*(17.+21.*t)+.42*sin(15.*t+8.*tissue.x);
-        float vein=pow(.5+.5*cos(a),7.);
-        diffuseColor.rgb*=1.+detail*(.1*margin-.124*vein+.037*sin(9.*t+tissue.x*5.));
+        // Pigment follows the veins down the pendant outer lobes. Filter
+        // the lines before they merge, leaving the bright yellow signal.
+        bool fall=tissue.y> -2.75;
+        float t=(-tissue.y-(fall?2.:3.))*2.;
+        float flow=tissue.x*(12.+11.*t)+.46*sin(11.*t+6.*tissue.x);
+        float fine=flow*2.8+sin(18.*t+flow);
+        float rib=pow(.5+.5*cos(flow),7.)+.39*pow(.5+.5*cos(fine),4.);
+        float base=(1.-smoothstep(.22,.91,t))*(1.-smoothstep(.18,.98,across));
+        float border=smoothstep(.85,1.,across);
+        vec3 pigment=diffuseColor.rgb;
+        pigment*=mix(vec3(.51,.33,.81),vec3(1.02,.87,1.04),smoothstep(.01,.85,t));
+        pigment*=1.+detail*(.16*border-.32*rib+.059*sin(fine*2.));
+        if(fall){
+          // The white patch flares just beyond the signal. The narrow
+          // dark-blue capillaries on it remain visible from either side.
+          float A=across+.032*cos(fine)+.05*sin(flow*1.9+5.*t);
+          float throat=1.-smoothstep(.34,.66,length(vec2(.88*A,t-.24)));
+          pigment=mix(pigment,vec3(.88,.81,.88)*(1.-detail*.67*rib),.95*throat);
+          float gold=1.-smoothstep(.115,.19,length(vec2(A,1.25*(t-.555))));
+          pigment=mix(pigment,vec3(.95,.49,.025)*(1.-detail*.19*rib),gold);
+        }else pigment+=base*vec3(.105,.06,.085);
+        diffuseColor.rgb=pigment;
       }
+      // A folded leaf only catches the glint on one side of the rib.
+      float flank=1.+detail*(.19*tissue.x+.05*cos(tissue.x*9.));
+      diffuseColor.rgb*=mix(vec3(1.),vec3(flank)*(1.-.19*gardenWeather.y),blade);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.68,.73),gardenWeather.z*.56*blade);
     `).replace("#include <lights_fragment_end>",`
       #include <lights_fragment_end>
@@ -111,9 +132,9 @@ export function bankFlora(T,root,{materials,daylight,ground,trees}){
       const mid=p.clone().addScaledVector(dir,reach*t*(.41+.59*t));
       mid.y+=h*t*(1.11-.11*t-droop*weight);
       mid.addScaledVector(side,roll*reach*.33*weight);
-      const w=width*(1.-.72*weight)*Math.min(1,t*4);
-      const skew=roll*t*1.87+sin(t*4.+a)*.23;
-      const bright=shade*(.39+t*.73)*(.82+.18*sin(a+t*5));
+      const w=width*(.8+.12*sin(4*t))*(1.-.73*weight*weight)*Math.min(1,t*4);
+      const skew=roll*t*1.16+sin(t*4.+a)*.30;
+      const bright=shade*(.32+t*.72)*(.81+.19*sin(a+t*5));
       const index=bed.bend.length;
       for(let k=-1;k<=1;k++){
         const pos=mid.clone().addScaledVector(side,k*w*cos(skew));
@@ -157,53 +178,123 @@ export function bankFlora(T,root,{materials,daylight,ground,trees}){
     }
     return {head,flex};
   }
-  // Iris standards rise; falls curve down past the yellow signal patch.
-  // Lily petals instead overlap in two successive whorls.
-  function bloom(head,flex,a,r,tint,lily){
-    const n=lily?(compact?11:16):6,count=lily?(compact?4:6):(compact?6:10);
-    const half=lily||compact?1:2,columns=half*2+1;
-    for(let i=0;i<n;i++){
-      const f=a+(lily?i*2.39996:i*PI/3);
-      const outer=lily?i<n*.54:i%2===0;
+  // Six tepals. A narrow claw supports the wide, recurved outer falls;
+  // the inner standards rise around the throat. Sample near the turned
+  // rims more densely to retain a rounded silhouette at the viewing path.
+  function iris(head,flex,a,r,tint){
+    const front=head.z>3&&head.x<0;
+    const rows=compact?(front?7:6):(front?12:9);
+    const phase=sin(100*head.x+72*head.z),hue=tint.clone();
+    for(let i=0;i<6;i++){
+      const f=a+i*PI/3+.15*sin(5*i+phase),fall=i%2===0;
       const dir=axis(f),side=axis(f+PI*.5);
-      const rise=(lily?(outer?.36:.82):outer?.36:1.07)*(1+.17*sin(7*f));
-      const reach=r*(outer?1:lily?.73:.49)*(.82+.25*random());
-      const width=r*(lily?.21:outer?.31:.26);
-      const origin=point(head,ochre,.83,flex);
-      for(let j=1;j<=count;j++){
-        const t=j/count,w=width*(.12+.88*sin(PI*t**(lily?1:1.46))**(lily?.84:.39));
-        const q=head.clone().addScaledVector(dir,reach*(t+(lily||outer?0:.271*sin(PI*t))));
-        q.y+=r*(rise*t+(lily?-.12:outer?.25:.08)*sin(PI*t)-(!lily&&outer?.78*t*t*t:0));
+      // A narrow upright lobe needs fewer strips than a spreading fall.
+      const half=compact?(fall&&front?2:1):(front?(fall?4:2):2),columns=half*2+1;
+      const reach=r*(.92+.21*random());
+      const width=r*(fall?.55:.34)*(.96+.12*sin(f+phase));
+      const curl=.93+.18*sin(f*5+phase);
+      const rise=fall?.32:.92;
+      const code=fall?-2:-3;
+      hue.copy(tint).multiplyScalar((fall?.94:1.14)+.1*sin(f*6+phase));
+      const start=point(head,hue,.52,flex,0,code);
+      for(let j=1;j<=rows;j++){
+        const t=sin(j/rows*PI*.5),belly=sin(PI*t);
+        const span=width*(.128*belly+sin(PI*t**(fall?1.86:1.47))**.54);
+        // The last third turns downwards and back on itself, never
+        // narrowing abruptly to a diamond at the lip.
+        const run=fall?1.27*t-.43*t**4:.32*t+.19*belly+.095*t*phase;
+        const lift=rise*t+(fall?.235:.034)*belly-(fall?.72*curl*t**3:0);
+        const q=head.clone().addScaledVector(dir,reach*run).addScaledVector(up,r*lift);
+        q.addScaledVector(side,r*.071*sin(f*3+phase)*t*t);
         const b=bed.bend.length;
+        if(j===rows){
+          point(q,hue,1.05,flex,0,code-.5);
+          for(let m=1;m<columns;m++)bed.index.push(b-columns+m-1,b,b-columns+m);
+          break;
+        }
         for(let m=0;m<columns;m++){
-          const k=m/half-1,twist=sin(5*t+f);
-          const frill=lily?0:(.173*sin(26*t+f+3*k)+.1*cos(15*t+f))*k*k;
-          const pos=q.clone().addScaledVector(side,k*w*(1+frill));
-          pos.y+=w*((outer?.13:.32)*k*k+.37*k*twist+frill);
-          pos.addScaledVector(dir,-w*k*k*(lily?.06:.22));
-          const yellow=t<=.51&&k===0&&outer;
-          const intensity=(.47+.71*t)*(1+.22*k*k+.14*twist*k);
-          point(pos,yellow?ochre:tint,intensity,flex,k,lily?-1:-2-t);
-          if(!m)continue;
+          const k=m/half-1,v=k*k;
+          const roll=sin(13*t+f+phase+6*k),ripples=.095*sin(8*k+18*t+f)+.053*sin(18*k-13*t+phase);
+          const frill=v*t*ripples;
+          const fold=span*((fall?.13:.43)*v+.24*k*roll+frill);
+          const pos=q.clone().addScaledVector(side,span*k*(1+frill));
+          // Curl normal to the petal, so the lip has relief even from
+          // below. The curled line of the flank carries through to the tip.
+          pos.y+=fold*(fall?1.-.87*t:.19)+span*frill;
+          pos.addScaledVector(dir,(fall?t:-1)*fold);
+          point(pos,hue,(.63+.48*t)*(1+.12*v+.14*k*roll),flex,k,code-.5*t);
+          if(m===0)continue;
           const edge=b+m;
-          if(j===1)bed.index.push(origin,edge-1,edge);
+          if(j===1)bed.index.push(start,edge-1,edge);
           else bed.index.push(edge-columns-1,edge-1,edge-columns,edge-columns,edge-1,edge);
         }
       }
     }
+    // A hooded petaloid style arches over each signal. Keep the light
+    // edge separate from the darker standards behind it.
+    for(let i=0;i<3;i++){
+      const f=a+2*PI*i/3,dir=axis(f),side=axis(f+PI*.5);
+      const steps=compact?3:5;
+      for(let j=0;j<=steps;j++){
+        const u=j/steps,mid=head.clone().addScaledVector(dir,r*.56*u);
+        mid.y+=r*(u*.39+.14*sin(PI*u));
+        const span=r*(.03+.114*u);
+        for(let k=-1;k<=1;k++){
+          const pos=mid.clone().addScaledVector(side,k*span);
+          pos.y+=span*(.35-.48*k*k+.39*k*k*u**7);
+          const b=point(pos,tint,.86+u*.6+k*.11,flex);
+          if(j&&k>-1)bed.index.push(b-4,b-1,b-3,b-3,b-1,b);
+        }
+      }
+    }
   }
-  const rush=new C(0x436441),lime=new C(0x9da953);
-  const petals=[0x7975cc,0xb3a8e5,0xe6ddf9,0x6861af].map(c=>new C(c));
+  function lilyBloom(head,flex,a,r,tint){
+    const n=compact?11:16,count=compact?4:6;
+    for(let i=0;i<n;i++){
+      const f=a+i*2.39996,outer=i<n*.54;
+      const dir=axis(f),side=axis(f+PI*.5);
+      const rise=(outer?.36:.82)*(1+.17*sin(7*f));
+      const reach=r*(outer?1:.73)*(.82+.25*random());
+      const origin=point(head,ochre,.83,flex);
+      for(let j=1;j<=count;j++){
+        const t=j/count,w=r*.21*(.12+.88*sin(PI*t)**.84);
+        const q=head.clone().addScaledVector(dir,reach*t);
+        q.y+=r*(rise*t-.12*sin(PI*t));
+        for(let k=-1;k<=1;k++){
+          const twist=sin(5*t+f);
+          const pos=q.clone().addScaledVector(side,k*w);
+          pos.y+=w*((outer?.13:.32)*k*k+.37*k*twist);
+          pos.addScaledVector(dir,-w*k*k*.06);
+          const yellow=t<=.51&&k===0&&outer;
+          const intensity=(.47+.71*t)*(1+.22*k*k+.14*twist*k);
+          const edge=point(pos,yellow?ochre:tint,intensity,flex,k);
+          if(k===-1)continue;
+          if(j===1)bed.index.push(origin,edge-1,edge);
+          else bed.index.push(edge-4,edge-1,edge-3,edge-3,edge-1,edge);
+        }
+      }
+    }
+  }
+  const rush=new C(0x35583c),lime=new C(0x92a248);
+  const petals=[0x7975cc,0x9783db,0xe6ddf9,0x6861af].map(c=>new C(c));
   function clump(x,z,height,style,phase,colour){
     const p=new V(x,soil(x,z)-.021,z),n=compact?7:10;
-    const ink=rush.clone().lerp(lime,.11+.54*random());
+    const ink=rush.clone().lerp(lime,.035+.37*random());
+    const fan=z>3&&x<0;
+    // The offsets change within a rhizome. Use only the current plant
+    // seed here; turning detail down must not move the next patch.
+    const family=sin(x*37.6-z*7.9),accent=ink.clone();
     const offset=.24*random();
     for(let i=0;i<n;i++){
       const u=(i+.5)/n,roll=sin(i*2.31+phase);
-      const a=style===1?phase+i*PI+.45*roll:phase+i*2.4;
+      const a=style===1?phase+i*PI+.52*roll:phase+i*2.4+.25*family;
       const h=height*(.73+.41*random());
       const spread=h*(.13+u*(style===1?.27:.57)+offset*.29);
-      blade(p,a,h,spread,u*(style===1?.53:.84),(.011+offset*.051)*(style===2?.63:1),ink,roll,.71+.46*random());
+      accent.copy(ink).lerp(lime,.065*(1+roll));
+      accent.r*=.87+.23*u+.13*family;
+      accent.b*=1.27-.33*u;
+      const width=(.009+offset*.031)*(style===2?.63:1);
+      blade(p,a,h,spread,u*(style===1?.47:.84),width,accent,roll,.71+.46*random(),fan?(compact?6:9):(compact?5:8));
     }
     // Consume the same growth samples on the reduced geometry path:
     // the location and colour of the next flower are device independent.
@@ -211,7 +302,7 @@ export function bankFlora(T,root,{materials,daylight,ground,trees}){
     if(style===2)stem(p,phase,height*1.34,true);
     if(style===1){
       const {head,flex}=stem(p,phase,height*1.09,false);
-      bloom(head,flex,phase,.054+.025*random(),colour,false);
+      iris(head,flex,phase,.052+.022*random(),colour);
     }
   }
   const pads=[],floating=[],ivory=new C(0xffeed1),rose=new C(0xe99fa7);
@@ -246,7 +337,7 @@ export function bankFlora(T,root,{materials,daylight,ground,trees}){
     }
     if(opening){
       centre.y+=.006;
-      bloom(centre,.002,angle,.079+.022*random(),random()<.61?ivory:rose,true);
+      lilyBloom(centre,.002,angle,.079+.022*random(),random()<.61?ivory:rose);
       // A warm, raised heart peeks between the inner whorl.
       for(let j=0;j<12;j++){
         const a=angle+j*2.4,r=.019*Math.sqrt(j/12);

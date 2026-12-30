@@ -45,6 +45,24 @@ try{
     }
     const bends=leaves.geometry.attributes.bend.array;
     if(!bends.includes(0)||!bends.some(x=>x>.08)||bends.some(x=>x>.16))throw Error("Detached leaf bases");
+    // The root edge of each independent pinna must straddle the axis
+    // of the most recent rachis station and follow its wind deflection.
+    const {position,uv}=leaves.geometry.attributes;
+    const midpoint=(i,v)=>v.fromBufferAttribute(position,i)
+      .add(new T.Vector3().fromBufferAttribute(position,i+1)).multiplyScalar(.5);
+    const station=new T.Vector3(),root=new T.Vector3();
+    let pinnae=0,stations=0,maxGap=0,w=-1;
+    for(let i=0;i<uv.count-1;i++){
+      const u=uv.getX(i);
+      if(Math.abs(u-.869)<1e-5 && Math.abs(uv.getX(i+1)-.881)<1e-5){
+        midpoint(i,station);w=bends[i];
+        if(w>0)stations++;
+      }else if(Math.abs(u-.827)<1e-5 && Math.abs(uv.getY(i)-.24)<1e-5){
+        if(w<=0 || bends[i]!==w || bends[i+1]!==w)throw Error("Palm attachment wind mismatch");
+        maxGap=Math.max(maxGap,midpoint(i,root).distanceTo(station));pinnae++;
+      }
+    }
+    if(pinnae!==2*stations||pinnae<1500||maxGap>.00001)throw Error("Detached pinnae "+[pinnae,stations,maxGap]);
     // Sample only the bed and stems from the aisle, with and without the
     // existing lanterns. No change of environment, viewpoint or exposure.
     const windowLight=park.getObjectByName("glasshouse-glazing").material.uniforms.gardenNight;
@@ -66,7 +84,7 @@ try{
       const off=sample(0),lit=sample(1);
       for(let i=0;i<off.length;i+=4)if(lit[i]-off[i]>4 && lit[i]-off[i]>lit[i+2]-off[i+2])warm++;
     }finally{windowLight.value=saved;r.setRenderTarget(dest);rt.dispose();}
-    return {warm,stems:stems.geometry.index.count/3,leaves:leaves.geometry.index.count/3,gl:r.getContext().getError()};
+    return {warm,pinnae,maxGap,stems:stems.geometry.index.count/3,leaves:leaves.geometry.index.count/3,gl:r.getContext().getError()};
   });
   console.log(engine,results);
   assert.deepEqual(errors,[]);

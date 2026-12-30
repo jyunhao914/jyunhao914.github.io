@@ -1,6 +1,6 @@
 import {feedingGround} from "./dovecote-site.js?v=path178";
-import {forestEdge} from "./forest-edge.js?v=light191";
-import {vergeFlowers} from "./flora-understory.js?v=nature200";
+import {forestEdge} from "./forest-edge.js?v=plant201";
+import {vergeFlowers} from "./flora-understory.js?v=plant201";
 import {paintFlora} from "./flora-atlas.js?v=light191";
 import {districtPath,lakeRadius} from "./garden-districts.js?v=ground183";
 // The underlayer is resolved at a fixed scale irrespective of how many
@@ -153,7 +153,7 @@ export function groundCover(shader,woodland,depth,footing){
     // Keep broad patches of fresh and drying turf legible after fine
     // blades have disappeared into the mip levels at glancing angles.
     float fertility=clamp(.55+.16*variation.x+.11*variation.y+.075*(grain-1.),0.,1.);
-    vec3 turf=mix(vec3(.098,.134,.048),vec3(.034,.099,.045),fertility);
+    vec3 turf=mix(vec3(.113,.141,.056),vec3(.037,.104,.047),fertility);
     vec3 leafTint=gardenLeaf/max(.02,dot(gardenLeaf,weights));
     turf=mix(turf,dot(turf,weights)*leafTint,.21);
     float along=max(abs(bed.x)-20.,max(-bed.y-57.,bed.y-22.));
@@ -168,7 +168,7 @@ export function groundCover(shader,woodland,depth,footing){
     vec2 eased=floor(cells)+smoothstep(vec2(0.),vec2(1.),fract(cells));
     float straw=textureLod(sward,(eased+.5)/vec2(textureSize(sward,0)),0.).a-.5;
     float oldGrass=clamp(1.11*straw+.12*(grain-1.)+.10*variation.y,-.52,.54);
-    turf*=1.+vec3(.65,.29,-.1)*oldGrass*(1.-wild);
+    turf*=1.+vec3(.85,.34,-.13)*oldGrass*(1.-wild);
     turf*=mix(1.,.86+.13*variation.x,wild);
     vec3 floorColor=leaves*mix(vec3(.47,.5,.33),vec3(.26,.56,.51),fertility)*mix(1.,.84,wild);
     turf=mix(turf*mix(1.,grain,.77),floorColor,floorMix);
@@ -493,7 +493,7 @@ function grassMaterial(T,atlas,daylight,parkShadows,canopy,reach,field){
         vec2 sun=base.xz+gardenRay.xz/max(.15,gardenRay.y)*6.8;
         float through=texture2D(leafLight,vec2(.067*sun.x+.031*sun.y+.39,.082*sun.y-.021*sun.x+.17)).r;
         plotShade=vec3(field.r,field.g*(1.-.30*through)*gardenSunPower,field.b);
-        vec3 green=mix(vec3(.031,.092,.035),vec3(.118,.149,.053),straw.w);
+        vec3 green=mix(vec3(.028,.095,.047),vec3(.154,.173,.057),straw.w);
         // Keep root thatch dark and let sun pick up thin blade tips.
         float sheen=.26*max(.0,dot(gardenRay.xz,axis))*gardenSunPower;
         green+=vec3(.073,.051,.015)*smoothstep(.83,.99,fract(straw.x*9.2))*blade;
@@ -612,10 +612,12 @@ function nearTurf(T,daylight,lightField,phone,materials,field){
       baseX=(rand()-.5)*1.34;baseZ=(rand()-.5)*1.34;
     }
     const a=angle+order*2.4+.48*rand(),dx=Math.cos(a),dz=Math.sin(a);
-    const length=.69+rand()*.45,reach=.09+.22*order+.13*rand(),arc=.036*order+.06*rand();
+    // The outer leaves lie across the preceding tufts as they age.
+    // Keep variable tip lengths even within a single tiller.
+    const length=.61+rand()*.63,reach=.074+.265*order+.19*rand(),arc=.084*order+.08*rand();
     const rx=baseX+dx*.043,rz=baseZ+dz*.043;
     const half=.025+.021*rand(),tint=.34*order+.32*rand();
-    const twist=.33*(rand()-.5);
+    const twist=.54*(rand()-.5);
     for(const t of stations[order]){
       const first=pos.length/3;
       const bend=reach*t*(.68+.32*t);
@@ -678,7 +680,7 @@ function nearTurf(T,daylight,lightField,phone,materials,field){
       transformed.xz+=dir*pressure*t*clump.w*fade*.26;
       transformed.y=mix(transformed.y,clump.y-.003,.96*pressure);
       transformed.y+=soilHeight(transformed.xz,clump.y)-clump.y;
-      vec3 green=mix(vec3(.031,.113,.054),vec3(.137,.197,.066),age);
+      vec3 green=mix(vec3(.029,.118,.06),vec3(.178,.223,.066),age);
       green=mix(green,vec3(.31,.185,.069),smoothstep(.72,.97,age)*t*t);
       green*=mix(vec3(1.),gardenLeaf/max(.02,dot(gardenLeaf,vec3(.21,.72,.07))),.22);
       vec3 eye=normalize(cameraPosition-centre);
@@ -910,13 +912,16 @@ export function meadow(T,root,{trees,beds,materials,textures,daylight,parkShadow
       const h=sample(x,z);
       if(h<-.22 || blocks.some(o=>Math.abs(x-o.x)<o.width*.5+.045 && Math.abs(z-o.z)<o.depth*.5+.045))continue;
       const forest=T.MathUtils.smoothstep(Math.max(Math.abs(x)-19,z-19,-z-56),0,6);
-      const age=strawAge(x,z),clumps=.73-.48*age+.22*Math.sin(8.7*x+3.41*z);
+      // Overlap a broad swale and small tufts of regrowth. Both
+      // continue across plot seams and neither repeats in straight rows.
+      const age=strawAge(x,z),dry=patchAge(x,z);
+      const hollow=patchAge(.41*z+17,-.41*x+31);
+      const clumps=.73-.48*age-.19*dry+.18*hollow;
       if(rand()<.02+.35*forest+.08*(1-clumps))continue;
       const cut=T.MathUtils.smoothstep(border,0,.74);
       const fringe=1-T.MathUtils.smoothstep(lip,1.03,1.17);
       // Shorter stems in the dry patches expose more of the thatch.
-      const dry=patchAge(x,z);
-      const height=(.067+.023*clumps+.048*forest+.025*fringe)*(.70+rand()*.64-.21*dry)*(.64+.36*cut);
+      const height=(.060+.036*clumps+.048*forest+.025*fringe)*(.66+rand()*.72-.25*dry+.12*hollow)*(.64+.36*cut);
       // Grass at the stone lip escapes the mower. Keep every
       // crown on the soil; only flexible tips can overhang the drain.
       const margin=1-T.MathUtils.smoothstep(border,.08,.27);
@@ -924,8 +929,8 @@ export function meadow(T,root,{trees,beds,materials,textures,daylight,parkShadow
       const length=Math.min(tuft*(1.-.82*wear(x,z)),.018+gap*.43,border);
       const type=rand()<.037?1:2+Math.floor(rand()*2);
       const angle=rand()*Math.PI*2,sprite=Math.floor(rand()*4)*4+(rand()<.3?0:type);
-      const lean=(rand()-.5)*1.27+.21*dry;
-      const maturity=Math.min(1,Math.max(0,rand()*.32+age*.56+.06+.22*dry));
+      const lean=(rand()-.5)*1.27+.27*dry-.23*hollow;
+      const maturity=Math.min(1,Math.max(0,rand()*.29+age*.56+.095+.29*dry-.14*hollow));
       clump.setXYZW(count,x,h,z,length);
       straw.setXYZW(count,angle,sprite,lean,maturity);
       const patch=obj.children[Math.floor(a/span)*divisions+Math.floor(b/span)].geometry;

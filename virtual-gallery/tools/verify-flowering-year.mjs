@@ -48,14 +48,16 @@ try{
         const rows=[0,0,0];
         let red=0,green=0;
         const {index,drawRange}=tree.geometry;
-        for(let n=0;n<drawRange.count;n+=12){
+        if(uv.count%9 || drawRange.count%24)throw Error("Incomplete crown shoot");
+        for(let n=0;n<drawRange.count;n+=24){
           const j=index.getX(n),row=Math.floor(uv.getY(j)*3);
-          for(let k=j;k<j+6;k++)if(Math.floor(uv.getY(k)*3)!==row)throw Error("Spray crosses atlas rows");
+          for(let k=n;k<n+24;k++)if(index.getX(k)<j||index.getX(k)>=j+9)throw Error("Mixed shoots");
+          for(let k=j;k<j+9;k++)if(Math.floor(uv.getY(k)*3)!==row)throw Error("Spray crosses atlas rows");
           rows[row]++;red+=color.getX(j);green+=color.getY(j);
         }
         const count=name=>find(name).geometry.drawRange.count;
         const prefix=i?id+"-":"";
-        return {flowers:rows[1]+rows[2],leaves:rows[0],bare:uv.count/6-drawRange.count/12,ratio:red/(green||1),
+        return {flowers:rows[1]+rows[2],leaves:rows[0],bare:uv.count/9-drawRange.count/24,ratio:red/(green||1),
           fallen:count(prefix+"fallen-corollas"),drifts:count(prefix+"settled-petals"),
           flying:count(id+"-petals"),shed:count(id+"-shed-leaves"),
           spur:count(id+"-spur-blossoms"),image:atlas.uuid};

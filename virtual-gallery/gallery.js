@@ -1,4 +1,4 @@
-import {galleryUploads} from "./gallery-uploads.js?v=pass190";
+import {galleryUploads} from "./gallery-uploads.js?v=plant201";
 import {sunroomPlan} from "./sunroom-plan.js?v=sun181";
 import {walkingRhythm,floorSeconds,floorProgress} from "./walking-rhythm.js?v=atrium162";
 import {galleryMirror} from "./gallery-glass.js?v=light142";
@@ -7,7 +7,7 @@ import {assistedStep,turnKey,turnTap,turnRate} from "./walking-assist.js?v=walk1
 import {galleryLighting} from "./gallery-lighting.js?v=light191";
 import {galleryPassage,passageLength,passageWidth,passageHeight} from "./gallery-passage.js?v=walk120";
 import {drawingRatio,indoorResolution} from "./rendering.js?v=pace195";
-import {roomPlanting} from "./interior-planting.js?v=motion194";
+import {roomPlanting} from "./interior-planting.js?v=plant201";
 import {footsteps} from "./soundscape.js?v=call186";
 import {circulation} from "./space-model.js?v=museum98";
 import {furnishing} from "./space-scene.js?v=light187";

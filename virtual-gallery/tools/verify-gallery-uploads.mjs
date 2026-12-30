@@ -99,7 +99,25 @@ try{
   }
   await page.evaluate(()=>{window.hold=true;return openGallery("ink-hall");});
   await page.waitForFunction(()=>calls.some(s=>s.includes("/ink/")));
-  assert.ok(await page.evaluate(()=>viewer.park() && workers===0 && aborted>0));
+  // A page departure can precede the last frame. Do not let the pump
+  // advance between beforeunload and pagehide, or revive a parked room.
+  const held=await page.evaluate(()=>{
+    dispatchEvent(new Event("beforeunload"));
+    dispatchEvent(new PageTransitionEvent("pagehide",{persisted:true}));
+    return {calls:calls.length,aborted,workers};
+  });
+  assert.ok(held.aborted>0 && held.workers===0);
+  await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+  assert.equal(await page.evaluate(()=>calls.length),held.calls);
+  await page.evaluate(()=>dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true})));
+  await page.waitForFunction(previous=>calls.length>previous,held.calls);
+  assert.ok(await page.evaluate(previous=>viewer.park() && workers===0 && aborted>previous,held.aborted));
+  assert.equal(await page.evaluate(()=>{
+    const parked=calls.length;
+    dispatchEvent(new PageTransitionEvent("pagehide",{persisted:true}));
+    dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}));
+    return calls.length-parked;
+  }),0);
   await page.evaluate(()=>{window.hold=false;viewer.reenter(null);});
   await page.waitForFunction(()=>face?.material.map?.image?.height>2000);
   const count=await page.evaluate(()=>calls.length);

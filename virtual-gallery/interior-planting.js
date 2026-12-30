@@ -196,7 +196,7 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
     const twist=(random()-.5)*(ficus?1.62:.737),phase=random()*tau;
     const drop=ficus?.06+.22*random():.104+.081*random();
     const colour=new T.Color(ficus?0x365935:0x284d2e)
-      .lerp(new T.Color(ficus?0x9eb35c:0x78a34c),age*age*.64)
+      .lerp(new T.Color(ficus?0x92af61:0x78a34c),age*age*.64)
       .multiplyScalar(.73+.51*random());
     const base=p.length,node=ficus?origin:null;
     if(ficus){
@@ -206,7 +206,7 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       const start=origin.clone().add(polar(a,stem,stem*lift));
       stalk(origin,start,.00148,.00093,new T.Color(0x73883c));
       origin=start;length-=stem;
-      width*=.95;
+      width*=.965+.16*Math.sin(phase+.84*age);
     }
     const out=polar(a,length,0),axis=polar(a+Math.PI/2,1,0);
     // Use a curved cross-section for the long arching leaves. Their rolled
@@ -217,7 +217,7 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
     const first=p.length;
     const shoot=age>.68?T.MathUtils.smoothstep(age,.68,1):0;
     for(let j=0;j<=segments;j++){
-      const t=j/segments,s=Math.sin(Math.PI*Math.pow(t,ficus?.90:1.12));
+      const t=j/segments,s=Math.sin(Math.PI*Math.pow(t,ficus?.90+.13*Math.sin(phase):1.12));
       // A pinched drip tip and an unsymmetrical shoulder distinguish
       // the young folded leaves from the older drooping ones.
       const tip=T.MathUtils.smoothstep(t,ficus?.69:.79,.99);
@@ -234,7 +234,7 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       for(let k=0;k<cross.length;k++){
         const d=cross[k],margin=Math.abs(d),lip=broad&&(k===0||k===6);
         const ripple=Math.sin(phase+1.3*d+13*t);
-        const side=d*span*(1+.075*d*ripple);
+        const side=d*span*(1+.075*d*ripple+(ficus?.095*d*Math.sin(phase+4*t):0));
         const point=sample.copy(centre).addScaledVector(across,side);
         // The blade rounds out as it unfolds. Keep the rolled edges
         // close to the midrib near the tip, even on a downward arc.
@@ -272,26 +272,31 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       .794+(1.85-.59*shelter)*k+.068*random(),1.0-.29*k,false,.51*k+.49*random());
   }
   if(tall)for(let i=0;i<4;i++){
-    const a=i*2.4,base=polar(a,.071,.39),trunk=polar(a+.2,.126,1.14+.1*random());
-    const crook=base.clone().lerp(trunk,.54).add(polar(a+1.4,.034,0));
+    // Stagger the leaders around the pot. Recessive stems vary
+    // in height and sweep, keeping a lower tier above the pot rim.
+    const a=i*2.4+wheel*.37,dominance=.5+.5*Math.cos(a+wheel*.19);
+    const base=polar(a,.071,.39),trunk=polar(a+.28*Math.sin(a+wheel),.096+.048*(1-dominance),
+      1.031+.211*dominance+.079*random());
+    const crook=base.clone().lerp(trunk,.47+.09*Math.sin(wheel+i)).add(polar(a+1.4,.045,0));
     twig(base,crook,.018,.014);twig(crook,trunk,.014,.009);
     for(let j=0;j<6;j++){
-      const b=a+j*2.4+.49*random();
+      const b=a+j*2.4+.67*random();
       // Older, low branches carry the weight of their leaves farther
       // out from the trunk. Young tips grow back toward the ceiling.
       const low=(1-j/5)**2,load=low*(.146+.064*Math.sin(b*3+wheel));
       const start=crook.clone().lerp(trunk,.11+.17*j);
-      const end=trunk.clone().add(polar(b,.15+random()*.146,.119*j+.16*random()-load));
+      const spread=(.145+random()*.148)*(1.05-.33*dominance*(j/5)**2);
+      const end=trunk.clone().add(polar(b,spread,(.096+.028*dominance)*j+.138*random()-load));
       const mid=start.clone().lerp(end,.56).add(polar(b+1.5,.047+.026*Math.cos(b+wheel),.036+.18*load));
       twig(start,mid,.008,.005);twig(mid,end,.005,.002);
       for(let m=0;m<3;m++){
         const angle=b+(m-1)*1.12+(random()-.5)*1.12,root=mid.clone().lerp(end,m*.49);
-        const tip=root.clone().add(polar(angle,.108,.045+random()*.103-.34*load*m));
+        const tip=root.clone().add(polar(angle,.093+.021*Math.sin(b*2+m),.045+random()*.103-.34*load*m));
         twig(root,tip,.0027,.0009);
         for(let n=0;n<4;n++){
-          const age=.43*n/3+.57*random();
+          const age=.48*n/3+.39*random()+.13*j/5;
           leaf(root.clone().lerp(tip,n*.33),angle+(.68+random()*.55)*(n%2===0?1:-1),
-            .094+.064*random(),.025+random()*.013,.20+random()*.81+.32*age,.48+random()*.58,true,age);
+            .087+.068*random(),.025+random()*.014,.12+random()*.79+.46*age,.44+random()*.54+.14*low,true,age);
         }
       }
     }
@@ -491,7 +496,7 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       float rib=pow(max(0.,bias),21.)*(1.-smoothstep(.35,3.,fwidth(phase)))
         *smoothstep(.011,.098,u)*(1.-smoothstep(.75,.99,u));
       float margin=smoothstep(.87,1.,u);
-      vec3 leaf=mix(vec3(1.),frond.rgb*1.32,frond.a*(.51-.17*broad));
+      vec3 leaf=mix(vec3(1.),frond.rgb*1.32,frond.a*(.34-.125*broad));
       leaf*=.94+.11*edge+.094*rib+.33*(mottling-.4)+.133*(fleck-.5)-.11*u+.021*stria;
       leaf+=mix(.061*branches,.053*parallel,broad)+vec3(.23,.19,.058)*rib*(1.-.7*t);
       // Pale vascular tissue and a thinner, amber edge. A fresh shoot
@@ -499,7 +504,7 @@ export function planter(T,parent,x,y,z,seed=33,scale=1,tall=true){
       leaf+=vec3(.58,.47,.21)*(edge*(1.-.69*t)+margin*.25+smoothstep(.91,1.,t));
       leaf*=mix(vec3(1.),vec3(1.36,1.18,1.07),underside);
       float young=smoothstep(.56,.82,age);
-      leaf*=mix(vec3(1.),vec3(1.44,.91,.72),young*t);
+      leaf*=mix(vec3(1.),vec3(1.25,.99,.79),young*t);
       diffuseColor.rgb*=mix(vec3(1.),leaf,blade);
       diffuseColor.rgb+=blade*vec3(.055,.059,.012)*edge*(1.-t);
       diffuseColor.rgb*=mix(vec3(1.),vec3(1.096,1.01,.86),blade);

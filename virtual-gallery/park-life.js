@@ -1,4 +1,4 @@
-import {treeBuilder,groveBudget} from "./grove.js?v=nature200";
+import {treeBuilder,groveBudget} from "./grove.js?v=plant201";
 import {ground} from "./perimeter-garden.js?v=nature200";
 
 // Extend selected living branches of the three specimen trees. Attach the
@@ -87,23 +87,26 @@ function crownEdges(T,front,trees){
       elbow.y+=.09;
       const nextFlex=flex+.52*(1-flex);
       front.limb(frame,[[node,.013,flex],[elbow,.007,(flex+nextFlex)*.5],[tip,.002,nextFlex]],3,wood);
-      const flush=willow?0x98a962:x<0?0x8f9e51:0x769352;
-      const tint=new T.Color(willow?0x67804c:x<0?0x6c8547:0x526e44).lerp(new T.Color(flush),rand()**2);
-      const count=compact?2:3;
-      for(let k=0;k<count;k++){
-        const u=k/(count-1),a=phase+(k%2?1:-1)*(1.55-1.22*u+.66*(rand()-.5));
-        const from=elbow.clone().lerp(tip,u),span=(.33+rand()*.47)*(willow?.65:1);
-        const leaf=from.clone().addScaledVector(radial(a),span);
-        leaf.y+=willow?-.43-rand()*.54:span*(rand()-.58);
-        const fit=willow?.31:span*(.75+.26*rand());
-        front.spray(crown,from,leaf,fit,(rand()-.5)*2.67,willow?2:k%3,tint,.72+.65*rand(),center,flex+(nextFlex-flex)*(.5+.5*u),true);
-      }
       if(willow){
-        const n=1+Number(!compact&&rand()<.27);
+        // Let the outer whips carry their own long, narrow blades. The
+        // broadleaf atlas puts lobed leaves between the hanging strands.
+        const n=1+Number(rand()<(compact?.24:.64));
         for(let k=0;k<n;k++){
           const anchor=k?elbow:tip;
           pendant(anchor,k?(flex+nextFlex)*.5:nextFlex,Math.min(anchor.y-.51,.92+1.12*rand()),phase+3.41*k);
         }
+        continue;
+      }
+      const flush=x<0?0x8f9e51:0x769352;
+      const tint=new T.Color(x<0?0x6c8547:0x526e44).lerp(new T.Color(flush),rand()**2);
+      const count=compact?2:3;
+      for(let k=0;k<count;k++){
+        const u=k/(count-1),a=phase+(k%2?1:-1)*(1.55-1.22*u+.66*(rand()-.5));
+        const from=elbow.clone().lerp(tip,u),span=.33+rand()*.47;
+        const leaf=from.clone().addScaledVector(radial(a),span);
+        leaf.y+=span*(rand()-.58);
+        const fit=span*(.75+.26*rand());
+        front.spray(crown,from,leaf,fit,(rand()-.5)*2.67,k%3,tint,.72+.65*rand(),center,flex+(nextFlex-flex)*(.5+.5*u),true);
       }
     }
   }

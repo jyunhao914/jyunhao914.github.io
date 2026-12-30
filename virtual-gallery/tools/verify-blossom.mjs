@@ -44,7 +44,8 @@ try{
       return {
         depth:depth?.material.map===canopy.material.map&&depth?.material.alphaTest===canopy.material.alphaTest,
         foliage:trees.length>=4&&trees.every(o=>o.material.map&&o.material.alphaTest>0),
-        rooted:crown.bend.count===crown.position.count&&crown.bend.getX(1)===0&&crown.bend.getX(4)>.5,
+        rooted:crown.bend.count===crown.position.count&&crown.bend.getX(1)===0&&
+          crown.bend.getX(4)>0&&crown.bend.getX(4)<.5&&crown.bend.getX(7)>.5,
         valid:bad===0&&flowers.position.count>0&&flowers.position.count===flowers.release.count,
         gl:r.getContext().getError()
       };

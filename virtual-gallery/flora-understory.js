@@ -15,15 +15,15 @@ export function vergeFlowers(T,root,materials,daylight,sample,stoneGap,pathCente
   };
   // A folded longitudinal leaf with a drooping end, gradually turning
   // around its axis. The youngest leaves near the centre still stand up.
-  function ribbon(a,b,bulge,side,w,c,light,flex){
+  function ribbon(a,b,bulge,side,w,c,light,flex,anchor=0){
     const n=phone?4:6,turn=Math.sin(89*a.x+120*b.z+77*b.y);
-    const start=add(a,c,light*.34,0);
+    const start=add(a,c,light*.34,anchor);
     for(let j=1;j<n;j++){
       const t=j/n,tip=t*t;
       const middle=a.clone().lerp(b,t).addScaledVector(up,bulge*4*t*(1-t));
       middle.addScaledVector(side,turn*w*(2*t-1)*t*2);
       const width=w*(1.24-.63*t)*Math.sin(Math.PI*t)**.47;
-      const f=tip*flex,shade=light*(.46+.71*t);
+      const f=anchor+tip*(flex-anchor),shade=light*(.46+.71*t);
       add(middle.clone().addScaledVector(side,width).addScaledVector(up,turn*t*width*.93),c,shade*.83,f);
       add(middle.clone().addScaledVector(up,width*.32),c,shade*1.12,f);
       add(middle.clone().addScaledVector(side,-width).addScaledVector(up,-turn*t*width*.93),c,shade*.94,f);
@@ -34,7 +34,7 @@ export function vergeFlowers(T,root,materials,daylight,sample,stoneGap,pathCente
     const k=add(b,c,light*1.17,flex);
     indices.push(k-3,k,k-2,k-2,k,k-1);
   }
-  const stalk=new T.Color(0x798345);
+  const stalk=new T.Color(0x74804c),bract=new T.Color(0x508046);
   function flower(p,h,a,petal){
     const along=radial(a),side=radial(a+1.57);
     const mid=p.clone().addScaledVector(up,h*.55).addScaledVector(along,.036);
@@ -46,6 +46,15 @@ export function vergeFlowers(T,root,materials,daylight,sample,stoneGap,pathCente
         for(const offset of [-.0018,.0018])add(point.clone().addScaledVector(d,offset),stalk,.77+f,f);
       }
       indices.push(j,j+1,j+2,j+1,j+3,j+2,j+2,j+3,j+4,j+3,j+5,j+4);
+    }
+    // Three folded bracts sit at the stem joint below each flower.
+    // Keep their bases attached at exactly the same wind displacement.
+    for(let i=0;i<3;i++){
+      const f=a+i*2.094+.22*Math.sin(a+h*35);
+      const length=Math.min(.087,.042+.087*h)*(.92+.16*Math.sin(f*4));
+      const tip=mid.clone().addScaledVector(radial(f),length);
+      tip.y+=length*(.12+.37*Math.sin(f*5));
+      ribbon(mid,tip,length*.23,radial(f+1.57),length*.235,bract,.89+.23*Math.sin(f),flex*.49,flex*.36);
     }
     const n=up.clone().addScaledVector(along,.29+.51*rnd()).normalize();
     along.crossVectors(side,n);

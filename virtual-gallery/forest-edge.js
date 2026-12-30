@@ -29,10 +29,19 @@ export function forestEdge(T,root,{materials,daylight,lightField,trees,beds,barr
       tint*=mix(vec3(.73,.69,.68),vec3(1.5,1.08,.56),spent*litter);
       vec3 pigment=mix(vColor.rgb*tint,vec3(.44,.51,.51),.83*gardenWeather.z);
       pigment*=1.-gardenWeather.y*(.17+.22*litter);
-      float sheen=.49*abs(dot(normal,gardenRay))+.50;
+      // Basal leaves receive cool skylight. Thin new leaflet tips
+      // transmit warmer light, with a waxy reflection after rain.
+      float ndl=dot(normal,gardenRay);
+      float exposed=smoothstep(.04,.93,blade.y);
+      vec3 tips=mix(vec3(.77,.87,1.04),vec3(1.23,1.12,.86),exposed);
+      pigment*=mix(vec3(1.),tips,live);
+      float sheen=.36+.64*abs(ndl);
       vec3 sun=gardenSun*gardenSunPower*sheen;
       vec3 sky=gardenWindow*gardenAmbient*vec3(.73,.81,.87);
       vColor.rgb=pigment*(sun+sky+vec3(.082,.109,.153)*gardenNight);
+      vec3 halfRay=normalize(cameraPosition-position+gardenRay*range+vec3(.0001));
+      float shine=pow(min(1.,abs(dot(normal,halfRay))),18.);
+      vColor.rgb+=sun*live*exposed*shine*(.018+.083*gardenWeather.y);
       leaf=vec3(blade.xy,live+litter);
     `);
     s.fragmentShader="varying vec3 leaf;\n"+s.fragmentShader.replace("#include <color_fragment>",`
@@ -40,7 +49,7 @@ export function forestEdge(T,root,{materials,daylight,lightField,trees,beds,barr
       float x=abs(leaf.x),footprint=fwidth(leaf.x);
       float rib=1.-smoothstep(.018,.077,x);
       float edge=smoothstep(.84,.995,x);
-      float vein=abs(fract(leaf.y*7.-x*1.17)-.5);
+      float vein=abs(fract(leaf.y*(7.6-.62*leaf.y)-x*(.91+.49*x)+.14*leaf.x)-.5);
       float relief=rib*.51+edge*.16+.17*(1.-smoothstep(.02,.12,vein))-.075;
       // Distinguish the lit and sheltered sides of each folded blade.
       relief+=.093*smoothstep(-.09,.09,leaf.x)-.046;
@@ -80,7 +89,8 @@ export function forestEdge(T,root,{materials,daylight,lightField,trees,beds,barr
       let last;
       for(let k=0;k<=count;k++){
         const t=k/count,u=reach*(.59*t+.41*t*t),r=s*.008*(1.-.89*t);
-        const xx=x+dx*u,zz=z+dz*u;
+        const bow=s*t*t*(.13*sin(3*a)+roll*.43);
+        const xx=x+dx*u-dz*bow,zz=z+dz*u+dx*bow;
         const h=y+height*t*(1.-curl*t*t);
         const flex=s*t*t*.51,tone=shade*(.31+.99*t);
         const half=s*.226*Math.pow(sin(t*PI),.76)*(1.24-.57*t);
@@ -152,8 +162,8 @@ export function forestEdge(T,root,{materials,daylight,lightField,trees,beds,barr
         const along=r*u+tilt*s*sin(u*PI);
         const rise=y+h*u+arch*taper+.32*arch*sin(PI*u*u);
         for(const edge of (k===count?[0]:[-1,1])){
-          const across=edge*width;
-          const b=point(g,x+dx*along-dz*across,rise+roll*across,z+dz*along+dx*across,
+          const across=edge*width+wide*sin(2.1*u)*u*sin(a*1.37)*.52;
+          const b=point(g,x+dx*along-dz*across,rise+(roll+.33*u*cos(a*3.2))*across,z+dz*along+dx*across,
             ink,(.29+.82*u+.087*edge)*gloss,edge,u,.44*s*u*u,1);
           if(k===1&&edge===1)g.index.push(start,b-1,b);
           else if(k===count)g.index.push(b-2,b-1,b);
